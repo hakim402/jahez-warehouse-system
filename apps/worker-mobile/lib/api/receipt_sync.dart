@@ -1,0 +1,113 @@
+class ReceiptAcknowledgment {
+  ReceiptAcknowledgment.fromJson(Map<String, Object?> json)
+    : id = _text(json['id']),
+      number = _text(json['receiptNo']),
+      orderId = _text(json['orderId']),
+      warehouseId = _text(json['warehouseId']),
+      orderStatus = _text(json['orderStatus']),
+      findings = (json['findings'] as List).length,
+      lines = List.unmodifiable(
+        (json['lines'] as List).map((raw) {
+          final line = raw as Map<String, Object?>;
+          return {
+            'orderLineId': _text(line['orderLineId']),
+            'cartons': line['cartons'] as int,
+            'lengthCm': line['lengthCm'] as num?,
+            'widthCm': line['widthCm'] as num?,
+            'heightCm': line['heightCm'] as num?,
+            'weightKg': line['weightKg'] as num?,
+            'condition': _text(line['condition']),
+          };
+        }),
+      );
+
+  final String id;
+  final String number;
+  final String orderId;
+  final String warehouseId;
+  final String orderStatus;
+  final int findings;
+  final List<Map<String, Object?>> lines;
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'receiptNo': number,
+    'orderId': orderId,
+    'warehouseId': warehouseId,
+    'orderStatus': orderStatus,
+    'findings': List.filled(findings, true),
+    'lines': lines,
+  };
+}
+
+class ReceiptPushResult {
+  const ReceiptPushResult.accepted(this.receipt)
+    : status = null,
+      retryable = false;
+  const ReceiptPushResult.rejected(this.status, this.retryable)
+    : receipt = null;
+
+  final ReceiptAcknowledgment? receipt;
+  final int? status;
+  final bool retryable;
+
+  factory ReceiptPushResult.fromJson(
+    Map<String, Object?> json,
+    Map<String, Object?> operation,
+  ) {
+    final result = (json['results'] as List).single as Map<String, Object?>;
+    if (result['index'] != 0 ||
+        result['operationId'] != operation['clientOperationId']) {
+      throw const FormatException('Receipt operation mismatch');
+    }
+    switch (result['status']) {
+      case 'accepted':
+        final receipt = ReceiptAcknowledgment.fromJson(
+          result['receipt'] as Map<String, Object?>,
+        );
+        if (receipt.warehouseId != operation['warehouseId'] ||
+            receipt.orderId != operation['orderId']) {
+          throw const FormatException('Receipt acknowledgment scope mismatch');
+        }
+        return ReceiptPushResult.accepted(receipt);
+      case 'rejected':
+        final error = result['error'] as Map<String, Object?>;
+        return ReceiptPushResult.rejected(
+          error['statusCode'] as int,
+          error['retryable'] as bool,
+        );
+      default:
+        throw const FormatException('Unrecognized receipt sync response');
+    }
+  }
+}
+
+class ReceivingChangePage {
+  ReceivingChangePage.fromJson(Map<String, Object?> json, int previous)
+    : cursor = json['cursor'] as int,
+      sequences = List.unmodifiable(
+        (json['changes'] as List).map((row) => (row as Map)['seq'] as int),
+      ) {
+    if (sequences.length > 100) {
+      throw const FormatException('Oversized sync page');
+    }
+    var position = previous;
+    for (final sequence in sequences) {
+      if (sequence <= position) {
+        throw const FormatException('Invalid sync sequence');
+      }
+      position = sequence;
+    }
+    if (cursor != position) throw const FormatException('Invalid sync cursor');
+  }
+
+  final int cursor;
+  final List<int> sequences;
+
+  bool get hasChanges => sequences.isNotEmpty;
+}
+
+String _text(Object? value) {
+  if (value is String && value.isNotEmpty) return value;
+  throw const FormatException('Missing receipt field');
+}

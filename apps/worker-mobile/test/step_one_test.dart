@@ -4,12 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:worker_mobile/api/worker_api.dart';
+import 'package:worker_mobile/api/receipt_sync.dart';
 import 'package:worker_mobile/api/worker_order.dart';
 import 'package:worker_mobile/app/session/session_controller.dart';
 import 'package:worker_mobile/app/session/session_store.dart';
 import 'package:worker_mobile/app/worker_app.dart';
 import 'package:worker_mobile/app/worker_config.dart';
 import 'package:worker_mobile/offline/receiving_store.dart';
+import 'package:worker_mobile/offline/receipt_sync_controller.dart';
+import 'package:worker_mobile/offline/worker_database.dart';
 
 import 'fixtures/receiving_order.dart';
 
@@ -33,6 +36,50 @@ void main() {
       clock: () => clock,
     );
   });
+
+  test(
+    'holds migrated receipts, replays an exact payload and applies its cursor only after refresh',
+    () async {
+      final receiving = _WidgetReceivingStore();
+      final sync = ReceiptSyncController(session, receiving);
+      addTearDown(sync.dispose);
+      final order = fixtureOrder();
+      final payload = <String, Object?>{
+        'clientOperationId': 'stable-operation',
+        'orderId': order.id,
+        'warehouseId': _config.warehouseId,
+        'receivedAt': '2026-11-28T10:00:00Z',
+        'lines': [
+          {
+            'orderLineId': order.lines.single.id,
+            'cartons': 2,
+            'condition': 'ok',
+          },
+        ],
+      };
+      final legacy = LocalReceipt(order, payload, needsReview: true);
+      receiving.pending.add(legacy);
+      await session.start();
+      await session.signIn('fixture-worker', 'fixture-password');
+      await sync.sync();
+      expect(api.sentReceipts, isEmpty);
+      expect(receiving.cursor?.position, 0);
+      api.loseFirstReceiptResponse = true;
+      api.queueOffline = true;
+
+      await sync.approve(legacy);
+      await sync.sync();
+      expect(receiving.pending.single.failureStatus, 0);
+      expect(receiving.cursor?.position, 0);
+
+      api.queueOffline = false;
+      expect(await sync.sync(), isTrue);
+      expect(api.sentReceipts, [payload, payload]);
+      expect(receiving.pending, isEmpty);
+      expect(receiving.synced.single.reference, 'RCPT-000001');
+      expect(receiving.cursor?.position, 1);
+    },
+  );
 
   tearDown(() {
     session.dispose();
@@ -273,6 +320,87 @@ void main() {
 class _WidgetReceivingStore implements ReceivingStore {
   List<WorkerOrder> orders = [];
   final drafts = <String, ReceiptDraft>{};
+  final pending = <LocalReceipt>[];
+  final synced = <LocalReceipt>[];
+  ReceivingCursor? cursor;
+
+  @override
+  Future<List<LocalReceipt>> pendingReceipts(String ownerScope) async =>
+      List.of(pending);
+
+  @override
+  Future<List<LocalReceipt>> receiptHistory(String ownerScope) async => [
+    ...pending,
+    ...synced,
+  ];
+
+  @override
+  Future<ReceivingCursor?> readCursor(String scope) async => cursor;
+
+  @override
+  Future<void> applyChangePage(
+    String scope,
+    String cursorScope,
+    int position,
+    List<WorkerOrder>? orders,
+    bool Function() active,
+  ) async {
+    if (!active()) return;
+    if (orders != null) await replaceQueue(scope, orders, active);
+    cursor = ReceivingCursor(
+      scope: cursorScope,
+      position: position,
+      checkedAt: DateTime.now(),
+    );
+  }
+
+  @override
+  Future<void> approveReceipt(
+    String owner,
+    String operationId,
+    bool Function() active,
+  ) async {
+    if (!active()) return;
+    final index = pending.indexWhere((row) => row.operationId == operationId);
+    if (index < 0) return;
+    final row = pending[index];
+    pending[index] = LocalReceipt(row.order, row.payload);
+  }
+
+  @override
+  Future<void> failReceipt(
+    String owner,
+    String operationId,
+    int status,
+    bool retryable,
+    bool Function() active,
+  ) async {
+    if (!active()) return;
+    final index = pending.indexWhere((row) => row.operationId == operationId);
+    final row = pending[index];
+    pending[index] = LocalReceipt(
+      row.order,
+      row.payload,
+      failureStatus: status,
+      retryable: retryable,
+    );
+  }
+
+  @override
+  Future<void> acceptReceipt(
+    String scope,
+    String owner,
+    String operationId,
+    ReceiptAcknowledgment acknowledgment,
+    bool Function() active,
+  ) async {
+    if (!active()) return;
+    final index = pending.indexWhere((row) => row.operationId == operationId);
+    final row = pending.removeAt(index);
+    synced.add(
+      LocalReceipt(row.order, row.payload, acknowledgment: acknowledgment),
+    );
+  }
 
   @override
   Future<void> close() async {}
@@ -366,6 +494,9 @@ class _TestApi extends WorkerApi {
   bool queueOffline = false;
   bool revoked = false;
   bool warehouseDenied = false;
+  bool loseFirstReceiptResponse = false;
+  bool hasReceiptChange = false;
+  final sentReceipts = <Map<String, Object?>>[];
   String role = 'worker';
   String? deviceId;
   String? receivedRefreshToken;
@@ -417,6 +548,43 @@ class _TestApi extends WorkerApi {
       'tenantId': 'fixture-tenant',
       'name': 'Test Warehouse',
     });
+  }
+
+  @override
+  Future<ReceivingChangePage> pullReceiving(
+    String warehouseId,
+    int cursor,
+    String accessToken,
+  ) async => ReceivingChangePage.fromJson({
+    'cursor': hasReceiptChange ? 1 : cursor,
+    'changes': hasReceiptChange && cursor == 0
+        ? [
+            {'seq': 1},
+          ]
+        : [],
+  }, cursor);
+
+  @override
+  Future<ReceiptPushResult> pushReceipt(
+    Map<String, Object?> payload,
+    String accessToken,
+  ) async {
+    sentReceipts.add(payload);
+    hasReceiptChange = true;
+    if (loseFirstReceiptResponse && sentReceipts.length == 1) {
+      throw const ApiFailure();
+    }
+    return ReceiptPushResult.accepted(
+      ReceiptAcknowledgment.fromJson({
+        'id': 'server-receipt',
+        'receiptNo': 'RCPT-000001',
+        'orderId': payload['orderId'],
+        'warehouseId': payload['warehouseId'],
+        'orderStatus': 'partly_received',
+        'findings': [],
+        'lines': payload['lines'],
+      }),
+    );
   }
 
   @override

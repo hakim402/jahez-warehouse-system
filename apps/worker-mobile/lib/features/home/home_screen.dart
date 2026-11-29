@@ -8,10 +8,12 @@ class HomeScreen extends StatelessWidget {
     super.key,
     required this.warehouseName,
     required this.onReceiving,
+    required this.onSync,
   });
 
   final String warehouseName;
   final VoidCallback onReceiving;
+  final VoidCallback onSync;
 
   @override
   Widget build(BuildContext context) {
@@ -55,18 +57,14 @@ class HomeScreen extends StatelessWidget {
           },
         ),
         const SizedBox(height: 24),
-        Text(strings.syncAndUploads, style: textTheme.titleLarge),
-        const SizedBox(height: 8),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: JahezColors.lavender,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Text(
-            strings.comingSoon,
-            style: textTheme.bodyMedium?.copyWith(color: JahezColors.muted),
+        Card(
+          color: JahezColors.lavender,
+          child: ListTile(
+            leading: const Icon(Icons.sync),
+            title: Text(strings.syncAndUploads, style: textTheme.titleMedium),
+            subtitle: Text(strings.openReceiptSync),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: onSync,
           ),
         ),
       ],

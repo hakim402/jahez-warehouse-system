@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../api/worker_api.dart';
 import '../l10n/generated/worker_strings.dart';
 import '../offline/open_worker_database.dart';
+import '../offline/receipt_sync_controller.dart';
 import '../offline/receiving_store.dart';
 import '../offline/worker_database.dart';
 import 'session/session_controller.dart';
@@ -45,6 +46,10 @@ class _WorkerAppState extends State<WorkerApp> with WidgetsBindingObserver {
     store: _store,
     purgePrivateData: _receiving.purge,
   );
+  late final ReceiptSyncController _sync = ReceiptSyncController(
+    _session,
+    _receiving,
+  );
   Locale _locale = const Locale('en');
   bool _backgrounded = false;
   bool _localeSelected = false;
@@ -53,6 +58,7 @@ class _WorkerAppState extends State<WorkerApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _sync.foreground(true);
     _session.addListener(_closeSessionDialogs);
     unawaited(_start());
   }
@@ -98,15 +104,22 @@ class _WorkerAppState extends State<WorkerApp> with WidgetsBindingObserver {
         state == AppLifecycleState.paused) {
       if (!_backgrounded) _session.backgrounded();
       _backgrounded = true;
+      _sync.foreground(false);
     } else if (state == AppLifecycleState.resumed && _backgrounded) {
       _backgrounded = false;
-      unawaited(_session.resumed());
+      unawaited(_resume());
     }
+  }
+
+  Future<void> _resume() async {
+    await _session.resumed();
+    if (mounted && !_backgrounded) _sync.foreground(true);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _sync.dispose();
     _session.dispose();
     if (widget.api == null) _api.close();
     if (widget.receivingStore == null) unawaited(_receiving.close());
@@ -147,6 +160,7 @@ class _WorkerAppState extends State<WorkerApp> with WidgetsBindingObserver {
           SessionPhase.ready => WorkerShell(
             session: _session,
             receivingStore: _receiving,
+            sync: _sync,
             locale: _locale,
             onLocaleChanged: _changeLanguage,
           ),

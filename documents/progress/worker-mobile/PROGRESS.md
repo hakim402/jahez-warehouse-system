@@ -56,4 +56,19 @@
 - Restored the live API build and normal Xcode entry point. Reopened both receipts from Receiving and verified that the measured summaries and temporary references were still visible.
 - Step 4 can now implement receipt sync and reconnect. Android device verification remains in Step 8.
 
+## Step 4 — Receipt sync and reconnect
+
+### 2026-11-29
+
+- Added authenticated receipt push and paged receiving catch-up. Foreground startup, resume, receipt confirmation and periodic retry use the same serialized sync controller. Retries keep the original worker, operation ID and payload.
+- Drift version 3 keeps Step 3 receipts behind a one-time review and stores unfinished sync state across restarts. Accepted operations move atomically into receipt history with the official number and server measurements. Catch-up replaces the authorized receiving queue before recording the corresponding cursor.
+- Added the localized receipt section in Sync & uploads and the pending, synced and failed receipt states from the mockups. Workers can retry temporary errors. Permanent rejections direct the worker to the office for review.
+- Flutter analysis, 11 Flutter checks, and three standalone native SQLite checks passed. They covered version 2 migration, one-time approval, exact replay after a lost response, cursor recovery after a failed refresh, archival, worker isolation, and earlier drafts. The live API readiness endpoint returned HTTP 200. Awaiting orders and sync pull returned HTTP 401 without a session.
+- Flutter's Swift package prefetch failed on this Mac, and a direct Xcode build stalled on the storyboard step. Compiled and signed the simulator Dart bundles with the existing native shell, which had no Step 4 source changes. The iPhone launched the replay build, migrated its pending test receipt intact, and recorded a cursor from the authenticated live API.
+- The live API accepted the designated iPhone test operation with five of six cartons. The harness dropped the first acknowledgment. Automatic retry returned the same receipt and official number, `RCPT-000001`. An authenticated receipt detail read returned exactly one stock movement. The iPhone archived the operation, cleared it from the outbox, and refreshed the queue to one carton remaining.
+- Restored the normal Step 4 iPhone build and confirmed the synced history survived. The iPad launched the normal build and migrated its copy to the review state. Authenticated iPad catch-up and the Office Web display check are pending. The iPad copy remains held.
+- After the worker signed in on iPad, a read-only SQLite check showed that the iPad and iPhone were at the same live change cursor and both showed one carton remaining. The iPad copy remained held for review and its synced receipt history remained empty, confirming catch-up without a second submission. The Office Web display check remains open.
+- The owner confirmed that Office Web displayed `RCPT-000001` and one Inventory movement for it. This completed Step 4 verification.
+- Android device verification stays in Step 8.
+
 [Worker mobile plan](../../plan/worker-mobile/PLAN.md)

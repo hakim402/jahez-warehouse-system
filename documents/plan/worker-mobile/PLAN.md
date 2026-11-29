@@ -51,6 +51,16 @@ Let a Yiwu worker select an assigned order, check each line, review the delivery
 4. Use `GET /orders/awaiting` against the live API for assigned orders. Validate the local record against the Server Steps 3–4 `POST /receipts/confirm` contract. Transport, reconciliation, and stock updates belong to Worker Mobile Step 4. Photo capture belongs to Step 5, and delivery-note intake belongs to Step 7. No server or Office Web changes are required.
 5. Run Flutter analysis, focused UI and SQLite checks, and an iOS debug simulator build. With the live Yiwu test order on iPhone and iPad, correct cartons after review, enter measurements, flag damage, and locally confirm a partial receipt during a simulated outage. Reopen it after restarting and compare its persisted summary and measurements. Check that the version 1 draft and worker isolation are preserved. Android device verification stays in Step 8.
 
+## Step 4 — Receipt sync and reconnect
+
+**Verified for iOS.** Automated checks, iPhone live replay, authenticated iPad catch-up, and the owner’s Office Web display check passed.
+
+1. Add authenticated `POST /sync/push` and `GET /sync/pull` calls through the shared request and refresh layer. Serialize sync, reuse the saved operation ID and exact payload after transport ambiguity, and only send receipts for the signed-in original worker and warehouse. Recheck the session before further requests or writes.
+2. Migrate Drift to version 3. Keep the Step 3 outbox, require a one-time review before releasing migrated receipts, and send newly confirmed receipts automatically. The two Step 3 simulator receipts describe the same test delivery and have distinct operation IDs. Keep both guarded on upgrade and use just one for the live replay check. Persist retry state and move accepted operations atomically into receipt history with their official number and server findings.
+3. Use foreground startup, resume, confirmation, explicit retry, and periodic retry while the app is active to recover after reconnect. Apply paged changes by refreshing the authorized receiving queue before advancing the tenant and warehouse cursor. Keep a partial order available for the next receipt once the refreshed queue arrives, and maintain a separate read-only receipt history.
+4. Add the receipt section from `04-sync-and-uploads.png` and the saved, synced, and failed states from `11-receipt-confirmation-states.png`. Keep phone and tablet layouts and the three app locales. Show the temporary reference until approval, the server receipt number on success, and a retry or office-review action appropriate to each failure. Photo uploads remain in Step 5.
+5. Run Flutter analysis, focused tests for exact replay, cursor recovery, migration and worker isolation, and an iOS simulator build. Use the live Yiwu API on iPhone and iPad. Submit only one designated synthetic delivery for lost-response replay and verify one receipt number and one stock movement against the server and Office Web. Keep Android device verification in Step 8. Server Steps 4–5 supply the existing sync and stock APIs.
+
 ## Dependencies and verification
 
 Use the order and sync contracts in the [server plan](../server/PLAN.md). Verify that a draft survives an offline app restart, a receipt syncs once after reconnecting, and a failed photo upload can retry separately.

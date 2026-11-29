@@ -5,8 +5,10 @@ import '../../../../api/worker_order.dart';
 import '../../../../app/worker_theme.dart';
 import '../../../../l10n/generated/worker_strings.dart';
 import '../../../../offline/receiving_receipt.dart';
+import '../../../../offline/receipt_sync_controller.dart';
 import 'receipt_measurements_screen.dart';
 import 'receipt_summary.dart';
+import 'receipt_status_panel.dart';
 
 class ReceiptDraftScreen extends StatefulWidget {
   const ReceiptDraftScreen({
@@ -18,6 +20,7 @@ class ReceiptDraftScreen extends StatefulWidget {
     required this.onSaveDetails,
     required this.onConfirm,
     required this.onDone,
+    this.sync,
   });
 
   final WorkerOrder order;
@@ -28,6 +31,7 @@ class ReceiptDraftScreen extends StatefulWidget {
   final Future<LocalReceipt?> Function() onConfirm;
   final Future<ReceiptDraft?> Function(WorkerOrderLine, int) onSave;
   final VoidCallback onDone;
+  final ReceiptSyncController? sync;
 
   @override
   State<ReceiptDraftScreen> createState() => _ReceiptDraftScreenState();
@@ -163,36 +167,10 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
       ?order.shippingMark,
     ].join(' · ');
     if (confirmed != null) {
-      return ListView(
-        key: const ValueKey('savedReceipt'),
-        padding: const EdgeInsets.all(20),
-        children: [
-          const Icon(
-            Icons.cloud_download_outlined,
-            size: 44,
-            color: JahezColors.deep,
-          ),
-          const SizedBox(height: 12),
-          Text(
-            strings.localReceiptSaved,
-            style: theme.textTheme.headlineMedium,
-          ),
-          Text(strings.receiptWaitingForSync),
-          const SizedBox(height: 12),
-          Text(orderLabel),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.receipt_long_outlined),
-            title: Text(strings.temporaryReference),
-            subtitle: Text(confirmed.reference),
-          ),
-          ReceiptSummary(lines: lines),
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: widget.onDone,
-            child: Text(strings.backToReceiving),
-          ),
-        ],
+      return ReceiptStatusPanel(
+        initialReceipt: confirmed,
+        onDone: widget.onDone,
+        sync: widget.sync,
       );
     }
     if (_reviewing) return _review(context, lines, orderLabel);

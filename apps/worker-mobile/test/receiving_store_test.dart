@@ -4,12 +4,102 @@ import 'dart:io';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
+import 'package:worker_mobile/api/receipt_sync.dart';
 import 'package:worker_mobile/offline/receiving_store.dart';
 import 'package:worker_mobile/offline/worker_database.dart';
 
 import 'fixtures/receiving_order.dart';
 
 void main() {
+  test(
+    'holds existing version 2 receipts and archives an accepted operation atomically',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'jahez-outbox-v2',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final file = File.fromUri(directory.uri.resolve('worker.sqlite'));
+      final order = fixtureOrder();
+      final initial = WorkerDatabase(NativeDatabase(file));
+      final initialStore = ReceivingStore(initial);
+      await initialStore.replaceQueue('session', [order], () => true);
+      final draft = (await initialStore.confirm(
+        'session',
+        'worker-a',
+        'yiwu',
+        order,
+        () => true,
+      ))!;
+      await initial.close();
+
+      final v2 = sqlite3.open(file.path);
+      v2.execute('''
+      DROP TABLE synced_receipts;
+      DROP TABLE receiving_cursors;
+      ALTER TABLE local_receipts DROP COLUMN needs_review;
+      ALTER TABLE local_receipts DROP COLUMN failure_status;
+      ALTER TABLE local_receipts DROP COLUMN retryable;
+      PRAGMA user_version = 2;
+    ''');
+      v2.close();
+
+      final store = ReceivingStore(WorkerDatabase(NativeDatabase(file)));
+      addTearDown(store.close);
+      final held = (await store.pendingReceipts('worker-a')).single;
+      expect(held.needsReview, isTrue);
+      expect(held.payload, draft.payload);
+      await store.approveReceipt('worker-b', held.operationId, () => true);
+      expect(
+        (await store.pendingReceipts('worker-a')).single.needsReview,
+        isTrue,
+      );
+      await store.approveReceipt('worker-a', held.operationId, () => true);
+      expect(
+        (await store.pendingReceipts('worker-a')).single.needsReview,
+        isFalse,
+      );
+
+      final acknowledgment = ReceiptAcknowledgment.fromJson({
+        'id': 'receipt-id',
+        'receiptNo': 'RCPT-000011',
+        'orderId': order.id,
+        'warehouseId': 'yiwu',
+        'orderStatus': 'partly_received',
+        'lines': [
+          {
+            'orderLineId': order.lines.single.id,
+            'cartons': 2,
+            'condition': 'ok',
+          },
+        ],
+        'findings': [{}],
+      });
+      await store.acceptReceipt(
+        'session',
+        'worker-a',
+        draft.operationId,
+        acknowledgment,
+        () => true,
+      );
+      await store.acceptReceipt(
+        'session',
+        'worker-a',
+        draft.operationId,
+        acknowledgment,
+        () => true,
+      );
+      expect(await store.pendingReceipts('worker-a'), isEmpty);
+      expect((await store.read('session')).orders, isEmpty);
+      await store.purge();
+      expect(await store.receiptHistory('worker-b'), isEmpty);
+      final synced = (await store.receiptHistory('worker-a')).single;
+      expect(synced.operationId, draft.operationId);
+      expect(synced.reference, 'RCPT-000011');
+      expect(synced.delivery.single.cartons, 2);
+      expect(synced.acknowledgment?.findings, 1);
+    },
+  );
+
   test(
     'migrates a version 1 draft and confirms it once for its owner',
     () async {

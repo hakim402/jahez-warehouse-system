@@ -1,3 +1,4 @@
+import '../api/receipt_sync.dart';
 import '../api/worker_order.dart';
 
 class ReceiptMeasurements {
@@ -120,18 +121,32 @@ class ReceiptDeliveryLine {
 }
 
 class LocalReceipt {
-  const LocalReceipt(this.order, this.payload);
+  const LocalReceipt(
+    this.order,
+    this.payload, {
+    this.needsReview = false,
+    this.failureStatus,
+    this.retryable = true,
+    this.acknowledgment,
+  });
 
   final WorkerOrder order;
   final Map<String, Object?> payload;
+  final bool needsReview;
+  final int? failureStatus;
+  final bool retryable;
+  final ReceiptAcknowledgment? acknowledgment;
 
   String get operationId => payload['clientOperationId'] as String;
-  String get reference => 'LOCAL-${operationId.split('-').first.toUpperCase()}';
+  String get reference =>
+      acknowledgment?.number ??
+      'LOCAL-${operationId.split('-').first.toUpperCase()}';
 
   List<ReceiptDeliveryLine> get delivery {
     final delivered = {
       for (final line
-          in (payload['lines'] as List).cast<Map<String, Object?>>())
+          in acknowledgment?.lines ??
+              (payload['lines'] as List).cast<Map<String, Object?>>())
         line['orderLineId'] as String: line,
     };
     return [

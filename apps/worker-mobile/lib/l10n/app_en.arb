@@ -111,5 +111,22 @@
   "cartonSizeValue": "{length} × {width} × {height} cm",
   "@cartonSizeValue": {"placeholders":{"length":{"type":"String"},"width":{"type":"String"},"height":{"type":"String"}}},
   "weightValue": "{value} kg",
-  "@weightValue": {"placeholders":{"value":{"type":"String"}}}
+  "@weightValue": {"placeholders":{"value":{"type":"String"}}},
+  "receiptsTitle": "Receipts",
+  "noReceiptSyncItems": "Confirmed receipts will appear here.",
+  "syncNow": "Sync now",
+  "retrySync": "Retry sync",
+  "localReceiptSynced": "Receipt synced",
+  "localReceiptFailed": "Receipt didn’t sync",
+  "officialReceiptNumber": "Receipt number",
+  "receiptStockUpdated": "Stock updated.",
+  "receiptRetryHelp": "The receipt is still on this device.",
+  "receiptOfficeReview": "Ask the office to review this receipt before recording the delivery again.",
+  "receiptReviewBeforeSync": "Review before syncing",
+  "receiptReviewSyncAction": "Review and sync",
+  "receiptReviewSyncPrompt": "Check that the office hasn’t already recorded this delivery before sending the receipt.",
+  "receiptLastSync": "Last synced at {time}",
+  "receiptOfficeFindings": "The office has differences to review.",
+  "openReceiptSync": "View receipt sync status",
+  "@receiptLastSync": {"placeholders":{"time":{"type":"String"}}}
 }

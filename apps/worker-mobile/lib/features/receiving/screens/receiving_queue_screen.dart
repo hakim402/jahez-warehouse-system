@@ -9,6 +9,7 @@ import '../../../offline/receiving_store.dart';
 import '../receiving_repository.dart';
 import 'receipt/receipt_draft_screen.dart';
 import 'receipt/receipt_summary.dart';
+import 'receipt/receipt_status_panel.dart';
 
 class ReceivingQueueScreen extends StatefulWidget {
   const ReceivingQueueScreen({
@@ -38,7 +39,18 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
   @override
   void initState() {
     super.initState();
+    widget.repository.sync.addListener(_syncChanged);
     unawaited(_refresh());
+  }
+
+  void _syncChanged() {
+    if (!widget.repository.sync.busy) unawaited(_read());
+  }
+
+  @override
+  void dispose() {
+    widget.repository.sync.removeListener(_syncChanged);
+    super.dispose();
   }
 
   Future<void> _read() async {
@@ -98,6 +110,7 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
     order: order,
     draft: _data.drafts[order.id],
     confirmed: _data.receipts[order.id],
+    sync: widget.repository.sync,
     onDone: onDone,
     onSave: (line, cartons) async {
       final draft = await widget.repository.saveCartons(order, line, cartons);
@@ -258,8 +271,8 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
                   Text(
                     '${strings.remainingCartons(order.remainingCartons)} · ${strings.expectedCartons(order.expectedCartons)}',
                   ),
-                  if (_data.receipts.containsKey(order.id))
-                    Text(strings.receiptWaitingForSync)
+                  if (_data.receipts[order.id] case final receipt?)
+                    Text(receiptStatus(strings, receipt))
                   else if (_data.drafts.containsKey(order.id))
                     Text(strings.savedDraft),
                 ],

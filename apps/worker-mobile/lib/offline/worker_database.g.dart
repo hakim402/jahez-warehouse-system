@@ -803,6 +803,47 @@ class $LocalReceiptsTable extends LocalReceipts
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _needsReviewMeta = const VerificationMeta(
+    'needsReview',
+  );
+  @override
+  late final GeneratedColumn<bool> needsReview = GeneratedColumn<bool>(
+    'needs_review',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("needs_review" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _failureStatusMeta = const VerificationMeta(
+    'failureStatus',
+  );
+  @override
+  late final GeneratedColumn<int> failureStatus = GeneratedColumn<int>(
+    'failure_status',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _retryableMeta = const VerificationMeta(
+    'retryable',
+  );
+  @override
+  late final GeneratedColumn<bool> retryable = GeneratedColumn<bool>(
+    'retryable',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("retryable" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     ownerScope,
@@ -810,6 +851,9 @@ class $LocalReceiptsTable extends LocalReceipts
     operationId,
     snapshot,
     payload,
+    needsReview,
+    failureStatus,
+    retryable,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -866,6 +910,30 @@ class $LocalReceiptsTable extends LocalReceipts
     } else if (isInserting) {
       context.missing(_payloadMeta);
     }
+    if (data.containsKey('needs_review')) {
+      context.handle(
+        _needsReviewMeta,
+        needsReview.isAcceptableOrUnknown(
+          data['needs_review']!,
+          _needsReviewMeta,
+        ),
+      );
+    }
+    if (data.containsKey('failure_status')) {
+      context.handle(
+        _failureStatusMeta,
+        failureStatus.isAcceptableOrUnknown(
+          data['failure_status']!,
+          _failureStatusMeta,
+        ),
+      );
+    }
+    if (data.containsKey('retryable')) {
+      context.handle(
+        _retryableMeta,
+        retryable.isAcceptableOrUnknown(data['retryable']!, _retryableMeta),
+      );
+    }
     return context;
   }
 
@@ -895,6 +963,18 @@ class $LocalReceiptsTable extends LocalReceipts
         DriftSqlType.string,
         data['${effectivePrefix}payload'],
       )!,
+      needsReview: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}needs_review'],
+      )!,
+      failureStatus: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}failure_status'],
+      ),
+      retryable: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}retryable'],
+      )!,
     );
   }
 
@@ -910,12 +990,18 @@ class LocalReceiptRow extends DataClass implements Insertable<LocalReceiptRow> {
   final String operationId;
   final String snapshot;
   final String payload;
+  final bool needsReview;
+  final int? failureStatus;
+  final bool retryable;
   const LocalReceiptRow({
     required this.ownerScope,
     required this.orderId,
     required this.operationId,
     required this.snapshot,
     required this.payload,
+    required this.needsReview,
+    this.failureStatus,
+    required this.retryable,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -925,6 +1011,11 @@ class LocalReceiptRow extends DataClass implements Insertable<LocalReceiptRow> {
     map['operation_id'] = Variable<String>(operationId);
     map['snapshot'] = Variable<String>(snapshot);
     map['payload'] = Variable<String>(payload);
+    map['needs_review'] = Variable<bool>(needsReview);
+    if (!nullToAbsent || failureStatus != null) {
+      map['failure_status'] = Variable<int>(failureStatus);
+    }
+    map['retryable'] = Variable<bool>(retryable);
     return map;
   }
 
@@ -935,6 +1026,11 @@ class LocalReceiptRow extends DataClass implements Insertable<LocalReceiptRow> {
       operationId: Value(operationId),
       snapshot: Value(snapshot),
       payload: Value(payload),
+      needsReview: Value(needsReview),
+      failureStatus: failureStatus == null && nullToAbsent
+          ? const Value.absent()
+          : Value(failureStatus),
+      retryable: Value(retryable),
     );
   }
 
@@ -949,6 +1045,9 @@ class LocalReceiptRow extends DataClass implements Insertable<LocalReceiptRow> {
       operationId: serializer.fromJson<String>(json['operationId']),
       snapshot: serializer.fromJson<String>(json['snapshot']),
       payload: serializer.fromJson<String>(json['payload']),
+      needsReview: serializer.fromJson<bool>(json['needsReview']),
+      failureStatus: serializer.fromJson<int?>(json['failureStatus']),
+      retryable: serializer.fromJson<bool>(json['retryable']),
     );
   }
   @override
@@ -960,6 +1059,9 @@ class LocalReceiptRow extends DataClass implements Insertable<LocalReceiptRow> {
       'operationId': serializer.toJson<String>(operationId),
       'snapshot': serializer.toJson<String>(snapshot),
       'payload': serializer.toJson<String>(payload),
+      'needsReview': serializer.toJson<bool>(needsReview),
+      'failureStatus': serializer.toJson<int?>(failureStatus),
+      'retryable': serializer.toJson<bool>(retryable),
     };
   }
 
@@ -969,12 +1071,20 @@ class LocalReceiptRow extends DataClass implements Insertable<LocalReceiptRow> {
     String? operationId,
     String? snapshot,
     String? payload,
+    bool? needsReview,
+    Value<int?> failureStatus = const Value.absent(),
+    bool? retryable,
   }) => LocalReceiptRow(
     ownerScope: ownerScope ?? this.ownerScope,
     orderId: orderId ?? this.orderId,
     operationId: operationId ?? this.operationId,
     snapshot: snapshot ?? this.snapshot,
     payload: payload ?? this.payload,
+    needsReview: needsReview ?? this.needsReview,
+    failureStatus: failureStatus.present
+        ? failureStatus.value
+        : this.failureStatus,
+    retryable: retryable ?? this.retryable,
   );
   LocalReceiptRow copyWithCompanion(LocalReceiptsCompanion data) {
     return LocalReceiptRow(
@@ -987,6 +1097,13 @@ class LocalReceiptRow extends DataClass implements Insertable<LocalReceiptRow> {
           : this.operationId,
       snapshot: data.snapshot.present ? data.snapshot.value : this.snapshot,
       payload: data.payload.present ? data.payload.value : this.payload,
+      needsReview: data.needsReview.present
+          ? data.needsReview.value
+          : this.needsReview,
+      failureStatus: data.failureStatus.present
+          ? data.failureStatus.value
+          : this.failureStatus,
+      retryable: data.retryable.present ? data.retryable.value : this.retryable,
     );
   }
 
@@ -997,14 +1114,25 @@ class LocalReceiptRow extends DataClass implements Insertable<LocalReceiptRow> {
           ..write('orderId: $orderId, ')
           ..write('operationId: $operationId, ')
           ..write('snapshot: $snapshot, ')
-          ..write('payload: $payload')
+          ..write('payload: $payload, ')
+          ..write('needsReview: $needsReview, ')
+          ..write('failureStatus: $failureStatus, ')
+          ..write('retryable: $retryable')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(ownerScope, orderId, operationId, snapshot, payload);
+  int get hashCode => Object.hash(
+    ownerScope,
+    orderId,
+    operationId,
+    snapshot,
+    payload,
+    needsReview,
+    failureStatus,
+    retryable,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1013,7 +1141,10 @@ class LocalReceiptRow extends DataClass implements Insertable<LocalReceiptRow> {
           other.orderId == this.orderId &&
           other.operationId == this.operationId &&
           other.snapshot == this.snapshot &&
-          other.payload == this.payload);
+          other.payload == this.payload &&
+          other.needsReview == this.needsReview &&
+          other.failureStatus == this.failureStatus &&
+          other.retryable == this.retryable);
 }
 
 class LocalReceiptsCompanion extends UpdateCompanion<LocalReceiptRow> {
@@ -1022,6 +1153,9 @@ class LocalReceiptsCompanion extends UpdateCompanion<LocalReceiptRow> {
   final Value<String> operationId;
   final Value<String> snapshot;
   final Value<String> payload;
+  final Value<bool> needsReview;
+  final Value<int?> failureStatus;
+  final Value<bool> retryable;
   final Value<int> rowid;
   const LocalReceiptsCompanion({
     this.ownerScope = const Value.absent(),
@@ -1029,6 +1163,9 @@ class LocalReceiptsCompanion extends UpdateCompanion<LocalReceiptRow> {
     this.operationId = const Value.absent(),
     this.snapshot = const Value.absent(),
     this.payload = const Value.absent(),
+    this.needsReview = const Value.absent(),
+    this.failureStatus = const Value.absent(),
+    this.retryable = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   LocalReceiptsCompanion.insert({
@@ -1037,6 +1174,9 @@ class LocalReceiptsCompanion extends UpdateCompanion<LocalReceiptRow> {
     required String operationId,
     required String snapshot,
     required String payload,
+    this.needsReview = const Value.absent(),
+    this.failureStatus = const Value.absent(),
+    this.retryable = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : ownerScope = Value(ownerScope),
        orderId = Value(orderId),
@@ -1049,6 +1189,9 @@ class LocalReceiptsCompanion extends UpdateCompanion<LocalReceiptRow> {
     Expression<String>? operationId,
     Expression<String>? snapshot,
     Expression<String>? payload,
+    Expression<bool>? needsReview,
+    Expression<int>? failureStatus,
+    Expression<bool>? retryable,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1057,6 +1200,9 @@ class LocalReceiptsCompanion extends UpdateCompanion<LocalReceiptRow> {
       if (operationId != null) 'operation_id': operationId,
       if (snapshot != null) 'snapshot': snapshot,
       if (payload != null) 'payload': payload,
+      if (needsReview != null) 'needs_review': needsReview,
+      if (failureStatus != null) 'failure_status': failureStatus,
+      if (retryable != null) 'retryable': retryable,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1067,6 +1213,9 @@ class LocalReceiptsCompanion extends UpdateCompanion<LocalReceiptRow> {
     Value<String>? operationId,
     Value<String>? snapshot,
     Value<String>? payload,
+    Value<bool>? needsReview,
+    Value<int?>? failureStatus,
+    Value<bool>? retryable,
     Value<int>? rowid,
   }) {
     return LocalReceiptsCompanion(
@@ -1075,6 +1224,9 @@ class LocalReceiptsCompanion extends UpdateCompanion<LocalReceiptRow> {
       operationId: operationId ?? this.operationId,
       snapshot: snapshot ?? this.snapshot,
       payload: payload ?? this.payload,
+      needsReview: needsReview ?? this.needsReview,
+      failureStatus: failureStatus ?? this.failureStatus,
+      retryable: retryable ?? this.retryable,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1097,6 +1249,15 @@ class LocalReceiptsCompanion extends UpdateCompanion<LocalReceiptRow> {
     if (payload.present) {
       map['payload'] = Variable<String>(payload.value);
     }
+    if (needsReview.present) {
+      map['needs_review'] = Variable<bool>(needsReview.value);
+    }
+    if (failureStatus.present) {
+      map['failure_status'] = Variable<int>(failureStatus.value);
+    }
+    if (retryable.present) {
+      map['retryable'] = Variable<bool>(retryable.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1111,6 +1272,656 @@ class LocalReceiptsCompanion extends UpdateCompanion<LocalReceiptRow> {
           ..write('operationId: $operationId, ')
           ..write('snapshot: $snapshot, ')
           ..write('payload: $payload, ')
+          ..write('needsReview: $needsReview, ')
+          ..write('failureStatus: $failureStatus, ')
+          ..write('retryable: $retryable, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $SyncedReceiptsTable extends SyncedReceipts
+    with TableInfo<$SyncedReceiptsTable, SyncedReceipt> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SyncedReceiptsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _operationIdMeta = const VerificationMeta(
+    'operationId',
+  );
+  @override
+  late final GeneratedColumn<String> operationId = GeneratedColumn<String>(
+    'operation_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _ownerScopeMeta = const VerificationMeta(
+    'ownerScope',
+  );
+  @override
+  late final GeneratedColumn<String> ownerScope = GeneratedColumn<String>(
+    'owner_scope',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _snapshotMeta = const VerificationMeta(
+    'snapshot',
+  );
+  @override
+  late final GeneratedColumn<String> snapshot = GeneratedColumn<String>(
+    'snapshot',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _payloadMeta = const VerificationMeta(
+    'payload',
+  );
+  @override
+  late final GeneratedColumn<String> payload = GeneratedColumn<String>(
+    'payload',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _acknowledgmentMeta = const VerificationMeta(
+    'acknowledgment',
+  );
+  @override
+  late final GeneratedColumn<String> acknowledgment = GeneratedColumn<String>(
+    'acknowledgment',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    operationId,
+    ownerScope,
+    snapshot,
+    payload,
+    acknowledgment,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'synced_receipts';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SyncedReceipt> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('operation_id')) {
+      context.handle(
+        _operationIdMeta,
+        operationId.isAcceptableOrUnknown(
+          data['operation_id']!,
+          _operationIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_operationIdMeta);
+    }
+    if (data.containsKey('owner_scope')) {
+      context.handle(
+        _ownerScopeMeta,
+        ownerScope.isAcceptableOrUnknown(data['owner_scope']!, _ownerScopeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_ownerScopeMeta);
+    }
+    if (data.containsKey('snapshot')) {
+      context.handle(
+        _snapshotMeta,
+        snapshot.isAcceptableOrUnknown(data['snapshot']!, _snapshotMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_snapshotMeta);
+    }
+    if (data.containsKey('payload')) {
+      context.handle(
+        _payloadMeta,
+        payload.isAcceptableOrUnknown(data['payload']!, _payloadMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_payloadMeta);
+    }
+    if (data.containsKey('acknowledgment')) {
+      context.handle(
+        _acknowledgmentMeta,
+        acknowledgment.isAcceptableOrUnknown(
+          data['acknowledgment']!,
+          _acknowledgmentMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_acknowledgmentMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {operationId};
+  @override
+  SyncedReceipt map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SyncedReceipt(
+      operationId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}operation_id'],
+      )!,
+      ownerScope: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_scope'],
+      )!,
+      snapshot: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}snapshot'],
+      )!,
+      payload: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payload'],
+      )!,
+      acknowledgment: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}acknowledgment'],
+      )!,
+    );
+  }
+
+  @override
+  $SyncedReceiptsTable createAlias(String alias) {
+    return $SyncedReceiptsTable(attachedDatabase, alias);
+  }
+}
+
+class SyncedReceipt extends DataClass implements Insertable<SyncedReceipt> {
+  final String operationId;
+  final String ownerScope;
+  final String snapshot;
+  final String payload;
+  final String acknowledgment;
+  const SyncedReceipt({
+    required this.operationId,
+    required this.ownerScope,
+    required this.snapshot,
+    required this.payload,
+    required this.acknowledgment,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['operation_id'] = Variable<String>(operationId);
+    map['owner_scope'] = Variable<String>(ownerScope);
+    map['snapshot'] = Variable<String>(snapshot);
+    map['payload'] = Variable<String>(payload);
+    map['acknowledgment'] = Variable<String>(acknowledgment);
+    return map;
+  }
+
+  SyncedReceiptsCompanion toCompanion(bool nullToAbsent) {
+    return SyncedReceiptsCompanion(
+      operationId: Value(operationId),
+      ownerScope: Value(ownerScope),
+      snapshot: Value(snapshot),
+      payload: Value(payload),
+      acknowledgment: Value(acknowledgment),
+    );
+  }
+
+  factory SyncedReceipt.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SyncedReceipt(
+      operationId: serializer.fromJson<String>(json['operationId']),
+      ownerScope: serializer.fromJson<String>(json['ownerScope']),
+      snapshot: serializer.fromJson<String>(json['snapshot']),
+      payload: serializer.fromJson<String>(json['payload']),
+      acknowledgment: serializer.fromJson<String>(json['acknowledgment']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'operationId': serializer.toJson<String>(operationId),
+      'ownerScope': serializer.toJson<String>(ownerScope),
+      'snapshot': serializer.toJson<String>(snapshot),
+      'payload': serializer.toJson<String>(payload),
+      'acknowledgment': serializer.toJson<String>(acknowledgment),
+    };
+  }
+
+  SyncedReceipt copyWith({
+    String? operationId,
+    String? ownerScope,
+    String? snapshot,
+    String? payload,
+    String? acknowledgment,
+  }) => SyncedReceipt(
+    operationId: operationId ?? this.operationId,
+    ownerScope: ownerScope ?? this.ownerScope,
+    snapshot: snapshot ?? this.snapshot,
+    payload: payload ?? this.payload,
+    acknowledgment: acknowledgment ?? this.acknowledgment,
+  );
+  SyncedReceipt copyWithCompanion(SyncedReceiptsCompanion data) {
+    return SyncedReceipt(
+      operationId: data.operationId.present
+          ? data.operationId.value
+          : this.operationId,
+      ownerScope: data.ownerScope.present
+          ? data.ownerScope.value
+          : this.ownerScope,
+      snapshot: data.snapshot.present ? data.snapshot.value : this.snapshot,
+      payload: data.payload.present ? data.payload.value : this.payload,
+      acknowledgment: data.acknowledgment.present
+          ? data.acknowledgment.value
+          : this.acknowledgment,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SyncedReceipt(')
+          ..write('operationId: $operationId, ')
+          ..write('ownerScope: $ownerScope, ')
+          ..write('snapshot: $snapshot, ')
+          ..write('payload: $payload, ')
+          ..write('acknowledgment: $acknowledgment')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(operationId, ownerScope, snapshot, payload, acknowledgment);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SyncedReceipt &&
+          other.operationId == this.operationId &&
+          other.ownerScope == this.ownerScope &&
+          other.snapshot == this.snapshot &&
+          other.payload == this.payload &&
+          other.acknowledgment == this.acknowledgment);
+}
+
+class SyncedReceiptsCompanion extends UpdateCompanion<SyncedReceipt> {
+  final Value<String> operationId;
+  final Value<String> ownerScope;
+  final Value<String> snapshot;
+  final Value<String> payload;
+  final Value<String> acknowledgment;
+  final Value<int> rowid;
+  const SyncedReceiptsCompanion({
+    this.operationId = const Value.absent(),
+    this.ownerScope = const Value.absent(),
+    this.snapshot = const Value.absent(),
+    this.payload = const Value.absent(),
+    this.acknowledgment = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SyncedReceiptsCompanion.insert({
+    required String operationId,
+    required String ownerScope,
+    required String snapshot,
+    required String payload,
+    required String acknowledgment,
+    this.rowid = const Value.absent(),
+  }) : operationId = Value(operationId),
+       ownerScope = Value(ownerScope),
+       snapshot = Value(snapshot),
+       payload = Value(payload),
+       acknowledgment = Value(acknowledgment);
+  static Insertable<SyncedReceipt> custom({
+    Expression<String>? operationId,
+    Expression<String>? ownerScope,
+    Expression<String>? snapshot,
+    Expression<String>? payload,
+    Expression<String>? acknowledgment,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (operationId != null) 'operation_id': operationId,
+      if (ownerScope != null) 'owner_scope': ownerScope,
+      if (snapshot != null) 'snapshot': snapshot,
+      if (payload != null) 'payload': payload,
+      if (acknowledgment != null) 'acknowledgment': acknowledgment,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SyncedReceiptsCompanion copyWith({
+    Value<String>? operationId,
+    Value<String>? ownerScope,
+    Value<String>? snapshot,
+    Value<String>? payload,
+    Value<String>? acknowledgment,
+    Value<int>? rowid,
+  }) {
+    return SyncedReceiptsCompanion(
+      operationId: operationId ?? this.operationId,
+      ownerScope: ownerScope ?? this.ownerScope,
+      snapshot: snapshot ?? this.snapshot,
+      payload: payload ?? this.payload,
+      acknowledgment: acknowledgment ?? this.acknowledgment,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (operationId.present) {
+      map['operation_id'] = Variable<String>(operationId.value);
+    }
+    if (ownerScope.present) {
+      map['owner_scope'] = Variable<String>(ownerScope.value);
+    }
+    if (snapshot.present) {
+      map['snapshot'] = Variable<String>(snapshot.value);
+    }
+    if (payload.present) {
+      map['payload'] = Variable<String>(payload.value);
+    }
+    if (acknowledgment.present) {
+      map['acknowledgment'] = Variable<String>(acknowledgment.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SyncedReceiptsCompanion(')
+          ..write('operationId: $operationId, ')
+          ..write('ownerScope: $ownerScope, ')
+          ..write('snapshot: $snapshot, ')
+          ..write('payload: $payload, ')
+          ..write('acknowledgment: $acknowledgment, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ReceivingCursorsTable extends ReceivingCursors
+    with TableInfo<$ReceivingCursorsTable, ReceivingCursor> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ReceivingCursorsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _scopeMeta = const VerificationMeta('scope');
+  @override
+  late final GeneratedColumn<String> scope = GeneratedColumn<String>(
+    'scope',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _positionMeta = const VerificationMeta(
+    'position',
+  );
+  @override
+  late final GeneratedColumn<int> position = GeneratedColumn<int>(
+    'position',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _checkedAtMeta = const VerificationMeta(
+    'checkedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> checkedAt = GeneratedColumn<DateTime>(
+    'checked_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [scope, position, checkedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'receiving_cursors';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ReceivingCursor> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('scope')) {
+      context.handle(
+        _scopeMeta,
+        scope.isAcceptableOrUnknown(data['scope']!, _scopeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_scopeMeta);
+    }
+    if (data.containsKey('position')) {
+      context.handle(
+        _positionMeta,
+        position.isAcceptableOrUnknown(data['position']!, _positionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_positionMeta);
+    }
+    if (data.containsKey('checked_at')) {
+      context.handle(
+        _checkedAtMeta,
+        checkedAt.isAcceptableOrUnknown(data['checked_at']!, _checkedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_checkedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {scope};
+  @override
+  ReceivingCursor map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ReceivingCursor(
+      scope: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}scope'],
+      )!,
+      position: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}position'],
+      )!,
+      checkedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}checked_at'],
+      )!,
+    );
+  }
+
+  @override
+  $ReceivingCursorsTable createAlias(String alias) {
+    return $ReceivingCursorsTable(attachedDatabase, alias);
+  }
+}
+
+class ReceivingCursor extends DataClass implements Insertable<ReceivingCursor> {
+  final String scope;
+  final int position;
+  final DateTime checkedAt;
+  const ReceivingCursor({
+    required this.scope,
+    required this.position,
+    required this.checkedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['scope'] = Variable<String>(scope);
+    map['position'] = Variable<int>(position);
+    map['checked_at'] = Variable<DateTime>(checkedAt);
+    return map;
+  }
+
+  ReceivingCursorsCompanion toCompanion(bool nullToAbsent) {
+    return ReceivingCursorsCompanion(
+      scope: Value(scope),
+      position: Value(position),
+      checkedAt: Value(checkedAt),
+    );
+  }
+
+  factory ReceivingCursor.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ReceivingCursor(
+      scope: serializer.fromJson<String>(json['scope']),
+      position: serializer.fromJson<int>(json['position']),
+      checkedAt: serializer.fromJson<DateTime>(json['checkedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'scope': serializer.toJson<String>(scope),
+      'position': serializer.toJson<int>(position),
+      'checkedAt': serializer.toJson<DateTime>(checkedAt),
+    };
+  }
+
+  ReceivingCursor copyWith({
+    String? scope,
+    int? position,
+    DateTime? checkedAt,
+  }) => ReceivingCursor(
+    scope: scope ?? this.scope,
+    position: position ?? this.position,
+    checkedAt: checkedAt ?? this.checkedAt,
+  );
+  ReceivingCursor copyWithCompanion(ReceivingCursorsCompanion data) {
+    return ReceivingCursor(
+      scope: data.scope.present ? data.scope.value : this.scope,
+      position: data.position.present ? data.position.value : this.position,
+      checkedAt: data.checkedAt.present ? data.checkedAt.value : this.checkedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ReceivingCursor(')
+          ..write('scope: $scope, ')
+          ..write('position: $position, ')
+          ..write('checkedAt: $checkedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(scope, position, checkedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ReceivingCursor &&
+          other.scope == this.scope &&
+          other.position == this.position &&
+          other.checkedAt == this.checkedAt);
+}
+
+class ReceivingCursorsCompanion extends UpdateCompanion<ReceivingCursor> {
+  final Value<String> scope;
+  final Value<int> position;
+  final Value<DateTime> checkedAt;
+  final Value<int> rowid;
+  const ReceivingCursorsCompanion({
+    this.scope = const Value.absent(),
+    this.position = const Value.absent(),
+    this.checkedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ReceivingCursorsCompanion.insert({
+    required String scope,
+    required int position,
+    required DateTime checkedAt,
+    this.rowid = const Value.absent(),
+  }) : scope = Value(scope),
+       position = Value(position),
+       checkedAt = Value(checkedAt);
+  static Insertable<ReceivingCursor> custom({
+    Expression<String>? scope,
+    Expression<int>? position,
+    Expression<DateTime>? checkedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (scope != null) 'scope': scope,
+      if (position != null) 'position': position,
+      if (checkedAt != null) 'checked_at': checkedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ReceivingCursorsCompanion copyWith({
+    Value<String>? scope,
+    Value<int>? position,
+    Value<DateTime>? checkedAt,
+    Value<int>? rowid,
+  }) {
+    return ReceivingCursorsCompanion(
+      scope: scope ?? this.scope,
+      position: position ?? this.position,
+      checkedAt: checkedAt ?? this.checkedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (scope.present) {
+      map['scope'] = Variable<String>(scope.value);
+    }
+    if (position.present) {
+      map['position'] = Variable<int>(position.value);
+    }
+    if (checkedAt.present) {
+      map['checked_at'] = Variable<DateTime>(checkedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ReceivingCursorsCompanion(')
+          ..write('scope: $scope, ')
+          ..write('position: $position, ')
+          ..write('checkedAt: $checkedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -1123,6 +1934,10 @@ abstract class _$WorkerDatabase extends GeneratedDatabase {
   late final $CachedOrdersTable cachedOrders = $CachedOrdersTable(this);
   late final $ReceiptDraftsTable receiptDrafts = $ReceiptDraftsTable(this);
   late final $LocalReceiptsTable localReceipts = $LocalReceiptsTable(this);
+  late final $SyncedReceiptsTable syncedReceipts = $SyncedReceiptsTable(this);
+  late final $ReceivingCursorsTable receivingCursors = $ReceivingCursorsTable(
+    this,
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -1131,6 +1946,8 @@ abstract class _$WorkerDatabase extends GeneratedDatabase {
     cachedOrders,
     receiptDrafts,
     localReceipts,
+    syncedReceipts,
+    receivingCursors,
   ];
 }
 
@@ -1573,6 +2390,9 @@ typedef $$LocalReceiptsTableCreateCompanionBuilder =
       required String operationId,
       required String snapshot,
       required String payload,
+      Value<bool> needsReview,
+      Value<int?> failureStatus,
+      Value<bool> retryable,
       Value<int> rowid,
     });
 typedef $$LocalReceiptsTableUpdateCompanionBuilder =
@@ -1582,6 +2402,9 @@ typedef $$LocalReceiptsTableUpdateCompanionBuilder =
       Value<String> operationId,
       Value<String> snapshot,
       Value<String> payload,
+      Value<bool> needsReview,
+      Value<int?> failureStatus,
+      Value<bool> retryable,
       Value<int> rowid,
     });
 
@@ -1616,6 +2439,21 @@ class $$LocalReceiptsTableFilterComposer
 
   ColumnFilters<String> get payload => $composableBuilder(
     column: $table.payload,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get needsReview => $composableBuilder(
+    column: $table.needsReview,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get failureStatus => $composableBuilder(
+    column: $table.failureStatus,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get retryable => $composableBuilder(
+    column: $table.retryable,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -1653,6 +2491,21 @@ class $$LocalReceiptsTableOrderingComposer
     column: $table.payload,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get needsReview => $composableBuilder(
+    column: $table.needsReview,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get failureStatus => $composableBuilder(
+    column: $table.failureStatus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get retryable => $composableBuilder(
+    column: $table.retryable,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$LocalReceiptsTableAnnotationComposer
@@ -1682,6 +2535,19 @@ class $$LocalReceiptsTableAnnotationComposer
 
   GeneratedColumn<String> get payload =>
       $composableBuilder(column: $table.payload, builder: (column) => column);
+
+  GeneratedColumn<bool> get needsReview => $composableBuilder(
+    column: $table.needsReview,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get failureStatus => $composableBuilder(
+    column: $table.failureStatus,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get retryable =>
+      $composableBuilder(column: $table.retryable, builder: (column) => column);
 }
 
 class $$LocalReceiptsTableTableManager
@@ -1726,6 +2592,9 @@ class $$LocalReceiptsTableTableManager
                 Value<String> operationId = const Value.absent(),
                 Value<String> snapshot = const Value.absent(),
                 Value<String> payload = const Value.absent(),
+                Value<bool> needsReview = const Value.absent(),
+                Value<int?> failureStatus = const Value.absent(),
+                Value<bool> retryable = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => LocalReceiptsCompanion(
                 ownerScope: ownerScope,
@@ -1733,6 +2602,9 @@ class $$LocalReceiptsTableTableManager
                 operationId: operationId,
                 snapshot: snapshot,
                 payload: payload,
+                needsReview: needsReview,
+                failureStatus: failureStatus,
+                retryable: retryable,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -1742,6 +2614,9 @@ class $$LocalReceiptsTableTableManager
                 required String operationId,
                 required String snapshot,
                 required String payload,
+                Value<bool> needsReview = const Value.absent(),
+                Value<int?> failureStatus = const Value.absent(),
+                Value<bool> retryable = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => LocalReceiptsCompanion.insert(
                 ownerScope: ownerScope,
@@ -1749,6 +2624,9 @@ class $$LocalReceiptsTableTableManager
                 operationId: operationId,
                 snapshot: snapshot,
                 payload: payload,
+                needsReview: needsReview,
+                failureStatus: failureStatus,
+                retryable: retryable,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -1785,6 +2663,408 @@ typedef $$LocalReceiptsTableProcessedTableManager =
       LocalReceiptRow,
       PrefetchHooks Function()
     >;
+typedef $$SyncedReceiptsTableCreateCompanionBuilder =
+    SyncedReceiptsCompanion Function({
+      required String operationId,
+      required String ownerScope,
+      required String snapshot,
+      required String payload,
+      required String acknowledgment,
+      Value<int> rowid,
+    });
+typedef $$SyncedReceiptsTableUpdateCompanionBuilder =
+    SyncedReceiptsCompanion Function({
+      Value<String> operationId,
+      Value<String> ownerScope,
+      Value<String> snapshot,
+      Value<String> payload,
+      Value<String> acknowledgment,
+      Value<int> rowid,
+    });
+
+class $$SyncedReceiptsTableFilterComposer
+    extends Composer<_$WorkerDatabase, $SyncedReceiptsTable> {
+  $$SyncedReceiptsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get operationId => $composableBuilder(
+    column: $table.operationId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get ownerScope => $composableBuilder(
+    column: $table.ownerScope,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get snapshot => $composableBuilder(
+    column: $table.snapshot,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get payload => $composableBuilder(
+    column: $table.payload,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get acknowledgment => $composableBuilder(
+    column: $table.acknowledgment,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$SyncedReceiptsTableOrderingComposer
+    extends Composer<_$WorkerDatabase, $SyncedReceiptsTable> {
+  $$SyncedReceiptsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get operationId => $composableBuilder(
+    column: $table.operationId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get ownerScope => $composableBuilder(
+    column: $table.ownerScope,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get snapshot => $composableBuilder(
+    column: $table.snapshot,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get payload => $composableBuilder(
+    column: $table.payload,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get acknowledgment => $composableBuilder(
+    column: $table.acknowledgment,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$SyncedReceiptsTableAnnotationComposer
+    extends Composer<_$WorkerDatabase, $SyncedReceiptsTable> {
+  $$SyncedReceiptsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get operationId => $composableBuilder(
+    column: $table.operationId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get ownerScope => $composableBuilder(
+    column: $table.ownerScope,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get snapshot =>
+      $composableBuilder(column: $table.snapshot, builder: (column) => column);
+
+  GeneratedColumn<String> get payload =>
+      $composableBuilder(column: $table.payload, builder: (column) => column);
+
+  GeneratedColumn<String> get acknowledgment => $composableBuilder(
+    column: $table.acknowledgment,
+    builder: (column) => column,
+  );
+}
+
+class $$SyncedReceiptsTableTableManager
+    extends
+        RootTableManager<
+          _$WorkerDatabase,
+          $SyncedReceiptsTable,
+          SyncedReceipt,
+          $$SyncedReceiptsTableFilterComposer,
+          $$SyncedReceiptsTableOrderingComposer,
+          $$SyncedReceiptsTableAnnotationComposer,
+          $$SyncedReceiptsTableCreateCompanionBuilder,
+          $$SyncedReceiptsTableUpdateCompanionBuilder,
+          (
+            SyncedReceipt,
+            BaseReferences<
+              _$WorkerDatabase,
+              $SyncedReceiptsTable,
+              SyncedReceipt
+            >,
+          ),
+          SyncedReceipt,
+          PrefetchHooks Function()
+        > {
+  $$SyncedReceiptsTableTableManager(
+    _$WorkerDatabase db,
+    $SyncedReceiptsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SyncedReceiptsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SyncedReceiptsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SyncedReceiptsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> operationId = const Value.absent(),
+                Value<String> ownerScope = const Value.absent(),
+                Value<String> snapshot = const Value.absent(),
+                Value<String> payload = const Value.absent(),
+                Value<String> acknowledgment = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SyncedReceiptsCompanion(
+                operationId: operationId,
+                ownerScope: ownerScope,
+                snapshot: snapshot,
+                payload: payload,
+                acknowledgment: acknowledgment,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String operationId,
+                required String ownerScope,
+                required String snapshot,
+                required String payload,
+                required String acknowledgment,
+                Value<int> rowid = const Value.absent(),
+              }) => SyncedReceiptsCompanion.insert(
+                operationId: operationId,
+                ownerScope: ownerScope,
+                snapshot: snapshot,
+                payload: payload,
+                acknowledgment: acknowledgment,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$SyncedReceiptsTable, SyncedReceipt>(table),
+                  BaseReferences<
+                    _$WorkerDatabase,
+                    $SyncedReceiptsTable,
+                    SyncedReceipt
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$SyncedReceiptsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$WorkerDatabase,
+      $SyncedReceiptsTable,
+      SyncedReceipt,
+      $$SyncedReceiptsTableFilterComposer,
+      $$SyncedReceiptsTableOrderingComposer,
+      $$SyncedReceiptsTableAnnotationComposer,
+      $$SyncedReceiptsTableCreateCompanionBuilder,
+      $$SyncedReceiptsTableUpdateCompanionBuilder,
+      (
+        SyncedReceipt,
+        BaseReferences<_$WorkerDatabase, $SyncedReceiptsTable, SyncedReceipt>,
+      ),
+      SyncedReceipt,
+      PrefetchHooks Function()
+    >;
+typedef $$ReceivingCursorsTableCreateCompanionBuilder =
+    ReceivingCursorsCompanion Function({
+      required String scope,
+      required int position,
+      required DateTime checkedAt,
+      Value<int> rowid,
+    });
+typedef $$ReceivingCursorsTableUpdateCompanionBuilder =
+    ReceivingCursorsCompanion Function({
+      Value<String> scope,
+      Value<int> position,
+      Value<DateTime> checkedAt,
+      Value<int> rowid,
+    });
+
+class $$ReceivingCursorsTableFilterComposer
+    extends Composer<_$WorkerDatabase, $ReceivingCursorsTable> {
+  $$ReceivingCursorsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get scope => $composableBuilder(
+    column: $table.scope,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get checkedAt => $composableBuilder(
+    column: $table.checkedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ReceivingCursorsTableOrderingComposer
+    extends Composer<_$WorkerDatabase, $ReceivingCursorsTable> {
+  $$ReceivingCursorsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get scope => $composableBuilder(
+    column: $table.scope,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get checkedAt => $composableBuilder(
+    column: $table.checkedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ReceivingCursorsTableAnnotationComposer
+    extends Composer<_$WorkerDatabase, $ReceivingCursorsTable> {
+  $$ReceivingCursorsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get scope =>
+      $composableBuilder(column: $table.scope, builder: (column) => column);
+
+  GeneratedColumn<int> get position =>
+      $composableBuilder(column: $table.position, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get checkedAt =>
+      $composableBuilder(column: $table.checkedAt, builder: (column) => column);
+}
+
+class $$ReceivingCursorsTableTableManager
+    extends
+        RootTableManager<
+          _$WorkerDatabase,
+          $ReceivingCursorsTable,
+          ReceivingCursor,
+          $$ReceivingCursorsTableFilterComposer,
+          $$ReceivingCursorsTableOrderingComposer,
+          $$ReceivingCursorsTableAnnotationComposer,
+          $$ReceivingCursorsTableCreateCompanionBuilder,
+          $$ReceivingCursorsTableUpdateCompanionBuilder,
+          (
+            ReceivingCursor,
+            BaseReferences<
+              _$WorkerDatabase,
+              $ReceivingCursorsTable,
+              ReceivingCursor
+            >,
+          ),
+          ReceivingCursor,
+          PrefetchHooks Function()
+        > {
+  $$ReceivingCursorsTableTableManager(
+    _$WorkerDatabase db,
+    $ReceivingCursorsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ReceivingCursorsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ReceivingCursorsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ReceivingCursorsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> scope = const Value.absent(),
+                Value<int> position = const Value.absent(),
+                Value<DateTime> checkedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ReceivingCursorsCompanion(
+                scope: scope,
+                position: position,
+                checkedAt: checkedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String scope,
+                required int position,
+                required DateTime checkedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => ReceivingCursorsCompanion.insert(
+                scope: scope,
+                position: position,
+                checkedAt: checkedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ReceivingCursorsTable, ReceivingCursor>(table),
+                  BaseReferences<
+                    _$WorkerDatabase,
+                    $ReceivingCursorsTable,
+                    ReceivingCursor
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ReceivingCursorsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$WorkerDatabase,
+      $ReceivingCursorsTable,
+      ReceivingCursor,
+      $$ReceivingCursorsTableFilterComposer,
+      $$ReceivingCursorsTableOrderingComposer,
+      $$ReceivingCursorsTableAnnotationComposer,
+      $$ReceivingCursorsTableCreateCompanionBuilder,
+      $$ReceivingCursorsTableUpdateCompanionBuilder,
+      (
+        ReceivingCursor,
+        BaseReferences<
+          _$WorkerDatabase,
+          $ReceivingCursorsTable,
+          ReceivingCursor
+        >,
+      ),
+      ReceivingCursor,
+      PrefetchHooks Function()
+    >;
 
 class $WorkerDatabaseManager {
   final _$WorkerDatabase _db;
@@ -1795,4 +3075,8 @@ class $WorkerDatabaseManager {
       $$ReceiptDraftsTableTableManager(_db, _db.receiptDrafts);
   $$LocalReceiptsTableTableManager get localReceipts =>
       $$LocalReceiptsTableTableManager(_db, _db.localReceipts);
+  $$SyncedReceiptsTableTableManager get syncedReceipts =>
+      $$SyncedReceiptsTableTableManager(_db, _db.syncedReceipts);
+  $$ReceivingCursorsTableTableManager get receivingCursors =>
+      $$ReceivingCursorsTableTableManager(_db, _db.receivingCursors);
 }

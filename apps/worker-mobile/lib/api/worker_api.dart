@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'receipt_sync.dart';
 import 'worker_order.dart';
 
 class ApiFailure implements Exception {
@@ -146,11 +147,40 @@ class WorkerApi {
     await _request('POST', '/auth/logout', accessToken: accessToken);
   }
 
+  Future<ReceiptPushResult> pushReceipt(
+    Map<String, Object?> payload,
+    String accessToken,
+  ) async => ReceiptPushResult.fromJson(
+    await _request<Map<String, Object?>>(
+      'POST',
+      '/sync/push',
+      accessToken: accessToken,
+      body: {
+        'operations': [payload],
+      },
+    ),
+    payload,
+  );
+
+  Future<ReceivingChangePage> pullReceiving(
+    String warehouseId,
+    int cursor,
+    String accessToken,
+  ) async => ReceivingChangePage.fromJson(
+    await _request<Map<String, Object?>>(
+      'GET',
+      '/sync/pull',
+      accessToken: accessToken,
+      query: {'warehouseId': warehouseId, 'cursor': '$cursor'},
+    ),
+    cursor,
+  );
+
   Future<T> _request<T>(
     String method,
     String path, {
     String? accessToken,
-    Map<String, String>? body,
+    Map<String, Object?>? body,
     Map<String, String>? query,
   }) async {
     final base = _baseUrl;

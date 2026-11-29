@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../features/home/home_screen.dart';
 import '../features/receiving/receiving_repository.dart';
+import '../features/receiving/screens/receipt_sync_screen.dart';
 import '../features/receiving/screens/receiving_queue_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../l10n/generated/worker_strings.dart';
 import '../offline/receiving_store.dart';
+import '../offline/receipt_sync_controller.dart';
 import 'session/session_controller.dart';
 
 class WorkerShell extends StatefulWidget {
@@ -13,12 +15,14 @@ class WorkerShell extends StatefulWidget {
     super.key,
     required this.session,
     required this.receivingStore,
+    required this.sync,
     required this.locale,
     required this.onLocaleChanged,
   });
 
   final SessionController session;
   final ReceivingStore receivingStore;
+  final ReceiptSyncController sync;
   final Locale locale;
   final ValueChanged<Locale> onLocaleChanged;
 
@@ -56,6 +60,13 @@ class _WorkerShellState extends State<WorkerShell> {
                 if (_section == 0)
                   HomeScreen(
                     warehouseName: warehouse.name,
+                    onSync: () {
+                      Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => ReceiptSyncScreen(sync: widget.sync),
+                        ),
+                      );
+                    },
                     onReceiving: () {
                       final scope = session.receivingScope;
                       if (scope == null) return;
@@ -66,6 +77,7 @@ class _WorkerShellState extends State<WorkerShell> {
                               session,
                               widget.receivingStore,
                               scope,
+                              widget.sync,
                             ),
                             warehouseName: warehouse.name,
                           ),

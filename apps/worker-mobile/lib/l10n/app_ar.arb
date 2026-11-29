@@ -102,5 +102,21 @@
   "backToReceiving": "العودة إلى الاستلام",
   "receiptSaveFailed": "تعذّر تأكيد الاستلام على هذا الجهاز. حاول مجددًا.",
   "cartonSizeValue": "{length} × {width} × {height} سم",
-  "weightValue": "{value} كغ"
+  "weightValue": "{value} كغ",
+  "receiptsTitle": "الاستلامات",
+  "noReceiptSyncItems": "ستظهر الاستلامات المؤكدة هنا.",
+  "syncNow": "زامن الآن",
+  "retrySync": "أعد محاولة المزامنة",
+  "localReceiptSynced": "تمت مزامنة الاستلام",
+  "localReceiptFailed": "تعذّرت مزامنة الاستلام",
+  "officialReceiptNumber": "رقم الاستلام",
+  "receiptStockUpdated": "تم تحديث المخزون.",
+  "receiptRetryHelp": "لا يزال الاستلام محفوظًا على هذا الجهاز.",
+  "receiptOfficeReview": "اطلب من المكتب مراجعة هذا الاستلام قبل تسجيل التسليم مرة أخرى.",
+  "receiptReviewBeforeSync": "راجع قبل المزامنة",
+  "receiptReviewSyncAction": "راجع وزامن",
+  "receiptReviewSyncPrompt": "تأكد من أن المكتب لم يسجل هذا التسليم قبل إرسال الاستلام.",
+  "receiptLastSync": "آخر مزامنة في {time}",
+  "receiptOfficeFindings": "توجد فروقات لمراجعتها في المكتب.",
+  "openReceiptSync": "عرض حالة مزامنة الاستلام"
 }

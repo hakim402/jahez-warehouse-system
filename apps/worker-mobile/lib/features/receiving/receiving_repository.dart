@@ -1,15 +1,17 @@
 import '../../api/worker_order.dart';
 import '../../app/session/session_controller.dart';
 import '../../offline/receiving_store.dart';
+import '../../offline/receipt_sync_controller.dart';
 
 class ReceivingRepository {
-  ReceivingRepository(this._session, this._store, this._scope)
+  ReceivingRepository(this._session, this._store, this._scope, this.sync)
     : _ownerScope = _session.receivingOwnerScope!;
 
   final SessionController _session;
   final ReceivingStore _store;
   final String _scope;
   final String _ownerScope;
+  final ReceiptSyncController sync;
 
   bool get active => _session.receivingScope == _scope;
 
@@ -17,8 +19,9 @@ class ReceivingRepository {
       _store.read(_scope, ownerScope: _ownerScope);
 
   Future<void> refresh(bool Function() isOpen) async {
-    final queue = await _session.fetchReceivingQueue(_scope);
-    await _store.replaceQueue(_scope, queue, () => active && isOpen());
+    if (active && isOpen() && !await sync.sync(refreshQueue: true)) {
+      throw StateError('Could not refresh receiving queue');
+    }
   }
 
   Future<ReceiptDraft?> saveCartons(
@@ -47,11 +50,15 @@ class ReceivingRepository {
     () => active,
   );
 
-  Future<LocalReceipt?> confirm(WorkerOrder order) => _store.confirm(
-    _scope,
-    _ownerScope,
-    _session.config.warehouseId,
-    order,
-    () => active,
-  );
+  Future<LocalReceipt?> confirm(WorkerOrder order) async {
+    final receipt = await _store.confirm(
+      _scope,
+      _ownerScope,
+      _session.config.warehouseId,
+      order,
+      () => active,
+    );
+    if (receipt != null && active) sync.kick();
+    return receipt;
+  }
 }

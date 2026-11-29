@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../../api/worker_api.dart';
+import '../../api/receipt_sync.dart';
 import '../../api/worker_order.dart';
 import '../worker_config.dart';
 import 'session_store.dart';
@@ -77,6 +78,16 @@ class SessionController extends ChangeNotifier {
   String? get receivingOwnerScope {
     final owner = _receivingOwner;
     return owner == null ? null : jsonEncode(owner);
+  }
+
+  String? get receivingCursorScope {
+    final credentials = _credentials;
+    if (_phase != SessionPhase.ready || credentials == null) return null;
+    return jsonEncode([
+      config.sessionScope,
+      credentials.tenantId,
+      config.warehouseId,
+    ]);
   }
 
   List<String>? get _receivingOwner {
@@ -254,16 +265,33 @@ class SessionController extends ChangeNotifier {
     }
   }
 
-  Future<List<WorkerOrder>> fetchReceivingQueue(String scope) async {
+  Future<List<WorkerOrder>> fetchReceivingQueue(String scope) =>
+      _receivingRequest(
+        scope,
+        (token) => _api.getReceivingQueue(config.warehouseId, token),
+      );
+
+  Future<ReceiptPushResult> pushReceipt(
+    String scope,
+    Map<String, Object?> payload,
+  ) => _receivingRequest(scope, (token) => _api.pushReceipt(payload, token));
+
+  Future<ReceivingChangePage> pullReceiving(String scope, int cursor) =>
+      _receivingRequest(
+        scope,
+        (token) => _api.pullReceiving(config.warehouseId, cursor, token),
+      );
+
+  Future<T> _receivingRequest<T>(
+    String scope,
+    Future<T> Function(String) fetch,
+  ) async {
     final credentials = _credentials;
     if (receivingScope != scope || credentials == null) {
       throw const ApiFailure(401);
     }
     try {
-      return await _authorized(
-        credentials,
-        (token) => _api.getReceivingQueue(config.warehouseId, token),
-      );
+      return await _authorized(credentials, fetch);
     } on ApiFailure catch (failure) {
       if (_isCurrent(credentials.sessionId)) {
         if (failure.status == 401) {

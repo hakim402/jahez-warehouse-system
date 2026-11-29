@@ -33,17 +33,48 @@ class LocalReceipts extends Table {
   TextColumn get operationId => text().unique()();
   TextColumn get snapshot => text()();
   TextColumn get payload => text()();
+  BoolColumn get needsReview => boolean().withDefault(const Constant(false))();
+  IntColumn get failureStatus => integer().nullable()();
+  BoolColumn get retryable => boolean().withDefault(const Constant(true))();
 
   @override
   Set<Column> get primaryKey => {ownerScope, orderId};
 }
 
-@DriftDatabase(tables: [CachedOrders, ReceiptDrafts, LocalReceipts])
+class SyncedReceipts extends Table {
+  TextColumn get operationId => text()();
+  TextColumn get ownerScope => text()();
+  TextColumn get snapshot => text()();
+  TextColumn get payload => text()();
+  TextColumn get acknowledgment => text()();
+
+  @override
+  Set<Column> get primaryKey => {operationId};
+}
+
+class ReceivingCursors extends Table {
+  TextColumn get scope => text()();
+  IntColumn get position => integer()();
+  DateTimeColumn get checkedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {scope};
+}
+
+@DriftDatabase(
+  tables: [
+    CachedOrders,
+    ReceiptDrafts,
+    LocalReceipts,
+    SyncedReceipts,
+    ReceivingCursors,
+  ],
+)
 class WorkerDatabase extends _$WorkerDatabase {
   WorkerDatabase(super.executor);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -51,6 +82,16 @@ class WorkerDatabase extends _$WorkerDatabase {
       if (from < 2) {
         await migrator.addColumn(receiptDrafts, receiptDrafts.lineDetails);
         await migrator.createTable(localReceipts);
+      }
+      if (from == 2) {
+        await migrator.addColumn(localReceipts, localReceipts.needsReview);
+        await migrator.addColumn(localReceipts, localReceipts.failureStatus);
+        await migrator.addColumn(localReceipts, localReceipts.retryable);
+        await customStatement('UPDATE local_receipts SET needs_review = 1');
+      }
+      if (from < 3) {
+        await migrator.createTable(syncedReceipts);
+        await migrator.createTable(receivingCursors);
       }
     }),
   );

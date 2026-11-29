@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../api/worker_order.dart';
+import '../api/receipt_sync.dart';
 import 'receiving_receipt.dart';
 import 'worker_database.dart';
 
@@ -73,6 +74,135 @@ class ReceivingStore {
       });
     });
   }
+
+  Future<List<LocalReceipt>> pendingReceipts(String ownerScope) async =>
+      (await (_database.select(
+            _database.localReceipts,
+          )..where((row) => row.ownerScope.equals(ownerScope))).get())
+          .map(_decodeReceipt)
+          .toList();
+
+  Future<List<LocalReceipt>> receiptHistory(String ownerScope) =>
+      _database.transaction(() async {
+        final rows = await (_database.select(
+          _database.syncedReceipts,
+        )..where((row) => row.ownerScope.equals(ownerScope))).get();
+        final receipts = [
+          ...await pendingReceipts(ownerScope),
+          for (final row in rows)
+            LocalReceipt(
+              _decodeOrder(row.snapshot),
+              jsonDecode(row.payload) as Map<String, Object?>,
+              acknowledgment: ReceiptAcknowledgment.fromJson(
+                jsonDecode(row.acknowledgment) as Map<String, Object?>,
+              ),
+            ),
+        ];
+        receipts.sort(
+          (a, b) => (b.payload['receivedAt'] as String).compareTo(
+            a.payload['receivedAt'] as String,
+          ),
+        );
+        return receipts;
+      });
+
+  Future<void> approveReceipt(
+    String owner,
+    String operationId,
+    bool Function() active,
+  ) async {
+    if (!active()) return;
+    await (_database.update(_database.localReceipts)..where(
+          (row) =>
+              row.ownerScope.equals(owner) &
+              row.operationId.equals(operationId),
+        ))
+        .write(const LocalReceiptsCompanion(needsReview: Value(false)));
+  }
+
+  Future<void> failReceipt(
+    String owner,
+    String operationId,
+    int status,
+    bool retryable,
+    bool Function() active,
+  ) async {
+    if (!active()) return;
+    await (_database.update(_database.localReceipts)..where(
+          (row) =>
+              row.ownerScope.equals(owner) &
+              row.operationId.equals(operationId),
+        ))
+        .write(
+          LocalReceiptsCompanion(
+            failureStatus: Value(status),
+            retryable: Value(retryable),
+          ),
+        );
+  }
+
+  Future<void> acceptReceipt(
+    String scope,
+    String owner,
+    String operationId,
+    ReceiptAcknowledgment acknowledgment,
+    bool Function() active,
+  ) => _database.transaction(() async {
+    if (!active()) return;
+    final row =
+        await (_database.select(_database.localReceipts)..where(
+              (row) =>
+                  row.ownerScope.equals(owner) &
+                  row.operationId.equals(operationId),
+            ))
+            .getSingleOrNull();
+    if (row == null || !active()) return;
+    await _database
+        .into(_database.syncedReceipts)
+        .insert(
+          SyncedReceiptsCompanion.insert(
+            operationId: row.operationId,
+            ownerScope: row.ownerScope,
+            snapshot: row.snapshot,
+            payload: row.payload,
+            acknowledgment: jsonEncode(acknowledgment.toJson()),
+          ),
+        );
+    // A cached quantity from before acceptance must not start another receipt.
+    await (_database.delete(_database.cachedOrders)..where(
+          (cache) =>
+              cache.scope.equals(scope) & cache.orderId.equals(row.orderId),
+        ))
+        .go();
+    await (_database.delete(
+      _database.localReceipts,
+    )..where((pending) => pending.operationId.equals(operationId))).go();
+  });
+
+  Future<ReceivingCursor?> readCursor(String scope) => (_database.select(
+    _database.receivingCursors,
+  )..where((row) => row.scope.equals(scope))).getSingleOrNull();
+
+  Future<void> applyChangePage(
+    String scope,
+    String cursorScope,
+    int position,
+    List<WorkerOrder>? orders,
+    bool Function() active,
+  ) => _database.transaction(() async {
+    if (!active()) return;
+    if (orders != null) await replaceQueue(scope, orders, active);
+    if (!active()) return;
+    await _database
+        .into(_database.receivingCursors)
+        .insertOnConflictUpdate(
+          ReceivingCursorsCompanion.insert(
+            scope: cursorScope,
+            position: position,
+            checkedAt: DateTime.now().toUtc(),
+          ),
+        );
+  });
 
   Future<ReceiptDraft?> saveCartons(
     String scope,
@@ -256,5 +386,8 @@ class ReceivingStore {
   LocalReceipt _decodeReceipt(LocalReceiptRow row) => LocalReceipt(
     _decodeOrder(row.snapshot),
     jsonDecode(row.payload) as Map<String, Object?>,
+    needsReview: row.needsReview,
+    failureStatus: row.failureStatus,
+    retryable: row.retryable,
   );
 }

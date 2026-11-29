@@ -102,5 +102,21 @@
   "backToReceiving": "返回收货",
   "receiptSaveFailed": "无法在设备上确认收货单，请重试。",
   "cartonSizeValue": "{length} × {width} × {height} 厘米",
-  "weightValue": "{value} 千克"
+  "weightValue": "{value} 千克",
+  "receiptsTitle": "收货单",
+  "noReceiptSyncItems": "已确认的收货单将显示在这里。",
+  "syncNow": "立即同步",
+  "retrySync": "重试同步",
+  "localReceiptSynced": "收货单已同步",
+  "localReceiptFailed": "收货单未同步",
+  "officialReceiptNumber": "收货单编号",
+  "receiptStockUpdated": "库存已更新。",
+  "receiptRetryHelp": "收货单仍保存在此设备上。",
+  "receiptOfficeReview": "再次登记到货前，请联系办公室核对这张收货单。",
+  "receiptReviewBeforeSync": "同步前核对",
+  "receiptReviewSyncAction": "核对并同步",
+  "receiptReviewSyncPrompt": "发送前请确认办公室尚未登记这批到货。",
+  "receiptLastSync": "上次同步时间 {time}",
+  "receiptOfficeFindings": "请办公室核对收货差异。",
+  "openReceiptSync": "查看收货同步状态"
 }
