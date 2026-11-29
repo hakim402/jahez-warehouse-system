@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../../../api/worker_order.dart';
 import '../../../../api/receipt_evidence.dart';
@@ -7,6 +6,7 @@ import '../../../../app/worker_theme.dart';
 import '../../../../l10n/generated/worker_strings.dart';
 import '../../../../offline/receiving_receipt.dart';
 import '../../../../offline/receipt_sync_controller.dart';
+import '../../../../shared/widgets/carton_quantity_dialog.dart';
 import 'receipt_measurements_screen.dart';
 import 'receipt_summary.dart';
 import 'receipt_status_panel.dart';
@@ -162,8 +162,10 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
   Future<void> _edit(WorkerOrderLine line, int cartons) async {
     final updated = await showDialog<int>(
       context: context,
-      builder: (_) =>
-          _CartonDialog(initial: cartons, maximum: line.maximumReceiptCartons),
+      builder: (_) => CartonQuantityDialog(
+        initial: cartons,
+        maximum: line.maximumReceiptCartons,
+      ),
     );
     if (mounted && updated != null) await _save(line, updated);
   }
@@ -241,7 +243,7 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
                 onPressed: _saving ? null : () => _edit(line, cartons),
                 child: Semantics(
                   label: strings.editCartons,
-                  child: Text(receiptNumber(context, cartons)),
+                  child: Text(workerNumber(context, cartons)),
                 ),
               ),
             ),
@@ -396,68 +398,6 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
                 }),
           child: Text(strings.editItems),
         ),
-      ],
-    );
-  }
-}
-
-class _CartonDialog extends StatefulWidget {
-  const _CartonDialog({required this.initial, required this.maximum});
-  final int initial;
-  final int maximum;
-
-  @override
-  State<_CartonDialog> createState() => _CartonDialogState();
-}
-
-class _CartonDialogState extends State<_CartonDialog> {
-  final _form = GlobalKey<FormState>();
-  late final TextEditingController _value = TextEditingController(
-    text: '${widget.initial}',
-  );
-
-  int? _parse() {
-    final digits = asciiReceivingDigits(_value.text.trim());
-    final value = RegExp(r'^[0-9]+$').hasMatch(digits)
-        ? int.tryParse(digits)
-        : null;
-    return value != null && value <= widget.maximum ? value : null;
-  }
-
-  void _submit() {
-    if (_form.currentState!.validate()) Navigator.pop(context, _parse());
-  }
-
-  @override
-  void dispose() {
-    _value.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final strings = WorkerStrings.of(context);
-    return AlertDialog(
-      title: Text(strings.editCartons),
-      content: Form(
-        key: _form,
-        child: TextFormField(
-          controller: _value,
-          autofocus: true,
-          inputFormatters: [LengthLimitingTextInputFormatter(10)],
-          keyboardType: TextInputType.number,
-          onFieldSubmitted: (_) => _submit(),
-          validator: (_) => _parse() == null
-              ? strings.wholeCartons(receiptNumber(context, widget.maximum))
-              : null,
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(strings.cancel),
-        ),
-        FilledButton(onPressed: _submit, child: Text(strings.save)),
       ],
     );
   }

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../../api/dispatch.dart';
 import '../../api/worker_api.dart';
 import '../../api/receipt_sync.dart';
 import '../../api/receipt_evidence.dart';
@@ -267,37 +268,48 @@ class SessionController extends ChangeNotifier {
   }
 
   Future<List<WorkerOrder>> fetchReceivingQueue(String scope) =>
-      _receivingRequest(
+      _warehouseRequest(
         scope,
         (token) => _api.getReceivingQueue(config.warehouseId, token),
       );
 
+  Future<List<WorkerStock>> fetchStock(String scope) => _warehouseRequest(
+    scope,
+    (token) => _api.getStock(config.warehouseId, token),
+  );
+
+  Future<DispatchPacking> confirmDispatch(
+    String scope,
+    Map<String, Object?> payload,
+  ) =>
+      _warehouseRequest(scope, (token) => _api.confirmDispatch(payload, token));
+
   Future<ReceiptPushResult> pushReceipt(
     String scope,
     Map<String, Object?> payload,
-  ) => _receivingRequest(scope, (token) => _api.pushReceipt(payload, token));
+  ) => _warehouseRequest(scope, (token) => _api.pushReceipt(payload, token));
 
   Future<ReceivingChangePage> pullReceiving(String scope, int cursor) =>
-      _receivingRequest(
+      _warehouseRequest(
         scope,
         (token) => _api.pullReceiving(config.warehouseId, cursor, token),
       );
 
   Future<ReceiptAcknowledgment> fetchReceipt(String scope, String receiptId) =>
-      _receivingRequest(
+      _warehouseRequest(
         scope,
         (token) => _api.getReceipt(receiptId, token),
         revokeWarehouse: false,
       );
 
   Future<String> uploadReceiptPhoto(String scope, EvidenceUpload photo) =>
-      _receivingRequest(
+      _warehouseRequest(
         scope,
         (token) => _api.uploadReceiptPhoto(config.warehouseId, photo, token),
         revokeWarehouse: false,
       );
 
-  Future<T> _receivingRequest<T>(
+  Future<T> _warehouseRequest<T>(
     String scope,
     Future<T> Function(String) fetch, {
     bool revokeWarehouse = true,

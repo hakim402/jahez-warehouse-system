@@ -85,6 +85,26 @@ class ReceiptPhotoBytes extends Table {
   Set<Column> get primaryKey => {photoId};
 }
 
+class DispatchStocks extends Table {
+  TextColumn get scope => text()();
+  TextColumn get snapshot => text()();
+
+  @override
+  Set<Column> get primaryKey => {scope};
+}
+
+@DataClassName('DispatchDraftRow')
+class DispatchDrafts extends Table {
+  TextColumn get ownerScope => text()();
+  TextColumn get snapshot => text()();
+  TextColumn get operationId => text().nullable()();
+  TextColumn get request => text().nullable()();
+  TextColumn get acknowledgment => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {ownerScope};
+}
+
 @DriftDatabase(
   tables: [
     CachedOrders,
@@ -94,13 +114,15 @@ class ReceiptPhotoBytes extends Table {
     ReceivingCursors,
     ReceiptPhotos,
     ReceiptPhotoBytes,
+    DispatchStocks,
+    DispatchDrafts,
   ],
 )
 class WorkerDatabase extends _$WorkerDatabase {
   WorkerDatabase(super.executor);
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -122,6 +144,10 @@ class WorkerDatabase extends _$WorkerDatabase {
       if (from < 4) {
         await migrator.createTable(receiptPhotos);
         await migrator.createTable(receiptPhotoBytes);
+      }
+      if (from < 5) {
+        await migrator.createTable(dispatchStocks);
+        await migrator.createTable(dispatchDrafts);
       }
     }),
   );

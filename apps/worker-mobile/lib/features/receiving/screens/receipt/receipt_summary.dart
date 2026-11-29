@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../app/worker_theme.dart';
 import '../../../../l10n/generated/worker_strings.dart';
 import '../../../../offline/receiving_receipt.dart';
-import 'receipt_measurements_screen.dart';
+import '../../../../shared/widgets/carton_quantity_dialog.dart';
 
 class ReceivingStage extends StatelessWidget {
   const ReceivingStage(this.step, {super.key});
@@ -111,7 +111,7 @@ class ReceiptSummary extends StatelessWidget {
       children: [
         Expanded(child: Text(label)),
         const SizedBox(width: 12),
-        Text(receiptNumber(context, value)),
+        Text(workerNumber(context, value)),
       ],
     ),
   );
@@ -124,15 +124,15 @@ class ReceiptSummary extends StatelessWidget {
       if (cbm != null) ...[
         Text(
           strings.cartonSizeValue(
-            receiptNumber(context, measurements.lengthCm!),
-            receiptNumber(context, measurements.widthCm!),
-            receiptNumber(context, measurements.heightCm!),
+            workerNumber(context, measurements.lengthCm!),
+            workerNumber(context, measurements.widthCm!),
+            workerNumber(context, measurements.heightCm!),
           ),
         ),
-        Text(strings.cbmValue(receiptNumber(context, cbm))),
+        Text(strings.cbmValue(workerNumber(context, cbm))),
       ],
       if (measurements.weightKg case final weight?)
-        Text(strings.weightValue(receiptNumber(context, weight))),
+        Text(strings.weightValue(workerNumber(context, weight))),
     ];
   }
 }

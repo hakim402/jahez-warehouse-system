@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 
 import '../../../../l10n/generated/worker_strings.dart';
+import '../../../../shared/widgets/carton_quantity_dialog.dart';
 import '../../../../offline/receiving_receipt.dart';
 
 class ReceiptMeasurementsScreen extends StatefulWidget {
@@ -34,7 +35,7 @@ class _ReceiptMeasurementsScreenState extends State<ReceiptMeasurementsScreen> {
   );
 
   double? _parse(TextEditingController controller, int scale) {
-    final value = asciiReceivingDigits(
+    final value = asciiWorkerDigits(
       controller.text.trim(),
     ).replaceAll(',', '.').replaceAll('٫', '.').replaceAll('．', '.');
     final pattern = RegExp('^[0-9]+(?:[.][0-9]{1,$scale})?\$');
@@ -125,7 +126,7 @@ class _ReceiptMeasurementsScreenState extends State<ReceiptMeasurementsScreen> {
                     trailing: Text(
                       cbm == null
                           ? '–'
-                          : strings.cbmValue(receiptNumber(context, cbm)),
+                          : strings.cbmValue(workerNumber(context, cbm)),
                     ),
                   ),
                   if (_error case final error?)
@@ -170,19 +171,3 @@ class _ReceiptMeasurementsScreenState extends State<ReceiptMeasurementsScreen> {
     },
   );
 }
-
-String receiptNumber(BuildContext context, num value) => NumberFormat(
-  '0.######',
-  Localizations.localeOf(context).toString(),
-).format(value);
-
-String asciiReceivingDigits(String value) =>
-    value.replaceAllMapped(RegExp('[٠-٩۰-۹０-９]'), (match) {
-      final point = match[0]!.codeUnitAt(0);
-      final zero = point >= 0xff10
-          ? 0xff10
-          : point >= 0x06f0
-          ? 0x06f0
-          : 0x0660;
-      return '${point - zero}';
-    });

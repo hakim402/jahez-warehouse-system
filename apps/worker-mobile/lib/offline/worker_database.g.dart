@@ -2775,6 +2775,607 @@ class ReceiptPhotoBytesCompanion extends UpdateCompanion<ReceiptPhotoByte> {
   }
 }
 
+class $DispatchStocksTable extends DispatchStocks
+    with TableInfo<$DispatchStocksTable, DispatchStock> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $DispatchStocksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _scopeMeta = const VerificationMeta('scope');
+  @override
+  late final GeneratedColumn<String> scope = GeneratedColumn<String>(
+    'scope',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _snapshotMeta = const VerificationMeta(
+    'snapshot',
+  );
+  @override
+  late final GeneratedColumn<String> snapshot = GeneratedColumn<String>(
+    'snapshot',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [scope, snapshot];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'dispatch_stocks';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<DispatchStock> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('scope')) {
+      context.handle(
+        _scopeMeta,
+        scope.isAcceptableOrUnknown(data['scope']!, _scopeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_scopeMeta);
+    }
+    if (data.containsKey('snapshot')) {
+      context.handle(
+        _snapshotMeta,
+        snapshot.isAcceptableOrUnknown(data['snapshot']!, _snapshotMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_snapshotMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {scope};
+  @override
+  DispatchStock map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return DispatchStock(
+      scope: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}scope'],
+      )!,
+      snapshot: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}snapshot'],
+      )!,
+    );
+  }
+
+  @override
+  $DispatchStocksTable createAlias(String alias) {
+    return $DispatchStocksTable(attachedDatabase, alias);
+  }
+}
+
+class DispatchStock extends DataClass implements Insertable<DispatchStock> {
+  final String scope;
+  final String snapshot;
+  const DispatchStock({required this.scope, required this.snapshot});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['scope'] = Variable<String>(scope);
+    map['snapshot'] = Variable<String>(snapshot);
+    return map;
+  }
+
+  DispatchStocksCompanion toCompanion(bool nullToAbsent) {
+    return DispatchStocksCompanion(
+      scope: Value(scope),
+      snapshot: Value(snapshot),
+    );
+  }
+
+  factory DispatchStock.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return DispatchStock(
+      scope: serializer.fromJson<String>(json['scope']),
+      snapshot: serializer.fromJson<String>(json['snapshot']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'scope': serializer.toJson<String>(scope),
+      'snapshot': serializer.toJson<String>(snapshot),
+    };
+  }
+
+  DispatchStock copyWith({String? scope, String? snapshot}) => DispatchStock(
+    scope: scope ?? this.scope,
+    snapshot: snapshot ?? this.snapshot,
+  );
+  DispatchStock copyWithCompanion(DispatchStocksCompanion data) {
+    return DispatchStock(
+      scope: data.scope.present ? data.scope.value : this.scope,
+      snapshot: data.snapshot.present ? data.snapshot.value : this.snapshot,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DispatchStock(')
+          ..write('scope: $scope, ')
+          ..write('snapshot: $snapshot')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(scope, snapshot);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is DispatchStock &&
+          other.scope == this.scope &&
+          other.snapshot == this.snapshot);
+}
+
+class DispatchStocksCompanion extends UpdateCompanion<DispatchStock> {
+  final Value<String> scope;
+  final Value<String> snapshot;
+  final Value<int> rowid;
+  const DispatchStocksCompanion({
+    this.scope = const Value.absent(),
+    this.snapshot = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  DispatchStocksCompanion.insert({
+    required String scope,
+    required String snapshot,
+    this.rowid = const Value.absent(),
+  }) : scope = Value(scope),
+       snapshot = Value(snapshot);
+  static Insertable<DispatchStock> custom({
+    Expression<String>? scope,
+    Expression<String>? snapshot,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (scope != null) 'scope': scope,
+      if (snapshot != null) 'snapshot': snapshot,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  DispatchStocksCompanion copyWith({
+    Value<String>? scope,
+    Value<String>? snapshot,
+    Value<int>? rowid,
+  }) {
+    return DispatchStocksCompanion(
+      scope: scope ?? this.scope,
+      snapshot: snapshot ?? this.snapshot,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (scope.present) {
+      map['scope'] = Variable<String>(scope.value);
+    }
+    if (snapshot.present) {
+      map['snapshot'] = Variable<String>(snapshot.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DispatchStocksCompanion(')
+          ..write('scope: $scope, ')
+          ..write('snapshot: $snapshot, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $DispatchDraftsTable extends DispatchDrafts
+    with TableInfo<$DispatchDraftsTable, DispatchDraftRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $DispatchDraftsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _ownerScopeMeta = const VerificationMeta(
+    'ownerScope',
+  );
+  @override
+  late final GeneratedColumn<String> ownerScope = GeneratedColumn<String>(
+    'owner_scope',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _snapshotMeta = const VerificationMeta(
+    'snapshot',
+  );
+  @override
+  late final GeneratedColumn<String> snapshot = GeneratedColumn<String>(
+    'snapshot',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _operationIdMeta = const VerificationMeta(
+    'operationId',
+  );
+  @override
+  late final GeneratedColumn<String> operationId = GeneratedColumn<String>(
+    'operation_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _requestMeta = const VerificationMeta(
+    'request',
+  );
+  @override
+  late final GeneratedColumn<String> request = GeneratedColumn<String>(
+    'request',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _acknowledgmentMeta = const VerificationMeta(
+    'acknowledgment',
+  );
+  @override
+  late final GeneratedColumn<String> acknowledgment = GeneratedColumn<String>(
+    'acknowledgment',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    ownerScope,
+    snapshot,
+    operationId,
+    request,
+    acknowledgment,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'dispatch_drafts';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<DispatchDraftRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('owner_scope')) {
+      context.handle(
+        _ownerScopeMeta,
+        ownerScope.isAcceptableOrUnknown(data['owner_scope']!, _ownerScopeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_ownerScopeMeta);
+    }
+    if (data.containsKey('snapshot')) {
+      context.handle(
+        _snapshotMeta,
+        snapshot.isAcceptableOrUnknown(data['snapshot']!, _snapshotMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_snapshotMeta);
+    }
+    if (data.containsKey('operation_id')) {
+      context.handle(
+        _operationIdMeta,
+        operationId.isAcceptableOrUnknown(
+          data['operation_id']!,
+          _operationIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('request')) {
+      context.handle(
+        _requestMeta,
+        request.isAcceptableOrUnknown(data['request']!, _requestMeta),
+      );
+    }
+    if (data.containsKey('acknowledgment')) {
+      context.handle(
+        _acknowledgmentMeta,
+        acknowledgment.isAcceptableOrUnknown(
+          data['acknowledgment']!,
+          _acknowledgmentMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {ownerScope};
+  @override
+  DispatchDraftRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return DispatchDraftRow(
+      ownerScope: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_scope'],
+      )!,
+      snapshot: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}snapshot'],
+      )!,
+      operationId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}operation_id'],
+      ),
+      request: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}request'],
+      ),
+      acknowledgment: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}acknowledgment'],
+      ),
+    );
+  }
+
+  @override
+  $DispatchDraftsTable createAlias(String alias) {
+    return $DispatchDraftsTable(attachedDatabase, alias);
+  }
+}
+
+class DispatchDraftRow extends DataClass
+    implements Insertable<DispatchDraftRow> {
+  final String ownerScope;
+  final String snapshot;
+  final String? operationId;
+  final String? request;
+  final String? acknowledgment;
+  const DispatchDraftRow({
+    required this.ownerScope,
+    required this.snapshot,
+    this.operationId,
+    this.request,
+    this.acknowledgment,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['owner_scope'] = Variable<String>(ownerScope);
+    map['snapshot'] = Variable<String>(snapshot);
+    if (!nullToAbsent || operationId != null) {
+      map['operation_id'] = Variable<String>(operationId);
+    }
+    if (!nullToAbsent || request != null) {
+      map['request'] = Variable<String>(request);
+    }
+    if (!nullToAbsent || acknowledgment != null) {
+      map['acknowledgment'] = Variable<String>(acknowledgment);
+    }
+    return map;
+  }
+
+  DispatchDraftsCompanion toCompanion(bool nullToAbsent) {
+    return DispatchDraftsCompanion(
+      ownerScope: Value(ownerScope),
+      snapshot: Value(snapshot),
+      operationId: operationId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(operationId),
+      request: request == null && nullToAbsent
+          ? const Value.absent()
+          : Value(request),
+      acknowledgment: acknowledgment == null && nullToAbsent
+          ? const Value.absent()
+          : Value(acknowledgment),
+    );
+  }
+
+  factory DispatchDraftRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return DispatchDraftRow(
+      ownerScope: serializer.fromJson<String>(json['ownerScope']),
+      snapshot: serializer.fromJson<String>(json['snapshot']),
+      operationId: serializer.fromJson<String?>(json['operationId']),
+      request: serializer.fromJson<String?>(json['request']),
+      acknowledgment: serializer.fromJson<String?>(json['acknowledgment']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'ownerScope': serializer.toJson<String>(ownerScope),
+      'snapshot': serializer.toJson<String>(snapshot),
+      'operationId': serializer.toJson<String?>(operationId),
+      'request': serializer.toJson<String?>(request),
+      'acknowledgment': serializer.toJson<String?>(acknowledgment),
+    };
+  }
+
+  DispatchDraftRow copyWith({
+    String? ownerScope,
+    String? snapshot,
+    Value<String?> operationId = const Value.absent(),
+    Value<String?> request = const Value.absent(),
+    Value<String?> acknowledgment = const Value.absent(),
+  }) => DispatchDraftRow(
+    ownerScope: ownerScope ?? this.ownerScope,
+    snapshot: snapshot ?? this.snapshot,
+    operationId: operationId.present ? operationId.value : this.operationId,
+    request: request.present ? request.value : this.request,
+    acknowledgment: acknowledgment.present
+        ? acknowledgment.value
+        : this.acknowledgment,
+  );
+  DispatchDraftRow copyWithCompanion(DispatchDraftsCompanion data) {
+    return DispatchDraftRow(
+      ownerScope: data.ownerScope.present
+          ? data.ownerScope.value
+          : this.ownerScope,
+      snapshot: data.snapshot.present ? data.snapshot.value : this.snapshot,
+      operationId: data.operationId.present
+          ? data.operationId.value
+          : this.operationId,
+      request: data.request.present ? data.request.value : this.request,
+      acknowledgment: data.acknowledgment.present
+          ? data.acknowledgment.value
+          : this.acknowledgment,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DispatchDraftRow(')
+          ..write('ownerScope: $ownerScope, ')
+          ..write('snapshot: $snapshot, ')
+          ..write('operationId: $operationId, ')
+          ..write('request: $request, ')
+          ..write('acknowledgment: $acknowledgment')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(ownerScope, snapshot, operationId, request, acknowledgment);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is DispatchDraftRow &&
+          other.ownerScope == this.ownerScope &&
+          other.snapshot == this.snapshot &&
+          other.operationId == this.operationId &&
+          other.request == this.request &&
+          other.acknowledgment == this.acknowledgment);
+}
+
+class DispatchDraftsCompanion extends UpdateCompanion<DispatchDraftRow> {
+  final Value<String> ownerScope;
+  final Value<String> snapshot;
+  final Value<String?> operationId;
+  final Value<String?> request;
+  final Value<String?> acknowledgment;
+  final Value<int> rowid;
+  const DispatchDraftsCompanion({
+    this.ownerScope = const Value.absent(),
+    this.snapshot = const Value.absent(),
+    this.operationId = const Value.absent(),
+    this.request = const Value.absent(),
+    this.acknowledgment = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  DispatchDraftsCompanion.insert({
+    required String ownerScope,
+    required String snapshot,
+    this.operationId = const Value.absent(),
+    this.request = const Value.absent(),
+    this.acknowledgment = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : ownerScope = Value(ownerScope),
+       snapshot = Value(snapshot);
+  static Insertable<DispatchDraftRow> custom({
+    Expression<String>? ownerScope,
+    Expression<String>? snapshot,
+    Expression<String>? operationId,
+    Expression<String>? request,
+    Expression<String>? acknowledgment,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (ownerScope != null) 'owner_scope': ownerScope,
+      if (snapshot != null) 'snapshot': snapshot,
+      if (operationId != null) 'operation_id': operationId,
+      if (request != null) 'request': request,
+      if (acknowledgment != null) 'acknowledgment': acknowledgment,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  DispatchDraftsCompanion copyWith({
+    Value<String>? ownerScope,
+    Value<String>? snapshot,
+    Value<String?>? operationId,
+    Value<String?>? request,
+    Value<String?>? acknowledgment,
+    Value<int>? rowid,
+  }) {
+    return DispatchDraftsCompanion(
+      ownerScope: ownerScope ?? this.ownerScope,
+      snapshot: snapshot ?? this.snapshot,
+      operationId: operationId ?? this.operationId,
+      request: request ?? this.request,
+      acknowledgment: acknowledgment ?? this.acknowledgment,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (ownerScope.present) {
+      map['owner_scope'] = Variable<String>(ownerScope.value);
+    }
+    if (snapshot.present) {
+      map['snapshot'] = Variable<String>(snapshot.value);
+    }
+    if (operationId.present) {
+      map['operation_id'] = Variable<String>(operationId.value);
+    }
+    if (request.present) {
+      map['request'] = Variable<String>(request.value);
+    }
+    if (acknowledgment.present) {
+      map['acknowledgment'] = Variable<String>(acknowledgment.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DispatchDraftsCompanion(')
+          ..write('ownerScope: $ownerScope, ')
+          ..write('snapshot: $snapshot, ')
+          ..write('operationId: $operationId, ')
+          ..write('request: $request, ')
+          ..write('acknowledgment: $acknowledgment, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$WorkerDatabase extends GeneratedDatabase {
   _$WorkerDatabase(QueryExecutor e) : super(e);
   $WorkerDatabaseManager get managers => $WorkerDatabaseManager(this);
@@ -2788,6 +3389,8 @@ abstract class _$WorkerDatabase extends GeneratedDatabase {
   late final $ReceiptPhotosTable receiptPhotos = $ReceiptPhotosTable(this);
   late final $ReceiptPhotoBytesTable receiptPhotoBytes =
       $ReceiptPhotoBytesTable(this);
+  late final $DispatchStocksTable dispatchStocks = $DispatchStocksTable(this);
+  late final $DispatchDraftsTable dispatchDrafts = $DispatchDraftsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -2800,6 +3403,8 @@ abstract class _$WorkerDatabase extends GeneratedDatabase {
     receivingCursors,
     receiptPhotos,
     receiptPhotoBytes,
+    dispatchStocks,
+    dispatchDrafts,
   ];
 }
 
@@ -4398,6 +5003,389 @@ typedef $$ReceiptPhotoBytesTableProcessedTableManager =
       ReceiptPhotoByte,
       PrefetchHooks Function()
     >;
+typedef $$DispatchStocksTableCreateCompanionBuilder =
+    DispatchStocksCompanion Function({
+      required String scope,
+      required String snapshot,
+      Value<int> rowid,
+    });
+typedef $$DispatchStocksTableUpdateCompanionBuilder =
+    DispatchStocksCompanion Function({
+      Value<String> scope,
+      Value<String> snapshot,
+      Value<int> rowid,
+    });
+
+class $$DispatchStocksTableFilterComposer
+    extends Composer<_$WorkerDatabase, $DispatchStocksTable> {
+  $$DispatchStocksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get scope => $composableBuilder(
+    column: $table.scope,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get snapshot => $composableBuilder(
+    column: $table.snapshot,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$DispatchStocksTableOrderingComposer
+    extends Composer<_$WorkerDatabase, $DispatchStocksTable> {
+  $$DispatchStocksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get scope => $composableBuilder(
+    column: $table.scope,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get snapshot => $composableBuilder(
+    column: $table.snapshot,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$DispatchStocksTableAnnotationComposer
+    extends Composer<_$WorkerDatabase, $DispatchStocksTable> {
+  $$DispatchStocksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get scope =>
+      $composableBuilder(column: $table.scope, builder: (column) => column);
+
+  GeneratedColumn<String> get snapshot =>
+      $composableBuilder(column: $table.snapshot, builder: (column) => column);
+}
+
+class $$DispatchStocksTableTableManager
+    extends
+        RootTableManager<
+          _$WorkerDatabase,
+          $DispatchStocksTable,
+          DispatchStock,
+          $$DispatchStocksTableFilterComposer,
+          $$DispatchStocksTableOrderingComposer,
+          $$DispatchStocksTableAnnotationComposer,
+          $$DispatchStocksTableCreateCompanionBuilder,
+          $$DispatchStocksTableUpdateCompanionBuilder,
+          (
+            DispatchStock,
+            BaseReferences<
+              _$WorkerDatabase,
+              $DispatchStocksTable,
+              DispatchStock
+            >,
+          ),
+          DispatchStock,
+          PrefetchHooks Function()
+        > {
+  $$DispatchStocksTableTableManager(
+    _$WorkerDatabase db,
+    $DispatchStocksTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$DispatchStocksTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$DispatchStocksTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$DispatchStocksTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> scope = const Value.absent(),
+                Value<String> snapshot = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => DispatchStocksCompanion(
+                scope: scope,
+                snapshot: snapshot,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String scope,
+                required String snapshot,
+                Value<int> rowid = const Value.absent(),
+              }) => DispatchStocksCompanion.insert(
+                scope: scope,
+                snapshot: snapshot,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$DispatchStocksTable, DispatchStock>(table),
+                  BaseReferences<
+                    _$WorkerDatabase,
+                    $DispatchStocksTable,
+                    DispatchStock
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$DispatchStocksTableProcessedTableManager =
+    ProcessedTableManager<
+      _$WorkerDatabase,
+      $DispatchStocksTable,
+      DispatchStock,
+      $$DispatchStocksTableFilterComposer,
+      $$DispatchStocksTableOrderingComposer,
+      $$DispatchStocksTableAnnotationComposer,
+      $$DispatchStocksTableCreateCompanionBuilder,
+      $$DispatchStocksTableUpdateCompanionBuilder,
+      (
+        DispatchStock,
+        BaseReferences<_$WorkerDatabase, $DispatchStocksTable, DispatchStock>,
+      ),
+      DispatchStock,
+      PrefetchHooks Function()
+    >;
+typedef $$DispatchDraftsTableCreateCompanionBuilder =
+    DispatchDraftsCompanion Function({
+      required String ownerScope,
+      required String snapshot,
+      Value<String?> operationId,
+      Value<String?> request,
+      Value<String?> acknowledgment,
+      Value<int> rowid,
+    });
+typedef $$DispatchDraftsTableUpdateCompanionBuilder =
+    DispatchDraftsCompanion Function({
+      Value<String> ownerScope,
+      Value<String> snapshot,
+      Value<String?> operationId,
+      Value<String?> request,
+      Value<String?> acknowledgment,
+      Value<int> rowid,
+    });
+
+class $$DispatchDraftsTableFilterComposer
+    extends Composer<_$WorkerDatabase, $DispatchDraftsTable> {
+  $$DispatchDraftsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get ownerScope => $composableBuilder(
+    column: $table.ownerScope,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get snapshot => $composableBuilder(
+    column: $table.snapshot,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get operationId => $composableBuilder(
+    column: $table.operationId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get request => $composableBuilder(
+    column: $table.request,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get acknowledgment => $composableBuilder(
+    column: $table.acknowledgment,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$DispatchDraftsTableOrderingComposer
+    extends Composer<_$WorkerDatabase, $DispatchDraftsTable> {
+  $$DispatchDraftsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get ownerScope => $composableBuilder(
+    column: $table.ownerScope,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get snapshot => $composableBuilder(
+    column: $table.snapshot,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get operationId => $composableBuilder(
+    column: $table.operationId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get request => $composableBuilder(
+    column: $table.request,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get acknowledgment => $composableBuilder(
+    column: $table.acknowledgment,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$DispatchDraftsTableAnnotationComposer
+    extends Composer<_$WorkerDatabase, $DispatchDraftsTable> {
+  $$DispatchDraftsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get ownerScope => $composableBuilder(
+    column: $table.ownerScope,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get snapshot =>
+      $composableBuilder(column: $table.snapshot, builder: (column) => column);
+
+  GeneratedColumn<String> get operationId => $composableBuilder(
+    column: $table.operationId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get request =>
+      $composableBuilder(column: $table.request, builder: (column) => column);
+
+  GeneratedColumn<String> get acknowledgment => $composableBuilder(
+    column: $table.acknowledgment,
+    builder: (column) => column,
+  );
+}
+
+class $$DispatchDraftsTableTableManager
+    extends
+        RootTableManager<
+          _$WorkerDatabase,
+          $DispatchDraftsTable,
+          DispatchDraftRow,
+          $$DispatchDraftsTableFilterComposer,
+          $$DispatchDraftsTableOrderingComposer,
+          $$DispatchDraftsTableAnnotationComposer,
+          $$DispatchDraftsTableCreateCompanionBuilder,
+          $$DispatchDraftsTableUpdateCompanionBuilder,
+          (
+            DispatchDraftRow,
+            BaseReferences<
+              _$WorkerDatabase,
+              $DispatchDraftsTable,
+              DispatchDraftRow
+            >,
+          ),
+          DispatchDraftRow,
+          PrefetchHooks Function()
+        > {
+  $$DispatchDraftsTableTableManager(
+    _$WorkerDatabase db,
+    $DispatchDraftsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$DispatchDraftsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$DispatchDraftsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$DispatchDraftsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> ownerScope = const Value.absent(),
+                Value<String> snapshot = const Value.absent(),
+                Value<String?> operationId = const Value.absent(),
+                Value<String?> request = const Value.absent(),
+                Value<String?> acknowledgment = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => DispatchDraftsCompanion(
+                ownerScope: ownerScope,
+                snapshot: snapshot,
+                operationId: operationId,
+                request: request,
+                acknowledgment: acknowledgment,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String ownerScope,
+                required String snapshot,
+                Value<String?> operationId = const Value.absent(),
+                Value<String?> request = const Value.absent(),
+                Value<String?> acknowledgment = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => DispatchDraftsCompanion.insert(
+                ownerScope: ownerScope,
+                snapshot: snapshot,
+                operationId: operationId,
+                request: request,
+                acknowledgment: acknowledgment,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$DispatchDraftsTable, DispatchDraftRow>(table),
+                  BaseReferences<
+                    _$WorkerDatabase,
+                    $DispatchDraftsTable,
+                    DispatchDraftRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$DispatchDraftsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$WorkerDatabase,
+      $DispatchDraftsTable,
+      DispatchDraftRow,
+      $$DispatchDraftsTableFilterComposer,
+      $$DispatchDraftsTableOrderingComposer,
+      $$DispatchDraftsTableAnnotationComposer,
+      $$DispatchDraftsTableCreateCompanionBuilder,
+      $$DispatchDraftsTableUpdateCompanionBuilder,
+      (
+        DispatchDraftRow,
+        BaseReferences<
+          _$WorkerDatabase,
+          $DispatchDraftsTable,
+          DispatchDraftRow
+        >,
+      ),
+      DispatchDraftRow,
+      PrefetchHooks Function()
+    >;
 
 class $WorkerDatabaseManager {
   final _$WorkerDatabase _db;
@@ -4416,4 +5404,8 @@ class $WorkerDatabaseManager {
       $$ReceiptPhotosTableTableManager(_db, _db.receiptPhotos);
   $$ReceiptPhotoBytesTableTableManager get receiptPhotoBytes =>
       $$ReceiptPhotoBytesTableTableManager(_db, _db.receiptPhotoBytes);
+  $$DispatchStocksTableTableManager get dispatchStocks =>
+      $$DispatchStocksTableTableManager(_db, _db.dispatchStocks);
+  $$DispatchDraftsTableTableManager get dispatchDrafts =>
+      $$DispatchDraftsTableTableManager(_db, _db.dispatchDrafts);
 }

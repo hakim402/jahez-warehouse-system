@@ -26,9 +26,13 @@ void main() {
       await receiving.replaceQueue('session', [order], () => true);
       await db.close();
       final v3 = sqlite3.open(file.path);
-      v3.execute(
-        'DROP TABLE receipt_photos; DROP TABLE receipt_photo_bytes; PRAGMA user_version=3;',
-      );
+      v3.execute('''
+        DROP TABLE dispatch_drafts;
+        DROP TABLE dispatch_stocks;
+        DROP TABLE receipt_photos;
+        DROP TABLE receipt_photo_bytes;
+        PRAGMA user_version = 3;
+      ''');
       v3.close();
 
       db = WorkerDatabase(NativeDatabase(file));
@@ -131,6 +135,8 @@ void main() {
 
       final v2 = sqlite3.open(file.path);
       v2.execute('''
+      DROP TABLE dispatch_drafts;
+      DROP TABLE dispatch_stocks;
       DROP TABLE synced_receipts;
       DROP TABLE receiving_cursors;
       DROP TABLE receipt_photos;

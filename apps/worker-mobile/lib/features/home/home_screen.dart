@@ -9,11 +9,13 @@ class HomeScreen extends StatelessWidget {
     required this.warehouseName,
     required this.onReceiving,
     required this.onSync,
+    this.onDispatch,
   });
 
   final String warehouseName;
   final VoidCallback onReceiving;
   final VoidCallback onSync;
+  final VoidCallback? onDispatch;
 
   @override
   Widget build(BuildContext context) {
@@ -49,7 +51,10 @@ class HomeScreen extends StatelessWidget {
                   child: _WorkflowCard(
                     icon: Icons.local_shipping_outlined,
                     title: strings.dispatch,
-                    subtitle: strings.comingSoon,
+                    subtitle: onDispatch == null
+                        ? strings.comingSoon
+                        : strings.dispatchFromStock,
+                    onTap: onDispatch,
                   ),
                 ),
               ],

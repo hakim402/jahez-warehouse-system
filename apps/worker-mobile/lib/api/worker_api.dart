@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 
+import 'dispatch.dart';
 import 'receipt_evidence.dart';
 import 'receipt_sync.dart';
 import 'worker_order.dart';
@@ -152,6 +153,51 @@ class WorkerApi {
     await _request('POST', '/auth/logout', accessToken: accessToken);
   }
 
+  Future<List<WorkerStock>> getStock(
+    String warehouseId,
+    String accessToken,
+  ) async {
+    final response = await _request<Map<String, Object?>>(
+      'GET',
+      '/stock',
+      accessToken: accessToken,
+      query: {'warehouseId': warehouseId},
+    );
+    if (response['warehouseId'] != warehouseId) {
+      throw const FormatException('Unexpected stock warehouse');
+    }
+    return (response['balances'] as List)
+        .cast<Map<String, Object?>>()
+        .map(WorkerStock.fromJson)
+        .toList();
+  }
+
+  Future<DispatchPacking> confirmDispatch(
+    Map<String, Object?> payload,
+    String accessToken,
+  ) async => DispatchPacking.fromJson(
+    await _request<Map<String, Object?>>(
+      'POST',
+      '/dispatches',
+      accessToken: accessToken,
+      body: payload,
+      decodeFailure: (status, body) {
+        if (status != 409) return null;
+        try {
+          final json = jsonDecode(body) as Map<String, Object?>;
+          final shortages = json['shortages'];
+          return shortages == null
+              ? null
+              : DispatchShortage.fromJson(shortages);
+        } on FormatException {
+          return null;
+        } on TypeError {
+          return null;
+        }
+      },
+    ),
+  );
+
   Future<ReceiptPushResult> pushReceipt(
     Map<String, Object?> payload,
     String accessToken,
@@ -243,6 +289,7 @@ class WorkerApi {
     Map<String, Object?>? body,
     Map<String, String>? query,
     http.MultipartRequest? multipart,
+    Exception? Function(int status, String body)? decodeFailure,
   }) async {
     final base = _baseUrl;
     if (base == null) throw StateError('Missing API configuration');
@@ -283,6 +330,8 @@ class WorkerApi {
         final status = response.statusCode;
         final text = await utf8.decoder.bind(response).join();
         if (status < 200 || status >= 300) {
+          final failure = decodeFailure?.call(status, text);
+          if (failure != null) throw failure;
           // Only the documented ambiguous-company response changes sign-in UI.
           final companyRequired =
               status == 400 &&

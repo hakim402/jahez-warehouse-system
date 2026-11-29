@@ -73,6 +73,21 @@ Let a Yiwu worker select an assigned order, check each line, review the delivery
 
 The fallback iPad may reuse the designated confirmed receipt when signed in as its original worker. Use a distinct piece photo and a temporary test build to verify that attachment without submitting a second receipt.
 
+## Step 6 — Dispatch
+
+**Verified on iPhone.** Offline draft recovery, an authenticated live shortage, the corrected dispatch and packing list, and exact replay passed. The owner moved iPad and Android device verification to Step 8.
+
+1. Enable Dispatch on Home and the Stock tab. Use `05-stock-and-customer-marks.png` for the stock view, `06-dispatch-flow.png` for the two-step dispatch, and `12-dispatch-shortage-and-packing-list.png` for shortages and packing. Reuse the Jahez theme and support phone, tablet, and all three locales. Use the customer mark and product descriptions from stock. The worker API has no destination catalog, so keep destination optional without inventing choices.
+2. Use the existing authenticated Server Steps 5 and 7 `GET /stock?warehouseId=…` and `POST /dispatches` contracts. Cache worker-safe balances with the active session scope and group by customer, supplier, brand, and product. Migrate Drift to version 5. Store one editable dispatch draft per worker and warehouse, with quantities and the stock descriptions needed offline. Purge cached balances and editable drafts on shared-device sign-out.
+3. Persist the operation UUID and exact request before confirmation. Retain the locked request for its original worker across restart and session expiry if the result is uncertain. Require an explicit online confirm or retry, preserve request order for indexed shortages, and avoid repeating stock movements. When the API rejects for insufficient stock, show requested and available cartons and refresh the stock before allowing a corrected confirmation. Show the official server packing list after a matching acknowledgment.
+4. Run Flutter analysis and focused checks for the schema upgrade, offline draft recovery, worker isolation, unchanged retries, and shortage mapping. On iPhone with dedicated synthetic Yiwu stock, verify offline preparation, successful online confirmation, and a competing dispatch leaving too few cartons. Verify the official packing list and stock movement using the synthetic stock. Repeat the applicable device checks on iPad and Android in Step 8.
+
+Use `RCPT-000002` for the live iPhone check. Match its three-carton receipt lot to customer mark `QA-DSP-YIWU-01` and the designated product before dispatching. Use a temporary simulator build to force a stock read failure for offline preparation and submit one competing carton immediately before the reviewed three-carton request. Verify the shortage leaves the ledger unchanged, then correct the selection to one carton and check its packing list, exact replay, and lot-linked movement. Leave one carton in the test stock.
+
+## Step 8 — Device and regional pilot verification
+
+**Planned.** Include the deferred iPad and Android device checks alongside the release and regional pilot checks in the roadmap. Recheck the live dispatch and shortage workflow on iPad and Android with dedicated test stock.
+
 ## Dependencies and verification
 
 Use the order and sync contracts in the [server plan](../server/PLAN.md). Verify that a draft survives an offline app restart, a receipt syncs once after reconnecting, and a failed photo upload can retry separately.
