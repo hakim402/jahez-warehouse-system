@@ -27,6 +27,8 @@ void main() {
       await db.close();
       final v3 = sqlite3.open(file.path);
       v3.execute('''
+        DROP TABLE delivery_notes;
+        DROP TABLE delivery_note_bytes;
         DROP TABLE dispatch_drafts;
         DROP TABLE dispatch_stocks;
         DROP TABLE receipt_photos;
@@ -135,6 +137,8 @@ void main() {
 
       final v2 = sqlite3.open(file.path);
       v2.execute('''
+      DROP TABLE delivery_notes;
+      DROP TABLE delivery_note_bytes;
       DROP TABLE dispatch_drafts;
       DROP TABLE dispatch_stocks;
       DROP TABLE synced_receipts;

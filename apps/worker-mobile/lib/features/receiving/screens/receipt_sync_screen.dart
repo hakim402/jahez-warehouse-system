@@ -4,15 +4,23 @@ import '../../../app/worker_theme.dart';
 import '../../../l10n/generated/worker_strings.dart';
 import '../../../offline/receipt_sync_controller.dart';
 import '../../../offline/receiving_receipt.dart';
+import '../../delivery_notes/delivery_note_controller.dart';
+import '../../delivery_notes/delivery_note_uploads.dart';
 import 'receipt/receipt_status_panel.dart';
 import '../../photos/receipt_photo_controller.dart';
 import '../../photos/receipt_photo_evidence.dart';
 
 class ReceiptSyncScreen extends StatelessWidget {
-  const ReceiptSyncScreen({super.key, required this.sync, this.photos});
+  const ReceiptSyncScreen({
+    super.key,
+    required this.sync,
+    this.photos,
+    this.notes,
+  });
 
   final ReceiptSyncController sync;
   final ReceiptPhotoController? photos;
+  final DeliveryNoteController? notes;
 
   Future<(List<LocalReceipt>, DateTime?)> _read() async =>
       (await sync.history(), await sync.lastChecked());
@@ -94,6 +102,8 @@ class ReceiptSyncScreen extends StatelessWidget {
                       ),
                       if (photos case final controller?)
                         _PhotoUploads(controller: controller),
+                      if (notes case final controller?)
+                        DeliveryNoteUploads(controller: controller),
                     ],
                   );
                 },

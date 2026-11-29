@@ -309,6 +309,23 @@ class SessionController extends ChangeNotifier {
         revokeWarehouse: false,
       );
 
+  Future<String> uploadDeliveryNote(
+    String scope, {
+    required String uploadId,
+    required List<int> jpeg,
+    required DateTime takenAt,
+  }) => _warehouseRequest(
+    scope,
+    (token) => _api.uploadDeliveryNote(
+      config.warehouseId,
+      token,
+      uploadId: uploadId,
+      jpeg: jpeg,
+      takenAt: takenAt,
+    ),
+    revokeWarehouse: false,
+  );
+
   Future<T> _warehouseRequest<T>(
     String scope,
     Future<T> Function(String) fetch, {

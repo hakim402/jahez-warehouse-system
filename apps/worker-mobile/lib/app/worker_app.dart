@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../api/worker_api.dart';
+import '../features/delivery_notes/delivery_note_controller.dart';
 import '../features/photos/receipt_photo_controller.dart';
 import '../l10n/generated/worker_strings.dart';
 import '../offline/open_worker_database.dart';
 import '../offline/dispatch_store.dart';
+import '../offline/delivery_note_store.dart';
 import '../offline/receipt_sync_controller.dart';
 import '../offline/receipt_photo_store.dart';
 import '../offline/receiving_store.dart';
@@ -62,6 +64,9 @@ class _WorkerAppState extends State<WorkerApp> with WidgetsBindingObserver {
   late final ReceiptPhotoController? _photos = widget.receivingStore == null
       ? ReceiptPhotoController(_session, ReceiptPhotoStore(_database), _sync)
       : null;
+  late final DeliveryNoteController? _notes = widget.receivingStore == null
+      ? DeliveryNoteController(_session, DeliveryNoteStore(_database))
+      : null;
   Locale _locale = const Locale('en');
   bool _backgrounded = false;
   bool _localeSelected = false;
@@ -72,6 +77,7 @@ class _WorkerAppState extends State<WorkerApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _sync.foreground(true);
     _photos?.foreground(true);
+    _notes?.foreground(true);
     _session.addListener(_closeSessionDialogs);
     unawaited(_start());
   }
@@ -119,6 +125,7 @@ class _WorkerAppState extends State<WorkerApp> with WidgetsBindingObserver {
       _backgrounded = true;
       _sync.foreground(false);
       _photos?.foreground(false);
+      _notes?.foreground(false);
     } else if (state == AppLifecycleState.resumed && _backgrounded) {
       _backgrounded = false;
       unawaited(_resume());
@@ -130,6 +137,7 @@ class _WorkerAppState extends State<WorkerApp> with WidgetsBindingObserver {
     if (mounted && !_backgrounded) {
       _sync.foreground(true);
       _photos?.foreground(true);
+      _notes?.foreground(true);
     }
   }
 
@@ -137,6 +145,7 @@ class _WorkerAppState extends State<WorkerApp> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _photos?.dispose();
+    _notes?.dispose();
     _sync.dispose();
     _session.dispose();
     if (widget.api == null) _api.close();
@@ -180,6 +189,7 @@ class _WorkerAppState extends State<WorkerApp> with WidgetsBindingObserver {
             receivingStore: _receiving,
             sync: _sync,
             photos: _photos,
+            notes: _notes,
             dispatchStore: _dispatch,
             locale: _locale,
             onLocaleChanged: _changeLanguage,

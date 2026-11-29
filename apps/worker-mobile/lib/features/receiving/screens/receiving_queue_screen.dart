@@ -6,6 +6,8 @@ import '../../../api/worker_order.dart';
 import '../../../app/worker_theme.dart';
 import '../../../l10n/generated/worker_strings.dart';
 import '../../../offline/receiving_store.dart';
+import '../../delivery_notes/delivery_note_controller.dart';
+import '../../delivery_notes/delivery_note_screen.dart';
 import '../receiving_repository.dart';
 import '../../photos/receipt_photo_controller.dart';
 import 'receipt/receipt_draft_screen.dart';
@@ -18,11 +20,13 @@ class ReceivingQueueScreen extends StatefulWidget {
     required this.repository,
     required this.warehouseName,
     this.photos,
+    this.notes,
   });
 
   final ReceivingRepository repository;
   final String warehouseName;
   final ReceiptPhotoController? photos;
+  final DeliveryNoteController? notes;
 
   @override
   State<ReceivingQueueScreen> createState() => _ReceivingQueueScreenState();
@@ -283,6 +287,18 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
               ),
               trailing: const Icon(Icons.arrow_forward_ios, size: 16),
             ),
+          ),
+        if (widget.notes case final notes?)
+          OutlinedButton.icon(
+            onPressed: _active
+                ? () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => DeliveryNoteScreen(controller: notes),
+                    ),
+                  )
+                : null,
+            icon: const Icon(Icons.description_outlined),
+            label: Text(strings.noMatchingOrderForNote),
           ),
       ],
     );

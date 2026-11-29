@@ -242,22 +242,60 @@ class WorkerApi {
     String warehouseId,
     EvidenceUpload photo,
     String accessToken,
-  ) async {
+  ) => _uploadPhoto(
+    warehouseId,
+    accessToken,
+    uploadId: photo.id,
+    purpose: photo.kind.purpose,
+    jpeg: photo.jpeg,
+    takenAt: photo.takenAt,
+    filename: 'evidence.jpg',
+    entityType: photo.entityType,
+    entityId: photo.entityId,
+  );
+
+  Future<String> uploadDeliveryNote(
+    String warehouseId,
+    String accessToken, {
+    required String uploadId,
+    required List<int> jpeg,
+    required DateTime takenAt,
+  }) => _uploadPhoto(
+    warehouseId,
+    accessToken,
+    uploadId: uploadId,
+    purpose: 'delivery_note',
+    jpeg: jpeg,
+    takenAt: takenAt,
+    filename: 'delivery-note.jpg',
+  );
+
+  Future<String> _uploadPhoto(
+    String warehouseId,
+    String accessToken, {
+    required String uploadId,
+    required String purpose,
+    required List<int> jpeg,
+    required DateTime takenAt,
+    required String filename,
+    String? entityType,
+    String? entityId,
+  }) async {
     final base = _baseUrl;
     if (base == null) throw StateError('Missing API configuration');
     final request = http.MultipartRequest('POST', base)
       ..fields.addAll({
-        'uploadId': photo.id,
-        'purpose': photo.kind.purpose,
-        'entityType': photo.entityType,
-        'entityId': photo.entityId,
-        'takenAt': photo.takenAt.toUtc().toIso8601String(),
+        'uploadId': uploadId,
+        'purpose': purpose,
+        'entityType': ?entityType,
+        'entityId': ?entityId,
+        'takenAt': takenAt.toUtc().toIso8601String(),
       })
       ..files.add(
         http.MultipartFile.fromBytes(
           'file',
-          photo.jpeg,
-          filename: 'evidence.jpg',
+          jpeg,
+          filename: filename,
           contentType: MediaType('image', 'jpeg'),
         ),
       );
@@ -272,11 +310,11 @@ class WorkerApi {
     if (id is! String ||
         id.isEmpty ||
         response['warehouseId'] != warehouseId ||
-        response['uploadId'] != photo.id ||
-        response['purpose'] != photo.kind.purpose ||
-        response['entityType'] != photo.entityType ||
-        response['entityId'] != photo.entityId ||
-        response['sizeBytes'] != photo.jpeg.length) {
+        response['uploadId'] != uploadId ||
+        response['purpose'] != purpose ||
+        response['entityType'] != entityType ||
+        response['entityId'] != entityId ||
+        response['sizeBytes'] != jpeg.length) {
       throw const ApiFailure(409);
     }
     return id;

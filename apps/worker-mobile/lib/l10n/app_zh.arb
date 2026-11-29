@@ -175,5 +175,18 @@
   "dispatchCartons": "{count} 箱",
   "dispatchAvailable": "可用 {count} 箱",
   "dispatchSelected": "已选 {count} 箱",
-  "dispatchCartonsShort": "短缺 {count} 箱"
+  "dispatchCartonsShort": "短缺 {count} 箱",
+  "deliveryNote": "送货单",
+  "deliveryNotes": "送货单",
+  "noMatchingOrderForNote": "没有匹配的订单",
+  "deliveryNotePhoto": "送货单照片",
+  "addDeliveryNotePhoto": "添加照片",
+  "retakePhoto": "重新拍照",
+  "saveDeliveryNote": "保存到设备",
+  "deliveryNoteOfflineHelp": "照片会保存在此设备上，并在联网后上传。",
+  "deliveryNoteUploaded": "照片已上传",
+  "deliveryNoteRejected": "上传被拒绝，请联系办公室。",
+  "deliveryNoteStorageError": "无法在此设备上读取或保存送货单。",
+  "deliveryNoteReference": "送货单 {reference}",
+  "deliveryNoteFileReference": "文件编号 {reference}"
 }

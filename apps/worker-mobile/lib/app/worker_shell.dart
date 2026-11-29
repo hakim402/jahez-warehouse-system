@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../features/delivery_notes/delivery_note_controller.dart';
 import '../features/dispatch/dispatch_repository.dart';
 import '../features/dispatch/dispatch_screen.dart';
 import '../features/home/home_screen.dart';
@@ -22,6 +23,7 @@ class WorkerShell extends StatefulWidget {
     required this.receivingStore,
     required this.sync,
     this.photos,
+    this.notes,
     this.dispatchStore,
     required this.locale,
     required this.onLocaleChanged,
@@ -31,6 +33,7 @@ class WorkerShell extends StatefulWidget {
   final ReceivingStore receivingStore;
   final ReceiptSyncController sync;
   final ReceiptPhotoController? photos;
+  final DeliveryNoteController? notes;
   final DispatchStore? dispatchStore;
   final Locale locale;
   final ValueChanged<Locale> onLocaleChanged;
@@ -94,6 +97,7 @@ class _WorkerShellState extends State<WorkerShell> {
                                 builder: (_) => ReceiptSyncScreen(
                                   sync: widget.sync,
                                   photos: widget.photos,
+                                  notes: widget.notes,
                                 ),
                               ),
                             );
@@ -112,6 +116,7 @@ class _WorkerShellState extends State<WorkerShell> {
                                   ),
                                   warehouseName: warehouse.name,
                                   photos: widget.photos,
+                                  notes: widget.notes,
                                 ),
                               ),
                             );

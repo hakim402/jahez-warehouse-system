@@ -25,9 +25,13 @@ void main() {
       ).replaceQueue('receiving-scope', [fixtureOrder()], () => true);
       await db.close();
       final old = sqlite3.open(file.path);
-      old.execute(
-        'DROP TABLE dispatch_drafts; DROP TABLE dispatch_stocks; PRAGMA user_version=4;',
-      );
+      old.execute('''
+        DROP TABLE delivery_notes;
+        DROP TABLE delivery_note_bytes;
+        DROP TABLE dispatch_drafts;
+        DROP TABLE dispatch_stocks;
+        PRAGMA user_version = 4;
+        ''');
       old.close();
 
       db = WorkerDatabase(NativeDatabase(file));

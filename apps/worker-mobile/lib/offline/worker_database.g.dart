@@ -3376,6 +3376,637 @@ class DispatchDraftsCompanion extends UpdateCompanion<DispatchDraftRow> {
   }
 }
 
+class $DeliveryNotesTable extends DeliveryNotes
+    with TableInfo<$DeliveryNotesTable, DeliveryNote> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $DeliveryNotesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _ownerScopeMeta = const VerificationMeta(
+    'ownerScope',
+  );
+  @override
+  late final GeneratedColumn<String> ownerScope = GeneratedColumn<String>(
+    'owner_scope',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _capturedAtMeta = const VerificationMeta(
+    'capturedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> capturedAt = GeneratedColumn<DateTime>(
+    'captured_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _fileIdMeta = const VerificationMeta('fileId');
+  @override
+  late final GeneratedColumn<String> fileId = GeneratedColumn<String>(
+    'file_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _failureStatusMeta = const VerificationMeta(
+    'failureStatus',
+  );
+  @override
+  late final GeneratedColumn<int> failureStatus = GeneratedColumn<int>(
+    'failure_status',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _retryableMeta = const VerificationMeta(
+    'retryable',
+  );
+  @override
+  late final GeneratedColumn<bool> retryable = GeneratedColumn<bool>(
+    'retryable',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("retryable" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    ownerScope,
+    capturedAt,
+    fileId,
+    failureStatus,
+    retryable,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'delivery_notes';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<DeliveryNote> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('owner_scope')) {
+      context.handle(
+        _ownerScopeMeta,
+        ownerScope.isAcceptableOrUnknown(data['owner_scope']!, _ownerScopeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_ownerScopeMeta);
+    }
+    if (data.containsKey('captured_at')) {
+      context.handle(
+        _capturedAtMeta,
+        capturedAt.isAcceptableOrUnknown(data['captured_at']!, _capturedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_capturedAtMeta);
+    }
+    if (data.containsKey('file_id')) {
+      context.handle(
+        _fileIdMeta,
+        fileId.isAcceptableOrUnknown(data['file_id']!, _fileIdMeta),
+      );
+    }
+    if (data.containsKey('failure_status')) {
+      context.handle(
+        _failureStatusMeta,
+        failureStatus.isAcceptableOrUnknown(
+          data['failure_status']!,
+          _failureStatusMeta,
+        ),
+      );
+    }
+    if (data.containsKey('retryable')) {
+      context.handle(
+        _retryableMeta,
+        retryable.isAcceptableOrUnknown(data['retryable']!, _retryableMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  DeliveryNote map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return DeliveryNote(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      ownerScope: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_scope'],
+      )!,
+      capturedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}captured_at'],
+      )!,
+      fileId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}file_id'],
+      ),
+      failureStatus: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}failure_status'],
+      ),
+      retryable: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}retryable'],
+      )!,
+    );
+  }
+
+  @override
+  $DeliveryNotesTable createAlias(String alias) {
+    return $DeliveryNotesTable(attachedDatabase, alias);
+  }
+}
+
+class DeliveryNote extends DataClass implements Insertable<DeliveryNote> {
+  final String id;
+  final String ownerScope;
+  final DateTime capturedAt;
+  final String? fileId;
+  final int? failureStatus;
+  final bool retryable;
+  const DeliveryNote({
+    required this.id,
+    required this.ownerScope,
+    required this.capturedAt,
+    this.fileId,
+    this.failureStatus,
+    required this.retryable,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['owner_scope'] = Variable<String>(ownerScope);
+    map['captured_at'] = Variable<DateTime>(capturedAt);
+    if (!nullToAbsent || fileId != null) {
+      map['file_id'] = Variable<String>(fileId);
+    }
+    if (!nullToAbsent || failureStatus != null) {
+      map['failure_status'] = Variable<int>(failureStatus);
+    }
+    map['retryable'] = Variable<bool>(retryable);
+    return map;
+  }
+
+  DeliveryNotesCompanion toCompanion(bool nullToAbsent) {
+    return DeliveryNotesCompanion(
+      id: Value(id),
+      ownerScope: Value(ownerScope),
+      capturedAt: Value(capturedAt),
+      fileId: fileId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fileId),
+      failureStatus: failureStatus == null && nullToAbsent
+          ? const Value.absent()
+          : Value(failureStatus),
+      retryable: Value(retryable),
+    );
+  }
+
+  factory DeliveryNote.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return DeliveryNote(
+      id: serializer.fromJson<String>(json['id']),
+      ownerScope: serializer.fromJson<String>(json['ownerScope']),
+      capturedAt: serializer.fromJson<DateTime>(json['capturedAt']),
+      fileId: serializer.fromJson<String?>(json['fileId']),
+      failureStatus: serializer.fromJson<int?>(json['failureStatus']),
+      retryable: serializer.fromJson<bool>(json['retryable']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'ownerScope': serializer.toJson<String>(ownerScope),
+      'capturedAt': serializer.toJson<DateTime>(capturedAt),
+      'fileId': serializer.toJson<String?>(fileId),
+      'failureStatus': serializer.toJson<int?>(failureStatus),
+      'retryable': serializer.toJson<bool>(retryable),
+    };
+  }
+
+  DeliveryNote copyWith({
+    String? id,
+    String? ownerScope,
+    DateTime? capturedAt,
+    Value<String?> fileId = const Value.absent(),
+    Value<int?> failureStatus = const Value.absent(),
+    bool? retryable,
+  }) => DeliveryNote(
+    id: id ?? this.id,
+    ownerScope: ownerScope ?? this.ownerScope,
+    capturedAt: capturedAt ?? this.capturedAt,
+    fileId: fileId.present ? fileId.value : this.fileId,
+    failureStatus: failureStatus.present
+        ? failureStatus.value
+        : this.failureStatus,
+    retryable: retryable ?? this.retryable,
+  );
+  DeliveryNote copyWithCompanion(DeliveryNotesCompanion data) {
+    return DeliveryNote(
+      id: data.id.present ? data.id.value : this.id,
+      ownerScope: data.ownerScope.present
+          ? data.ownerScope.value
+          : this.ownerScope,
+      capturedAt: data.capturedAt.present
+          ? data.capturedAt.value
+          : this.capturedAt,
+      fileId: data.fileId.present ? data.fileId.value : this.fileId,
+      failureStatus: data.failureStatus.present
+          ? data.failureStatus.value
+          : this.failureStatus,
+      retryable: data.retryable.present ? data.retryable.value : this.retryable,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DeliveryNote(')
+          ..write('id: $id, ')
+          ..write('ownerScope: $ownerScope, ')
+          ..write('capturedAt: $capturedAt, ')
+          ..write('fileId: $fileId, ')
+          ..write('failureStatus: $failureStatus, ')
+          ..write('retryable: $retryable')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, ownerScope, capturedAt, fileId, failureStatus, retryable);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is DeliveryNote &&
+          other.id == this.id &&
+          other.ownerScope == this.ownerScope &&
+          other.capturedAt == this.capturedAt &&
+          other.fileId == this.fileId &&
+          other.failureStatus == this.failureStatus &&
+          other.retryable == this.retryable);
+}
+
+class DeliveryNotesCompanion extends UpdateCompanion<DeliveryNote> {
+  final Value<String> id;
+  final Value<String> ownerScope;
+  final Value<DateTime> capturedAt;
+  final Value<String?> fileId;
+  final Value<int?> failureStatus;
+  final Value<bool> retryable;
+  final Value<int> rowid;
+  const DeliveryNotesCompanion({
+    this.id = const Value.absent(),
+    this.ownerScope = const Value.absent(),
+    this.capturedAt = const Value.absent(),
+    this.fileId = const Value.absent(),
+    this.failureStatus = const Value.absent(),
+    this.retryable = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  DeliveryNotesCompanion.insert({
+    required String id,
+    required String ownerScope,
+    required DateTime capturedAt,
+    this.fileId = const Value.absent(),
+    this.failureStatus = const Value.absent(),
+    this.retryable = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       ownerScope = Value(ownerScope),
+       capturedAt = Value(capturedAt);
+  static Insertable<DeliveryNote> custom({
+    Expression<String>? id,
+    Expression<String>? ownerScope,
+    Expression<DateTime>? capturedAt,
+    Expression<String>? fileId,
+    Expression<int>? failureStatus,
+    Expression<bool>? retryable,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (ownerScope != null) 'owner_scope': ownerScope,
+      if (capturedAt != null) 'captured_at': capturedAt,
+      if (fileId != null) 'file_id': fileId,
+      if (failureStatus != null) 'failure_status': failureStatus,
+      if (retryable != null) 'retryable': retryable,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  DeliveryNotesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? ownerScope,
+    Value<DateTime>? capturedAt,
+    Value<String?>? fileId,
+    Value<int?>? failureStatus,
+    Value<bool>? retryable,
+    Value<int>? rowid,
+  }) {
+    return DeliveryNotesCompanion(
+      id: id ?? this.id,
+      ownerScope: ownerScope ?? this.ownerScope,
+      capturedAt: capturedAt ?? this.capturedAt,
+      fileId: fileId ?? this.fileId,
+      failureStatus: failureStatus ?? this.failureStatus,
+      retryable: retryable ?? this.retryable,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (ownerScope.present) {
+      map['owner_scope'] = Variable<String>(ownerScope.value);
+    }
+    if (capturedAt.present) {
+      map['captured_at'] = Variable<DateTime>(capturedAt.value);
+    }
+    if (fileId.present) {
+      map['file_id'] = Variable<String>(fileId.value);
+    }
+    if (failureStatus.present) {
+      map['failure_status'] = Variable<int>(failureStatus.value);
+    }
+    if (retryable.present) {
+      map['retryable'] = Variable<bool>(retryable.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DeliveryNotesCompanion(')
+          ..write('id: $id, ')
+          ..write('ownerScope: $ownerScope, ')
+          ..write('capturedAt: $capturedAt, ')
+          ..write('fileId: $fileId, ')
+          ..write('failureStatus: $failureStatus, ')
+          ..write('retryable: $retryable, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $DeliveryNoteBytesTable extends DeliveryNoteBytes
+    with TableInfo<$DeliveryNoteBytesTable, DeliveryNoteByte> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $DeliveryNoteBytesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _noteIdMeta = const VerificationMeta('noteId');
+  @override
+  late final GeneratedColumn<String> noteId = GeneratedColumn<String>(
+    'note_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _jpegMeta = const VerificationMeta('jpeg');
+  @override
+  late final GeneratedColumn<Uint8List> jpeg = GeneratedColumn<Uint8List>(
+    'jpeg',
+    aliasedName,
+    false,
+    type: DriftSqlType.blob,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [noteId, jpeg];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'delivery_note_bytes';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<DeliveryNoteByte> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('note_id')) {
+      context.handle(
+        _noteIdMeta,
+        noteId.isAcceptableOrUnknown(data['note_id']!, _noteIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_noteIdMeta);
+    }
+    if (data.containsKey('jpeg')) {
+      context.handle(
+        _jpegMeta,
+        jpeg.isAcceptableOrUnknown(data['jpeg']!, _jpegMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_jpegMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {noteId};
+  @override
+  DeliveryNoteByte map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return DeliveryNoteByte(
+      noteId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}note_id'],
+      )!,
+      jpeg: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}jpeg'],
+      )!,
+    );
+  }
+
+  @override
+  $DeliveryNoteBytesTable createAlias(String alias) {
+    return $DeliveryNoteBytesTable(attachedDatabase, alias);
+  }
+}
+
+class DeliveryNoteByte extends DataClass
+    implements Insertable<DeliveryNoteByte> {
+  final String noteId;
+  final Uint8List jpeg;
+  const DeliveryNoteByte({required this.noteId, required this.jpeg});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['note_id'] = Variable<String>(noteId);
+    map['jpeg'] = Variable<Uint8List>(jpeg);
+    return map;
+  }
+
+  DeliveryNoteBytesCompanion toCompanion(bool nullToAbsent) {
+    return DeliveryNoteBytesCompanion(noteId: Value(noteId), jpeg: Value(jpeg));
+  }
+
+  factory DeliveryNoteByte.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return DeliveryNoteByte(
+      noteId: serializer.fromJson<String>(json['noteId']),
+      jpeg: serializer.fromJson<Uint8List>(json['jpeg']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'noteId': serializer.toJson<String>(noteId),
+      'jpeg': serializer.toJson<Uint8List>(jpeg),
+    };
+  }
+
+  DeliveryNoteByte copyWith({String? noteId, Uint8List? jpeg}) =>
+      DeliveryNoteByte(noteId: noteId ?? this.noteId, jpeg: jpeg ?? this.jpeg);
+  DeliveryNoteByte copyWithCompanion(DeliveryNoteBytesCompanion data) {
+    return DeliveryNoteByte(
+      noteId: data.noteId.present ? data.noteId.value : this.noteId,
+      jpeg: data.jpeg.present ? data.jpeg.value : this.jpeg,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DeliveryNoteByte(')
+          ..write('noteId: $noteId, ')
+          ..write('jpeg: $jpeg')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(noteId, $driftBlobEquality.hash(jpeg));
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is DeliveryNoteByte &&
+          other.noteId == this.noteId &&
+          $driftBlobEquality.equals(other.jpeg, this.jpeg));
+}
+
+class DeliveryNoteBytesCompanion extends UpdateCompanion<DeliveryNoteByte> {
+  final Value<String> noteId;
+  final Value<Uint8List> jpeg;
+  final Value<int> rowid;
+  const DeliveryNoteBytesCompanion({
+    this.noteId = const Value.absent(),
+    this.jpeg = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  DeliveryNoteBytesCompanion.insert({
+    required String noteId,
+    required Uint8List jpeg,
+    this.rowid = const Value.absent(),
+  }) : noteId = Value(noteId),
+       jpeg = Value(jpeg);
+  static Insertable<DeliveryNoteByte> custom({
+    Expression<String>? noteId,
+    Expression<Uint8List>? jpeg,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (noteId != null) 'note_id': noteId,
+      if (jpeg != null) 'jpeg': jpeg,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  DeliveryNoteBytesCompanion copyWith({
+    Value<String>? noteId,
+    Value<Uint8List>? jpeg,
+    Value<int>? rowid,
+  }) {
+    return DeliveryNoteBytesCompanion(
+      noteId: noteId ?? this.noteId,
+      jpeg: jpeg ?? this.jpeg,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (noteId.present) {
+      map['note_id'] = Variable<String>(noteId.value);
+    }
+    if (jpeg.present) {
+      map['jpeg'] = Variable<Uint8List>(jpeg.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DeliveryNoteBytesCompanion(')
+          ..write('noteId: $noteId, ')
+          ..write('jpeg: $jpeg, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$WorkerDatabase extends GeneratedDatabase {
   _$WorkerDatabase(QueryExecutor e) : super(e);
   $WorkerDatabaseManager get managers => $WorkerDatabaseManager(this);
@@ -3391,6 +4022,9 @@ abstract class _$WorkerDatabase extends GeneratedDatabase {
       $ReceiptPhotoBytesTable(this);
   late final $DispatchStocksTable dispatchStocks = $DispatchStocksTable(this);
   late final $DispatchDraftsTable dispatchDrafts = $DispatchDraftsTable(this);
+  late final $DeliveryNotesTable deliveryNotes = $DeliveryNotesTable(this);
+  late final $DeliveryNoteBytesTable deliveryNoteBytes =
+      $DeliveryNoteBytesTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -3405,6 +4039,8 @@ abstract class _$WorkerDatabase extends GeneratedDatabase {
     receiptPhotoBytes,
     dispatchStocks,
     dispatchDrafts,
+    deliveryNotes,
+    deliveryNoteBytes,
   ];
 }
 
@@ -5386,6 +6022,407 @@ typedef $$DispatchDraftsTableProcessedTableManager =
       DispatchDraftRow,
       PrefetchHooks Function()
     >;
+typedef $$DeliveryNotesTableCreateCompanionBuilder =
+    DeliveryNotesCompanion Function({
+      required String id,
+      required String ownerScope,
+      required DateTime capturedAt,
+      Value<String?> fileId,
+      Value<int?> failureStatus,
+      Value<bool> retryable,
+      Value<int> rowid,
+    });
+typedef $$DeliveryNotesTableUpdateCompanionBuilder =
+    DeliveryNotesCompanion Function({
+      Value<String> id,
+      Value<String> ownerScope,
+      Value<DateTime> capturedAt,
+      Value<String?> fileId,
+      Value<int?> failureStatus,
+      Value<bool> retryable,
+      Value<int> rowid,
+    });
+
+class $$DeliveryNotesTableFilterComposer
+    extends Composer<_$WorkerDatabase, $DeliveryNotesTable> {
+  $$DeliveryNotesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get ownerScope => $composableBuilder(
+    column: $table.ownerScope,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get capturedAt => $composableBuilder(
+    column: $table.capturedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fileId => $composableBuilder(
+    column: $table.fileId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get failureStatus => $composableBuilder(
+    column: $table.failureStatus,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get retryable => $composableBuilder(
+    column: $table.retryable,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$DeliveryNotesTableOrderingComposer
+    extends Composer<_$WorkerDatabase, $DeliveryNotesTable> {
+  $$DeliveryNotesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get ownerScope => $composableBuilder(
+    column: $table.ownerScope,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get capturedAt => $composableBuilder(
+    column: $table.capturedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fileId => $composableBuilder(
+    column: $table.fileId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get failureStatus => $composableBuilder(
+    column: $table.failureStatus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get retryable => $composableBuilder(
+    column: $table.retryable,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$DeliveryNotesTableAnnotationComposer
+    extends Composer<_$WorkerDatabase, $DeliveryNotesTable> {
+  $$DeliveryNotesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get ownerScope => $composableBuilder(
+    column: $table.ownerScope,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get capturedAt => $composableBuilder(
+    column: $table.capturedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get fileId =>
+      $composableBuilder(column: $table.fileId, builder: (column) => column);
+
+  GeneratedColumn<int> get failureStatus => $composableBuilder(
+    column: $table.failureStatus,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get retryable =>
+      $composableBuilder(column: $table.retryable, builder: (column) => column);
+}
+
+class $$DeliveryNotesTableTableManager
+    extends
+        RootTableManager<
+          _$WorkerDatabase,
+          $DeliveryNotesTable,
+          DeliveryNote,
+          $$DeliveryNotesTableFilterComposer,
+          $$DeliveryNotesTableOrderingComposer,
+          $$DeliveryNotesTableAnnotationComposer,
+          $$DeliveryNotesTableCreateCompanionBuilder,
+          $$DeliveryNotesTableUpdateCompanionBuilder,
+          (
+            DeliveryNote,
+            BaseReferences<_$WorkerDatabase, $DeliveryNotesTable, DeliveryNote>,
+          ),
+          DeliveryNote,
+          PrefetchHooks Function()
+        > {
+  $$DeliveryNotesTableTableManager(
+    _$WorkerDatabase db,
+    $DeliveryNotesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$DeliveryNotesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$DeliveryNotesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$DeliveryNotesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> ownerScope = const Value.absent(),
+                Value<DateTime> capturedAt = const Value.absent(),
+                Value<String?> fileId = const Value.absent(),
+                Value<int?> failureStatus = const Value.absent(),
+                Value<bool> retryable = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => DeliveryNotesCompanion(
+                id: id,
+                ownerScope: ownerScope,
+                capturedAt: capturedAt,
+                fileId: fileId,
+                failureStatus: failureStatus,
+                retryable: retryable,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String ownerScope,
+                required DateTime capturedAt,
+                Value<String?> fileId = const Value.absent(),
+                Value<int?> failureStatus = const Value.absent(),
+                Value<bool> retryable = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => DeliveryNotesCompanion.insert(
+                id: id,
+                ownerScope: ownerScope,
+                capturedAt: capturedAt,
+                fileId: fileId,
+                failureStatus: failureStatus,
+                retryable: retryable,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$DeliveryNotesTable, DeliveryNote>(table),
+                  BaseReferences<
+                    _$WorkerDatabase,
+                    $DeliveryNotesTable,
+                    DeliveryNote
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$DeliveryNotesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$WorkerDatabase,
+      $DeliveryNotesTable,
+      DeliveryNote,
+      $$DeliveryNotesTableFilterComposer,
+      $$DeliveryNotesTableOrderingComposer,
+      $$DeliveryNotesTableAnnotationComposer,
+      $$DeliveryNotesTableCreateCompanionBuilder,
+      $$DeliveryNotesTableUpdateCompanionBuilder,
+      (
+        DeliveryNote,
+        BaseReferences<_$WorkerDatabase, $DeliveryNotesTable, DeliveryNote>,
+      ),
+      DeliveryNote,
+      PrefetchHooks Function()
+    >;
+typedef $$DeliveryNoteBytesTableCreateCompanionBuilder =
+    DeliveryNoteBytesCompanion Function({
+      required String noteId,
+      required Uint8List jpeg,
+      Value<int> rowid,
+    });
+typedef $$DeliveryNoteBytesTableUpdateCompanionBuilder =
+    DeliveryNoteBytesCompanion Function({
+      Value<String> noteId,
+      Value<Uint8List> jpeg,
+      Value<int> rowid,
+    });
+
+class $$DeliveryNoteBytesTableFilterComposer
+    extends Composer<_$WorkerDatabase, $DeliveryNoteBytesTable> {
+  $$DeliveryNoteBytesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get noteId => $composableBuilder(
+    column: $table.noteId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<Uint8List> get jpeg => $composableBuilder(
+    column: $table.jpeg,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$DeliveryNoteBytesTableOrderingComposer
+    extends Composer<_$WorkerDatabase, $DeliveryNoteBytesTable> {
+  $$DeliveryNoteBytesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get noteId => $composableBuilder(
+    column: $table.noteId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<Uint8List> get jpeg => $composableBuilder(
+    column: $table.jpeg,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$DeliveryNoteBytesTableAnnotationComposer
+    extends Composer<_$WorkerDatabase, $DeliveryNoteBytesTable> {
+  $$DeliveryNoteBytesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get noteId =>
+      $composableBuilder(column: $table.noteId, builder: (column) => column);
+
+  GeneratedColumn<Uint8List> get jpeg =>
+      $composableBuilder(column: $table.jpeg, builder: (column) => column);
+}
+
+class $$DeliveryNoteBytesTableTableManager
+    extends
+        RootTableManager<
+          _$WorkerDatabase,
+          $DeliveryNoteBytesTable,
+          DeliveryNoteByte,
+          $$DeliveryNoteBytesTableFilterComposer,
+          $$DeliveryNoteBytesTableOrderingComposer,
+          $$DeliveryNoteBytesTableAnnotationComposer,
+          $$DeliveryNoteBytesTableCreateCompanionBuilder,
+          $$DeliveryNoteBytesTableUpdateCompanionBuilder,
+          (
+            DeliveryNoteByte,
+            BaseReferences<
+              _$WorkerDatabase,
+              $DeliveryNoteBytesTable,
+              DeliveryNoteByte
+            >,
+          ),
+          DeliveryNoteByte,
+          PrefetchHooks Function()
+        > {
+  $$DeliveryNoteBytesTableTableManager(
+    _$WorkerDatabase db,
+    $DeliveryNoteBytesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$DeliveryNoteBytesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$DeliveryNoteBytesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$DeliveryNoteBytesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> noteId = const Value.absent(),
+                Value<Uint8List> jpeg = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => DeliveryNoteBytesCompanion(
+                noteId: noteId,
+                jpeg: jpeg,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String noteId,
+                required Uint8List jpeg,
+                Value<int> rowid = const Value.absent(),
+              }) => DeliveryNoteBytesCompanion.insert(
+                noteId: noteId,
+                jpeg: jpeg,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$DeliveryNoteBytesTable, DeliveryNoteByte>(table),
+                  BaseReferences<
+                    _$WorkerDatabase,
+                    $DeliveryNoteBytesTable,
+                    DeliveryNoteByte
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$DeliveryNoteBytesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$WorkerDatabase,
+      $DeliveryNoteBytesTable,
+      DeliveryNoteByte,
+      $$DeliveryNoteBytesTableFilterComposer,
+      $$DeliveryNoteBytesTableOrderingComposer,
+      $$DeliveryNoteBytesTableAnnotationComposer,
+      $$DeliveryNoteBytesTableCreateCompanionBuilder,
+      $$DeliveryNoteBytesTableUpdateCompanionBuilder,
+      (
+        DeliveryNoteByte,
+        BaseReferences<
+          _$WorkerDatabase,
+          $DeliveryNoteBytesTable,
+          DeliveryNoteByte
+        >,
+      ),
+      DeliveryNoteByte,
+      PrefetchHooks Function()
+    >;
 
 class $WorkerDatabaseManager {
   final _$WorkerDatabase _db;
@@ -5408,4 +6445,8 @@ class $WorkerDatabaseManager {
       $$DispatchStocksTableTableManager(_db, _db.dispatchStocks);
   $$DispatchDraftsTableTableManager get dispatchDrafts =>
       $$DispatchDraftsTableTableManager(_db, _db.dispatchDrafts);
+  $$DeliveryNotesTableTableManager get deliveryNotes =>
+      $$DeliveryNotesTableTableManager(_db, _db.deliveryNotes);
+  $$DeliveryNoteBytesTableTableManager get deliveryNoteBytes =>
+      $$DeliveryNoteBytesTableTableManager(_db, _db.deliveryNoteBytes);
 }

@@ -175,5 +175,18 @@
   "dispatchCartons": "{count} كرتون",
   "dispatchAvailable": "{count} متاح",
   "dispatchSelected": "تم اختيار {count} كرتون",
-  "dispatchCartonsShort": "نقص {count} كرتون"
+  "dispatchCartonsShort": "نقص {count} كرتون",
+  "deliveryNote": "إشعار التسليم",
+  "deliveryNotes": "إشعارات التسليم",
+  "noMatchingOrderForNote": "لا يوجد طلب مطابق",
+  "deliveryNotePhoto": "صورة إشعار التسليم",
+  "addDeliveryNotePhoto": "إضافة صورة",
+  "retakePhoto": "إعادة التقاط الصورة",
+  "saveDeliveryNote": "حفظ على الجهاز",
+  "deliveryNoteOfflineHelp": "تُحفظ الصورة على هذا الجهاز وتُرفع عند الاتصال.",
+  "deliveryNoteUploaded": "تم رفع الصورة",
+  "deliveryNoteRejected": "رُفض رفع الصورة. اطلب المساعدة من المكتب.",
+  "deliveryNoteStorageError": "تعذّرت قراءة إشعارات التسليم أو حفظها على هذا الجهاز.",
+  "deliveryNoteReference": "إشعار {reference}",
+  "deliveryNoteFileReference": "مرجع الملف {reference}"
 }

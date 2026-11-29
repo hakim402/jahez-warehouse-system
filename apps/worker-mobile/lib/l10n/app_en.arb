@@ -190,5 +190,20 @@
   "dispatchSelected": "{count, plural, one{1 carton selected} other{{count} cartons selected}}",
   "@dispatchSelected": {"placeholders":{"count":{"type":"int"}}},
   "dispatchCartonsShort": "{count, plural, one{1 carton short} other{{count} cartons short}}",
-  "@dispatchCartonsShort": {"placeholders":{"count":{"type":"int"}}}
+  "@dispatchCartonsShort": {"placeholders":{"count":{"type":"int"}}},
+  "deliveryNote": "Delivery note",
+  "deliveryNotes": "Delivery notes",
+  "noMatchingOrderForNote": "No matching order",
+  "deliveryNotePhoto": "Delivery note photo",
+  "addDeliveryNotePhoto": "Add photo",
+  "retakePhoto": "Retake photo",
+  "saveDeliveryNote": "Save on device",
+  "deliveryNoteOfflineHelp": "The photo is saved here and uploads when you’re connected.",
+  "deliveryNoteUploaded": "Photo uploaded",
+  "deliveryNoteRejected": "Upload rejected. Ask the office for help.",
+  "deliveryNoteStorageError": "Couldn’t read or save delivery notes on this device.",
+  "deliveryNoteReference": "Note {reference}",
+  "@deliveryNoteReference": {"placeholders":{"reference":{"type":"String"}}},
+  "deliveryNoteFileReference": "File reference {reference}",
+  "@deliveryNoteFileReference": {"placeholders":{"reference":{"type":"String"}}}
 }

@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../../api/receipt_evidence.dart';
 import '../../api/worker_order.dart';
 import '../../app/worker_theme.dart';
 import '../../l10n/generated/worker_strings.dart';
 import '../../offline/worker_database.dart';
+import 'photo_capture.dart';
 import 'receipt_photo_controller.dart';
 
 class ReceiptPhotoEvidence extends StatefulWidget {
@@ -162,27 +162,7 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
   }
 
   Future<void> _capture(ReceiptPhotoKind kind) async {
-    final strings = WorkerStrings.of(context);
-    final source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: Text(strings.camera),
-              onTap: () => Navigator.pop(context, ImageSource.camera),
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: Text(strings.photoLibrary),
-              onTap: () => Navigator.pop(context, ImageSource.gallery),
-            ),
-          ],
-        ),
-      ),
-    );
+    final source = await choosePhotoSource(context);
     if (source == null || !mounted) return;
     setState(() => _busy = true);
     try {

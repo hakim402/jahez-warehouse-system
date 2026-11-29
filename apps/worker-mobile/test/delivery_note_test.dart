@@ -1,0 +1,147 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqlite3/sqlite3.dart';
+import 'package:worker_mobile/api/worker_api.dart';
+import 'package:worker_mobile/offline/delivery_note_store.dart';
+import 'package:worker_mobile/offline/receiving_store.dart';
+import 'package:worker_mobile/offline/worker_database.dart';
+
+import 'fixtures/receiving_order.dart';
+
+void main() {
+  test(
+    'upgrades v5 and retains a queued note only for its original worker',
+    () async {
+      final temp = await Directory.systemTemp.createTemp('jahez-delivery-note');
+      addTearDown(() => temp.delete(recursive: true));
+      final file = File.fromUri(temp.uri.resolve('worker.sqlite'));
+      var db = WorkerDatabase(NativeDatabase(file));
+      await ReceivingStore(
+        db,
+      ).replaceQueue('existing', [fixtureOrder()], () => true);
+      await db.close();
+      final v5 = sqlite3.open(file.path);
+      v5.execute(
+        'DROP TABLE delivery_notes; DROP TABLE delivery_note_bytes; PRAGMA user_version = 5;',
+      );
+      v5.close();
+
+      db = WorkerDatabase(NativeDatabase(file));
+      var notes = DeliveryNoteStore(db);
+      final jpeg = Uint8List.fromList([255, 216, 25, 255, 217]);
+      final time = DateTime.utc(2026, 11, 29, 12);
+      expect(
+        await notes.save(
+          owner: 'a',
+          jpeg: jpeg,
+          capturedAt: time,
+          active: () => false,
+        ),
+        isNull,
+      );
+      final id = (await notes.save(
+        owner: 'a',
+        jpeg: jpeg,
+        capturedAt: time,
+        active: () => true,
+      ))!;
+      await notes.fail('a', id, 0, true, () => true);
+      await db.close();
+
+      db = WorkerDatabase(NativeDatabase(file));
+      addTearDown(db.close);
+      notes = DeliveryNoteStore(db);
+      expect(
+        (await ReceivingStore(db).read('existing')).orders.single.id,
+        fixtureOrder().id,
+      );
+      expect(await notes.list('b'), isEmpty);
+      expect(await notes.bytes('b', id), isNull);
+      await notes.complete('b', id, 'wrong-file', () => true);
+      final saved = (await notes.list('a')).single;
+      expect(saved.id, id);
+      expect(saved.capturedAt.toUtc(), time);
+      expect(saved.failureStatus, 0);
+      expect(await notes.bytes('a', id), jpeg);
+      await notes.complete('a', id, 'confirmed-file', () => true);
+      await notes.complete('a', id, 'wrong-replay', () => true);
+      await notes.fail('a', id, 503, true, () => true);
+      final completed = (await notes.list('a')).single;
+      expect(completed.fileId, 'confirmed-file');
+      expect(completed.failureStatus, isNull);
+      expect(await notes.bytes('a', id), isNull);
+    },
+  );
+
+  test(
+    'sends an unattached delivery note and checks its replay acknowledgment',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      final parsed = <Map<String, String>>[];
+      var wrongAssociation = false;
+      server.listen((request) async {
+        final boundary = request.headers.contentType!.parameters['boundary']!;
+        final raw = latin1.decode(
+          await request.fold(<int>[], (all, chunk) => all..addAll(chunk)),
+        );
+        final parts = raw.split('--$boundary\r\n').skip(1);
+        final fields = <String, String>{};
+        for (final part in parts) {
+          final separator = part.indexOf('\r\n\r\n');
+          final name = RegExp(
+            r'name="([^"]+)"',
+          ).firstMatch(part.substring(0, separator))!.group(1)!;
+          fields[name] = part.substring(separator + 4).split('\r\n').first;
+        }
+        parsed.add({'uri': request.uri.toString(), ...fields});
+        request.response.statusCode = HttpStatus.created;
+        request.response.write(
+          jsonEncode({
+            'id': 'file-a',
+            'warehouseId': 'yiwu',
+            'uploadId': fields['uploadId'],
+            'purpose': 'delivery_note',
+            'entityType': wrongAssociation ? 'receipt' : null,
+            'entityId': null,
+            'sizeBytes': fields['file']!.length,
+          }),
+        );
+        await request.response.close();
+      });
+      final api = WorkerApi(
+        Uri.parse('http://127.0.0.1:${server.port}/api/v1'),
+      );
+      addTearDown(api.close);
+      const jpeg = [255, 216, 255, 217];
+      Future<String> upload() => api.uploadDeliveryNote(
+        'yiwu',
+        'test-token',
+        uploadId: 'stable-note',
+        jpeg: jpeg,
+        takenAt: DateTime.utc(2026, 11, 29),
+      );
+      expect(await upload(), 'file-a');
+      expect(await upload(), 'file-a');
+      expect(parsed[0], {
+        'uri': '/api/v1/files?warehouseId=yiwu',
+        'uploadId': 'stable-note',
+        'purpose': 'delivery_note',
+        'takenAt': '2026-11-29T00:00:00.000Z',
+        'file': latin1.decode(jpeg),
+      });
+      expect(parsed[1], parsed[0]);
+      wrongAssociation = true;
+      await expectLater(
+        upload(),
+        throwsA(
+          isA<ApiFailure>().having((error) => error.status, 'status', 409),
+        ),
+      );
+    },
+  );
+}

@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:image/image.dart' as image;
 import 'package:image_picker/image_picker.dart';
 
 import '../../api/receipt_evidence.dart';
@@ -13,6 +12,7 @@ import '../../offline/receipt_photo_store.dart';
 import '../../offline/receipt_sync_controller.dart';
 import '../../offline/receiving_receipt.dart';
 import '../../offline/worker_database.dart';
+import 'photo_capture.dart';
 
 class ReceiptPhotoController extends ChangeNotifier {
   ReceiptPhotoController(this._session, this._store, this._receiptSync) {
@@ -72,14 +72,9 @@ class ReceiptPhotoController extends ChangeNotifier {
     final scope = _session.receivingScope;
     final owner = _session.receivingOwnerScope;
     if (scope == null || owner == null) return;
-    final file = await _picker.pickImage(
-      source: source,
-      maxWidth: 1800,
-      maxHeight: 1800,
-      requestFullMetadata: false,
-    );
-    if (file == null || _session.receivingScope != scope || _disposed) return;
-    final jpeg = await compute(_makeReceiptJpeg, await file.readAsBytes());
+    bool active() => !_disposed && _session.receivingScope == scope;
+    final jpeg = await captureWorkerPhoto(_picker, source, active);
+    if (jpeg == null) return;
     await _store.add(
       scope: scope,
       owner: owner,
@@ -87,7 +82,7 @@ class ReceiptPhotoController extends ChangeNotifier {
       kind: kind,
       jpeg: jpeg,
       capturedAt: DateTime.now().toUtc(),
-      active: () => !_disposed && _session.receivingScope == scope,
+      active: active,
       operationId: operationId,
       orderLineId: orderLineId,
     );
@@ -212,20 +207,3 @@ String? receiptEvidenceLineId(
             .where((line) => line['orderLineId'] == orderLineId)
             .singleOrNull?['id']
         as String?;
-
-Uint8List _makeReceiptJpeg(Uint8List input) {
-  final decoded = image.decodeImage(input);
-  if (decoded == null) throw const FormatException('Unsupported image');
-  final oriented = image.bakeOrientation(decoded);
-  final resized = oriented.width > 1800 || oriented.height > 1800
-      ? image.copyResize(
-          oriented,
-          width: oriented.width >= oriented.height ? 1800 : null,
-          height: oriented.height > oriented.width ? 1800 : null,
-        )
-      : oriented;
-  resized.exif = image.ExifData();
-  resized.iccProfile = null;
-  resized.textData = null;
-  return image.encodeJpg(resized, quality: 82);
-}

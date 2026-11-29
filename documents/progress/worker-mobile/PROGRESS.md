@@ -98,4 +98,15 @@
 - Verified the receipt lot and ledger through the authenticated live API. A competing one-carton dispatch, `DSP-000001`, left two available. The iPhone's original three-carton request returned HTTP 409 and showed one carton short. The rejected request added no stock movement.
 - Corrected the selection to one carton and confirmed `DSP-000002`. The iPhone showed the official packing list. Repeating the exact request returned the same dispatch ID and number. The live ledger showed one movement per accepted dispatch, each allocated to `RCPT-000002`, and one test carton remaining. Restored the normal iPhone build and verified it retained the packing-list record and the one-carton balance. This completed Step 6 verification on iPhone. Step 7 is receiving without an existing order.
 
+## Step 7 — Receiving without an existing order
+
+### 2026-11-29
+
+- Added the no-matching-order entry from Receiving, delivery-note photo preview and retake, and a delivery-note section in Sync & uploads. Reused receipt evidence capture and multipart transport. Drift version 6 stores pending JPEGs with their original worker and stable upload ID. The app keeps queued notes through restart and retries independently of receipt sync.
+- Flutter analysis and all 21 tests passed, including the version 5 migration, restart, worker isolation, unattached upload replay, and rejection of a mismatched acknowledgment.
+- Built and signed the iPhone simulator app with the existing native shell. The signed-in Yiwu worker opened Receiving → No matching order, selected synthetic photo `QA-DN-YIWU-01` from the photo library, previewed it, and saved while uploads were blocked in a temporary build. The saved upload ID, timestamp, and JPEG matched byte-for-byte after restarting. Sync & uploads showed the pending note. Physical camera testing remains part of Step 8.
+- The live Files API accepted the note after re-enabling uploads. The test dropped the first acknowledgment, and manual retry returned the same file ID. The authenticated listing showed exactly one matching `delivery_note` with no entity association. Its private download matched the queued JPEG. The app showed Photo uploaded with a file reference and cleared its pending JPEG bytes. The regular build was restored and retained the uploaded note.
+- The signed-in worker’s live `GET /imports` check returned HTTP 403. This verifies the file upload milestone while confirming the Office-only boundary for the remaining handoff.
+- The existing Files API supports `delivery_note` uploads. Server invoice ingestion requires an office role and an `invoice_source` file. Office Web has no intake queue for worker delivery notes, and Worker Mobile has no status or resulting-order endpoint. Extraction retry, trader review, and resuming the approved order remain pending the cross-app handoff. iPad and Android verification stay in Step 8.
+
 [Worker mobile plan](../../plan/worker-mobile/PLAN.md)

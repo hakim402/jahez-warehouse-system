@@ -105,6 +105,26 @@ class DispatchDrafts extends Table {
   Set<Column> get primaryKey => {ownerScope};
 }
 
+class DeliveryNotes extends Table {
+  TextColumn get id => text()();
+  TextColumn get ownerScope => text()();
+  DateTimeColumn get capturedAt => dateTime()();
+  TextColumn get fileId => text().nullable()();
+  IntColumn get failureStatus => integer().nullable()();
+  BoolColumn get retryable => boolean().withDefault(const Constant(true))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class DeliveryNoteBytes extends Table {
+  TextColumn get noteId => text()();
+  BlobColumn get jpeg => blob()();
+
+  @override
+  Set<Column> get primaryKey => {noteId};
+}
+
 @DriftDatabase(
   tables: [
     CachedOrders,
@@ -116,13 +136,15 @@ class DispatchDrafts extends Table {
     ReceiptPhotoBytes,
     DispatchStocks,
     DispatchDrafts,
+    DeliveryNotes,
+    DeliveryNoteBytes,
   ],
 )
 class WorkerDatabase extends _$WorkerDatabase {
   WorkerDatabase(super.executor);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -148,6 +170,10 @@ class WorkerDatabase extends _$WorkerDatabase {
       if (from < 5) {
         await migrator.createTable(dispatchStocks);
         await migrator.createTable(dispatchDrafts);
+      }
+      if (from < 6) {
+        await migrator.createTable(deliveryNotes);
+        await migrator.createTable(deliveryNoteBytes);
       }
     }),
   );
