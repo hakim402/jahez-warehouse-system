@@ -205,5 +205,20 @@
   "deliveryNoteReference": "Note {reference}",
   "@deliveryNoteReference": {"placeholders":{"reference":{"type":"String"}}},
   "deliveryNoteFileReference": "File reference {reference}",
-  "@deliveryNoteFileReference": {"placeholders":{"reference":{"type":"String"}}}
+  "@deliveryNoteFileReference": {"placeholders":{"reference":{"type":"String"}}},
+  "deliveryNoteExtracting": "Reading the delivery note",
+  "deliveryNoteUnderReview": "Waiting for review",
+  "deliveryNoteReviewHelp": "The office is checking the delivery note.",
+  "deliveryNoteExtractionFailed": "Couldn’t read the delivery note",
+  "deliveryNoteRetakeRequested": "Photo needs a retake",
+  "deliveryNoteRetakeHelp": "The office asked for a clearer photo.",
+  "deliveryNoteOrderReady": "Order ready",
+  "deliveryNoteReadyHelp": "The office has confirmed the order.",
+  "deliveryNoteReceived": "Order received",
+  "deliveryNoteCancelled": "Order cancelled",
+  "deliveryNoteStartExtraction": "Read delivery note",
+  "deliveryNoteRetryExtraction": "Retry extraction",
+  "deliveryNoteOpenOrder": "Open order",
+  "deliveryNoteOrderUnavailable": "The order is unavailable. Refresh and try again.",
+  "deliveryNoteStatusUnavailable": "Couldn’t refresh the delivery-note status."
 }

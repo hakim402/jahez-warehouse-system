@@ -18,6 +18,12 @@ class ReceivingRepository {
   Future<CachedReceiving> read() =>
       _store.read(_scope, ownerScope: _ownerScope);
 
+  Future<WorkerOrder?> readyOrder(String orderId) async {
+    final orders = await _session.fetchReceivingQueue(_scope);
+    if (!active) return null;
+    return orders.where((order) => order.id == orderId).firstOrNull;
+  }
+
   Future<void> refresh(bool Function() isOpen) async {
     if (active && isOpen() && !await sync.sync(refreshQueue: true)) {
       throw StateError('Could not refresh receiving queue');

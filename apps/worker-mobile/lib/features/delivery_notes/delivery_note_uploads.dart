@@ -6,10 +6,20 @@ import '../../offline/worker_database.dart';
 import 'delivery_note_controller.dart';
 
 class DeliveryNoteUploads extends StatelessWidget {
-  const DeliveryNoteUploads({super.key, required this.controller, this.noteId});
+  const DeliveryNoteUploads({
+    super.key,
+    required this.controller,
+    this.onOpen,
+    this.noteId,
+    this.review,
+    this.backLabel,
+  });
 
   final DeliveryNoteController controller;
   final String? noteId;
+  final ValueChanged<String>? onOpen;
+  final Widget Function(DeliveryNote)? review;
+  final String? backLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -25,21 +35,38 @@ class DeliveryNoteUploads extends StatelessWidget {
                 (note) => noteId == null || note.id == noteId,
               ) ??
               [];
+          if (noteId != null) {
+            final note = notes.firstOrNull;
+            if (note != null && note.fileId != null && review != null) {
+              return review!(note);
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (note != null)
+                  Card(color: JahezColors.lavender, child: _row(strings, note)),
+                const Spacer(),
+                OutlinedButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(backLabel ?? strings.done),
+                ),
+              ],
+            );
+          }
           if (notes.isEmpty) return const SizedBox.shrink();
           return Card(
             color: JahezColors.lavender,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (noteId == null)
-                  ListTile(
-                    leading: const Icon(Icons.description_outlined),
-                    title: Text(
-                      strings.deliveryNotes,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
+                ListTile(
+                  leading: const Icon(Icons.description_outlined),
+                  title: Text(
+                    strings.deliveryNotes,
+                    style: Theme.of(context).textTheme.titleLarge,
                   ),
-                for (final note in notes) _row(context, strings, note),
+                ),
+                for (final note in notes) _row(strings, note),
               ],
             ),
           );
@@ -48,7 +75,7 @@ class DeliveryNoteUploads extends StatelessWidget {
     );
   }
 
-  Widget _row(BuildContext context, WorkerStrings strings, DeliveryNote note) {
+  Widget _row(WorkerStrings strings, DeliveryNote note) {
     final uploaded = note.fileId != null;
     final uploading = controller.uploadingId == note.id;
     final status = uploaded
@@ -61,6 +88,7 @@ class DeliveryNoteUploads extends StatelessWidget {
         ? strings.photoFailed
         : strings.photoWaitingUpload;
     return ListTile(
+      onTap: onOpen == null ? null : () => onOpen!(note.id),
       leading: Icon(
         uploaded ? Icons.check_circle_outline : Icons.description_outlined,
       ),
@@ -77,12 +105,14 @@ class DeliveryNoteUploads extends StatelessWidget {
             SelectableText(strings.deliveryNoteFileReference(file)),
         ],
       ),
-      trailing: uploaded || uploading || !note.retryable
-          ? null
-          : TextButton(
+      trailing: !uploaded && !uploading && note.retryable
+          ? TextButton(
               onPressed: controller.retry,
               child: Text(strings.retryPhoto),
-            ),
+            )
+          : onOpen != null
+          ? const Icon(Icons.chevron_right)
+          : null,
     );
   }
 }

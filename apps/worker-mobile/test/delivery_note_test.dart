@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
+import 'package:worker_mobile/api/delivery_note_status.dart';
 import 'package:worker_mobile/api/worker_api.dart';
 import 'package:worker_mobile/offline/delivery_note_store.dart';
 import 'package:worker_mobile/offline/receiving_store.dart';
@@ -13,6 +14,59 @@ import 'package:worker_mobile/offline/worker_database.dart';
 import 'fixtures/receiving_order.dart';
 
 void main() {
+  test(
+    'reads and retries an authenticated note, validating its scope',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      final requests = <(String, String, String?)>[];
+      var response = <String, Object?>{
+        'fileId': 'file-a',
+        'warehouseId': 'yiwu',
+        'status': 'waiting_for_review',
+        'order': null,
+      };
+      server.listen((request) async {
+        requests.add((
+          request.method,
+          request.uri.path,
+          request.headers.value('authorization'),
+        ));
+        request.response.write(jsonEncode(response));
+        await request.response.close();
+      });
+      final api = WorkerApi(
+        Uri.parse('http://127.0.0.1:${server.port}/api/v1'),
+      );
+      addTearDown(api.close);
+      Future<DeliveryNoteStatus> load({bool extract = false}) => api
+          .getDeliveryNoteStatus('yiwu', 'file-a', 'worker', extract: extract);
+
+      expect((await load()).stage, DeliveryNoteStage.waitingForReview);
+      response['status'] = 'queued';
+      expect((await load(extract: true)).stage, DeliveryNoteStage.queued);
+      expect(requests, [
+        ('GET', '/api/v1/delivery-notes/file-a', 'Bearer worker'),
+        ('POST', '/api/v1/delivery-notes/file-a/extract', 'Bearer worker'),
+      ]);
+
+      response = {
+        ...response,
+        'status': 'order_ready',
+        'order': {'id': 'order-a', 'orderNo': 'PO-01'},
+      };
+      expect((await load()).order, (id: 'order-a', number: 'PO-01'));
+      response['fileId'] = 'file-b';
+      await expectLater(load(), throwsFormatException);
+      response['fileId'] = 'file-a';
+      response['warehouseId'] = 'other';
+      await expectLater(load(), throwsFormatException);
+      response['warehouseId'] = 'yiwu';
+      response['status'] = 'waiting_for_review';
+      await expectLater(load(), throwsFormatException);
+    },
+  );
+
   test(
     'upgrades v5 and retains a queued note only for its original worker',
     () async {

@@ -5,7 +5,9 @@ import '../../../l10n/generated/worker_strings.dart';
 import '../../../offline/receipt_sync_controller.dart';
 import '../../../offline/receiving_receipt.dart';
 import '../../delivery_notes/delivery_note_controller.dart';
+import '../../delivery_notes/delivery_note_screen.dart';
 import '../../delivery_notes/delivery_note_uploads.dart';
+import '../receiving_repository.dart';
 import 'receipt/receipt_status_panel.dart';
 import '../../photos/receipt_photo_controller.dart';
 import '../../photos/receipt_photo_evidence.dart';
@@ -14,11 +16,13 @@ class ReceiptSyncScreen extends StatelessWidget {
   const ReceiptSyncScreen({
     super.key,
     required this.sync,
+    required this.receiving,
     this.photos,
     this.notes,
   });
 
   final ReceiptSyncController sync;
+  final ReceivingRepository receiving;
   final ReceiptPhotoController? photos;
   final DeliveryNoteController? notes;
 
@@ -103,7 +107,19 @@ class ReceiptSyncScreen extends StatelessWidget {
                       if (photos case final controller?)
                         _PhotoUploads(controller: controller),
                       if (notes case final controller?)
-                        DeliveryNoteUploads(controller: controller),
+                        DeliveryNoteUploads(
+                          controller: controller,
+                          onOpen: (id) => Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => DeliveryNoteScreen(
+                                controller: controller,
+                                receiving: receiving,
+                                initialNoteId: id,
+                                photos: photos,
+                              ),
+                            ),
+                          ),
+                        ),
                     ],
                   );
                 },

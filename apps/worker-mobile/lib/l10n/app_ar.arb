@@ -188,5 +188,20 @@
   "deliveryNoteRejected": "رُفض رفع الصورة. اطلب المساعدة من المكتب.",
   "deliveryNoteStorageError": "تعذّرت قراءة إشعارات التسليم أو حفظها على هذا الجهاز.",
   "deliveryNoteReference": "إشعار {reference}",
-  "deliveryNoteFileReference": "مرجع الملف {reference}"
+  "deliveryNoteFileReference": "مرجع الملف {reference}",
+  "deliveryNoteExtracting": "جارٍ قراءة إشعار التسليم",
+  "deliveryNoteUnderReview": "بانتظار المراجعة",
+  "deliveryNoteReviewHelp": "يراجع المكتب إشعار التسليم.",
+  "deliveryNoteExtractionFailed": "تعذّرت قراءة إشعار التسليم",
+  "deliveryNoteRetakeRequested": "يجب إعادة التقاط الصورة",
+  "deliveryNoteRetakeHelp": "طلب المكتب صورة أوضح.",
+  "deliveryNoteOrderReady": "الطلب جاهز",
+  "deliveryNoteReadyHelp": "أكّد المكتب الطلب.",
+  "deliveryNoteReceived": "تم استلام الطلب",
+  "deliveryNoteCancelled": "أُلغي الطلب",
+  "deliveryNoteStartExtraction": "قراءة إشعار التسليم",
+  "deliveryNoteRetryExtraction": "إعادة محاولة القراءة",
+  "deliveryNoteOpenOrder": "فتح الطلب",
+  "deliveryNoteOrderUnavailable": "الطلب غير متاح. حدّث الحالة وحاول مجددًا.",
+  "deliveryNoteStatusUnavailable": "تعذّر تحديث حالة إشعار التسليم."
 }

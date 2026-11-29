@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../api/delivery_note_status.dart';
 import '../../api/worker_api.dart';
 import '../../app/session/session_controller.dart';
 import '../../offline/delivery_note_store.dart';
@@ -75,6 +76,25 @@ class DeliveryNoteController extends ChangeNotifier {
     if (scope == null || owner == null) return [];
     final notes = await _store.list(owner);
     return _active(scope) ? notes : [];
+  }
+
+  Future<DeliveryNoteStatus?> status(
+    DeliveryNote note, {
+    bool extract = false,
+  }) async {
+    final fileId = note.fileId;
+    final scope = _scope;
+    if (fileId == null ||
+        scope == null ||
+        note.ownerScope != _session.receivingOwnerScope) {
+      return null;
+    }
+    final status = await _session.fetchDeliveryNoteStatus(
+      scope,
+      fileId,
+      extract: extract,
+    );
+    return _scope == scope && _active(scope) ? status : null;
   }
 
   void retry() {

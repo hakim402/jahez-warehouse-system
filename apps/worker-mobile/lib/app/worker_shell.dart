@@ -60,6 +60,18 @@ class _WorkerShellState extends State<WorkerShell> {
     );
   }
 
+  ReceivingRepository? _receiving() {
+    final session = widget.session;
+    final scope = session.receivingScope;
+    if (scope == null) return null;
+    return ReceivingRepository(
+      session,
+      widget.receivingStore,
+      scope,
+      widget.sync,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = WorkerStrings.of(context);
@@ -92,10 +104,13 @@ class _WorkerShellState extends State<WorkerShell> {
                           warehouseName: warehouse.name,
                           onDispatch: dispatch == null ? null : _openDispatch,
                           onSync: () {
+                            final receiving = _receiving();
+                            if (receiving == null) return;
                             Navigator.of(context).push<void>(
                               MaterialPageRoute(
                                 builder: (_) => ReceiptSyncScreen(
                                   sync: widget.sync,
+                                  receiving: receiving,
                                   photos: widget.photos,
                                   notes: widget.notes,
                                 ),
@@ -103,17 +118,12 @@ class _WorkerShellState extends State<WorkerShell> {
                             );
                           },
                           onReceiving: () {
-                            final scope = session.receivingScope;
-                            if (scope == null) return;
+                            final receiving = _receiving();
+                            if (receiving == null) return;
                             Navigator.of(context).push<void>(
                               MaterialPageRoute(
                                 builder: (context) => ReceivingQueueScreen(
-                                  repository: ReceivingRepository(
-                                    session,
-                                    widget.receivingStore,
-                                    scope,
-                                    widget.sync,
-                                  ),
+                                  repository: receiving,
                                   warehouseName: warehouse.name,
                                   photos: widget.photos,
                                   notes: widget.notes,

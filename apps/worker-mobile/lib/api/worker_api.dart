@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 
+import 'delivery_note_status.dart';
 import 'dispatch.dart';
 import 'receipt_evidence.dart';
 import 'receipt_sync.dart';
@@ -133,6 +134,21 @@ class WorkerApi {
           accessToken: accessToken,
         ),
       );
+
+  Future<DeliveryNoteStatus> getDeliveryNoteStatus(
+    String warehouseId,
+    String fileId,
+    String accessToken, {
+    bool extract = false,
+  }) async => DeliveryNoteStatus.fromJson(
+    await _request<Map<String, Object?>>(
+      extract ? 'POST' : 'GET',
+      '/delivery-notes/${Uri.encodeComponent(fileId)}${extract ? '/extract' : ''}',
+      accessToken: accessToken,
+    ),
+    fileId: fileId,
+    warehouseId: warehouseId,
+  );
 
   Future<List<WorkerOrder>> getReceivingQueue(
     String warehouseId,

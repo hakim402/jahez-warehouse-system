@@ -188,5 +188,20 @@
   "deliveryNoteRejected": "上传被拒绝，请联系办公室。",
   "deliveryNoteStorageError": "无法在此设备上读取或保存送货单。",
   "deliveryNoteReference": "送货单 {reference}",
-  "deliveryNoteFileReference": "文件编号 {reference}"
+  "deliveryNoteFileReference": "文件编号 {reference}",
+  "deliveryNoteExtracting": "正在识别送货单",
+  "deliveryNoteUnderReview": "等候审核",
+  "deliveryNoteReviewHelp": "办公室正在核对送货单。",
+  "deliveryNoteExtractionFailed": "无法识别送货单",
+  "deliveryNoteRetakeRequested": "需要重新拍照",
+  "deliveryNoteRetakeHelp": "办公室要求提供更清晰的照片。",
+  "deliveryNoteOrderReady": "订单已就绪",
+  "deliveryNoteReadyHelp": "办公室已确认订单。",
+  "deliveryNoteReceived": "订单已收货",
+  "deliveryNoteCancelled": "订单已取消",
+  "deliveryNoteStartExtraction": "识别送货单",
+  "deliveryNoteRetryExtraction": "重试识别",
+  "deliveryNoteOpenOrder": "打开订单",
+  "deliveryNoteOrderUnavailable": "订单暂不可用。请刷新后重试。",
+  "deliveryNoteStatusUnavailable": "无法刷新送货单状态。"
 }

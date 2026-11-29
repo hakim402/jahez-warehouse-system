@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../../api/dispatch.dart';
 import '../../api/worker_api.dart';
+import '../../api/delivery_note_status.dart';
 import '../../api/receipt_sync.dart';
 import '../../api/receipt_evidence.dart';
 import '../../api/worker_order.dart';
@@ -322,6 +323,21 @@ class SessionController extends ChangeNotifier {
       uploadId: uploadId,
       jpeg: jpeg,
       takenAt: takenAt,
+    ),
+    revokeWarehouse: false,
+  );
+
+  Future<DeliveryNoteStatus> fetchDeliveryNoteStatus(
+    String scope,
+    String fileId, {
+    bool extract = false,
+  }) => _warehouseRequest(
+    scope,
+    (token) => _api.getDeliveryNoteStatus(
+      config.warehouseId,
+      fileId,
+      token,
+      extract: extract,
     ),
     revokeWarehouse: false,
   );

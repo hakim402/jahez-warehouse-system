@@ -10,7 +10,7 @@ import '../../delivery_notes/delivery_note_controller.dart';
 import '../../delivery_notes/delivery_note_screen.dart';
 import '../receiving_repository.dart';
 import '../../photos/receipt_photo_controller.dart';
-import 'receipt/receipt_draft_screen.dart';
+import 'receipt/receipt_order_editor.dart';
 import 'receipt/receipt_summary.dart';
 import 'receipt/receipt_status_panel.dart';
 
@@ -109,33 +109,18 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
     }
   }
 
-  ReceiptDraftScreen _editor(
-    WorkerOrder order,
-    VoidCallback onDone,
-  ) => ReceiptDraftScreen(
-    key: ValueKey(order.id),
-    order: order,
-    draft: _data.drafts[order.id],
-    confirmed: _data.receipts[order.id],
-    sync: widget.repository.sync,
-    photos: widget.photos,
-    onDone: onDone,
-    onSave: (line, cartons) async {
-      final draft = await widget.repository.saveCartons(order, line, cartons);
-      if (mounted && draft != null) await _read();
-      return draft;
-    },
-    onSaveDetails: (line, details) async {
-      final draft = await widget.repository.saveDetails(order, line, details);
-      if (mounted && draft != null) await _read();
-      return draft;
-    },
-    onConfirm: () async {
-      final receipt = await widget.repository.confirm(order);
-      if (mounted && receipt != null) await _read();
-      return receipt;
-    },
-  );
+  ReceiptOrderEditor _editor(WorkerOrder order, VoidCallback onDone) =>
+      ReceiptOrderEditor(
+        key: ValueKey(order.id),
+        order: order,
+        data: _data,
+        repository: widget.repository,
+        photos: widget.photos,
+        onDone: onDone,
+        onChanged: () async {
+          if (mounted) await _read();
+        },
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -262,7 +247,7 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
             color: JahezColors.lavender,
             child: ListTile(
               selected: split && _selected?.id == order.id,
-              onTap: () => _open(_data.drafts[order.id]?.order ?? order, split),
+              onTap: () => _open(order, split),
               title: Text(
                 order.supplierFor(locale),
                 style: Theme.of(context).textTheme.titleMedium,
@@ -293,7 +278,11 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
             onPressed: _active
                 ? () => Navigator.of(context).push<void>(
                     MaterialPageRoute(
-                      builder: (_) => DeliveryNoteScreen(controller: notes),
+                      builder: (_) => DeliveryNoteScreen(
+                        controller: notes,
+                        receiving: widget.repository,
+                        photos: widget.photos,
+                      ),
                     ),
                   )
                 : null,
