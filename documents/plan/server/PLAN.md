@@ -191,7 +191,9 @@ This is an authorized follow-up to support Office Web Step 5. The existing verif
 
 ### Worker Mobile Step 7 delivery-note handoff
 
-**Verified locally.** The existing private file, extraction, and order services now take worker delivery notes through trader review and expose the confirmed order to the worker. International deployment and the live iPhone check are pending.
+**International cutover — Deployed and verified (2026-11-29).** Released `df725b217e2ac096b41108835d11d0f636bf841c` to the API and worker from one image. Verified the encrypted PostgreSQL and private-file backups through an isolated restore. Applied `0013_delivery_note_imports` with the migration role and verified its checksum and runtime grants. The existing DeepSeek and warehouse settings carried forward. API readiness and the `invoice.extract` consumer passed.
+
+**Verified locally and deployed internationally.** The existing private file, extraction, and order services take worker delivery notes through trader review and expose the confirmed order to the worker. The live extraction-to-receiving check remains part of Worker Mobile Step 7.
 
 1. Add migration 0013 for a delivery-note source type, a unique import per source file, a retake status, and row policies scoped to the original uploader and assigned warehouse. Keep the existing invoice import endpoints and their office-only contract. Protect delivery-note file reads by the same original-worker and warehouse boundaries. Keep delivery-note drafts free of commercial fields.
 2. Automatically queue extraction after an unlinked delivery-note image is uploaded. Reuse `invoice.extract` and its configured regional provider with a delivery-note prompt. Enqueue the note import and job in one PostgreSQL transaction. Upload replay finds the same note. Reuse the same row for failed extraction retries and use its version to keep older job attempts from overwriting the current result. Allow Office to start extraction for delivery notes uploaded before the release.

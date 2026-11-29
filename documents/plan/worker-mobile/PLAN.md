@@ -94,7 +94,7 @@ Use `RCPT-000002` for the live iPhone check. Match its three-carton receipt lot 
 4. Use Server Step 10's worker-scoped `/delivery-notes` status and extraction endpoints for waiting-for-review, retry, retake, and order-ready states. Match the confirmed order ID to the existing receiving queue. Traders review through Office Web Step 7 and confirm the draft through the normal order flow.
 5. Run Flutter analysis and focused migration, restart, worker isolation, and replay checks. On the iPhone simulator, save a synthetic delivery-note image offline, restart, reconnect to the live Yiwu API, and verify one private file after replay. Once the handoff exists, verify extraction retry and resume receiving from the trader-confirmed order. iPad and Android device verification remain in Step 8.
 
-The owner authorized the Server Step 10 and Office Web Step 7 handoff and set a commit-and-push checkpoint before deployment. After DevOps deploys that revision, wire the iPhone review, retake, and order-ready screens to the deployed delivery-note endpoints and complete live verification.
+The international handoff is live on `df725b2` with migration `0013_delivery_note_imports` and the `invoice.extract` consumer verified. Wire the iPhone review, retake, and order-ready screens to the deployed delivery-note endpoints, then complete the live check using synthetic Yiwu data.
 
 ## Step 8 — Device and regional pilot verification
 

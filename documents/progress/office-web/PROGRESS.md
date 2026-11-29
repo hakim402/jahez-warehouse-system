@@ -259,6 +259,8 @@
 
 ## Step 8 — Regional pilot verification
 
+**Delivery-note release cutover — 2026-11-29.** Built and atomically published `df725b217e2ac096b41108835d11d0f636bf841c` on Hostinger with Yiwu Warehouse and `/api/v1`. Verified the fetched HTML for `/`, `/sign-in` and `/imports`, the warehouse-configured JavaScript and same-origin readiness against the staged build. Retained the previous Office Web release and its hashed assets. The signed-in review walkthrough remains part of the live Worker Mobile handoff.
+
 **Default warehouse release — 2026-11-28.** Rebuilt the deployed `f640b2a` Office Web revision on Hostinger with `Yiwu Warehouse` configured. The production build passed, and the live HTML and JavaScript matched the staged release. Same-origin API readiness passed and the previous asset release is available for rollback. The VPS build environment now carries the default warehouse so future builds can reuse it. The owner’s authenticated browser session was outside these checks.
 
 **Hostinger international deployment — 2026-11-28.** Published the Office Web static release at `https://office.jahez.online` under `f640b2a`. Verified the sign-in shell, JavaScript assets, direct route refresh, same-origin API readiness and WebSocket over TLS. Both international domains passed IPv4 and IPv6 routing and renewal checks. The shell is available without a configured warehouse ID. First-owner and warehouse provisioning, the warehouse-scoped rebuild and live authenticated workflow checks remain pending.
