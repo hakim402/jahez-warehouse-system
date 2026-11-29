@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PgBoss } from 'pg-boss';
+import type { PoolClient } from 'pg';
 import { SERVER_CONFIG, ServerConfig } from '../../platform/server-config';
 
 export type JobData = Record<string, unknown>;
@@ -74,9 +75,12 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Enqueue a job without starting a consumer. */
-  async send(name: string, data: JobData, singletonKey?: string): Promise<string> {
+  async send(name: string, data: JobData, singletonKey?: string, transaction?: PoolClient): Promise<string> {
     await this.ensureQueue(name);
-    const id = await this.boss.send(name, data, { singletonKey });
+    const id = await this.boss.send(name, data, {
+      singletonKey,
+      ...(transaction && { db: { executeSql: (text, values) => transaction.query(text, values) } }),
+    });
     if (!id) throw new Error(`Job queue ${name} rejected the request`);
     return id;
   }

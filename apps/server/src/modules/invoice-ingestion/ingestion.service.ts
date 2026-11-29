@@ -7,10 +7,9 @@ import { OrdersService } from '../orders/orders.service';
 import { TenancyService } from '../tenancy/tenancy.service';
 import { AuthenticatedUser, isOfficeRole, isUuid } from '../tenancy/types';
 import {
-  DraftLine, ImportKind, InvoiceDraft, emptyDraft, field, unreviewedLowConfidencePaths,
+  DraftLine, INVOICE_EXTRACTION_QUEUE, ImportKind, InvoiceDraft, deliveryNoteDraft, emptyDraft, field, unreviewedLowConfidencePaths,
 } from './ingestion.types';
 
-const QUEUE = 'invoice.extract';
 const XLSX_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const PURPOSE_BY_KIND: Record<ImportKind, string> = { purchase: 'invoice_source', expense: 'expense_invoice' };
 const HEADER_FIELDS = Object.keys(emptyDraft().header) as (keyof InvoiceDraft['header'])[];
@@ -59,7 +58,7 @@ export class IngestionService {
     });
 
     try {
-      await this.jobs.send(QUEUE, { importId: row.id, tenantId: user.tenantId, requestedBy: user.id }, row.id);
+      await this.jobs.send(INVOICE_EXTRACTION_QUEUE, { importId: row.id, tenantId: user.tenantId, requestedBy: user.id }, row.id);
     } catch {
       await this.markUnsendable(user, row.id);
       throw new ConflictException('Import could not be queued');
@@ -94,7 +93,8 @@ export class IngestionService {
       const existing = await client.query('SELECT * FROM invoice_imports WHERE id = $1 FOR UPDATE', [importId]);
       if (existing.rowCount === 0) throw new NotFoundException('Import not found');
       if (existing.rows[0].status !== 'draft') throw new BadRequestException('Only a drafted import can be reviewed');
-      const draft = mergeDraft(existing.rows[0].draft as InvoiceDraft, input);
+      const merged = mergeDraft(existing.rows[0].draft as InvoiceDraft, input);
+      const draft = existing.rows[0].source_type === 'delivery_note' ? deliveryNoteDraft(merged) : merged;
       await client.query('UPDATE invoice_imports SET draft = $1 WHERE id = $2', [JSON.stringify(draft), importId]);
       await recordAudit(client, {
         tenantId: user.tenantId, userId: user.id, warehouseId: existing.rows[0].warehouse_id,
@@ -217,6 +217,7 @@ function toImport(row: any) {
     id: row.id,
     warehouseId: row.warehouse_id,
     kind: row.kind,
+    sourceType: row.source_type,
     status: row.status,
     provider: row.provider ?? null,
     sourceFileId: row.source_file_id,

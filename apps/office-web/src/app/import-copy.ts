@@ -39,6 +39,15 @@ const labels = {
   importCalculatedTotal: ['Draft order total', 'إجمالي مسودة الطلب', '草稿订单总额'],
   importNumberInvalid: ['Enter a nonnegative number with the supported precision.', 'أدخل رقماً غير سالب بالدقة المسموح بها.', '请输入符合精度要求的非负数字。'],
   importAllExpenses: ['Show all expenses', 'عرض جميع المصروفات', '查看全部费用'],
+  deliveryNoteSource: ['Delivery note photo', 'صورة إشعار التسليم', '送货单照片'],
+  deliveryNoteReview: ['Review delivery note', 'مراجعة إشعار التسليم', '审核送货单'],
+  deliveryNoteExtract: ['Extract delivery note', 'استخراج إشعار التسليم', '提取送货单'],
+  deliveryNoteRetake: ['Request a new photo', 'طلب صورة جديدة', '请求重新拍照'],
+  deliveryNoteActionError: ['Could not update the delivery note. Refresh its status and try again.', 'تعذّر تحديث إشعار التسليم. حدّث حالته وحاول مجدداً.', '无法更新送货单，请刷新状态后重试。'],
+  deliveryNoteLoadError: ['Could not load uploaded delivery notes.', 'تعذّر تحميل إشعارات التسليم المرفوعة.', '无法加载已上传的送货单。'],
+  deliveryNoteWaiting: ['Waiting for delivery-note extraction.', 'بانتظار استخراج بيانات إشعار التسليم.', '正在等待提取送货单数据。'],
+  deliveryNoteFailed: ['Delivery-note extraction failed. Retry or request a new photo.', 'فشل استخراج إشعار التسليم. أعد المحاولة أو اطلب صورة جديدة.', '送货单提取失败。请重试或请求重新拍照。'],
+  deliveryNoteConfirmOrder: ['Confirm the draft order to make it available for receiving.', 'أكّد مسودة الطلب لإتاحتها للاستلام.', '确认草稿订单后即可收货。'],
 } as const;
 
 const fieldLabels = {
@@ -67,13 +76,15 @@ export function importCopy(language: 0 | 1 | 2) {
   return {
     ...localized(labels),
     importField: localized(fieldLabels),
-    importKind: localized({ purchase: ['Purchase order', 'أمر شراء', '采购订单'], expense: ['Expense', 'مصروف', '费用'] }),
+    importKind: localized({ purchase: ['Purchase order', 'أمر شراء', '采购订单'], expense: ['Expense', 'مصروف', '费用'], delivery_note: ['Delivery note', 'إشعار التسليم', '送货单'] }),
     importStatus: localized({
+      uploaded: ['Ready to extract', 'جاهز للاستخراج', '待提取'],
       queued: ['Queued', 'في قائمة الانتظار', '排队中'],
       processing: ['Processing', 'قيد المعالجة', '处理中'],
       draft: ['Ready for review', 'جاهز للمراجعة', '待审核'],
       committed: ['Imported', 'تم الاستيراد', '已导入'],
       failed: ['Failed', 'فشل', '失败'],
+      retake_requested: ['New photo requested', 'طُلبت صورة جديدة', '已请求重新拍照'],
     }),
   };
 }

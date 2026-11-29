@@ -7,6 +7,7 @@ import { useWarehouseScope, type WarehouseScope } from '../../../app/use-warehou
 import { QueryState } from '../../../shared/ui/QueryState';
 import { RecordState } from '../../../shared/ui/RecordState';
 import { WarehouseState } from '../../../shared/ui/WarehouseState';
+import { DeliveryNoteAction } from '../components/DeliveryNoteAction';
 import { InvoiceReviewForm } from '../components/InvoiceReviewForm';
 import { InvoiceSource } from '../components/InvoiceSource';
 import { enqueueImport, importedRecordPath, listImports, useImport, type InvoiceImport } from '../imports-api';
@@ -29,28 +30,33 @@ function ImportDetail({ scope, id }: { scope: WarehouseScope; id: string }) {
   const { t } = useTranslation();
   const query = useImport(scope, id);
   const item = query.data;
+  const deliveryNote = item?.sourceType === 'delivery_note';
   const manual = item?.kind === 'expense' ? '/expenses?record=1' : '/orders/new';
-  const source = item && <InvoiceSource scope={scope} fileId={item.sourceFileId} />;
+  const source = item && <InvoiceSource scope={scope} fileId={item.sourceFileId} deliveryNote={deliveryNote} />;
   return <QueryState query={query}>
     {item?.status === 'draft' ? <InvoiceReviewForm item={item} scope={scope} source={source} /> : item &&
       <>
-        <div className="workspace-heading"><h1>{t('importReviewTitle')}</h1></div>
+        <div className="workspace-heading"><h1>{t(deliveryNote ? 'deliveryNoteReview' : 'importReviewTitle')}</h1></div>
         <div className={styles.split}>
           {source}
           <section className={'surface ' + styles.panel}>
             <h2>{t('importStatus.' + item.status)}</h2>
-            {item.status === 'queued' || item.status === 'processing' ? <RecordState state="loading" message={t('importWaiting')} /> : null}
-            {item.status === 'failed' && <p className="field-error" role="alert">{t('importFailed')}</p>}
+            {item.status === 'queued' || item.status === 'processing' ?
+              <RecordState state="loading" message={t(deliveryNote ? 'deliveryNoteWaiting' : 'importWaiting')} /> : null}
+            {item.status === 'failed' && <p className="field-error" role="alert">{t(deliveryNote ? 'deliveryNoteFailed' : 'importFailed')}</p>}
             <div className="workspace-actions">
               {item.status === 'committed' && item.committedEntityId &&
                 <Link className="button button-primary" to={importedRecordPath(item.kind, item.committedEntityId)}>{t('importOpenRecord')}</Link>}
-              {item.status === 'failed' && <RetryImport scope={scope} item={item} />}
-              {item.status !== 'committed' && <Link className="button" to={manual}>{t('importManual')}</Link>}
+              {item.status === 'failed' && (deliveryNote ? <>
+                <DeliveryNoteAction scope={scope} fileId={item.sourceFileId} importId={item.id} action="retry" />
+                <DeliveryNoteAction scope={scope} fileId={item.sourceFileId} importId={item.id} action="retake" />
+              </> : <RetryImport scope={scope} item={item} />)}
+              {item.status !== 'committed' && !deliveryNote && <Link className="button" to={manual}>{t('importManual')}</Link>}
             </div>
           </section>
         </div>
       </>}
-    {item?.status === 'draft' && <div className={styles.manual}>
+    {item?.status === 'draft' && !deliveryNote && <div className={styles.manual}>
       <Link className="button" to={manual}>{t('importManual')}</Link>
     </div>}
   </QueryState>;

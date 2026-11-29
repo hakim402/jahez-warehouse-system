@@ -86,13 +86,15 @@ Use `RCPT-000002` for the live iPhone check. Match its three-carton receipt lot 
 
 ## Step 7 — Receiving without an existing order
 
-**Capture and upload verified on iPhone.** The delivery-note picker, offline recovery, live upload, and exact replay passed. Extraction, trader review, and resuming the resulting order remain open until Server and Office Web provide the handoff.
+**Capture and upload verified on iPhone.** The delivery-note picker, offline recovery, live upload, and exact replay passed. The Server and Office Web handoff passed local API verification. Live extraction, trader review, and resuming the resulting order on iPhone remain open.
 
 1. Add the no-matching-order entry point to Receiving. Use `09-delivery-note-capture.png` for photo capture, preview, retake, and Save on device. Offer photo-library selection for the iPhone simulator and localize worker actions in English, Arabic, and Simplified Chinese. Use `04-sync-and-uploads.png` for the delivery-note upload list and `14-delivery-note-review-concept.png` for the uploaded confirmation layout. Show only states the API can confirm.
 2. Reuse the app's image picker, JPEG compression, and multipart request layer. Add a Drift version 6 migration for delivery-note metadata and pending bytes. Persist a stable upload ID and immutable JPEG bytes under the original worker, tenant, and warehouse. Run retries independently of receipt and receipt-photo sync. Retain explicitly saved pending notes for the original worker across sign-out and expiry, and clear local JPEG bytes after acknowledgment.
 3. Use the Server Step 6 authenticated `POST /files?warehouseId=…` with purpose `delivery_note` and no entity association. Validate the acknowledgment against the upload ID, warehouse, purpose, size, and empty association. Show the uploaded file reference and a retry action for recoverable failures. Keep upload failure and review status distinct.
-4. Complete the waiting-for-review, retake-request, and order-ready states when Server Steps 9–10 expose a worker-safe delivery-note submission and status contract and Office Web Step 7 provides a trader handoff. Currently `/orders/extract` is office-only and requires purpose `invoice_source`. There is no worker-readable note-to-order link. The plan for the remaining workflow depends on authorization to change the owning applications.
+4. Use Server Step 10's worker-scoped `/delivery-notes` status and extraction endpoints for waiting-for-review, retry, retake, and order-ready states. Match the confirmed order ID to the existing receiving queue. Traders review through Office Web Step 7 and confirm the draft through the normal order flow.
 5. Run Flutter analysis and focused migration, restart, worker isolation, and replay checks. On the iPhone simulator, save a synthetic delivery-note image offline, restart, reconnect to the live Yiwu API, and verify one private file after replay. Once the handoff exists, verify extraction retry and resume receiving from the trader-confirmed order. iPad and Android device verification remain in Step 8.
+
+The owner authorized the Server Step 10 and Office Web Step 7 handoff and set a commit-and-push checkpoint before deployment. After DevOps deploys that revision, wire the iPhone review, retake, and order-ready screens to the deployed delivery-note endpoints and complete live verification.
 
 ## Step 8 — Device and regional pilot verification
 

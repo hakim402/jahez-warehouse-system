@@ -9,7 +9,7 @@ import styles from '../pages/Imports.module.css';
 
 const xlsxType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
-export function InvoiceSource({ scope, fileId }: { scope: WarehouseScope; fileId: string }) {
+export function InvoiceSource({ scope, fileId, deliveryNote = false }: { scope: WarehouseScope; fileId: string; deliveryNote?: boolean }) {
   const { t } = useTranslation();
   const file = useOfficeFile(scope, fileId);
   const content = usePrivateFile(scope, fileId);
@@ -17,14 +17,15 @@ export function InvoiceSource({ scope, fileId }: { scope: WarehouseScope; fileId
   const name = file.data?.originalName || fileId;
   const type = file.data?.contentType ?? content.data?.type;
   const [failed, setFailed] = useState<Blob>();
+  const label = t(deliveryNote ? 'deliveryNoteSource' : 'importSource');
   return <section className={'surface ' + styles.source}>
     <div className={styles.heading}>
-      <h2>{t('importSource')}</h2>
+      <h2>{label}</h2>
       {url && <a className="button" href={url} download={name}><Download size={15} aria-hidden="true" />{t('importDownload')}</a>}
     </div>
     <p className={styles.file}><FileText size={18} aria-hidden="true" /><bdi>{name}</bdi></p>
     <QueryState query={content}>
-      <div className={styles.preview} tabIndex={0} role="region" aria-label={t('importSource')}>
+      <div className={styles.preview} tabIndex={0} role="region" aria-label={label}>
         {content.data && url && (type === xlsxType ? <SpreadsheetPreview blob={content.data} /> :
           type?.startsWith('image/') && content.data !== failed ?
             <img src={url} alt={name} onError={() => setFailed(content.data)} /> :

@@ -5,7 +5,7 @@ import type { WarehouseScope } from '../../app/use-warehouse-scope';
 
 export const importKinds = ['purchase', 'expense'] as const;
 export type ImportKind = typeof importKinds[number];
-export const importStatuses = ['queued', 'processing', 'draft', 'committed', 'failed'] as const;
+export const importStatuses = ['queued', 'processing', 'draft', 'committed', 'failed', 'retake_requested'] as const;
 export type ImportStatus = typeof importStatuses[number];
 export type Field = { value: string | number | null; confidence: number; source: string | null };
 export type ExtractedFields = Record<string, Field>;
@@ -21,6 +21,7 @@ export type InvoiceImport = {
   id: string;
   warehouseId: string;
   kind: ImportKind;
+  sourceType?: 'invoice' | 'delivery_note';
   status: ImportStatus;
   sourceFileId: string;
   committedEntityId: string | null;
@@ -32,6 +33,17 @@ export type ReviewPatch = {
   header?: Record<string, string | number | null>;
   lines?: Record<string, string | number | null>[];
   review: InvoiceReview;
+};
+
+export type DeliveryNoteStatus = {
+  fileId: string;
+  warehouseId: string;
+  originalName: string | null;
+  importId: string | null;
+  status: 'uploaded' | 'queued' | 'processing' | 'waiting_for_review' | 'failed' |
+    'retake_requested' | 'order_ready' | 'received' | 'cancelled';
+  createdAt: string;
+  order: { id: string; orderNo: string } | null;
 };
 
 export const uploadPurpose = { purchase: 'invoice_source', expense: 'expense_invoice' } as const;
@@ -53,7 +65,7 @@ export function useImports(scope: WarehouseScope) {
     enabled: Boolean(scope.warehouseId),
     queryFn: ({ signal }) => listImports(scope.warehouseId!, signal),
     refetchOnMount: 'always',
-    refetchInterval: ({ state }) => !stopPolling(state.error) && state.data?.some(active) ? 3000 : false,
+    refetchInterval: ({ state }) => stopPolling(state.error) ? false : state.data?.some(active) ? 3000 : 10000,
   });
 }
 
@@ -75,6 +87,25 @@ export function enqueueImport(warehouseId: string, kind: ImportKind, fileId: str
   return authenticatedJson<InvoiceImport>(kind === 'purchase' ? '/orders/extract' : '/expenses/extract', {
     method: 'POST', json: { warehouseId, fileId },
   });
+}
+
+export function useDeliveryNotes(scope: WarehouseScope) {
+  return useQuery({
+    queryKey: scope.queryKey('delivery-notes'),
+    enabled: Boolean(scope.warehouseId),
+    queryFn: async ({ signal }) => {
+      const result = await authenticatedJson<{ warehouseId: string; deliveryNotes: DeliveryNoteStatus[] }>(
+        '/delivery-notes?' + new URLSearchParams({ warehouseId: scope.warehouseId! }), { signal },
+      );
+      if (result.warehouseId !== scope.warehouseId) throw new ApiError(404);
+      return result.deliveryNotes;
+    },
+    refetchOnMount: 'always',
+  });
+}
+
+export function updateDeliveryNote(fileId: string, action: 'extract' | 'retake') {
+  return authenticatedJson<DeliveryNoteStatus>(`/delivery-notes/${encodeURIComponent(fileId)}/${action}`, { method: 'POST' });
 }
 
 export function saveReview(id: string, patch: ReviewPatch) {

@@ -1,4 +1,6 @@
 export type ImportKind = 'purchase' | 'expense';
+export type ImportSourceType = 'invoice' | 'delivery_note';
+export const INVOICE_EXTRACTION_QUEUE = 'invoice.extract';
 
 /** A single extracted field: the value, how confident the extractor is (0..1), and where it came from. */
 export interface DraftField<T = unknown> {
@@ -70,6 +72,22 @@ export function emptyDraft(): InvoiceDraft {
     },
     lines: [],
     review: { reviewedFields: [] },
+  };
+}
+
+export function deliveryNoteDraft(draft: InvoiceDraft): InvoiceDraft {
+  const header = emptyDraft().header;
+  return {
+    header: {
+      ...header,
+      supplierName: draft.header.supplierName,
+      customerName: draft.header.customerName,
+      orderDate: draft.header.orderDate,
+    },
+    lines: draft.lines.map((line) => ({
+      ...line, unitPrice: field<number>(null, 0), amount: field<number>(null, 0),
+    })),
+    review: draft.review,
   };
 }
 

@@ -160,6 +160,8 @@ export class FilesService {
       if (!isOfficeRole(membership.role)) {
         params.push([...OFFICE_ONLY_PURPOSES]);
         clauses.push(`purpose <> ALL($${params.length})`);
+        params.push(membership.userId);
+        clauses.push(`(purpose <> 'delivery_note' OR uploaded_by = $${params.length})`);
       }
       if (entityType && entityId) {
         params.push(entityType, entityId);
@@ -198,6 +200,9 @@ export class FilesService {
       if (!membership) throw new ForbiddenException('Warehouse access denied');
       if (OFFICE_ONLY_PURPOSES.has(row.purpose) && !isOfficeRole(user.role)) {
         throw new ForbiddenException('Invoice evidence is restricted to the owner and trader');
+      }
+      if (row.purpose === 'delivery_note' && !isOfficeRole(user.role) && row.uploaded_by !== user.id) {
+        throw new NotFoundException('File not found');
       }
       return { row };
     });

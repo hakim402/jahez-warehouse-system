@@ -255,6 +255,8 @@
 
 - Import history follow-up: changed queued and processing “View status” actions to secondary text links with directional chevrons. Office Web build and isolated Chrome checks passed for desktop and narrow Arabic RTL, with navigation to the import detail.
 
+**2026-11-29 — Worker delivery-note handoff.** Added localized delivery-note history and filters, extraction from earlier uploads, retry and retake actions, private preview, and a logistics-only review through the existing draft-order workflow. Office Web build passed. The disposable PostgreSQL smoke test exercised the trader review API, catalog matching, draft creation, confirmation, and resulting worker receipt in both profiles with the sample extractor. The new screens still need a browser walkthrough and the live handoff after the international deployment.
+
 ## Step 8 — Regional pilot verification
 
 **Default warehouse release — 2026-11-28.** Rebuilt the deployed `f640b2a` Office Web revision on Hostinger with `Yiwu Warehouse` configured. The production build passed, and the live HTML and JavaScript matched the staged release. Same-origin API readiness passed and the previous asset release is available for rollback. The VPS build environment now carries the default warehouse so future builds can reuse it. The owner’s authenticated browser session was outside these checks.

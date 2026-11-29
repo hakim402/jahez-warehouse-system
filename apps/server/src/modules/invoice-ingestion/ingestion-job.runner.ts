@@ -4,14 +4,13 @@ import { DatabaseService } from '../../platform/database.service';
 import { StorageService } from '../../platform/storage.service';
 import { JobsService } from '../jobs/jobs.service';
 import { ExtractionService } from './extraction.service';
-import { ImportKind } from './ingestion.types';
-
-const QUEUE = 'invoice.extract';
+import { INVOICE_EXTRACTION_QUEUE, ImportKind, ImportSourceType } from './ingestion.types';
 
 interface IngestJobData {
   importId: string;
   tenantId: string;
   requestedBy: string;
+  version?: number;
 }
 
 /**
@@ -31,20 +30,21 @@ export class IngestionJobRunner implements OnModuleInit {
   ) {}
 
   onModuleInit(): void {
-    this.jobs.register(QUEUE, (data) => this.run(data as unknown as IngestJobData));
+    this.jobs.register(INVOICE_EXTRACTION_QUEUE, (data) => this.run(data as unknown as IngestJobData));
   }
 
   private async run(data: IngestJobData): Promise<void> {
-    const { importId, tenantId, requestedBy } = data;
+    const { importId, tenantId, requestedBy, version } = data;
     try {
       await this.database.withTenant(tenantId, requestedBy, async (client) => {
         const existing = await client.query(
-          'SELECT id, kind, status, source_file_id FROM invoice_imports WHERE id = $1',
-          [importId],
+          `SELECT id, kind, status, source_type, source_file_id FROM invoice_imports
+           WHERE id = $1 AND ($2::int IS NULL OR version = $2) FOR UPDATE`,
+          [importId, version ?? null],
         );
         if (existing.rowCount === 0) return;
         const row = existing.rows[0];
-        if (row.status === 'draft' || row.status === 'committed') return;
+        if (row.status === 'draft' || row.status === 'committed' || row.status === 'retake_requested') return;
 
         await client.query("UPDATE invoice_imports SET status = 'processing' WHERE id = $1", [importId]);
 
@@ -54,7 +54,9 @@ export class IngestionJobRunner implements OnModuleInit {
         );
         if (file.rowCount === 0) throw new Error('Source file is missing');
         const buffer = await toBuffer(await this.storage.providerFor(file.rows[0].provider).get(file.rows[0].object_key));
-        const { draft, provider } = await this.extraction.extract(buffer, file.rows[0].content_type, row.kind as ImportKind);
+        const { draft, provider } = await this.extraction.extract(
+          buffer, file.rows[0].content_type, row.kind as ImportKind, row.source_type as ImportSourceType,
+        );
 
         await client.query(
           "UPDATE invoice_imports SET status = 'draft', provider = $1, draft = $2, error = NULL WHERE id = $3",
@@ -66,8 +68,9 @@ export class IngestionJobRunner implements OnModuleInit {
       await this.database
         .withTenant(tenantId, requestedBy, (client) =>
           client.query(
-            "UPDATE invoice_imports SET status = 'failed', error = $1 WHERE id = $2 AND status NOT IN ('draft', 'committed')",
-            [message, importId],
+            `UPDATE invoice_imports SET status = 'failed', error = $1
+             WHERE id = $2 AND status IN ('queued', 'processing', 'failed') AND ($3::int IS NULL OR version = $3)`,
+            [message, importId, version ?? null],
           ),
         )
         .catch(() => this.logger.warn('Could not record ingestion failure'));

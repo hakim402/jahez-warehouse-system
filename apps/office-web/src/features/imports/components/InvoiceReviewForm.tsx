@@ -12,6 +12,7 @@ import { partyName, productName, useParties, useProducts } from '../../catalog/c
 import { categoryName, useExpenseCategories } from '../../expenses/expenses-api';
 import { commitImport, importedRecordPath, saveReview, type Field, type InvoiceImport, type LineKey } from '../imports-api';
 import { expenseFields, lineKeys, linePath, numericField, prepareReview, purchaseFields, valueText, type ReviewForm } from '../review-model';
+import { DeliveryNoteAction } from './DeliveryNoteAction';
 import styles from '../pages/Imports.module.css';
 
 const emptyForm: ReviewForm = { edits: {}, matches: {}, products: {}, reviewed: [] };
@@ -34,6 +35,7 @@ export function InvoiceReviewForm({ item, scope, source }: { item: InvoiceImport
   const locked = useRef(false);
   const [message, setMessage] = useState<{ key: string; detail?: string; error?: boolean }>();
   const purchase = item.kind === 'purchase';
+  const deliveryNote = item.sourceType === 'delivery_note';
   const result = prepareReview(item, form);
   const matches = { ...item.draft.review, ...form.matches };
   const originalLines = item.draft.lines ?? [];
@@ -114,12 +116,14 @@ export function InvoiceReviewForm({ item, scope, source }: { item: InvoiceImport
 
   return <>
     <div className="workspace-heading">
-      <h1>{t('importReviewTitle')}</h1>
+      <h1>{t(deliveryNote ? 'deliveryNoteReview' : 'importReviewTitle')}</h1>
       <div className="workspace-actions">
         <button className="button" disabled={busy || invalidEdit} onClick={() => void submit(false)}>{t('importSave')}</button>
         <button className="button button-primary" disabled={busy || !result.ready || !matchesValid} onClick={() => void submit(true)}>
           {t(purchase ? 'importCreateOrder' : 'importCreateExpense')}
         </button>
+        {deliveryNote && <DeliveryNoteAction scope={scope} fileId={item.sourceFileId}
+          importId={item.id} action="retake" disabled={busy} />}
       </div>
     </div>
     <div className={styles.split}>
@@ -136,12 +140,13 @@ export function InvoiceReviewForm({ item, scope, source }: { item: InvoiceImport
             <div className={styles.grid}>
               {purchase ? match('supplierId') : match('categoryId')}
               {match('customerId')}
-              {(purchase ? ['orderDate', 'currency'] : expenseFields).map(key => field(key, originalHeader[key], 'header.' + key, true))}
+              {(deliveryNote ? ['orderDate'] : purchase ? ['orderDate', 'currency'] : expenseFields)
+                .map(key => field(key, originalHeader[key], 'header.' + key, true))}
             </div>
             {purchase && <details className={styles.extracted}>
               <summary>{t('importExtractedDetails')}</summary>
               <div className={styles.grid}>
-                {purchaseFields.filter(key => key !== 'orderDate' && key !== 'currency')
+                {(deliveryNote ? ['supplierName', 'customerName'] : purchaseFields.filter(key => key !== 'orderDate' && key !== 'currency'))
                   .map(key => field(key, originalHeader[key], 'header.' + key, true))}
               </div>
             </details>}
@@ -156,7 +161,8 @@ export function InvoiceReviewForm({ item, scope, source }: { item: InvoiceImport
                 <SelectField label={t('product')} options={productOptions} value={form.products[index] ?? line?.productId ?? ''}
                   onChange={value => setForm(current => ({ ...current, products: { ...current.products, [index]: value } }))} />
                 <div className={styles.lineValues}>
-                  {(['cartons', 'qtyPerCarton', 'unitPrice', 'amount'] as const).map(key => field(key, line?.[key], linePath(index, key)))}
+                  {(deliveryNote ? ['cartons', 'qtyPerCarton'] as const : ['cartons', 'qtyPerCarton', 'unitPrice', 'amount'] as const)
+                    .map(key => field(key, line?.[key], linePath(index, key)))}
                 </div>
                 <details className={styles.extracted}>
                   <summary>{t('importExtractedDetails')}</summary>
@@ -165,8 +171,10 @@ export function InvoiceReviewForm({ item, scope, source }: { item: InvoiceImport
                 </details>
               </div>;
             })}
-            <p><strong>{t('importCalculatedTotal')}</strong> <bdi>{result.total === null ? '—' : format.amount(result.total)}</bdi></p>
-            <p className="muted-text">{t('importCalculatedHelp')}</p>
+            {deliveryNote ? <p className="muted-text">{t('deliveryNoteConfirmOrder')}</p> : <>
+              <p><strong>{t('importCalculatedTotal')}</strong> <bdi>{result.total === null ? '—' : format.amount(result.total)}</bdi></p>
+              <p className="muted-text">{t('importCalculatedHelp')}</p>
+            </>}
           </section>}
           {item.unreviewedFields.length > 0 && <section className={'surface ' + styles.panel}>
             <h2>{t('importUncertain')}</h2>

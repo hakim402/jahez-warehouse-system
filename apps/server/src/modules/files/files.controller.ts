@@ -15,6 +15,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Response } from 'express';
 import { memoryStorage } from 'multer';
+import { DeliveryNotesService, isDeliveryNoteSource } from '../invoice-ingestion/delivery-notes.service';
 import { AuthGuard } from '../tenancy/auth.guard';
 import { AuthenticatedRequest } from '../tenancy/types';
 import { WarehouseAccessGuard } from '../tenancy/warehouse-access.guard';
@@ -23,19 +24,23 @@ import { FilesService } from './files.service';
 @Controller('files')
 @UseGuards(AuthGuard)
 export class FilesController {
-  constructor(private readonly files: FilesService) {}
+  constructor(private readonly files: FilesService, private readonly notes: DeliveryNotesService) {}
 
   @Post()
   @UseGuards(WarehouseAccessGuard)
   @UseInterceptors(FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: 100 * 1024 * 1024 } }))
-  upload(
+  async upload(
     @Req() request: AuthenticatedRequest,
     @UploadedFile() file: Express.Multer.File | undefined,
     @Body() body: Record<string, unknown>,
   ) {
     const membership = request.membership;
     if (!membership) throw new ForbiddenException('Warehouse access denied');
-    return this.files.upload(request.user!, membership, body ?? {}, file);
+    const uploaded = await this.files.upload(request.user!, membership, body ?? {}, file);
+    if (isDeliveryNoteSource(uploaded)) {
+      await this.notes.extract(request.user!, uploaded.id, false);
+    }
+    return uploaded;
   }
 
   @Get()

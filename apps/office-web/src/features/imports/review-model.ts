@@ -22,6 +22,7 @@ export type ReviewForm = {
 };
 
 export function prepareReview(item: InvoiceImport, form: ReviewForm) {
+  const deliveryNote = item.sourceType === 'delivery_note';
   const header = item.draft.header ?? {};
   const originalLines = item.draft.lines ?? [];
   const lineCount = Math.max(originalLines.length, item.kind === 'purchase' ? 1 : 0);
@@ -53,7 +54,8 @@ export function prepareReview(item: InvoiceImport, form: ReviewForm) {
   }
 
   const values: Record<string, string> = {};
-  const headerKeys = item.kind === 'purchase' ? purchaseFields : expenseFields;
+  const headerKeys = deliveryNote ? ['supplierName', 'customerName', 'orderDate']
+    : item.kind === 'purchase' ? purchaseFields : expenseFields;
   for (const key of headerKeys) values[key] = read('header.' + key, key, header[key], headerPatch);
   const matches = { ...item.draft.review, ...form.matches };
   const patch: ReviewPatch = { header: headerPatch, review: { ...form.matches, reviewedFields: form.reviewed } };
@@ -63,19 +65,20 @@ export function prepareReview(item: InvoiceImport, form: ReviewForm) {
   if (item.kind === 'purchase') {
     const lines = linePatches.map((linePatch, index) => {
       const original = originalLines[index];
-      const edited = Object.fromEntries(lineKeys.map(key => [key,
+      const keys = deliveryNote ? lineKeys.filter(key => key !== 'unitPrice' && key !== 'amount') : lineKeys;
+      const edited = Object.fromEntries(keys.map(key => [key,
         read(linePath(index, key), key, original?.[key], linePatch)]));
       const productId = form.products[index] ?? original?.productId ?? '';
       if (form.products[index] !== undefined) linePatch.productId = productId || null;
       return {
         key: String(index), productId, cartons: edited.cartons, qtyPerCarton: edited.qtyPerCarton,
-        unitPrice: edited.unitPrice, originalAmount: edited.amount || null, brand: edited.brand || null,
+        unitPrice: edited.unitPrice ?? '', originalAmount: edited.amount || null, brand: edited.brand || null,
         size: edited.size || null, cbm: edited.cbm ? Number(edited.cbm) : null, weight: null,
       };
     });
     const validation = validateDraft({
-      supplierId: matches.supplierId ?? '', customerId: matches.customerId ?? '', currency: values.currency,
-      orderDate: values.orderDate, deposit: values.deposit, expectedDate: '', orderNo: '', lines,
+      supplierId: matches.supplierId ?? '', customerId: matches.customerId ?? '', currency: values.currency ?? '',
+      orderDate: values.orderDate, deposit: values.deposit ?? '', expectedDate: '', orderNo: '', lines,
     });
     validation.lines.forEach((line, index) => {
       for (const [key, message] of Object.entries(line.errors)) errors[linePath(index, key)] ??= message;
@@ -84,11 +87,11 @@ export function prepareReview(item: InvoiceImport, form: ReviewForm) {
     ready = Boolean(validation.input);
     if (linePatches.some(line => Object.keys(line).length)) patch.lines = linePatches;
     const commitLines = validation.input?.lines.map((line, index) => ({
-      ...linePatches[index], amount: line.amount,
+      ...linePatches[index], ...(deliveryNote ? {} : { amount: line.amount }),
     }));
     const commitPatch = {
       ...patch, lines: commitLines,
-      header: { ...headerPatch, totalAmount: total === null ? null : total.toFixed(2) },
+      header: { ...headerPatch, ...(deliveryNote ? {} : { totalAmount: total === null ? null : total.toFixed(2) }) },
     };
     const unreviewed = pendingFields();
     return { patch, commitPatch, errors, unreviewed, total, ready: ready && !unreviewed.length && !Object.keys(errors).length };

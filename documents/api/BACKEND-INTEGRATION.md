@@ -58,6 +58,7 @@ Mobile should store tokens in platform secure storage. Office Web needs one shar
 | Expense category management | Owner only | Denied |
 | Receipt evidence | Assigned warehouses | Assigned warehouses |
 | Invoice source and expense invoice files | Assigned office roles | Denied |
+| Delivery-note photo and status | Assigned warehouses | Own uploads in assigned warehouses |
 
 GET/PATCH routes generally return `200`. POST routes generally return `201`; receipt confirmation, order confirm/cancel, and logout explicitly return `200`. Responses vary by feature: catalogs and orders can return arrays, while stock, sync, files, expenses, exports, and imports use their documented objects. There is no universal `data` envelope.
 
@@ -120,6 +121,8 @@ Upload a purchase source with purpose `invoice_source` or an expense source with
 
 Commit with `POST /imports/:id/commit`. It returns `status` and `orderId` or `expenseId`. A purchase becomes a draft order that still needs normal confirmation. XLSX parsing is direct; live vision accuracy, searchable-PDF parsing, and handwriting automation remain release follow-ups. The sample provider returns synthetic fields for development.
 
+Worker delivery notes appear in the same Office history with `sourceType: "delivery_note"`. Resolve the supplier, customer, and products and review the extracted logistics fields before committing. The purchase draft uses the normal order confirmation action. Use `POST /delivery-notes/:fileId/retake` to request a new photo after failed extraction or while the note is in review. The original photo stays in private storage.
+
 ## 5. Worker Mobile workflow
 
 ### Receive goods
@@ -148,7 +151,15 @@ Persist the draft and generate one UUID operation ID before confirmation. Submit
 
 The server calculates CBM, saves findings without blocking receipt confirmation, posts stock, and advances the order. The response includes `id`, `receiptNo`, `orderStatus`, `lines`, `findings`, and `stockMovements`. Read current receipt details from `GET /receipts/:id`.
 
-For an actual product different from the ordered product, include its known `productId`. Unmatched lines need a known product ID. Unknown-product creation and receipt without an existing order remain server dependencies for the delivery-note flow. Workers must never create commercial order data locally.
+For an actual product different from the ordered product, include its known `productId`. Unmatched lines need a known product ID. Resolve new products through the Office catalog before receiving.
+
+### Delivery-note intake
+
+Upload an unlinked JPEG, PNG, or WebP with purpose `delivery_note` and a stable upload ID. A successful upload returns the usual file metadata and automatically queues extraction. Retry an interrupted upload with the same ID and bytes. If queueing fails, the API can return `503` while the private file remains available for replay.
+
+Fetch `GET /delivery-notes/:fileId` or list the latest 100 with `GET /delivery-notes?warehouseId=…`, which returns `{warehouseId, deliveryNotes}`. Workers see their own notes with `fileId`, `warehouseId`, `createdAt`, `status`, and `order`. Office also receives `originalName` and `importId`. Statuses are `uploaded`, `queued`, `processing`, `waiting_for_review`, `failed`, `retake_requested`, `order_ready`, `received`, and `cancelled`.
+
+Use `POST /delivery-notes/:fileId/extract` to start a previously uploaded note or retry a failed extraction. For `retake_requested`, capture a fresh photo with a new upload ID. When the status is `order_ready`, use `order.id` to identify the order in the receiving queue. The order reference is null until the order is ready to receive.
 
 ### Sync and retry
 

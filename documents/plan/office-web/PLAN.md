@@ -283,6 +283,8 @@ Dependencies are Server Step 3 for order and catalog contracts, Step 1 for accou
 
 **Import history follow-up (2026-11-28):** Use a compact secondary link for queued and processing rows. Keep status badges and the destination available and verify the link in both directions.
 
+**Delivery-note handoff. Verified locally through the API.** Within the existing Imports page, reuse `15-invoice-imports.png` for delivery-note rows and controls, and `16-invoice-review.png` for private photo preview and the receiving-order draft. Add the localized delivery-note label, an action for previously uploaded notes awaiting extraction, retry and retake actions, and the existing order link after review. Reuse catalog matches and the existing order confirmation screen. Hide commercial fields on delivery-note drafts. Depend on Server Step 10's delivery-note intake, status contract, and migration 0013. The Office Web build and synthetic trader workflow passed locally. The delivery-note browser walkthrough and deployed API verification remain open.
+
 ## Step 8 — Regional pilot verification
 
 **Yiwu Warehouse configuration — Verified (2026-11-28).** Saved the warehouse UUID in the VPS Office Web build environment and rebuilt the deployed revision with the relative `/api/v1` route. Published an atomic release and verified the live HTML, configured asset, same-origin API readiness and owner membership. Retained the previous asset directory for rollback. This used the international provisioning in Server Step 11.

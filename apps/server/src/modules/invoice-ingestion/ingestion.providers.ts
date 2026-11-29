@@ -1,11 +1,12 @@
 import { InvoiceAiConfig } from '../../platform/server-config';
 import { DraftLine, emptyDraft, field, InvoiceDraft, draftFromAiJson } from './ingestion.types';
-import { ImportKind } from './ingestion.types';
+import { ImportKind, ImportSourceType } from './ingestion.types';
 
 export interface ExtractInput {
   buffer: Buffer;
   contentType: string;
   kind: ImportKind;
+  sourceType?: ImportSourceType;
 }
 
 export interface InvoiceAiProvider {
@@ -20,8 +21,13 @@ export interface InvoiceAiProvider {
  */
 export class SampleProvider implements InvoiceAiProvider {
   readonly name = 'sample';
-  async extract({ kind }: ExtractInput): Promise<InvoiceDraft> {
+  async extract({ kind, sourceType }: ExtractInput): Promise<InvoiceDraft> {
     const draft = emptyDraft();
+    if (sourceType === 'delivery_note') {
+      draft.header.supplierName = field('QA Yiwu Supplier', 0.9, 'sample');
+      draft.lines = [sampleLine('Synthetic cartons', '', '', 3, 1, 0, 0, 0.072, 0.65)];
+      return draft;
+    }
     if (kind === 'expense') {
       draft.header.amount = field(100.5, 0.92, 'sample');
       draft.header.currency = field('USD', 0.9, 'sample');
@@ -64,6 +70,11 @@ const PROMPT = `Extract this invoice into strict JSON only, no prose. Shape:
  "lines":[{"description","brand","size","cartons","qtyPerCarton","unitPrice","amount","cbm"}]}
 Use null for anything not present. Read Chinese, English, and Arabic. Do not invent values.`;
 
+const DELIVERY_NOTE_PROMPT = `Extract the delivery note as JSON only.
+Use {"header":{"supplier","customer","orderDate"},"lines":[{"description","brand","size","cartons","qtyPerCarton","cbm"}]}.
+Include only logistics fields, omit all pricing and payment data, and use null for missing values.
+Read Chinese, English, and Arabic. If no lines are readable, return an empty lines array.`;
+
 /** Shared OpenAI-compatible vision call used by both DeepSeek (international) and Qwen (mainland). */
 async function openAiVisionExtract(
   cfg: InvoiceAiConfig, providerName: string, input: ExtractInput,
@@ -78,7 +89,7 @@ async function openAiVisionExtract(
     messages: [{
       role: 'user',
       content: [
-        { type: 'text', text: PROMPT },
+        { type: 'text', text: input.sourceType === 'delivery_note' ? DELIVERY_NOTE_PROMPT : PROMPT },
         { type: 'image_url', image_url: { url: dataUrl } },
       ],
     }],

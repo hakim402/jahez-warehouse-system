@@ -189,6 +189,15 @@ This is an authorized follow-up to support Office Web Step 5. The existing verif
 
 **Client contract** — Upload the invoice with `POST /files` (purchase → purpose `invoice_source`; expense → purpose `expense_invoice`). Call `POST /orders/extract` or `POST /expenses/extract` `{warehouseId, fileId}` → `{id, status:'queued'}`. Poll `GET /imports/:id` until `status:'draft'`. `PATCH /imports/:id` to correct values, set `supplierId`/`customerId` and per-line `productId` (purchase) or `categoryId` (expense), and list `reviewedFields` for anything below the confidence threshold. `POST /imports/:id/commit` → `{status:'committed', orderId|expenseId}`. Office roles only.
 
+### Worker Mobile Step 7 delivery-note handoff
+
+**Verified locally.** The existing private file, extraction, and order services now take worker delivery notes through trader review and expose the confirmed order to the worker. International deployment and the live iPhone check are pending.
+
+1. Add migration 0013 for a delivery-note source type, a unique import per source file, a retake status, and row policies scoped to the original uploader and assigned warehouse. Keep the existing invoice import endpoints and their office-only contract. Protect delivery-note file reads by the same original-worker and warehouse boundaries. Keep delivery-note drafts free of commercial fields.
+2. Automatically queue extraction after an unlinked delivery-note image is uploaded. Reuse `invoice.extract` and its configured regional provider with a delivery-note prompt. Enqueue the note import and job in one PostgreSQL transaction. Upload replay finds the same note. Reuse the same row for failed extraction retries and use its version to keep older job attempts from overwriting the current result. Allow Office to start extraction for delivery notes uploaded before the release.
+3. Add `GET /delivery-notes?warehouseId=…`, `GET /delivery-notes/:fileId`, `POST /delivery-notes/:fileId/extract`, and the office-only `POST /delivery-notes/:fileId/retake`. Return a safe worker status and an order reference after normal order confirmation. Office obtains the associated review ID through warehouse-scoped Office access. A retake leaves the original private file and directs the worker to capture a new photo. Preserve the existing validated draft-order commit and confirmation workflow before any receiving.
+4. Verify typecheck, build, idempotent upload and queue retry, tenant and warehouse isolation, original-worker access, extraction with the local sample provider, trader review and confirmation, and the resulting worker queue and stock movement on a disposable database. Verify international provider extraction and the iPhone workflow after the DevOps deployment checkpoint.
+
 ## Step 11 — Regional Staging and Pilot Readiness
 
 **Yiwu Warehouse provisioning — Verified (2026-11-28).** Provisioned `Yiwu Warehouse` with code `YIWU` in the international Jahez tenant and assigned its active owner Jahez Admin. Verified warehouse visibility and membership under the restricted runtime role and supplied its UUID to Office Web Step 8.

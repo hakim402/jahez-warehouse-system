@@ -184,6 +184,13 @@ Steps 1–10 are verified on the recorded local and disposable PostgreSQL checks
 
 **Follow-up verification** — Two simultaneous purchase commits returned the same order ID. Typecheck and build passed.
 
+### Worker Mobile Step 7 delivery-note handoff
+
+**2026-11-29 — Verified locally.** Added migration `0013_delivery_note_imports`, transactional extraction enqueue, source-file replay and versioned retries, a trader retake action, and a worker status API scoped to the original uploader and assigned warehouse. Reused private photo storage, invoice extraction, trader review, and the existing order and receiving services.
+
+- Server typecheck and build passed. The international and mainland smoke profiles passed on disposable PostgreSQL with the sample extractor. Covered upload replay, simulated enqueue and extraction failures, legacy note intake, same-warehouse worker isolation, cross-warehouse and cross-tenant denial, trader review and retake, order confirmation, and receiving three cartons. Duplicate review commits returned the same order and receipt replay returned the same receipt with one stock movement.
+- The international release requires migration `0013` and matching API and background-worker builds. Live provider extraction and the iPhone handoff remain pending deployment.
+
 ## Step 11 — Regional Staging and Pilot Readiness
 
 **Yiwu Warehouse provisioning — 2026-11-28.** Created the `YIWU` warehouse under the international Jahez tenant and added Jahez Admin's membership in one database transaction. With the same tenant and user context as the API, the restricted runtime role could read the warehouse and passed the membership check. The warehouse UUID was supplied to the Office Web build. Live pilot workflow verification remains pending.

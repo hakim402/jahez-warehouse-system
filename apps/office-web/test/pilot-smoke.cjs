@@ -55,6 +55,7 @@ async function seed(pool) {
   for (const [phone, role, tenant, scope] of [
     ['0001', 'owner', company, warehouse], ['0002', 'trader', company, warehouse],
     ['0003', 'worker', company, warehouse], ['0004', 'owner', otherCompany, otherWarehouse],
+    ['0005', 'worker', company, warehouse], ['0006', 'trader', company, unassigned],
   ]) {
     const id = randomUUID();
     await pool.query('INSERT INTO users(id,tenant_id,name,phone,role,password_hash) VALUES($1,$2,$3,$4,$3,$5)',
@@ -66,7 +67,7 @@ async function seed(pool) {
   return { warehouse, unassigned, supplier, customer, product, password };
 }
 
-async function runWorkflows(origin, fixture, clients) {
+async function runWorkflows(origin, fixture, clients, hooks) {
   const api = makeApi(origin);
   const { warehouse, unassigned, supplier, customer, product, password } = fixture;
   const login = async phone => (await api('/auth/login', { json: { phone, password }, status: 201 })).accessToken;
@@ -183,6 +184,102 @@ async function runWorkflows(origin, fixture, clients) {
   assert.equal((await api(orderPath, { token: trader })).status, 'partly_received');
   const balances = await api('/stock' + scope, { token: trader });
   assert.equal(balances.balances.reduce((total, row) => total + Number(row.cartons), 0), 4);
+
+  const [otherWorker, otherTrader] = await Promise.all(['0005', '0006'].map(login));
+  const noteForm = (id, filename = 'synthetic-delivery.png') => {
+    const form = new FormData();
+    form.set('uploadId', id);
+    form.set('purpose', 'delivery_note');
+    form.set('file', new Blob([source], { type: 'image/png' }), filename);
+    return form;
+  };
+  const uploadNote = (id, status = 201) => api('/files' + scope, { token: worker, form: noteForm(id), status });
+  const stableUpload = randomUUID();
+  const [sent, replay] = await Promise.all([uploadNote(stableUpload), uploadNote(stableUpload)]);
+  assert.equal(sent.id, replay.id);
+  const notePath = '/delivery-notes/' + sent.id;
+  const filePath = '/files/' + sent.id + '/content';
+  assert.deepEqual(await api(filePath, { token: worker, binary: true }), source);
+  assert.deepEqual(await api(filePath, { token: trader, binary: true }), source);
+  for (const token of [otherWorker, otherTrader, other]) {
+    await api(notePath, { token, status: 404 });
+    await api(notePath + '/extract', { token, method: 'POST', status: 404 });
+  }
+  await api(filePath, { token: otherWorker, status: 404 });
+  assert.deepEqual((await api('/files' + scope + '&purpose=delivery_note', { token: otherWorker })).files, []);
+  assert.deepEqual((await api('/delivery-notes' + scope, { token: otherWorker })).deliveryNotes, []);
+  await api('/delivery-notes' + scope, { token: otherTrader, status: 403 });
+  await api(notePath + '/retake', { token: worker, method: 'POST', status: 403 });
+
+  const note = await api(notePath, { token: trader });
+  assert.ok(note.importId, 'worker upload should enqueue extraction automatically');
+  assert.equal((await api('/imports' + scope, { token: trader })).imports.filter(item => item.sourceFileId === sent.id).length, 1);
+  const noteReviewPath = '/imports/' + note.importId;
+  await api(noteReviewPath, { token: worker, status: 403 });
+  const review = await poll(() => api(noteReviewPath, { token: trader }), value => value.status === 'draft', 'delivery-note extraction');
+  assert.equal(review.sourceType, 'delivery_note');
+  assert.equal(review.provider, 'sample');
+  assert.equal(review.draft.lines[0].cartons.value, 3);
+  assert.equal(review.draft.lines[0].unitPrice.value, null);
+  assert.equal(review.draft.header.totalAmount.value, null);
+  const workerStatus = () => api(notePath, { token: worker });
+  assert.deepEqual(Object.keys(await workerStatus()).sort(), ['createdAt', 'fileId', 'order', 'status', 'warehouseId']);
+  assert.equal((await workerStatus()).status, 'waiting_for_review');
+  assert.equal((await workerStatus()).order, null);
+  await api(noteReviewPath + '/commit', { token: trader, method: 'POST', status: 409 });
+  const reviewed = await api(noteReviewPath, { token: trader, method: 'PATCH', json: {
+    header: { currency: 'USD', totalAmount: '99.00' },
+    lines: [{ productId: product, unitPrice: '33.00', amount: '99.00' }],
+    review: { supplierId: supplier, customerId: customer, reviewedFields: review.unreviewedFields },
+  } });
+  assert.equal(reviewed.draft.header.currency.value, null);
+  assert.equal(reviewed.draft.lines[0].unitPrice.value, null);
+  const commitNote = () => api(noteReviewPath + '/commit', { token: trader, method: 'POST', status: 201 });
+  const [createdNoteOrder, sameNoteOrder] = await Promise.all([commitNote(), commitNote()]);
+  const receivedOrder = createdNoteOrder.orderId;
+  assert.equal(receivedOrder, sameNoteOrder.orderId);
+  assert.equal((await workerStatus()).order, null);
+  const awaiting = () => api('/orders/awaiting' + scope, { token: worker });
+  assert.ok(!(await awaiting()).some(row => row.id === receivedOrder));
+  const confirmed = await api('/orders/' + receivedOrder + '/confirm', { token: trader, method: 'POST' });
+  assert.deepEqual((await workerStatus()).order, { id: receivedOrder, orderNo: confirmed.orderNo });
+  assert.equal((await workerStatus()).status, 'order_ready');
+  const queuedOrder = (await awaiting()).find(row => row.id === receivedOrder);
+  assert.ok(queuedOrder);
+  const receiptPayload = { clientOperationId: randomUUID(), warehouseId: warehouse, orderId: receivedOrder,
+    lines: [{ orderLineId: queuedOrder.lines[0].id, cartons: 3, condition: 'ok' }] };
+  const receipt = await api('/receipts/confirm', { token: worker, json: receiptPayload });
+  assert.equal((await api('/receipts/confirm', { token: worker, json: receiptPayload })).id, receipt.id);
+  assert.equal(receipt.stockMovements.length, 1);
+  assert.equal((await workerStatus()).status, 'received');
+  assert.equal((await workerStatus()).order, null);
+
+  hooks.pauseNextDeliveryEnqueue();
+  const legacyUpload = randomUUID();
+  await uploadNote(legacyUpload, 503);
+  const legacyFiles = await api('/files' + scope + '&purpose=delivery_note', { token: worker });
+  const legacy = legacyFiles.files.find(file => file.uploadId === legacyUpload);
+  assert.ok(legacy, 'file survives a failed delivery-note enqueue');
+  const legacyPath = '/delivery-notes/' + legacy.id;
+  assert.equal((await api(legacyPath, { token: worker })).status, 'uploaded');
+  const restarted = await api(legacyPath + '/extract', { token: trader, method: 'POST', status: 201 });
+  assert.equal((await uploadNote(legacyUpload)).id, legacy.id);
+  assert.equal((await api(legacyPath, { token: trader })).importId, restarted.importId);
+  await poll(() => api(legacyPath, { token: trader }), value => value.status === 'waiting_for_review', 'legacy delivery-note extraction');
+
+  hooks.setDeliveryExtractionFailure(true);
+  const rejected = await uploadNote(randomUUID());
+  const rejectedPath = '/delivery-notes/' + rejected.id;
+  const failed = await poll(async () => ({ note: await api(rejectedPath, { token: trader }) }),
+    result => result.note.status === 'failed', 'delivery-note failed extraction');
+  hooks.setDeliveryExtractionFailure(false);
+  await api(rejectedPath + '/extract', { token: worker, method: 'POST', status: 201 });
+  const retried = await poll(() => api(rejectedPath, { token: trader }),
+    value => value.status === 'waiting_for_review', 'delivery-note retry');
+  assert.equal(retried.importId, failed.note.importId);
+  assert.equal((await api(rejectedPath + '/retake', { token: trader, method: 'POST', status: 201 })).status, 'retake_requested');
+  assert.equal((await api(rejectedPath, { token: worker })).status, 'retake_requested');
+  await api('/imports/' + retried.importId + '/commit', { token: trader, method: 'POST', status: 400 });
 }
 
 async function main() {
@@ -225,14 +322,35 @@ async function main() {
     const { AppModule } = server('./dist/app.module');
     const { RealtimeService } = server('./dist/modules/realtime/realtime.service');
     const { JobsService } = server('./dist/modules/jobs/jobs.service');
+    const { ExtractionService } = server('./dist/modules/invoice-ingestion/extraction.service');
     api = await NestFactory.create(AppModule, { logger: ["error"], abortOnError: false });
     api.setGlobalPrefix('api/v1');
     api.get(RealtimeService).attach(api.getHttpServer());
     await api.listen(0, '127.0.0.1');
     worker = await NestFactory.createApplicationContext(AppModule, { logger: ["error"], abortOnError: false });
+    const queue = api.get(JobsService);
+    const originalSend = queue.send.bind(queue);
+    let pauseDeliveryEnqueue = false;
+    queue.send = (...args) => {
+      if (pauseDeliveryEnqueue && args[0] === 'invoice.extract' && args[1].version !== undefined) {
+        pauseDeliveryEnqueue = false;
+        throw new Error('Synthetic queue outage');
+      }
+      return originalSend(...args);
+    };
+    const extractor = worker.get(ExtractionService);
+    const originalExtract = extractor.extract.bind(extractor);
+    let failDeliveryExtraction = false;
+    extractor.extract = (...args) => {
+      if (failDeliveryExtraction && args[3] === 'delivery_note') throw new Error('Synthetic extractor outage');
+      return originalExtract(...args);
+    };
     await worker.get(JobsService).startConsuming();
-    await runWorkflows(await api.getUrl(), fixture, clients);
-    console.log(`PASS ${profile}: private files, role and warehouse boundaries, purchase and expense imports, XLSX export, receipt live event, and REST catch-up after reconnect`);
+    await runWorkflows(await api.getUrl(), fixture, clients, {
+      pauseNextDeliveryEnqueue: () => { pauseDeliveryEnqueue = true; },
+      setDeliveryExtractionFailure: value => { failDeliveryExtraction = value; },
+    });
+    console.log(`PASS ${profile}: private files, role and warehouse boundaries, purchase and expense imports, delivery-note extraction/retry/review/receiving, XLSX export, receipt live event, and REST catch-up`);
   } finally {
     clients.forEach(client => client.close());
     try {
