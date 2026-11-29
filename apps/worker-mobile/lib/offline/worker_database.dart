@@ -61,6 +61,30 @@ class ReceivingCursors extends Table {
   Set<Column> get primaryKey => {scope};
 }
 
+class ReceiptPhotos extends Table {
+  TextColumn get id => text()();
+  TextColumn get ownerScope => text()();
+  TextColumn get operationId => text()();
+  TextColumn get orderLineId => text().nullable()();
+  TextColumn get kind => text()();
+  DateTimeColumn get capturedAt => dateTime()();
+  TextColumn get entityId => text().nullable()();
+  TextColumn get fileId => text().nullable()();
+  IntColumn get failureStatus => integer().nullable()();
+  BoolColumn get retryable => boolean().withDefault(const Constant(true))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class ReceiptPhotoBytes extends Table {
+  TextColumn get photoId => text()();
+  BlobColumn get jpeg => blob()();
+
+  @override
+  Set<Column> get primaryKey => {photoId};
+}
+
 @DriftDatabase(
   tables: [
     CachedOrders,
@@ -68,13 +92,15 @@ class ReceivingCursors extends Table {
     LocalReceipts,
     SyncedReceipts,
     ReceivingCursors,
+    ReceiptPhotos,
+    ReceiptPhotoBytes,
   ],
 )
 class WorkerDatabase extends _$WorkerDatabase {
   WorkerDatabase(super.executor);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -92,6 +118,10 @@ class WorkerDatabase extends _$WorkerDatabase {
       if (from < 3) {
         await migrator.createTable(syncedReceipts);
         await migrator.createTable(receivingCursors);
+      }
+      if (from < 4) {
+        await migrator.createTable(receiptPhotos);
+        await migrator.createTable(receiptPhotoBytes);
       }
     }),
   );

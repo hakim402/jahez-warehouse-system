@@ -7,6 +7,7 @@ import '../../../app/worker_theme.dart';
 import '../../../l10n/generated/worker_strings.dart';
 import '../../../offline/receiving_store.dart';
 import '../receiving_repository.dart';
+import '../../photos/receipt_photo_controller.dart';
 import 'receipt/receipt_draft_screen.dart';
 import 'receipt/receipt_summary.dart';
 import 'receipt/receipt_status_panel.dart';
@@ -16,10 +17,12 @@ class ReceivingQueueScreen extends StatefulWidget {
     super.key,
     required this.repository,
     required this.warehouseName,
+    this.photos,
   });
 
   final ReceivingRepository repository;
   final String warehouseName;
+  final ReceiptPhotoController? photos;
 
   @override
   State<ReceivingQueueScreen> createState() => _ReceivingQueueScreenState();
@@ -111,6 +114,7 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
     draft: _data.drafts[order.id],
     confirmed: _data.receipts[order.id],
     sync: widget.repository.sync,
+    photos: widget.photos,
     onDone: onDone,
     onSave: (line, cartons) async {
       final draft = await widget.repository.saveCartons(order, line, cartons);

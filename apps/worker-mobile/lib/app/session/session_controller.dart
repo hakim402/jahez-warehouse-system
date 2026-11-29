@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../../api/worker_api.dart';
 import '../../api/receipt_sync.dart';
+import '../../api/receipt_evidence.dart';
 import '../../api/worker_order.dart';
 import '../worker_config.dart';
 import 'session_store.dart';
@@ -282,10 +283,25 @@ class SessionController extends ChangeNotifier {
         (token) => _api.pullReceiving(config.warehouseId, cursor, token),
       );
 
+  Future<ReceiptAcknowledgment> fetchReceipt(String scope, String receiptId) =>
+      _receivingRequest(
+        scope,
+        (token) => _api.getReceipt(receiptId, token),
+        revokeWarehouse: false,
+      );
+
+  Future<String> uploadReceiptPhoto(String scope, EvidenceUpload photo) =>
+      _receivingRequest(
+        scope,
+        (token) => _api.uploadReceiptPhoto(config.warehouseId, photo, token),
+        revokeWarehouse: false,
+      );
+
   Future<T> _receivingRequest<T>(
     String scope,
-    Future<T> Function(String) fetch,
-  ) async {
+    Future<T> Function(String) fetch, {
+    bool revokeWarehouse = true,
+  }) async {
     final credentials = _credentials;
     if (receivingScope != scope || credentials == null) {
       throw const ApiFailure(401);
@@ -296,7 +312,7 @@ class SessionController extends ChangeNotifier {
       if (_isCurrent(credentials.sessionId)) {
         if (failure.status == 401) {
           await _end(SessionPhase.expired);
-        } else if (failure.status == 403) {
+        } else if (failure.status == 403 && revokeWarehouse) {
           await _end(
             SessionPhase.signedOut,
             issue: SessionIssue.warehouse,

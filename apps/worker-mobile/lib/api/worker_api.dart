@@ -2,6 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
+
+import 'receipt_evidence.dart';
 import 'receipt_sync.dart';
 import 'worker_order.dart';
 
@@ -88,6 +92,7 @@ class WorkerApi {
   WorkerApi(this._baseUrl, {this._client});
 
   static const _timeout = Duration(seconds: 12);
+  static const _uploadTimeout = Duration(seconds: 60);
 
   final Uri? _baseUrl;
   HttpClient? _client;
@@ -176,12 +181,68 @@ class WorkerApi {
     cursor,
   );
 
+  Future<ReceiptAcknowledgment> getReceipt(
+    String receiptId,
+    String accessToken,
+  ) async => ReceiptAcknowledgment.fromJson(
+    await _request<Map<String, Object?>>(
+      'GET',
+      '/receipts/$receiptId',
+      accessToken: accessToken,
+    ),
+  );
+
+  Future<String> uploadReceiptPhoto(
+    String warehouseId,
+    EvidenceUpload photo,
+    String accessToken,
+  ) async {
+    final base = _baseUrl;
+    if (base == null) throw StateError('Missing API configuration');
+    final request = http.MultipartRequest('POST', base)
+      ..fields.addAll({
+        'uploadId': photo.id,
+        'purpose': photo.kind.purpose,
+        'entityType': photo.entityType,
+        'entityId': photo.entityId,
+        'takenAt': photo.takenAt.toUtc().toIso8601String(),
+      })
+      ..files.add(
+        http.MultipartFile.fromBytes(
+          'file',
+          photo.jpeg,
+          filename: 'evidence.jpg',
+          contentType: MediaType('image', 'jpeg'),
+        ),
+      );
+    final response = await _request<Map<String, Object?>>(
+      'POST',
+      '/files',
+      accessToken: accessToken,
+      query: {'warehouseId': warehouseId},
+      multipart: request,
+    );
+    final id = response['id'];
+    if (id is! String ||
+        id.isEmpty ||
+        response['warehouseId'] != warehouseId ||
+        response['uploadId'] != photo.id ||
+        response['purpose'] != photo.kind.purpose ||
+        response['entityType'] != photo.entityType ||
+        response['entityId'] != photo.entityId ||
+        response['sizeBytes'] != photo.jpeg.length) {
+      throw const ApiFailure(409);
+    }
+    return id;
+  }
+
   Future<T> _request<T>(
     String method,
     String path, {
     String? accessToken,
     Map<String, Object?>? body,
     Map<String, String>? query,
+    http.MultipartRequest? multipart,
   }) async {
     final base = _baseUrl;
     if (base == null) throw StateError('Missing API configuration');
@@ -208,7 +269,12 @@ class WorkerApi {
             'Bearer $accessToken',
           );
         }
-        if (body != null) {
+        if (multipart != null) {
+          final stream = multipart.finalize();
+          multipart.headers.forEach(outgoing.headers.set);
+          outgoing.contentLength = multipart.contentLength;
+          await outgoing.addStream(stream);
+        } else if (body != null) {
           outgoing.headers.contentType = ContentType.json;
           outgoing.write(jsonEncode(body));
         }
@@ -224,7 +290,7 @@ class WorkerApi {
           throw ApiFailure(status, companyRequired ? 'companyRequired' : null);
         }
         return jsonDecode(text) as T;
-      })().timeout(_timeout);
+      })().timeout(multipart == null ? _timeout : _uploadTimeout);
     } on TimeoutException {
       timedOut = true;
       request?.abort();

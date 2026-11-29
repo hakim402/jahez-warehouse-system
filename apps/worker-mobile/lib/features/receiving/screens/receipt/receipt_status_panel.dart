@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../../../api/receipt_evidence.dart';
 import '../../../../app/worker_theme.dart';
 import '../../../../l10n/generated/worker_strings.dart';
 import '../../../../offline/receipt_sync_controller.dart';
 import '../../../../offline/receiving_receipt.dart';
+import '../../../photos/receipt_photo_controller.dart';
+import '../../../photos/receipt_photo_evidence.dart';
 import 'receipt_summary.dart';
 
 String receiptStatus(WorkerStrings strings, LocalReceipt receipt) {
@@ -19,11 +22,13 @@ class ReceiptStatusPanel extends StatelessWidget {
     required this.initialReceipt,
     required this.onDone,
     this.sync,
+    this.photos,
   });
 
   final LocalReceipt initialReceipt;
   final VoidCallback onDone;
   final ReceiptSyncController? sync;
+  final ReceiptPhotoController? photos;
 
   @override
   Widget build(BuildContext context) {
@@ -100,6 +105,42 @@ class ReceiptStatusPanel extends StatelessWidget {
           subtitle: Text(receipt.reference),
         ),
         ReceiptSummary(lines: receipt.delivery),
+        if (photos case final controller?) ...[
+          ListenableBuilder(
+            listenable: controller,
+            builder: (context, _) => FutureBuilder(
+              future: controller.list(operationId: receipt.operationId),
+              builder: (context, snapshot) =>
+                  snapshot.data?.any((photo) => photo.fileId == null) == true
+                  ? Text(strings.photosStillUploading)
+                  : const SizedBox.shrink(),
+            ),
+          ),
+          ReceiptPhotoEvidence(
+            controller: controller,
+            order: receipt.order,
+            operationId: receipt.operationId,
+            kinds: const [ReceiptPhotoKind.receipt],
+          ),
+          for (final line in receipt.delivery.where((line) => line.cartons > 0))
+            ExpansionTile(
+              title: Text(line.orderLine.nameFor(locale) ?? strings.linePhotos),
+              children: [
+                ReceiptPhotoEvidence(
+                  controller: controller,
+                  order: receipt.order,
+                  operationId: receipt.operationId,
+                  orderLineId: line.orderLine.id,
+                  kinds: const [
+                    ReceiptPhotoKind.line,
+                    ReceiptPhotoKind.piece,
+                    ReceiptPhotoKind.damage,
+                  ],
+                  damageNeeded: line.details.damaged,
+                ),
+              ],
+            ),
+        ],
         const SizedBox(height: 16),
         if (sync case final controller?) ...[
           if (receipt.needsReview)

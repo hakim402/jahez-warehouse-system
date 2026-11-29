@@ -1,16 +1,113 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
+import 'package:worker_mobile/api/receipt_evidence.dart';
 import 'package:worker_mobile/api/receipt_sync.dart';
 import 'package:worker_mobile/offline/receiving_store.dart';
+import 'package:worker_mobile/offline/receipt_photo_store.dart';
 import 'package:worker_mobile/offline/worker_database.dart';
 
 import 'fixtures/receiving_order.dart';
 
 void main() {
+  test(
+    'migrates the photo queue and preserves confirmed evidence through retries',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('jahez-photo-v3');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File.fromUri(dir.uri.resolve('worker.sqlite'));
+      final order = fixtureOrder();
+      var db = WorkerDatabase(NativeDatabase(file));
+      var receiving = ReceivingStore(db);
+      await receiving.replaceQueue('session', [order], () => true);
+      await db.close();
+      final v3 = sqlite3.open(file.path);
+      v3.execute(
+        'DROP TABLE receipt_photos; DROP TABLE receipt_photo_bytes; PRAGMA user_version=3;',
+      );
+      v3.close();
+
+      db = WorkerDatabase(NativeDatabase(file));
+      receiving = ReceivingStore(db);
+      var photos = ReceiptPhotoStore(db);
+      final jpeg = Uint8List.fromList([255, 216, 255, 217]);
+      await photos.add(
+        scope: 'session',
+        owner: 'worker-a',
+        order: order,
+        kind: ReceiptPhotoKind.damage,
+        jpeg: jpeg,
+        capturedAt: DateTime.utc(2026),
+        orderLineId: order.lines.single.id,
+        active: () => true,
+      );
+      final photo = (await photos.forDraft(
+        'worker-a',
+        'session',
+        order.id,
+      )).single;
+      final receipt = (await receiving.confirm(
+        'session',
+        'worker-a',
+        'yiwu',
+        order,
+        () => true,
+      ))!;
+      expect(receipt.operationId, photo.operationId);
+      await db.close();
+
+      db = WorkerDatabase(NativeDatabase(file));
+      addTearDown(db.close);
+      receiving = ReceivingStore(db);
+      photos = ReceiptPhotoStore(db);
+      final abandonedOrder = fixtureOrder('abandoned-order');
+      await photos.add(
+        scope: 'session',
+        owner: 'worker-a',
+        order: abandonedOrder,
+        kind: ReceiptPhotoKind.receipt,
+        jpeg: jpeg,
+        capturedAt: DateTime.utc(2026),
+        active: () => true,
+      );
+      final abandoned = (await photos.forDraft(
+        'worker-a',
+        'session',
+        abandonedOrder.id,
+      )).single;
+      await receiving.purge();
+      expect(await photos.bytes('worker-a', abandoned.id), isNull);
+      expect(await photos.list('worker-b'), isEmpty);
+      expect(await photos.bytes('worker-b', photo.id), isNull);
+      expect(await photos.bytes('worker-a', photo.id), jpeg);
+      await photos.reserveTarget(
+        'worker-a',
+        photo.id,
+        'first-line',
+        () => true,
+      );
+      await photos.fail('worker-a', photo.id, 0, true, () => true);
+      await photos.reserveTarget(
+        'worker-a',
+        photo.id,
+        'different-line',
+        () => true,
+      );
+      final retry = (await photos.list('worker-a')).single;
+      expect(retry.id, photo.id);
+      expect(retry.entityId, 'first-line');
+      expect(retry.retryable, isTrue);
+      expect(await photos.bytes('worker-a', photo.id), jpeg);
+      await photos.complete('worker-a', photo.id, 'file-1', () => true);
+      expect((await photos.list('worker-a')).single.fileId, 'file-1');
+      expect(await photos.bytes('worker-a', photo.id), isNull);
+    },
+  );
+
   test(
     'holds existing version 2 receipts and archives an accepted operation atomically',
     () async {
@@ -36,6 +133,8 @@ void main() {
       v2.execute('''
       DROP TABLE synced_receipts;
       DROP TABLE receiving_cursors;
+      DROP TABLE receipt_photos;
+      DROP TABLE receipt_photo_bytes;
       ALTER TABLE local_receipts DROP COLUMN needs_review;
       ALTER TABLE local_receipts DROP COLUMN failure_status;
       ALTER TABLE local_receipts DROP COLUMN retryable;

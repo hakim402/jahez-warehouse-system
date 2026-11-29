@@ -10,6 +10,7 @@ class ReceiptAcknowledgment {
         (json['lines'] as List).map((raw) {
           final line = raw as Map<String, Object?>;
           return {
+            if (line['id'] case final String id when id.isNotEmpty) 'id': id,
             'orderLineId': _text(line['orderLineId']),
             'cartons': line['cartons'] as int,
             'lengthCm': line['lengthCm'] as num?,

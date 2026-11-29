@@ -5,11 +5,14 @@ import '../../../l10n/generated/worker_strings.dart';
 import '../../../offline/receipt_sync_controller.dart';
 import '../../../offline/receiving_receipt.dart';
 import 'receipt/receipt_status_panel.dart';
+import '../../photos/receipt_photo_controller.dart';
+import '../../photos/receipt_photo_evidence.dart';
 
 class ReceiptSyncScreen extends StatelessWidget {
-  const ReceiptSyncScreen({super.key, required this.sync});
+  const ReceiptSyncScreen({super.key, required this.sync, this.photos});
 
   final ReceiptSyncController sync;
+  final ReceiptPhotoController? photos;
 
   Future<(List<LocalReceipt>, DateTime?)> _read() async =>
       (await sync.history(), await sync.lastChecked());
@@ -89,6 +92,8 @@ class ReceiptSyncScreen extends StatelessWidget {
                             : () => sync.sync(refreshQueue: true),
                         child: Text(strings.syncNow),
                       ),
+                      if (photos case final controller?)
+                        _PhotoUploads(controller: controller),
                     ],
                   );
                 },
@@ -109,11 +114,74 @@ class ReceiptSyncScreen extends StatelessWidget {
             child: ReceiptStatusPanel(
               initialReceipt: receipt,
               sync: sync,
+              photos: photos,
               onDone: () =>
                   Navigator.of(context).popUntil((route) => route.isFirst),
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _PhotoUploads extends StatelessWidget {
+  const _PhotoUploads({required this.controller});
+
+  final ReceiptPhotoController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = WorkerStrings.of(context);
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => FutureBuilder(
+        future: controller.list(),
+        builder: (context, snapshot) {
+          final photos = snapshot.data;
+          if (photos == null || photos.isEmpty) return const SizedBox.shrink();
+          return Card(
+            color: JahezColors.lavender,
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.photo_library_outlined),
+                  title: Text(
+                    strings.photosTitle,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+                for (final photo in photos)
+                  ListTile(
+                    title: Text(photoKindLabel(strings, photo.kind)),
+                    subtitle: Text(
+                      photo.fileId != null
+                          ? strings.photoUploaded
+                          : controller.uploadingId == photo.id
+                          ? strings.photoUploading
+                          : !photo.retryable
+                          ? strings.photoNeedsReview
+                          : photo.failureStatus != null
+                          ? strings.photoFailed
+                          : photo.entityId != null
+                          ? strings.photoWaitingUpload
+                          : strings.photoWaitingReceipt,
+                    ),
+                  ),
+                if (photos.any(
+                  (photo) =>
+                      photo.fileId == null &&
+                      photo.retryable &&
+                      photo.failureStatus != null,
+                ))
+                  TextButton(
+                    onPressed: controller.kick,
+                    child: Text(strings.retryPhoto),
+                  ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }

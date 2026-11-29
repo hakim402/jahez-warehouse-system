@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../api/worker_order.dart';
+import '../../../../api/receipt_evidence.dart';
 import '../../../../app/worker_theme.dart';
 import '../../../../l10n/generated/worker_strings.dart';
 import '../../../../offline/receiving_receipt.dart';
@@ -9,6 +10,8 @@ import '../../../../offline/receipt_sync_controller.dart';
 import 'receipt_measurements_screen.dart';
 import 'receipt_summary.dart';
 import 'receipt_status_panel.dart';
+import '../../../photos/receipt_photo_controller.dart';
+import '../../../photos/receipt_photo_evidence.dart';
 
 class ReceiptDraftScreen extends StatefulWidget {
   const ReceiptDraftScreen({
@@ -21,6 +24,7 @@ class ReceiptDraftScreen extends StatefulWidget {
     required this.onConfirm,
     required this.onDone,
     this.sync,
+    this.photos,
   });
 
   final WorkerOrder order;
@@ -32,6 +36,7 @@ class ReceiptDraftScreen extends StatefulWidget {
   final Future<ReceiptDraft?> Function(WorkerOrderLine, int) onSave;
   final VoidCallback onDone;
   final ReceiptSyncController? sync;
+  final ReceiptPhotoController? photos;
 
   @override
   State<ReceiptDraftScreen> createState() => _ReceiptDraftScreenState();
@@ -108,12 +113,26 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
         final strings = WorkerStrings.of(context);
         return StatefulBuilder(
           builder: (context, update) => AlertDialog(
+            scrollable: true,
             title: Text(strings.reportProblem),
-            content: CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(strings.damagedGoods),
-              value: damaged,
-              onChanged: (value) => update(() => damaged = value!),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(strings.damagedGoods),
+                  value: damaged,
+                  onChanged: (value) => update(() => damaged = value!),
+                ),
+                if (widget.photos case final photos? when damaged)
+                  ReceiptPhotoEvidence(
+                    controller: photos,
+                    order: widget.order,
+                    orderLineId: delivery.orderLine.id,
+                    kinds: const [ReceiptPhotoKind.damage],
+                    damageNeeded: true,
+                  ),
+              ],
             ),
             actions: [
               TextButton(
@@ -171,6 +190,7 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
         initialReceipt: confirmed,
         onDone: widget.onDone,
         sync: widget.sync,
+        photos: widget.photos,
       );
     }
     if (_reviewing) return _review(context, lines, orderLabel);
@@ -257,6 +277,14 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
             onTap: _saving || cartons == 0 ? null : () => _editDamage(delivery),
           ),
         ),
+        if (widget.photos case final photos? when cartons > 0)
+          ReceiptPhotoEvidence(
+            key: ValueKey(line.id),
+            controller: photos,
+            order: order,
+            orderLineId: line.id,
+            kinds: const [ReceiptPhotoKind.line, ReceiptPhotoKind.piece],
+          ),
         if (_saving) const LinearProgressIndicator(),
         if (_failed || _draft != null)
           Padding(
@@ -273,7 +301,13 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
               : hasNext
               ? () => setState(() => _index++)
               : () => setState(() => _reviewing = true),
-          child: Text(hasNext ? strings.nextItem : strings.reviewReceipt),
+          child: Text(
+            hasNext
+                ? strings.nextItem
+                : widget.photos == null
+                ? strings.reviewReceipt
+                : strings.photosAndConfirm,
+          ),
         ),
         if (_index > 0)
           TextButton(
@@ -302,11 +336,46 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
         const ReceivingStage(3),
         const SizedBox(height: 12),
         Text(
-          strings.reviewReceipt,
+          widget.photos == null
+              ? strings.reviewReceipt
+              : strings.photosAndConfirm,
           style: Theme.of(context).textTheme.headlineMedium,
         ),
         Text(orderLabel),
         const SizedBox(height: 12),
+        if (widget.photos case final photos?)
+          ReceiptPhotoEvidence(
+            controller: photos,
+            order: widget.order,
+            kinds: const [ReceiptPhotoKind.receipt],
+          ),
+        if (widget.photos case final photos?
+            when lines.any((line) => line.cartons > 0 && line.details.damaged))
+          ListenableBuilder(
+            listenable: photos,
+            builder: (context, _) => FutureBuilder(
+              future: photos.list(orderId: widget.order.id),
+              builder: (context, snapshot) {
+                final evidence = snapshot.data;
+                if (evidence == null) return const SizedBox.shrink();
+                final covered = evidence
+                    .where(
+                      (photo) => photo.kind == ReceiptPhotoKind.damage.name,
+                    )
+                    .map((photo) => photo.orderLineId)
+                    .toSet();
+                final missing = lines.any(
+                  (line) =>
+                      line.cartons > 0 &&
+                      line.details.damaged &&
+                      !covered.contains(line.orderLine.id),
+                );
+                return missing
+                    ? Text(strings.damagePhotoMissing)
+                    : const SizedBox.shrink();
+              },
+            ),
+          ),
         ReceiptSummary(lines: lines),
         if (_saving) const LinearProgressIndicator(),
         if (_failed || error != null)

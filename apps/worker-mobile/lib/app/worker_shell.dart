@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../features/home/home_screen.dart';
+import '../features/photos/receipt_photo_controller.dart';
 import '../features/receiving/receiving_repository.dart';
 import '../features/receiving/screens/receipt_sync_screen.dart';
 import '../features/receiving/screens/receiving_queue_screen.dart';
@@ -16,6 +17,7 @@ class WorkerShell extends StatefulWidget {
     required this.session,
     required this.receivingStore,
     required this.sync,
+    this.photos,
     required this.locale,
     required this.onLocaleChanged,
   });
@@ -23,6 +25,7 @@ class WorkerShell extends StatefulWidget {
   final SessionController session;
   final ReceivingStore receivingStore;
   final ReceiptSyncController sync;
+  final ReceiptPhotoController? photos;
   final Locale locale;
   final ValueChanged<Locale> onLocaleChanged;
 
@@ -63,7 +66,10 @@ class _WorkerShellState extends State<WorkerShell> {
                     onSync: () {
                       Navigator.of(context).push<void>(
                         MaterialPageRoute(
-                          builder: (_) => ReceiptSyncScreen(sync: widget.sync),
+                          builder: (_) => ReceiptSyncScreen(
+                            sync: widget.sync,
+                            photos: widget.photos,
+                          ),
                         ),
                       );
                     },
@@ -80,6 +86,7 @@ class _WorkerShellState extends State<WorkerShell> {
                               widget.sync,
                             ),
                             warehouseName: warehouse.name,
+                            photos: widget.photos,
                           ),
                         ),
                       );

@@ -1928,6 +1928,853 @@ class ReceivingCursorsCompanion extends UpdateCompanion<ReceivingCursor> {
   }
 }
 
+class $ReceiptPhotosTable extends ReceiptPhotos
+    with TableInfo<$ReceiptPhotosTable, ReceiptPhoto> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ReceiptPhotosTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _ownerScopeMeta = const VerificationMeta(
+    'ownerScope',
+  );
+  @override
+  late final GeneratedColumn<String> ownerScope = GeneratedColumn<String>(
+    'owner_scope',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _operationIdMeta = const VerificationMeta(
+    'operationId',
+  );
+  @override
+  late final GeneratedColumn<String> operationId = GeneratedColumn<String>(
+    'operation_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _orderLineIdMeta = const VerificationMeta(
+    'orderLineId',
+  );
+  @override
+  late final GeneratedColumn<String> orderLineId = GeneratedColumn<String>(
+    'order_line_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _capturedAtMeta = const VerificationMeta(
+    'capturedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> capturedAt = GeneratedColumn<DateTime>(
+    'captured_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _entityIdMeta = const VerificationMeta(
+    'entityId',
+  );
+  @override
+  late final GeneratedColumn<String> entityId = GeneratedColumn<String>(
+    'entity_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _fileIdMeta = const VerificationMeta('fileId');
+  @override
+  late final GeneratedColumn<String> fileId = GeneratedColumn<String>(
+    'file_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _failureStatusMeta = const VerificationMeta(
+    'failureStatus',
+  );
+  @override
+  late final GeneratedColumn<int> failureStatus = GeneratedColumn<int>(
+    'failure_status',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _retryableMeta = const VerificationMeta(
+    'retryable',
+  );
+  @override
+  late final GeneratedColumn<bool> retryable = GeneratedColumn<bool>(
+    'retryable',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("retryable" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    ownerScope,
+    operationId,
+    orderLineId,
+    kind,
+    capturedAt,
+    entityId,
+    fileId,
+    failureStatus,
+    retryable,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'receipt_photos';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ReceiptPhoto> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('owner_scope')) {
+      context.handle(
+        _ownerScopeMeta,
+        ownerScope.isAcceptableOrUnknown(data['owner_scope']!, _ownerScopeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_ownerScopeMeta);
+    }
+    if (data.containsKey('operation_id')) {
+      context.handle(
+        _operationIdMeta,
+        operationId.isAcceptableOrUnknown(
+          data['operation_id']!,
+          _operationIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_operationIdMeta);
+    }
+    if (data.containsKey('order_line_id')) {
+      context.handle(
+        _orderLineIdMeta,
+        orderLineId.isAcceptableOrUnknown(
+          data['order_line_id']!,
+          _orderLineIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_kindMeta);
+    }
+    if (data.containsKey('captured_at')) {
+      context.handle(
+        _capturedAtMeta,
+        capturedAt.isAcceptableOrUnknown(data['captured_at']!, _capturedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_capturedAtMeta);
+    }
+    if (data.containsKey('entity_id')) {
+      context.handle(
+        _entityIdMeta,
+        entityId.isAcceptableOrUnknown(data['entity_id']!, _entityIdMeta),
+      );
+    }
+    if (data.containsKey('file_id')) {
+      context.handle(
+        _fileIdMeta,
+        fileId.isAcceptableOrUnknown(data['file_id']!, _fileIdMeta),
+      );
+    }
+    if (data.containsKey('failure_status')) {
+      context.handle(
+        _failureStatusMeta,
+        failureStatus.isAcceptableOrUnknown(
+          data['failure_status']!,
+          _failureStatusMeta,
+        ),
+      );
+    }
+    if (data.containsKey('retryable')) {
+      context.handle(
+        _retryableMeta,
+        retryable.isAcceptableOrUnknown(data['retryable']!, _retryableMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ReceiptPhoto map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ReceiptPhoto(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      ownerScope: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_scope'],
+      )!,
+      operationId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}operation_id'],
+      )!,
+      orderLineId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}order_line_id'],
+      ),
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      )!,
+      capturedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}captured_at'],
+      )!,
+      entityId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}entity_id'],
+      ),
+      fileId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}file_id'],
+      ),
+      failureStatus: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}failure_status'],
+      ),
+      retryable: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}retryable'],
+      )!,
+    );
+  }
+
+  @override
+  $ReceiptPhotosTable createAlias(String alias) {
+    return $ReceiptPhotosTable(attachedDatabase, alias);
+  }
+}
+
+class ReceiptPhoto extends DataClass implements Insertable<ReceiptPhoto> {
+  final String id;
+  final String ownerScope;
+  final String operationId;
+  final String? orderLineId;
+  final String kind;
+  final DateTime capturedAt;
+  final String? entityId;
+  final String? fileId;
+  final int? failureStatus;
+  final bool retryable;
+  const ReceiptPhoto({
+    required this.id,
+    required this.ownerScope,
+    required this.operationId,
+    this.orderLineId,
+    required this.kind,
+    required this.capturedAt,
+    this.entityId,
+    this.fileId,
+    this.failureStatus,
+    required this.retryable,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['owner_scope'] = Variable<String>(ownerScope);
+    map['operation_id'] = Variable<String>(operationId);
+    if (!nullToAbsent || orderLineId != null) {
+      map['order_line_id'] = Variable<String>(orderLineId);
+    }
+    map['kind'] = Variable<String>(kind);
+    map['captured_at'] = Variable<DateTime>(capturedAt);
+    if (!nullToAbsent || entityId != null) {
+      map['entity_id'] = Variable<String>(entityId);
+    }
+    if (!nullToAbsent || fileId != null) {
+      map['file_id'] = Variable<String>(fileId);
+    }
+    if (!nullToAbsent || failureStatus != null) {
+      map['failure_status'] = Variable<int>(failureStatus);
+    }
+    map['retryable'] = Variable<bool>(retryable);
+    return map;
+  }
+
+  ReceiptPhotosCompanion toCompanion(bool nullToAbsent) {
+    return ReceiptPhotosCompanion(
+      id: Value(id),
+      ownerScope: Value(ownerScope),
+      operationId: Value(operationId),
+      orderLineId: orderLineId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(orderLineId),
+      kind: Value(kind),
+      capturedAt: Value(capturedAt),
+      entityId: entityId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(entityId),
+      fileId: fileId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fileId),
+      failureStatus: failureStatus == null && nullToAbsent
+          ? const Value.absent()
+          : Value(failureStatus),
+      retryable: Value(retryable),
+    );
+  }
+
+  factory ReceiptPhoto.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ReceiptPhoto(
+      id: serializer.fromJson<String>(json['id']),
+      ownerScope: serializer.fromJson<String>(json['ownerScope']),
+      operationId: serializer.fromJson<String>(json['operationId']),
+      orderLineId: serializer.fromJson<String?>(json['orderLineId']),
+      kind: serializer.fromJson<String>(json['kind']),
+      capturedAt: serializer.fromJson<DateTime>(json['capturedAt']),
+      entityId: serializer.fromJson<String?>(json['entityId']),
+      fileId: serializer.fromJson<String?>(json['fileId']),
+      failureStatus: serializer.fromJson<int?>(json['failureStatus']),
+      retryable: serializer.fromJson<bool>(json['retryable']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'ownerScope': serializer.toJson<String>(ownerScope),
+      'operationId': serializer.toJson<String>(operationId),
+      'orderLineId': serializer.toJson<String?>(orderLineId),
+      'kind': serializer.toJson<String>(kind),
+      'capturedAt': serializer.toJson<DateTime>(capturedAt),
+      'entityId': serializer.toJson<String?>(entityId),
+      'fileId': serializer.toJson<String?>(fileId),
+      'failureStatus': serializer.toJson<int?>(failureStatus),
+      'retryable': serializer.toJson<bool>(retryable),
+    };
+  }
+
+  ReceiptPhoto copyWith({
+    String? id,
+    String? ownerScope,
+    String? operationId,
+    Value<String?> orderLineId = const Value.absent(),
+    String? kind,
+    DateTime? capturedAt,
+    Value<String?> entityId = const Value.absent(),
+    Value<String?> fileId = const Value.absent(),
+    Value<int?> failureStatus = const Value.absent(),
+    bool? retryable,
+  }) => ReceiptPhoto(
+    id: id ?? this.id,
+    ownerScope: ownerScope ?? this.ownerScope,
+    operationId: operationId ?? this.operationId,
+    orderLineId: orderLineId.present ? orderLineId.value : this.orderLineId,
+    kind: kind ?? this.kind,
+    capturedAt: capturedAt ?? this.capturedAt,
+    entityId: entityId.present ? entityId.value : this.entityId,
+    fileId: fileId.present ? fileId.value : this.fileId,
+    failureStatus: failureStatus.present
+        ? failureStatus.value
+        : this.failureStatus,
+    retryable: retryable ?? this.retryable,
+  );
+  ReceiptPhoto copyWithCompanion(ReceiptPhotosCompanion data) {
+    return ReceiptPhoto(
+      id: data.id.present ? data.id.value : this.id,
+      ownerScope: data.ownerScope.present
+          ? data.ownerScope.value
+          : this.ownerScope,
+      operationId: data.operationId.present
+          ? data.operationId.value
+          : this.operationId,
+      orderLineId: data.orderLineId.present
+          ? data.orderLineId.value
+          : this.orderLineId,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      capturedAt: data.capturedAt.present
+          ? data.capturedAt.value
+          : this.capturedAt,
+      entityId: data.entityId.present ? data.entityId.value : this.entityId,
+      fileId: data.fileId.present ? data.fileId.value : this.fileId,
+      failureStatus: data.failureStatus.present
+          ? data.failureStatus.value
+          : this.failureStatus,
+      retryable: data.retryable.present ? data.retryable.value : this.retryable,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ReceiptPhoto(')
+          ..write('id: $id, ')
+          ..write('ownerScope: $ownerScope, ')
+          ..write('operationId: $operationId, ')
+          ..write('orderLineId: $orderLineId, ')
+          ..write('kind: $kind, ')
+          ..write('capturedAt: $capturedAt, ')
+          ..write('entityId: $entityId, ')
+          ..write('fileId: $fileId, ')
+          ..write('failureStatus: $failureStatus, ')
+          ..write('retryable: $retryable')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    ownerScope,
+    operationId,
+    orderLineId,
+    kind,
+    capturedAt,
+    entityId,
+    fileId,
+    failureStatus,
+    retryable,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ReceiptPhoto &&
+          other.id == this.id &&
+          other.ownerScope == this.ownerScope &&
+          other.operationId == this.operationId &&
+          other.orderLineId == this.orderLineId &&
+          other.kind == this.kind &&
+          other.capturedAt == this.capturedAt &&
+          other.entityId == this.entityId &&
+          other.fileId == this.fileId &&
+          other.failureStatus == this.failureStatus &&
+          other.retryable == this.retryable);
+}
+
+class ReceiptPhotosCompanion extends UpdateCompanion<ReceiptPhoto> {
+  final Value<String> id;
+  final Value<String> ownerScope;
+  final Value<String> operationId;
+  final Value<String?> orderLineId;
+  final Value<String> kind;
+  final Value<DateTime> capturedAt;
+  final Value<String?> entityId;
+  final Value<String?> fileId;
+  final Value<int?> failureStatus;
+  final Value<bool> retryable;
+  final Value<int> rowid;
+  const ReceiptPhotosCompanion({
+    this.id = const Value.absent(),
+    this.ownerScope = const Value.absent(),
+    this.operationId = const Value.absent(),
+    this.orderLineId = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.capturedAt = const Value.absent(),
+    this.entityId = const Value.absent(),
+    this.fileId = const Value.absent(),
+    this.failureStatus = const Value.absent(),
+    this.retryable = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ReceiptPhotosCompanion.insert({
+    required String id,
+    required String ownerScope,
+    required String operationId,
+    this.orderLineId = const Value.absent(),
+    required String kind,
+    required DateTime capturedAt,
+    this.entityId = const Value.absent(),
+    this.fileId = const Value.absent(),
+    this.failureStatus = const Value.absent(),
+    this.retryable = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       ownerScope = Value(ownerScope),
+       operationId = Value(operationId),
+       kind = Value(kind),
+       capturedAt = Value(capturedAt);
+  static Insertable<ReceiptPhoto> custom({
+    Expression<String>? id,
+    Expression<String>? ownerScope,
+    Expression<String>? operationId,
+    Expression<String>? orderLineId,
+    Expression<String>? kind,
+    Expression<DateTime>? capturedAt,
+    Expression<String>? entityId,
+    Expression<String>? fileId,
+    Expression<int>? failureStatus,
+    Expression<bool>? retryable,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (ownerScope != null) 'owner_scope': ownerScope,
+      if (operationId != null) 'operation_id': operationId,
+      if (orderLineId != null) 'order_line_id': orderLineId,
+      if (kind != null) 'kind': kind,
+      if (capturedAt != null) 'captured_at': capturedAt,
+      if (entityId != null) 'entity_id': entityId,
+      if (fileId != null) 'file_id': fileId,
+      if (failureStatus != null) 'failure_status': failureStatus,
+      if (retryable != null) 'retryable': retryable,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ReceiptPhotosCompanion copyWith({
+    Value<String>? id,
+    Value<String>? ownerScope,
+    Value<String>? operationId,
+    Value<String?>? orderLineId,
+    Value<String>? kind,
+    Value<DateTime>? capturedAt,
+    Value<String?>? entityId,
+    Value<String?>? fileId,
+    Value<int?>? failureStatus,
+    Value<bool>? retryable,
+    Value<int>? rowid,
+  }) {
+    return ReceiptPhotosCompanion(
+      id: id ?? this.id,
+      ownerScope: ownerScope ?? this.ownerScope,
+      operationId: operationId ?? this.operationId,
+      orderLineId: orderLineId ?? this.orderLineId,
+      kind: kind ?? this.kind,
+      capturedAt: capturedAt ?? this.capturedAt,
+      entityId: entityId ?? this.entityId,
+      fileId: fileId ?? this.fileId,
+      failureStatus: failureStatus ?? this.failureStatus,
+      retryable: retryable ?? this.retryable,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (ownerScope.present) {
+      map['owner_scope'] = Variable<String>(ownerScope.value);
+    }
+    if (operationId.present) {
+      map['operation_id'] = Variable<String>(operationId.value);
+    }
+    if (orderLineId.present) {
+      map['order_line_id'] = Variable<String>(orderLineId.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (capturedAt.present) {
+      map['captured_at'] = Variable<DateTime>(capturedAt.value);
+    }
+    if (entityId.present) {
+      map['entity_id'] = Variable<String>(entityId.value);
+    }
+    if (fileId.present) {
+      map['file_id'] = Variable<String>(fileId.value);
+    }
+    if (failureStatus.present) {
+      map['failure_status'] = Variable<int>(failureStatus.value);
+    }
+    if (retryable.present) {
+      map['retryable'] = Variable<bool>(retryable.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ReceiptPhotosCompanion(')
+          ..write('id: $id, ')
+          ..write('ownerScope: $ownerScope, ')
+          ..write('operationId: $operationId, ')
+          ..write('orderLineId: $orderLineId, ')
+          ..write('kind: $kind, ')
+          ..write('capturedAt: $capturedAt, ')
+          ..write('entityId: $entityId, ')
+          ..write('fileId: $fileId, ')
+          ..write('failureStatus: $failureStatus, ')
+          ..write('retryable: $retryable, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ReceiptPhotoBytesTable extends ReceiptPhotoBytes
+    with TableInfo<$ReceiptPhotoBytesTable, ReceiptPhotoByte> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ReceiptPhotoBytesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _photoIdMeta = const VerificationMeta(
+    'photoId',
+  );
+  @override
+  late final GeneratedColumn<String> photoId = GeneratedColumn<String>(
+    'photo_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _jpegMeta = const VerificationMeta('jpeg');
+  @override
+  late final GeneratedColumn<Uint8List> jpeg = GeneratedColumn<Uint8List>(
+    'jpeg',
+    aliasedName,
+    false,
+    type: DriftSqlType.blob,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [photoId, jpeg];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'receipt_photo_bytes';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ReceiptPhotoByte> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('photo_id')) {
+      context.handle(
+        _photoIdMeta,
+        photoId.isAcceptableOrUnknown(data['photo_id']!, _photoIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_photoIdMeta);
+    }
+    if (data.containsKey('jpeg')) {
+      context.handle(
+        _jpegMeta,
+        jpeg.isAcceptableOrUnknown(data['jpeg']!, _jpegMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_jpegMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {photoId};
+  @override
+  ReceiptPhotoByte map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ReceiptPhotoByte(
+      photoId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}photo_id'],
+      )!,
+      jpeg: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}jpeg'],
+      )!,
+    );
+  }
+
+  @override
+  $ReceiptPhotoBytesTable createAlias(String alias) {
+    return $ReceiptPhotoBytesTable(attachedDatabase, alias);
+  }
+}
+
+class ReceiptPhotoByte extends DataClass
+    implements Insertable<ReceiptPhotoByte> {
+  final String photoId;
+  final Uint8List jpeg;
+  const ReceiptPhotoByte({required this.photoId, required this.jpeg});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['photo_id'] = Variable<String>(photoId);
+    map['jpeg'] = Variable<Uint8List>(jpeg);
+    return map;
+  }
+
+  ReceiptPhotoBytesCompanion toCompanion(bool nullToAbsent) {
+    return ReceiptPhotoBytesCompanion(
+      photoId: Value(photoId),
+      jpeg: Value(jpeg),
+    );
+  }
+
+  factory ReceiptPhotoByte.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ReceiptPhotoByte(
+      photoId: serializer.fromJson<String>(json['photoId']),
+      jpeg: serializer.fromJson<Uint8List>(json['jpeg']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'photoId': serializer.toJson<String>(photoId),
+      'jpeg': serializer.toJson<Uint8List>(jpeg),
+    };
+  }
+
+  ReceiptPhotoByte copyWith({String? photoId, Uint8List? jpeg}) =>
+      ReceiptPhotoByte(
+        photoId: photoId ?? this.photoId,
+        jpeg: jpeg ?? this.jpeg,
+      );
+  ReceiptPhotoByte copyWithCompanion(ReceiptPhotoBytesCompanion data) {
+    return ReceiptPhotoByte(
+      photoId: data.photoId.present ? data.photoId.value : this.photoId,
+      jpeg: data.jpeg.present ? data.jpeg.value : this.jpeg,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ReceiptPhotoByte(')
+          ..write('photoId: $photoId, ')
+          ..write('jpeg: $jpeg')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(photoId, $driftBlobEquality.hash(jpeg));
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ReceiptPhotoByte &&
+          other.photoId == this.photoId &&
+          $driftBlobEquality.equals(other.jpeg, this.jpeg));
+}
+
+class ReceiptPhotoBytesCompanion extends UpdateCompanion<ReceiptPhotoByte> {
+  final Value<String> photoId;
+  final Value<Uint8List> jpeg;
+  final Value<int> rowid;
+  const ReceiptPhotoBytesCompanion({
+    this.photoId = const Value.absent(),
+    this.jpeg = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ReceiptPhotoBytesCompanion.insert({
+    required String photoId,
+    required Uint8List jpeg,
+    this.rowid = const Value.absent(),
+  }) : photoId = Value(photoId),
+       jpeg = Value(jpeg);
+  static Insertable<ReceiptPhotoByte> custom({
+    Expression<String>? photoId,
+    Expression<Uint8List>? jpeg,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (photoId != null) 'photo_id': photoId,
+      if (jpeg != null) 'jpeg': jpeg,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ReceiptPhotoBytesCompanion copyWith({
+    Value<String>? photoId,
+    Value<Uint8List>? jpeg,
+    Value<int>? rowid,
+  }) {
+    return ReceiptPhotoBytesCompanion(
+      photoId: photoId ?? this.photoId,
+      jpeg: jpeg ?? this.jpeg,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (photoId.present) {
+      map['photo_id'] = Variable<String>(photoId.value);
+    }
+    if (jpeg.present) {
+      map['jpeg'] = Variable<Uint8List>(jpeg.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ReceiptPhotoBytesCompanion(')
+          ..write('photoId: $photoId, ')
+          ..write('jpeg: $jpeg, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$WorkerDatabase extends GeneratedDatabase {
   _$WorkerDatabase(QueryExecutor e) : super(e);
   $WorkerDatabaseManager get managers => $WorkerDatabaseManager(this);
@@ -1938,6 +2785,9 @@ abstract class _$WorkerDatabase extends GeneratedDatabase {
   late final $ReceivingCursorsTable receivingCursors = $ReceivingCursorsTable(
     this,
   );
+  late final $ReceiptPhotosTable receiptPhotos = $ReceiptPhotosTable(this);
+  late final $ReceiptPhotoBytesTable receiptPhotoBytes =
+      $ReceiptPhotoBytesTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -1948,6 +2798,8 @@ abstract class _$WorkerDatabase extends GeneratedDatabase {
     localReceipts,
     syncedReceipts,
     receivingCursors,
+    receiptPhotos,
+    receiptPhotoBytes,
   ];
 }
 
@@ -3065,6 +3917,487 @@ typedef $$ReceivingCursorsTableProcessedTableManager =
       ReceivingCursor,
       PrefetchHooks Function()
     >;
+typedef $$ReceiptPhotosTableCreateCompanionBuilder =
+    ReceiptPhotosCompanion Function({
+      required String id,
+      required String ownerScope,
+      required String operationId,
+      Value<String?> orderLineId,
+      required String kind,
+      required DateTime capturedAt,
+      Value<String?> entityId,
+      Value<String?> fileId,
+      Value<int?> failureStatus,
+      Value<bool> retryable,
+      Value<int> rowid,
+    });
+typedef $$ReceiptPhotosTableUpdateCompanionBuilder =
+    ReceiptPhotosCompanion Function({
+      Value<String> id,
+      Value<String> ownerScope,
+      Value<String> operationId,
+      Value<String?> orderLineId,
+      Value<String> kind,
+      Value<DateTime> capturedAt,
+      Value<String?> entityId,
+      Value<String?> fileId,
+      Value<int?> failureStatus,
+      Value<bool> retryable,
+      Value<int> rowid,
+    });
+
+class $$ReceiptPhotosTableFilterComposer
+    extends Composer<_$WorkerDatabase, $ReceiptPhotosTable> {
+  $$ReceiptPhotosTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get ownerScope => $composableBuilder(
+    column: $table.ownerScope,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get operationId => $composableBuilder(
+    column: $table.operationId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get orderLineId => $composableBuilder(
+    column: $table.orderLineId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get capturedAt => $composableBuilder(
+    column: $table.capturedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get entityId => $composableBuilder(
+    column: $table.entityId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fileId => $composableBuilder(
+    column: $table.fileId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get failureStatus => $composableBuilder(
+    column: $table.failureStatus,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get retryable => $composableBuilder(
+    column: $table.retryable,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ReceiptPhotosTableOrderingComposer
+    extends Composer<_$WorkerDatabase, $ReceiptPhotosTable> {
+  $$ReceiptPhotosTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get ownerScope => $composableBuilder(
+    column: $table.ownerScope,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get operationId => $composableBuilder(
+    column: $table.operationId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get orderLineId => $composableBuilder(
+    column: $table.orderLineId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get capturedAt => $composableBuilder(
+    column: $table.capturedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get entityId => $composableBuilder(
+    column: $table.entityId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fileId => $composableBuilder(
+    column: $table.fileId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get failureStatus => $composableBuilder(
+    column: $table.failureStatus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get retryable => $composableBuilder(
+    column: $table.retryable,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ReceiptPhotosTableAnnotationComposer
+    extends Composer<_$WorkerDatabase, $ReceiptPhotosTable> {
+  $$ReceiptPhotosTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get ownerScope => $composableBuilder(
+    column: $table.ownerScope,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get operationId => $composableBuilder(
+    column: $table.operationId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get orderLineId => $composableBuilder(
+    column: $table.orderLineId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get capturedAt => $composableBuilder(
+    column: $table.capturedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get entityId =>
+      $composableBuilder(column: $table.entityId, builder: (column) => column);
+
+  GeneratedColumn<String> get fileId =>
+      $composableBuilder(column: $table.fileId, builder: (column) => column);
+
+  GeneratedColumn<int> get failureStatus => $composableBuilder(
+    column: $table.failureStatus,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get retryable =>
+      $composableBuilder(column: $table.retryable, builder: (column) => column);
+}
+
+class $$ReceiptPhotosTableTableManager
+    extends
+        RootTableManager<
+          _$WorkerDatabase,
+          $ReceiptPhotosTable,
+          ReceiptPhoto,
+          $$ReceiptPhotosTableFilterComposer,
+          $$ReceiptPhotosTableOrderingComposer,
+          $$ReceiptPhotosTableAnnotationComposer,
+          $$ReceiptPhotosTableCreateCompanionBuilder,
+          $$ReceiptPhotosTableUpdateCompanionBuilder,
+          (
+            ReceiptPhoto,
+            BaseReferences<_$WorkerDatabase, $ReceiptPhotosTable, ReceiptPhoto>,
+          ),
+          ReceiptPhoto,
+          PrefetchHooks Function()
+        > {
+  $$ReceiptPhotosTableTableManager(
+    _$WorkerDatabase db,
+    $ReceiptPhotosTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ReceiptPhotosTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ReceiptPhotosTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ReceiptPhotosTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> ownerScope = const Value.absent(),
+                Value<String> operationId = const Value.absent(),
+                Value<String?> orderLineId = const Value.absent(),
+                Value<String> kind = const Value.absent(),
+                Value<DateTime> capturedAt = const Value.absent(),
+                Value<String?> entityId = const Value.absent(),
+                Value<String?> fileId = const Value.absent(),
+                Value<int?> failureStatus = const Value.absent(),
+                Value<bool> retryable = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ReceiptPhotosCompanion(
+                id: id,
+                ownerScope: ownerScope,
+                operationId: operationId,
+                orderLineId: orderLineId,
+                kind: kind,
+                capturedAt: capturedAt,
+                entityId: entityId,
+                fileId: fileId,
+                failureStatus: failureStatus,
+                retryable: retryable,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String ownerScope,
+                required String operationId,
+                Value<String?> orderLineId = const Value.absent(),
+                required String kind,
+                required DateTime capturedAt,
+                Value<String?> entityId = const Value.absent(),
+                Value<String?> fileId = const Value.absent(),
+                Value<int?> failureStatus = const Value.absent(),
+                Value<bool> retryable = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ReceiptPhotosCompanion.insert(
+                id: id,
+                ownerScope: ownerScope,
+                operationId: operationId,
+                orderLineId: orderLineId,
+                kind: kind,
+                capturedAt: capturedAt,
+                entityId: entityId,
+                fileId: fileId,
+                failureStatus: failureStatus,
+                retryable: retryable,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ReceiptPhotosTable, ReceiptPhoto>(table),
+                  BaseReferences<
+                    _$WorkerDatabase,
+                    $ReceiptPhotosTable,
+                    ReceiptPhoto
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ReceiptPhotosTableProcessedTableManager =
+    ProcessedTableManager<
+      _$WorkerDatabase,
+      $ReceiptPhotosTable,
+      ReceiptPhoto,
+      $$ReceiptPhotosTableFilterComposer,
+      $$ReceiptPhotosTableOrderingComposer,
+      $$ReceiptPhotosTableAnnotationComposer,
+      $$ReceiptPhotosTableCreateCompanionBuilder,
+      $$ReceiptPhotosTableUpdateCompanionBuilder,
+      (
+        ReceiptPhoto,
+        BaseReferences<_$WorkerDatabase, $ReceiptPhotosTable, ReceiptPhoto>,
+      ),
+      ReceiptPhoto,
+      PrefetchHooks Function()
+    >;
+typedef $$ReceiptPhotoBytesTableCreateCompanionBuilder =
+    ReceiptPhotoBytesCompanion Function({
+      required String photoId,
+      required Uint8List jpeg,
+      Value<int> rowid,
+    });
+typedef $$ReceiptPhotoBytesTableUpdateCompanionBuilder =
+    ReceiptPhotoBytesCompanion Function({
+      Value<String> photoId,
+      Value<Uint8List> jpeg,
+      Value<int> rowid,
+    });
+
+class $$ReceiptPhotoBytesTableFilterComposer
+    extends Composer<_$WorkerDatabase, $ReceiptPhotoBytesTable> {
+  $$ReceiptPhotoBytesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get photoId => $composableBuilder(
+    column: $table.photoId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<Uint8List> get jpeg => $composableBuilder(
+    column: $table.jpeg,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ReceiptPhotoBytesTableOrderingComposer
+    extends Composer<_$WorkerDatabase, $ReceiptPhotoBytesTable> {
+  $$ReceiptPhotoBytesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get photoId => $composableBuilder(
+    column: $table.photoId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<Uint8List> get jpeg => $composableBuilder(
+    column: $table.jpeg,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ReceiptPhotoBytesTableAnnotationComposer
+    extends Composer<_$WorkerDatabase, $ReceiptPhotoBytesTable> {
+  $$ReceiptPhotoBytesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get photoId =>
+      $composableBuilder(column: $table.photoId, builder: (column) => column);
+
+  GeneratedColumn<Uint8List> get jpeg =>
+      $composableBuilder(column: $table.jpeg, builder: (column) => column);
+}
+
+class $$ReceiptPhotoBytesTableTableManager
+    extends
+        RootTableManager<
+          _$WorkerDatabase,
+          $ReceiptPhotoBytesTable,
+          ReceiptPhotoByte,
+          $$ReceiptPhotoBytesTableFilterComposer,
+          $$ReceiptPhotoBytesTableOrderingComposer,
+          $$ReceiptPhotoBytesTableAnnotationComposer,
+          $$ReceiptPhotoBytesTableCreateCompanionBuilder,
+          $$ReceiptPhotoBytesTableUpdateCompanionBuilder,
+          (
+            ReceiptPhotoByte,
+            BaseReferences<
+              _$WorkerDatabase,
+              $ReceiptPhotoBytesTable,
+              ReceiptPhotoByte
+            >,
+          ),
+          ReceiptPhotoByte,
+          PrefetchHooks Function()
+        > {
+  $$ReceiptPhotoBytesTableTableManager(
+    _$WorkerDatabase db,
+    $ReceiptPhotoBytesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ReceiptPhotoBytesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ReceiptPhotoBytesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ReceiptPhotoBytesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> photoId = const Value.absent(),
+                Value<Uint8List> jpeg = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ReceiptPhotoBytesCompanion(
+                photoId: photoId,
+                jpeg: jpeg,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String photoId,
+                required Uint8List jpeg,
+                Value<int> rowid = const Value.absent(),
+              }) => ReceiptPhotoBytesCompanion.insert(
+                photoId: photoId,
+                jpeg: jpeg,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ReceiptPhotoBytesTable, ReceiptPhotoByte>(table),
+                  BaseReferences<
+                    _$WorkerDatabase,
+                    $ReceiptPhotoBytesTable,
+                    ReceiptPhotoByte
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ReceiptPhotoBytesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$WorkerDatabase,
+      $ReceiptPhotoBytesTable,
+      ReceiptPhotoByte,
+      $$ReceiptPhotoBytesTableFilterComposer,
+      $$ReceiptPhotoBytesTableOrderingComposer,
+      $$ReceiptPhotoBytesTableAnnotationComposer,
+      $$ReceiptPhotoBytesTableCreateCompanionBuilder,
+      $$ReceiptPhotoBytesTableUpdateCompanionBuilder,
+      (
+        ReceiptPhotoByte,
+        BaseReferences<
+          _$WorkerDatabase,
+          $ReceiptPhotoBytesTable,
+          ReceiptPhotoByte
+        >,
+      ),
+      ReceiptPhotoByte,
+      PrefetchHooks Function()
+    >;
 
 class $WorkerDatabaseManager {
   final _$WorkerDatabase _db;
@@ -3079,4 +4412,8 @@ class $WorkerDatabaseManager {
       $$SyncedReceiptsTableTableManager(_db, _db.syncedReceipts);
   $$ReceivingCursorsTableTableManager get receivingCursors =>
       $$ReceivingCursorsTableTableManager(_db, _db.receivingCursors);
+  $$ReceiptPhotosTableTableManager get receiptPhotos =>
+      $$ReceiptPhotosTableTableManager(_db, _db.receiptPhotos);
+  $$ReceiptPhotoBytesTableTableManager get receiptPhotoBytes =>
+      $$ReceiptPhotoBytesTableTableManager(_db, _db.receiptPhotoBytes);
 }

@@ -1,0 +1,231 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:image/image.dart' as image;
+import 'package:image_picker/image_picker.dart';
+
+import '../../api/receipt_evidence.dart';
+import '../../api/receipt_sync.dart';
+import '../../api/worker_api.dart';
+import '../../api/worker_order.dart';
+import '../../app/session/session_controller.dart';
+import '../../offline/receipt_photo_store.dart';
+import '../../offline/receipt_sync_controller.dart';
+import '../../offline/receiving_receipt.dart';
+import '../../offline/worker_database.dart';
+
+class ReceiptPhotoController extends ChangeNotifier {
+  ReceiptPhotoController(this._session, this._store, this._receiptSync) {
+    _receiptSync.addListener(_receiptChanged);
+  }
+
+  final SessionController _session;
+  final ReceiptPhotoStore _store;
+  final ReceiptSyncController _receiptSync;
+  final _picker = ImagePicker();
+  bool _foreground = true;
+  bool _running = false;
+  bool _rerun = false;
+  bool _disposed = false;
+  String? uploadingId;
+
+  bool _active(String scope) =>
+      !_disposed && _foreground && _session.receivingScope == scope;
+
+  void foreground(bool value) {
+    _foreground = value;
+    if (value) kick();
+  }
+
+  void _receiptChanged() {
+    if (!_receiptSync.busy) kick();
+  }
+
+  Future<List<ReceiptPhoto>> list({
+    String? operationId,
+    String? orderId,
+  }) async {
+    final scope = _session.receivingScope;
+    final owner = _session.receivingOwnerScope;
+    if (scope == null || owner == null) return [];
+    final photos = orderId == null
+        ? await _store.list(owner, operationId: operationId)
+        : await _store.forDraft(owner, scope, orderId);
+    return _session.receivingScope == scope ? photos : [];
+  }
+
+  Future<Uint8List?> bytes(String id) async {
+    final scope = _session.receivingScope;
+    final owner = _session.receivingOwnerScope;
+    if (scope == null || owner == null) return null;
+    final bytes = await _store.bytes(owner, id);
+    return _session.receivingScope == scope ? bytes : null;
+  }
+
+  Future<void> capture({
+    required ImageSource source,
+    required WorkerOrder order,
+    required ReceiptPhotoKind kind,
+    String? operationId,
+    String? orderLineId,
+  }) async {
+    final scope = _session.receivingScope;
+    final owner = _session.receivingOwnerScope;
+    if (scope == null || owner == null) return;
+    final file = await _picker.pickImage(
+      source: source,
+      maxWidth: 1800,
+      maxHeight: 1800,
+      requestFullMetadata: false,
+    );
+    if (file == null || _session.receivingScope != scope || _disposed) return;
+    final jpeg = await compute(_makeReceiptJpeg, await file.readAsBytes());
+    await _store.add(
+      scope: scope,
+      owner: owner,
+      order: order,
+      kind: kind,
+      jpeg: jpeg,
+      capturedAt: DateTime.now().toUtc(),
+      active: () => !_disposed && _session.receivingScope == scope,
+      operationId: operationId,
+      orderLineId: orderLineId,
+    );
+    if (!_disposed) {
+      notifyListeners();
+      kick();
+    }
+  }
+
+  Future<void> removeDraft(String id) async {
+    final scope = _session.receivingScope;
+    final owner = _session.receivingOwnerScope;
+    if (scope == null || owner == null) return;
+    await _store.removeDraft(owner, scope, id, () => _active(scope));
+    if (!_disposed) notifyListeners();
+  }
+
+  void kick() {
+    if (_running) {
+      _rerun = true;
+    } else {
+      unawaited(_upload());
+    }
+  }
+
+  Future<void> _upload() async {
+    final scope = _session.receivingScope;
+    final owner = _session.receivingOwnerScope;
+    if (scope == null || owner == null || !_active(scope)) return;
+    _running = true;
+    bool active() => _active(scope);
+    try {
+      final photos = await _store.list(owner);
+      final receipts = {
+        for (final receipt in await _receiptSync.history())
+          if (receipt.acknowledgment != null) receipt.operationId: receipt,
+      };
+      for (final photo in photos) {
+        if (!active()) break;
+        final receipt = receipts[photo.operationId];
+        if (receipt == null || photo.fileId != null || !photo.retryable) {
+          continue;
+        }
+        uploadingId = photo.id;
+        notifyListeners();
+        try {
+          final jpeg = await _store.bytes(owner, photo.id);
+          if (!active()) break;
+          if (jpeg == null) throw const ApiFailure(422);
+          final entityId =
+              photo.entityId ?? await _resolve(scope, photo, receipt);
+          if (!active()) break;
+          await _store.reserveTarget(owner, photo.id, entityId, active);
+          if (!active()) break;
+          final fileId = await _session.uploadReceiptPhoto(
+            scope,
+            EvidenceUpload(
+              id: photo.id,
+              kind: ReceiptPhotoKind.values.byName(photo.kind),
+              entityId: entityId,
+              takenAt: photo.capturedAt,
+              jpeg: jpeg,
+            ),
+          );
+          await _store.complete(owner, photo.id, fileId, active);
+        } catch (error) {
+          final status = error is ApiFailure ? error.status : null;
+          final retryable = status == null || status >= 500 || status == 429;
+          await _store.fail(owner, photo.id, status ?? 0, retryable, active);
+          if (retryable) break;
+        }
+      }
+    } catch (_) {
+      // A storage failure leaves the queued bytes and identifiers for the next pass.
+    } finally {
+      uploadingId = null;
+      _running = false;
+      if (!_disposed) {
+        notifyListeners();
+        if (_rerun) {
+          _rerun = false;
+          kick();
+        }
+      }
+    }
+  }
+
+  Future<String> _resolve(
+    String scope,
+    ReceiptPhoto photo,
+    LocalReceipt receipt,
+  ) async {
+    final saved = receipt.acknowledgment!;
+    final lineId = photo.orderLineId;
+    if (lineId == null) return saved.id;
+    final linked = receiptEvidenceLineId(saved, lineId);
+    if (linked != null) return linked;
+    final latest = await _session.fetchReceipt(scope, saved.id);
+    if (latest.id != saved.id ||
+        latest.warehouseId != saved.warehouseId ||
+        latest.orderId != saved.orderId) {
+      throw const ApiFailure(409);
+    }
+    final target = receiptEvidenceLineId(latest, lineId);
+    if (target == null) throw const ApiFailure(422);
+    return target;
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _receiptSync.removeListener(_receiptChanged);
+    super.dispose();
+  }
+}
+
+String? receiptEvidenceLineId(
+  ReceiptAcknowledgment receipt,
+  String orderLineId,
+) =>
+    receipt.lines
+            .where((line) => line['orderLineId'] == orderLineId)
+            .singleOrNull?['id']
+        as String?;
+
+Uint8List _makeReceiptJpeg(Uint8List input) {
+  final decoded = image.decodeImage(input);
+  if (decoded == null) throw const FormatException('Unsupported image');
+  final oriented = image.bakeOrientation(decoded);
+  final resized = oriented.width > 1800 || oriented.height > 1800
+      ? image.copyResize(
+          oriented,
+          width: oriented.width >= oriented.height ? 1800 : null,
+          height: oriented.height > oriented.width ? 1800 : null,
+        )
+      : oriented;
+  resized.exif = image.ExifData();
+  resized.iccProfile = null;
+  resized.textData = null;
+  return image.encodeJpg(resized, quality: 82);
+}

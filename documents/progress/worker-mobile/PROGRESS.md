@@ -71,4 +71,18 @@
 - The owner confirmed that Office Web displayed `RCPT-000001` and one Inventory movement for it. This completed Step 4 verification.
 - Android device verification stays in Step 8.
 
+## Step 5 — Photo evidence and upload retries
+
+### 2026-11-29
+
+- Added receipt, item, piece, and damage photo actions to receiving and receipt history, with camera capture, library selection, previews, and a missing-damage-evidence prompt. Added a separate Photos list and retry in Sync & uploads.
+- Migrated Drift to version 4. Compressed JPEGs and their queue records are saved together. Receipt sync provides the server target, and attachment retries reuse the same target, upload UUID, and bytes. Accepted uploads retain the file reference and clear the local upload bytes. Session cleanup removes unconfirmed draft evidence while preserving confirmed evidence for its original worker.
+- Flutter analysis, 11 Flutter tests, and five standalone Dart checks passed. The new checks covered version 3 migration, receipt and photo restart, worker isolation, immutable upload targets and bytes, multipart replay, and rejection of an acknowledgment for the wrong target. The live private Files list returned HTTP 401 without a session.
+- The normal Flutter iOS build stopped at Swift package prefetch, and a direct Xcode build stalled in Interface Builder. A temporary CocoaPods build compiled the native photo plugin and used the unchanged compiled storyboards and icons. The iPhone migrated its existing database to version 4 and launched the native replay build.
+- After the owner signed in, the iPhone saved two synthetic JPEGs for `RCPT-000001`. SHA-256 comparisons confirmed that the images, upload IDs, and attachment targets survived a restart. With uploads re-enabled, the live API accepted the receipt photo and damage photo. The harness dropped each first acknowledgment. Each retry returned the same file ID, and the authenticated file list showed one match for each upload ID on the intended receipt or receipt line. Both local JPEG upload blobs were cleared. The normal iPhone build was restored.
+- The original iPad simulator failed twice because `launchd_sim` could not bind to the session. The iOS 26.4 iPad mini booted and accepted the Step 5 build and synthetic test media. Its app initially stalled before sign-in and later initialized its local database. The authenticated iPad piece photo upload remains open. Android verification stays in Step 8.
+- The owner confirmed that the evidence appeared in Office Web on `RCPT-000001`. Finish the live iPad upload before pushing Step 5 and starting Step 6 dispatch.
+- On the follow-up check, the iOS 26.4 iPad mini showed the Worker Mobile sign-in screen. The local database had no authenticated receiving cursor or queued test photo. The iPad needs an active Yiwu worker session before the live attachment check can run.
+- After the owner signed in on the iOS 26.4 iPad mini, the app retrieved `RCPT-000001` under the original worker and matched the live receipt line. One synthetic piece JPEG queued locally. After uploads were enabled, the live API accepted the photo and the harness dropped the first acknowledgment. Retry returned the same file ID and the authorized listing showed exactly one matching attachment on the receipt line. The device retained the file reference and cleared the local JPEG bytes. No additional receipt or stock movement was submitted. This completed Step 5 iOS verification.
+
 [Worker mobile plan](../../plan/worker-mobile/PLAN.md)

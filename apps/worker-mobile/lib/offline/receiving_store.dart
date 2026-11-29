@@ -362,6 +362,17 @@ class ReceivingStore {
 
   Future<void> purge() => _database.transaction(() async {
     // Confirmed receipts must remain available to the original worker for sync.
+    final drafts = _database.selectOnly(_database.receiptDrafts)
+      ..addColumns([_database.receiptDrafts.draftId]);
+    final draftPhotos = _database.selectOnly(_database.receiptPhotos)
+      ..addColumns([_database.receiptPhotos.id])
+      ..where(_database.receiptPhotos.operationId.isInQuery(drafts));
+    await (_database.delete(
+      _database.receiptPhotoBytes,
+    )..where((row) => row.photoId.isInQuery(draftPhotos))).go();
+    await (_database.delete(
+      _database.receiptPhotos,
+    )..where((row) => row.operationId.isInQuery(drafts))).go();
     await _database.delete(_database.receiptDrafts).go();
     await _database.delete(_database.cachedOrders).go();
   });
