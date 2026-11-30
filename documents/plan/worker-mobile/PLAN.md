@@ -45,6 +45,14 @@ Server Steps 1–2 provide phone/password sign-in and reads of known assigned wa
 3. Reuse the Step 2 receiving cache, Steps 4–5 receipt and photo queues, and Step 7 delivery-note controller. The existing Step 7 upload and status APIs stay in the capture flow. This refresh adds no requests, packages, or migrations.
 4. Reload the updated app on the iPhone 17 simulator for owner review of the layout, scan sweep, and entry into the capture flow. Skip automated checks for this UI update.
 
+### Settings UI refresh
+
+**Approved on iPhone.** The owner approved the refreshed Settings screen on the iPhone 17 simulator. The approved two-panel Settings and sign-out mockup replaces the previous image at `documents/designs/worker-mobile/08-settings-and-session.png`.
+
+1. Update Settings with flag-and-name language tiles, a visible selection, the read-only assigned warehouse and inactivity rule, and the rounded shell navigation. Reuse the existing language choices, persistence, Sign In flag control, and English, Arabic RTL, and Simplified Chinese layout support.
+2. Match the confirmation sheet to the mockup while preserving the draft count, warnings, Cancel, and confirmed sign-out. Show the idle limit already configured in the session controller. Reuse the existing warehouse session and Server Step 2 sign-out API. This refresh uses the current API and database schema.
+3. Reload Worker Mobile on the iPhone 17 simulator for owner review, then publish the approved update with the mockup and progress record. Skip automated checks for this UI update.
+
 ## Step 2 — Offline order queue and receipt drafts
 
 **Verified for iOS.** The authenticated Yiwu queue, carton editing during a simulated outage, and offline draft recovery passed on iPhone and iPad simulators. Automated checks confirmed sign-out cleanup. Android device verification stays in Step 8.

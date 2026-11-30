@@ -40,6 +40,13 @@
 - Compiled and reloaded Worker Mobile on the iPhone 17 simulator running iOS 26.4. Skipped automated checks at the owner's request. Home layout, animation, and capture entry are ready for the owner's review.
 - Home was visible in the signed-in Yiwu session before opening Stock. The owner requested publishing Home and Stock together.
 
+### 2026-11-30 — Settings UI refresh
+
+- Replaced the Settings mockup at `documents/designs/worker-mobile/08-settings-and-session.png`. Added flag-and-name language tiles with matching accessibility labels, a read-only warehouse and inactivity card, and rounded navigation consistent with Home and Stock.
+- Styled the sign-out sheet with the existing draft warning and confirmation actions. Reused the session's inactivity limit and the existing language preference behavior. Localized the new labels in English, Arabic, and Simplified Chinese.
+- Compiled and reloaded Worker Mobile on the iPhone 17 simulator running iOS 26.4. Opened Settings in the signed-in Yiwu session and left it open for owner review. Skipped tests for this refresh.
+- The owner approved the Settings screen and requested publication to `main` with the replacement mockup, plan, and progress.
+
 ## Step 2 — Offline order queue and receipt drafts
 
 ### 2026-11-28

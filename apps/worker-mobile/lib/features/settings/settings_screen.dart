@@ -8,6 +8,7 @@ class SettingsScreen extends StatelessWidget {
   const SettingsScreen({
     super.key,
     required this.warehouseName,
+    required this.idleLimit,
     required this.locale,
     required this.onLocaleChanged,
     required this.onSignOut,
@@ -15,6 +16,7 @@ class SettingsScreen extends StatelessWidget {
   });
 
   final String warehouseName;
+  final Duration idleLimit;
   final Locale locale;
   final ValueChanged<Locale> onLocaleChanged;
   final VoidCallback onSignOut;
@@ -33,6 +35,11 @@ class SettingsScreen extends StatelessWidget {
       context: context,
       showDragHandle: true,
       useSafeArea: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       constraints: const BoxConstraints(maxWidth: 560),
       builder: (context) => SafeArea(
         child: SingleChildScrollView(
@@ -77,29 +84,80 @@ class SettingsScreen extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(strings.settings, style: textTheme.headlineMedium),
-        const SizedBox(height: 16),
-        Text(strings.language, style: textTheme.titleMedium),
-        const SizedBox(height: 8),
+        const SizedBox(height: 24),
+        Text(strings.language, style: textTheme.titleLarge),
+        const SizedBox(height: 12),
         LanguageSelector(locale: locale, onChanged: onLocaleChanged),
-        const SizedBox(height: 16),
+        const SizedBox(height: 24),
+        Text(strings.sharedDevice, style: textTheme.titleLarge),
+        const SizedBox(height: 12),
         DecoratedBox(
           decoration: BoxDecoration(
             color: JahezColors.lavender,
             borderRadius: BorderRadius.circular(16),
           ),
-          child: ListTile(
-            leading: const Icon(
-              Icons.warehouse_outlined,
-              color: JahezColors.deep,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: JahezColors.border,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const SizedBox.square(
+                        dimension: 44,
+                        child: Icon(
+                          Icons.warehouse_outlined,
+                          color: JahezColors.deep,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            strings.settingsAssignedWarehouse,
+                            style: textTheme.bodySmall,
+                          ),
+                          Text(warehouseName, style: textTheme.titleMedium),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const Divider(height: 24),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.schedule_outlined,
+                      color: JahezColors.muted,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        strings.settingsIdleSignOut(idleLimit.inMinutes),
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: JahezColors.muted,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
-            title: Text(warehouseName),
-            subtitle: Text(strings.sharedDevice),
           ),
         ),
-        const SizedBox(height: 16),
-        OutlinedButton(
+        const SizedBox(height: 18),
+        OutlinedButton.icon(
           onPressed: () => _confirmSignOut(context),
-          child: Text(strings.signOut),
+          icon: const Icon(Icons.logout),
+          label: Text(strings.signOut),
         ),
       ],
     );

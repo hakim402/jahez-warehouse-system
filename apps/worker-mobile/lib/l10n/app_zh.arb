@@ -32,6 +32,8 @@
   "stock": "库存",
   "activity": "作业记录",
   "settings": "设置",
+  "settingsAssignedWarehouse": "分配的仓库",
+  "settingsIdleSignOut": "闲置 {minutes} 分钟后自动退出登录。",
   "receiving": "收货",
   "dispatch": "发货",
   "syncAndUploads": "同步与上传",

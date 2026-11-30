@@ -138,9 +138,7 @@ class _WorkerShellState extends State<WorkerShell> {
                   constraints: const BoxConstraints(maxWidth: 620),
                   child: ListView(
                     key: ValueKey(_section),
-                    padding: isHome
-                        ? const EdgeInsets.fromLTRB(18, 8, 18, 16)
-                        : const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                    padding: const EdgeInsets.fromLTRB(18, 8, 18, 16),
                     children: [
                       if (isHome) ...[
                         if (receiving != null)
@@ -194,6 +192,7 @@ class _WorkerShellState extends State<WorkerShell> {
                         const SizedBox(height: 8),
                         SettingsScreen(
                           warehouseName: warehouse.name,
+                          idleLimit: session.idleLimit,
                           locale: widget.locale,
                           onLocaleChanged: widget.onLocaleChanged,
                           onSignOut: session.signOut,
@@ -215,25 +214,23 @@ class _WorkerShellState extends State<WorkerShell> {
                 ),
               ),
             ),
-      bottomNavigationBar: isHome || _section == 1
-          ? SafeArea(
-              top: false,
-              minimum: const EdgeInsets.only(bottom: 8),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 18),
-                child: Center(
-                  heightFactor: 1,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 584),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(24),
-                      child: navigation,
-                    ),
-                  ),
-                ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.only(bottom: 8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 584),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(24),
+                child: navigation,
               ),
-            )
-          : navigation,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
