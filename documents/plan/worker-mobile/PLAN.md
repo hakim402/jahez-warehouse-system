@@ -99,7 +99,16 @@ The international handoff is live on `df725b2` with migration `0013_delivery_not
 
 ## Step 8 — Device and regional pilot verification
 
-**Planned.** Include the deferred iPad and Android device checks alongside the release and regional pilot checks in the roadmap. Recheck the live dispatch and shortage workflow on iPad and Android with dedicated test stock.
+**In progress.** The iPad live queue, stock, dispatch, and note upload passed. Complete Office confirmation and iPad receiving for the saved test note, authenticated Android checks, and the physical camera and regional checks. Record results by device and build.
+
+1. Inventory connected hardware and installed runtimes. Boot the iPad mini and an available Android phone target without erasing existing device data. Run Flutter analysis and the full test suite. Build the applicable iOS simulator bundle and Android APK. Check release signing and distribution readiness for the App Store, Google Play, and the direct Android install.
+2. On iPad and Android, sign in with assigned Yiwu test workers and verify Home, order and stock loading, language switching including Arabic RTL, and the receiving layout at phone and tablet sizes. Use `03-receiving-flow.png`, `04-sync-and-uploads.png`, `08-settings-and-session.png`, and `13-session-recovery-and-sign-out.png` as the device references.
+3. Exercise offline receipt draft recovery after restart, reconnect sync and exact replay, independent photo upload retry, and original-worker isolation. Use separate synthetic orders where a receipt changes live stock. Check the delivery-note review and exact order handoff against `09-delivery-note-capture.png` and `14-delivery-note-review-concept.png`. Check that queue and cache content exclude prices and costs.
+4. Verify the packing list and shortage recovery with designated test stock on iPad and Android. Use `06-dispatch-flow.png` and `12-dispatch-shortage-and-packing-list.png`. Verify the rejected dispatch leaves the ledger unchanged and the accepted dispatch posts once.
+5. On a physical device, check camera permission and capture a non-sensitive synthetic image in the app. Verify preview and retake, offline save where applicable, and the resulting upload or attachment through the authenticated live API and Office Web. Record any unavailable hardware or signing dependency.
+6. Check warehouse Wi-Fi and mainland mobile-data access without a VPN when a tester in Yiwu is available. Use Server Step 11's deployed API and regional compatibility checklist. Capture the build, target, workflow results, and outstanding distribution or network checks in progress before committing. Keep fixes inside Worker Mobile unless a dependency needs a separate owning-app update.
+
+Resume the iPad check with synthetic note `a1db75b3`. Match the Office import to that upload before confirming a synthetic order. Verify the order opens from Sync & uploads on the original worker's iPad, and check the receipt and ledger. For Android, test the locally signed debug APK on the isolated emulator or an authorized physical Android device. Use a USB data cable with USB debugging enabled for physical Android installation. A physical iOS device needs a signed installation or TestFlight build.
 
 ## Dependencies and verification
 
