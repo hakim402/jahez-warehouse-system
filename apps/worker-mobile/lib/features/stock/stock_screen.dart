@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import '../../api/dispatch.dart';
 import '../../app/worker_theme.dart';
 import '../../l10n/generated/worker_strings.dart';
-import '../../shared/widgets/carton_quantity_dialog.dart';
 import '../dispatch/dispatch_repository.dart';
+import 'stock_balance_card.dart';
 
 class StockScreen extends StatefulWidget {
   const StockScreen({
@@ -61,6 +61,7 @@ class _StockScreenState extends State<StockScreen> {
   @override
   Widget build(BuildContext context) {
     final strings = WorkerStrings.of(context);
+    final theme = Theme.of(context);
     final language = Localizations.localeOf(context).languageCode;
     final filters = {
       _StockFilter.customer: strings.customerMark,
@@ -81,6 +82,7 @@ class _StockScreenState extends State<StockScreen> {
       return row.cartons > 0 &&
           (_search.isEmpty || text?.toLowerCase().contains(_search) == true);
     }).toList();
+    final cartons = rows.fold(0, (total, row) => total + row.cartons);
 
     return SafeArea(
       child: Center(
@@ -92,7 +94,7 @@ class _StockScreenState extends State<StockScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
                   sliver: SliverToBoxAdapter(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -103,33 +105,63 @@ class _StockScreenState extends State<StockScreen> {
                           height: 34,
                           excludeFromSemantics: true,
                         ),
+                        const SizedBox(height: 8),
                         Text(
                           strings.stock,
-                          style: Theme.of(context).textTheme.headlineMedium,
+                          style: theme.textTheme.headlineMedium,
                         ),
-                        Text(widget.warehouseName),
-                        const SizedBox(height: 12),
+                        Text(
+                          widget.warehouseName,
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            color: JahezColors.muted,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
                         TextField(
+                          textInputAction: TextInputAction.search,
                           decoration: InputDecoration(
-                            labelText: strings.searchStock,
+                            hintText: strings.searchStock,
                             prefixIcon: const Icon(Icons.search),
+                            fillColor: JahezColors.lavender,
                           ),
                           onChanged: (value) => setState(
                             () => _search = value.trim().toLowerCase(),
                           ),
                         ),
                         const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 6,
-                          children: [
-                            for (final option in filters.entries)
-                              ChoiceChip(
-                                label: Text(option.value),
-                                selected: _filter == option.key,
-                                onSelected: (_) =>
-                                    setState(() => _filter = option.key),
-                              ),
-                          ],
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            spacing: 6,
+                            children: [
+                              for (final option in filters.entries)
+                                ChoiceChip(
+                                  label: Text(option.value),
+                                  labelStyle: theme.textTheme.labelLarge
+                                      ?.copyWith(
+                                        color: _filter == option.key
+                                            ? Colors.white
+                                            : JahezColors.ink,
+                                      ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                  ),
+                                  labelPadding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                  ),
+                                  backgroundColor: JahezColors.lavender,
+                                  selectedColor: JahezColors.deep,
+                                  side: BorderSide.none,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  showCheckmark: false,
+                                  selected: _filter == option.key,
+                                  onSelected: (_) =>
+                                      setState(() => _filter = option.key),
+                                ),
+                            ],
+                          ),
                         ),
                         if (_failed) ...[
                           Text(
@@ -143,46 +175,40 @@ class _StockScreenState extends State<StockScreen> {
                           ),
                         ] else if (_rows == null)
                           const LinearProgressIndicator(),
-                        if (_rows != null && rows.isEmpty)
-                          Text(strings.noMatchingStock),
+                        if (_rows != null) ...[
+                          const SizedBox(height: 12),
+                          if (rows.isEmpty)
+                            Text(strings.noMatchingStock)
+                          else
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    strings.stockResultItems(rows.length),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    strings.stockResultCartons(cartons),
+                                    textAlign: TextAlign.end,
+                                  ),
+                                ),
+                              ],
+                            ),
+                        ],
                       ],
                     ),
                   ),
                 ),
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
                   sliver: SliverList.builder(
                     itemCount: rows.length,
-                    itemBuilder: (context, index) {
-                      final row = rows[index];
-                      final subtitle = [
-                        row.customerLabel,
-                        row.supplierName,
-                        row.group.brand,
-                      ].nonNulls.toSet().join(' · ');
-                      return Card(
-                        color: JahezColors.lavender,
-                        child: ListTile(
-                          leading: const Icon(Icons.inventory_2_outlined),
-                          title: Text(
-                            row.nameFor(language) ?? strings.stockItem,
-                          ),
-                          subtitle: Text(
-                            [
-                              if (subtitle.isNotEmpty) subtitle,
-                              strings.dispatchCartons(row.cartons),
-                            ].join('\n'),
-                          ),
-                          trailing: row.cbm == null
-                              ? null
-                              : Text(
-                                  strings.cbmValue(
-                                    workerNumber(context, row.cbm!),
-                                  ),
-                                ),
-                        ),
-                      );
-                    },
+                    itemBuilder: (context, index) => Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: StockBalanceCard(stock: rows[index]),
+                    ),
                   ),
                 ),
               ],

@@ -19,12 +19,14 @@ class DeliveryNoteScreen extends StatefulWidget {
     required this.receiving,
     this.photos,
     this.initialNoteId,
+    this.backLabel,
   });
 
   final DeliveryNoteController controller;
   final ReceivingRepository receiving;
   final ReceiptPhotoController? photos;
   final String? initialNoteId;
+  final String? backLabel;
 
   @override
   State<DeliveryNoteScreen> createState() => _DeliveryNoteScreenState();
@@ -112,9 +114,9 @@ class _DeliveryNoteScreenState extends State<DeliveryNoteScreen> {
     final strings = WorkerStrings.of(context);
     final photo = _jpeg;
     final noteId = _noteId;
-    final backLabel = widget.initialNoteId == null
-        ? strings.backToReceiving
-        : strings.done;
+    final backLabel =
+        widget.backLabel ??
+        (widget.initialNoteId == null ? strings.backToReceiving : strings.done);
     return Scaffold(
       appBar: AppBar(title: Text(strings.deliveryNote)),
       body: SafeArea(

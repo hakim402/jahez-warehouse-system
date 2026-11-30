@@ -1,78 +1,204 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../app/worker_theme.dart';
 import '../../l10n/generated/worker_strings.dart';
+import '../delivery_notes/delivery_note_controller.dart';
+import '../photos/receipt_photo_controller.dart';
+import '../receiving/receiving_repository.dart';
+import 'delivery_note_card.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
     super.key,
     required this.warehouseName,
+    required this.receiving,
     required this.onReceiving,
     required this.onSync,
+    this.photos,
+    this.notes,
     this.onDispatch,
+    this.onCaptureNote,
   });
 
   final String warehouseName;
+  final ReceivingRepository receiving;
+  final ReceiptPhotoController? photos;
+  final DeliveryNoteController? notes;
   final VoidCallback onReceiving;
   final VoidCallback onSync;
+  final VoidCallback? onDispatch;
+  final VoidCallback? onCaptureNote;
+
+  Future<({int orders, int receipts, int photos})> _readCounts() async {
+    final (counts, receiptPhotos, deliveryNotes) = await (
+      receiving.homeCounts(),
+      photos?.list() ?? Future.value([]),
+      notes?.list() ?? Future.value([]),
+    ).wait;
+    return (
+      orders: counts.orders,
+      receipts: counts.receipts,
+      photos:
+          receiptPhotos.where((photo) => photo.fileId == null).length +
+          deliveryNotes.where((note) => note.fileId == null).length,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = WorkerStrings.of(context);
+    return ListenableBuilder(
+      listenable: Listenable.merge([receiving.sync, photos, notes]),
+      child: onCaptureNote == null
+          ? null
+          : DeliveryNoteCard(onTap: onCaptureNote!),
+      builder: (context, captureCard) => FutureBuilder(
+        future: _readCounts(),
+        builder: (context, snapshot) {
+          final counts = snapshot.data;
+          final connected = receiving.sync.lastCheckSucceeded;
+          final orders = counts?.orders;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Image.asset(
+                    'assets/brand/jahez-icon-brand.png',
+                    width: 40,
+                    height: 34,
+                    excludeFromSemantics: true,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: _ConnectionBadge(connected: connected),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Text(
+                warehouseName,
+                style: Theme.of(context).textTheme.headlineMedium,
+              ),
+              const SizedBox(height: 16),
+              _WorkflowCards(
+                receivingSubtitle: switch ((orders, connected)) {
+                  (final int count, true) => strings.homeOrdersWaiting(count),
+                  (final int count, _) when count > 0 =>
+                    strings.homeOrdersOnDevice(count),
+                  _ => strings.ordersWaiting,
+                },
+                onReceiving: onReceiving,
+                onDispatch: onDispatch,
+              ),
+              const SizedBox(height: 24),
+              _SyncSummary(
+                receipts: counts?.receipts,
+                photos: counts?.photos,
+                onTap: onSync,
+              ),
+              if (captureCard != null) ...[
+                const SizedBox(height: 16),
+                captureCard,
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _ConnectionBadge extends StatelessWidget {
+  const _ConnectionBadge({required this.connected});
+
+  final bool? connected;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = WorkerStrings.of(context);
+    final (label, color) = switch (connected) {
+      true => (strings.homeOnline, const Color(0xff00875a)),
+      false => (strings.homeSyncUnavailable, const Color(0xffa35d00)),
+      null => (strings.homeCheckingConnection, JahezColors.muted),
+    };
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: JahezColors.lavender,
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 12, 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.circle, size: 10, color: color),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(label, style: Theme.of(context).textTheme.labelLarge),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WorkflowCards extends StatelessWidget {
+  const _WorkflowCards({
+    required this.receivingSubtitle,
+    required this.onReceiving,
+    this.onDispatch,
+  });
+
+  final String receivingSubtitle;
+  final VoidCallback onReceiving;
   final VoidCallback? onDispatch;
 
   @override
   Widget build(BuildContext context) {
     final strings = WorkerStrings.of(context);
-    final textTheme = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(warehouseName, style: textTheme.headlineMedium),
-        const SizedBox(height: 16),
-        LayoutBuilder(
-          builder: (context, box) {
-            final sideBySide =
-                box.maxWidth >= 330 &&
-                MediaQuery.textScalerOf(context).scale(16) <= 22;
-            final width = sideBySide ? (box.maxWidth - 12) / 2 : box.maxWidth;
-            return Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                SizedBox(
-                  width: width,
-                  child: _WorkflowCard(
-                    icon: Icons.move_to_inbox_outlined,
-                    title: strings.receiving,
-                    subtitle: strings.ordersWaiting,
-                    primary: true,
-                    onTap: onReceiving,
-                  ),
+    final receiving = _WorkflowCard(
+      icon: Icons.move_to_inbox_outlined,
+      title: strings.receiving,
+      subtitle: receivingSubtitle,
+      primary: true,
+      onTap: onReceiving,
+    );
+    final dispatch = _WorkflowCard(
+      icon: Icons.local_shipping_outlined,
+      title: strings.dispatch,
+      subtitle: onDispatch == null
+          ? strings.comingSoon
+          : strings.dispatchFromStock,
+      onTap: onDispatch,
+    );
+    return LayoutBuilder(
+      builder: (context, box) {
+        final sideBySide =
+            box.maxWidth >= 330 &&
+            MediaQuery.textScalerOf(context).scale(16) <= 22;
+        return sideBySide
+            ? IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: receiving),
+                    const SizedBox(width: 8),
+                    Expanded(child: dispatch),
+                  ],
                 ),
-                SizedBox(
-                  width: width,
-                  child: _WorkflowCard(
-                    icon: Icons.local_shipping_outlined,
-                    title: strings.dispatch,
-                    subtitle: onDispatch == null
-                        ? strings.comingSoon
-                        : strings.dispatchFromStock,
-                    onTap: onDispatch,
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-        const SizedBox(height: 24),
-        Card(
-          color: JahezColors.lavender,
-          child: ListTile(
-            leading: const Icon(Icons.sync),
-            title: Text(strings.syncAndUploads, style: textTheme.titleMedium),
-            subtitle: Text(strings.openReceiptSync),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: onSync,
-          ),
-        ),
-      ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [receiving, const SizedBox(height: 8), dispatch],
+              );
+      },
     );
   }
 }
@@ -95,42 +221,169 @@ class _WorkflowCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final titleColor = primary ? Colors.white : JahezColors.ink;
+    final foreground = primary ? Colors.white : JahezColors.ink;
+    final accent = primary ? Colors.white : JahezColors.deep;
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+      side: BorderSide(color: primary ? JahezColors.deep : JahezColors.border),
+    );
     return Material(
-      color: primary ? JahezColors.deep : JahezColors.lavender,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: primary ? JahezColors.deep : JahezColors.border,
+      color: JahezColors.lavender,
+      shape: shape,
+      clipBehavior: Clip.antiAlias,
+      child: Ink(
+        decoration: primary
+            ? const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: AlignmentDirectional.topStart,
+                  end: AlignmentDirectional.bottomEnd,
+                  colors: [JahezColors.deep, JahezColors.brand],
+                  stops: [0.35, 1],
+                ),
+              )
+            : null,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(icon, color: accent, size: 32),
+                    const Spacer(),
+                    if (onTap != null)
+                      Icon(Icons.chevron_right, color: accent, size: 24),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  title,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    color: foreground,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: primary ? Colors.white : JahezColors.muted,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                icon,
-                color: primary ? Colors.white : JahezColors.deep,
-                size: 28,
+    );
+  }
+}
+
+class _SyncSummary extends StatelessWidget {
+  const _SyncSummary({
+    required this.receipts,
+    required this.photos,
+    required this.onTap,
+  });
+
+  final int? receipts;
+  final int? photos;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = WorkerStrings.of(context);
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              flex: 3,
+              child: Text(
+                strings.syncAndUploads,
+                style: theme.textTheme.titleLarge,
               ),
-              const SizedBox(height: 12),
-              Text(
-                title,
-                style: theme.textTheme.titleMedium?.copyWith(color: titleColor),
-              ),
-              Text(
-                subtitle,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: primary ? Colors.white : JahezColors.muted,
+            ),
+            Flexible(
+              flex: 2,
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton(
+                  onPressed: onTap,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(child: Text(strings.homeViewDetails)),
+                      const Icon(Icons.chevron_right, size: 18),
+                    ],
+                  ),
                 ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: JahezColors.lavender,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            children: [
+              _SyncCount(
+                icon: Icons.receipt_long_outlined,
+                label: strings.homeReceiptsPending,
+                value: receipts,
+              ),
+              const Divider(height: 1, indent: 14, endIndent: 14),
+              _SyncCount(
+                icon: Icons.photo_outlined,
+                label: strings.homePhotosWaiting,
+                value: photos,
               ),
             ],
           ),
         ),
+      ],
+    );
+  }
+}
+
+class _SyncCount extends StatelessWidget {
+  const _SyncCount({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final int? value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final count = value;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Row(
+        children: [
+          Icon(icon, color: JahezColors.deep),
+          const SizedBox(width: 12),
+          Expanded(child: Text(label, style: theme.textTheme.bodyLarge)),
+          const SizedBox(width: 12),
+          Text(
+            count == null
+                ? '—'
+                : MaterialLocalizations.of(context).formatDecimal(count),
+            style: theme.textTheme.titleLarge?.copyWith(
+              color: JahezColors.deep,
+            ),
+          ),
+        ],
       ),
     );
   }

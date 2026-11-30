@@ -32,6 +32,14 @@
 - Added 24 logical pixels to the gradient header and more space above the language flags and shared-device note. Tightened the gap between Password and Sign In. Reloaded the iPhone 17 simulator with the spacing update for owner review.
 - The owner approved the Sign In UI on iPhone. Tests remain paused at the owner's request. Home is the next UI review.
 
+### 2026-11-30 — Home UI refresh
+
+- Replaced `documents/designs/worker-mobile/02-home.png` with the approved mockup. Updated the warehouse header, Receiving and Dispatch cards, Sync & uploads summary, and rounded Home navigation.
+- Bound the status badge to the existing receipt sync check and the summary counts to the signed-in worker's local warehouse data. Added English, Arabic, and Simplified Chinese labels.
+- Added the Capture delivery note card with a single scan-line sweep and a still illustration for Reduce Motion. The card opens the existing Step 7 capture flow and returns the worker to Home.
+- Compiled and reloaded Worker Mobile on the iPhone 17 simulator running iOS 26.4. Skipped automated checks at the owner's request. Home layout, animation, and capture entry are ready for the owner's review.
+- Home was visible in the signed-in Yiwu session before opening Stock. The owner requested publishing Home and Stock together.
+
 ## Step 2 — Offline order queue and receipt drafts
 
 ### 2026-11-28
@@ -105,6 +113,13 @@
 - Verified that `RCPT-000002` had synced three cartons for `QA-DSP-YIWU-01` on iPhone. The live Stock screen showed the three cartons. With stock requests blocked in a temporary build, the iPhone saved a three-carton draft locally. Its snapshot matched byte-for-byte after an app restart, and the reopened dispatch showed the same selection.
 - Verified the receipt lot and ledger through the authenticated live API. A competing one-carton dispatch, `DSP-000001`, left two available. The iPhone's original three-carton request returned HTTP 409 and showed one carton short. The rejected request added no stock movement.
 - Corrected the selection to one carton and confirmed `DSP-000002`. The iPhone showed the official packing list. Repeating the exact request returned the same dispatch ID and number. The live ledger showed one movement per accepted dispatch, each allocated to `RCPT-000002`, and one test carton remaining. Restored the normal iPhone build and verified it retained the packing-list record and the one-carton balance. This completed Step 6 verification on iPhone. Step 7 is receiving without an existing order.
+
+### 2026-11-30 — Stock UI refresh
+
+- Replaced `documents/designs/worker-mobile/05-stock-and-customer-marks.png` with the approved iPhone mockup. Added compact search filters, totals for the displayed balances, and stock cards that emphasize carton quantity. Stock now uses the same rounded navigation as Home.
+- Reused the scoped stock repository, cached-stock feedback, and existing CBM formatting. Added summary and quantity labels in English, Arabic, and Simplified Chinese.
+- Reloaded Worker Mobile on iPhone 17 running iOS 26.4 and opened Stock in the existing Yiwu worker session. The screen displayed all four filters, two stock items totaling nine cartons, and each item's CBM. Left Stock open for owner review. Skipped automated checks for this review.
+- The owner approved the Stock screen and requested publishing it with Home, both replacement mockups, and the plan and progress updates.
 
 ## Step 7 — Receiving without an existing order
 

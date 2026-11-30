@@ -23,6 +23,19 @@ class ReceivingStore {
 
   final WorkerDatabase _database;
 
+  Future<({int orders, int receipts})> homeCounts(
+    String scope,
+    String ownerScope,
+  ) => _database.transaction(() async {
+    final orders = await _database.cachedOrders
+        .count(where: (row) => row.scope.equals(scope))
+        .getSingle();
+    final receipts = await _database.localReceipts
+        .count(where: (row) => row.ownerScope.equals(ownerScope))
+        .getSingle();
+    return (orders: orders, receipts: receipts);
+  });
+
   Future<CachedReceiving> read(String scope, {String? ownerScope}) =>
       _database.transaction(() async {
         final queue =

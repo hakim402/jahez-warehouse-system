@@ -20,8 +20,10 @@ class ReceiptSyncController extends ChangeNotifier {
   var _disposed = false;
   var _runAgain = false;
   var _queueNeedsRefresh = true;
+  bool? _lastCheckSucceeded;
 
   bool get busy => _running != null;
+  bool? get lastCheckSucceeded => _lastCheckSucceeded;
 
   Future<List<LocalReceipt>> history() async {
     final scope = _session.receivingScope;
@@ -46,6 +48,7 @@ class ReceiptSyncController extends ChangeNotifier {
     final active = _foreground ? _session.receivingScope : null;
     if (_scope == active) return;
     _scope = active;
+    _lastCheckSucceeded = null;
     _queueNeedsRefresh = true;
     _timer?.cancel();
     if (active == null) return;
@@ -79,7 +82,11 @@ class ReceiptSyncController extends ChangeNotifier {
     _running = work;
     notifyListeners();
     try {
-      return await work;
+      final succeeded = await work;
+      if (_scope == scope && _session.receivingScope == scope) {
+        _lastCheckSucceeded = succeeded;
+      }
+      return succeeded;
     } finally {
       _running = null;
       if (!_disposed) {

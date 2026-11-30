@@ -18,6 +18,9 @@ class ReceivingRepository {
   Future<CachedReceiving> read() =>
       _store.read(_scope, ownerScope: _ownerScope);
 
+  Future<({int orders, int receipts})> homeCounts() =>
+      _store.homeCounts(_scope, _ownerScope);
+
   Future<WorkerOrder?> readyOrder(String orderId) async {
     final orders = await _session.fetchReceivingQueue(_scope);
     if (!active) return null;

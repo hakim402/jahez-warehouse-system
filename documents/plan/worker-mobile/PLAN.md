@@ -36,6 +36,15 @@ Server Steps 1–2 provide phone/password sign-in and reads of known assigned wa
 3. Reuse Server Steps 1–2 for the existing phone/password sign-in and warehouse check. Reload on the iPhone 17 simulator for the owner's visual review. Skip automated checks for this review.
 4. Give the gradient header a little more height and move the language flags and shared-device note down. Keep Sign In close to the password field and leave the form scrollable when the keyboard opens.
 
+### Home UI refresh
+
+**Reloaded on iPhone.** Home was visible in the signed-in Yiwu session on the iPhone 17 simulator. The approved reference with the Capture delivery note card replaces `documents/designs/worker-mobile/02-home.png`. The owner requested publication with the Stock refresh.
+
+1. Update `lib/features/home` and its shell entry point with the Jahez header, receiving and dispatch cards, Sync & uploads summary, and rounded bottom navigation. Use existing scoped local data for order and upload counts, and show connection status from the existing receipt sync check. Use localized labels and directional layout for English, Arabic, and Simplified Chinese. Keep the page scrollable on smaller screens.
+2. Add the Capture delivery note card below Sync & uploads. Animate one scan-line sweep when Home appears and show a still illustration when Reduce Motion is enabled. Open the existing Step 7 delivery-note capture screen from the card using the current worker and warehouse session.
+3. Reuse the Step 2 receiving cache, Steps 4–5 receipt and photo queues, and Step 7 delivery-note controller. The existing Step 7 upload and status APIs stay in the capture flow. This refresh adds no requests, packages, or migrations.
+4. Reload the updated app on the iPhone 17 simulator for owner review of the layout, scan sweep, and entry into the capture flow. Skip automated checks for this UI update.
+
 ## Step 2 — Offline order queue and receipt drafts
 
 **Verified for iOS.** The authenticated Yiwu queue, carton editing during a simulated outage, and offline draft recovery passed on iPhone and iPad simulators. Automated checks confirmed sign-out cleanup. Android device verification stays in Step 8.
@@ -92,6 +101,14 @@ The fallback iPad may reuse the designated confirmed receipt when signed in as i
 4. Run Flutter analysis and focused checks for the schema upgrade, offline draft recovery, worker isolation, unchanged retries, and shortage mapping. On iPhone with dedicated synthetic Yiwu stock, verify offline preparation, successful online confirmation, and a competing dispatch leaving too few cartons. Verify the official packing list and stock movement using the synthetic stock. Repeat the applicable device checks on iPad and Android in Step 8.
 
 Use `RCPT-000002` for the live iPhone check. Match its three-carton receipt lot to customer mark `QA-DSP-YIWU-01` and the designated product before dispatching. Use a temporary simulator build to force a stock read failure for offline preparation and submit one competing carton immediately before the reviewed three-carton request. Verify the shortage leaves the ledger unchanged, then correct the selection to one carton and check its packing list, exact replay, and lot-linked movement. Leave one carton in the test stock.
+
+### Stock UI refresh
+
+**Approved on iPhone.** The owner approved the refreshed Stock screen on the iPhone 17 simulator. The approved mockup replaces `documents/designs/worker-mobile/05-stock-and-customer-marks.png`.
+
+1. Update `lib/features/stock` with the Jahez search field, a single scrollable filter row, a summary of the matching stock items and cartons, and quantity-first stock cards. Reuse the Home shell's rounded navigation on Stock. Keep English, Arabic RTL, and Simplified Chinese labels and layouts.
+2. Read balances through the existing scoped Stock repository and authenticated `GET /stock` contract. Calculate the summary from the visible positive balances. Preserve search behavior, pull to refresh, cached-stock and retry feedback, and existing CBM formatting. The refresh uses the current API and database schema.
+3. Reload the iPhone 17 simulator, open Stock in the active worker session, and leave it open for owner review. Skip automated checks for this UI update.
 
 ## Step 7 — Receiving without an existing order
 
