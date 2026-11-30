@@ -24,6 +24,14 @@
 - Confirmed that the deployed Office Web includes **Settings → Users & access → Add user**. A Jahez owner can create a Worker, assign Yiwu Warehouse (YIWU), and then enter that account directly in the mobile app. The live readiness check returned HTTP 200 and the protected user-management, warehouse-assignment, and receiving-queue routes returned HTTP 401 without a session.
 - Restarted the iPad mini on iOS 26.5 and verified the final Step 1 build. It reached sign-in, then showed the authenticated Yiwu Warehouse home. Settings and the shared-device sign-out prompt worked. A fresh app process restored the live session and returned to Yiwu Warehouse. Expiry, revocation, and completed sign-out remain covered by the synthetic tests.
 
+### 2026-11-30 — Sign In UI refresh
+
+- Reworked the iPhone sign-in layout using the first Gradient Style panel in `login.jpg`. Added a curved Jahez violet header, the white bilingual wordmark, and a scrollable phone/password form with warehouse context.
+- Moved the three language options below Sign In as flag-only buttons with accessible names and selected states. Reused the existing locale persistence, form validation, password toggle, and session controller.
+- Compiled and reloaded the debug build on the iPhone 17 simulator running iOS 26.4. Left the refreshed Sign In screen open for owner review. Automated checks were skipped at the owner's request.
+- Added 24 logical pixels to the gradient header and more space above the language flags and shared-device note. Tightened the gap between Password and Sign In. Reloaded the iPhone 17 simulator with the spacing update for owner review.
+- The owner approved the Sign In UI on iPhone. Tests remain paused at the owner's request. Home is the next UI review.
+
 ## Step 2 — Offline order queue and receipt drafts
 
 ### 2026-11-28

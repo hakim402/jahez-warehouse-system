@@ -2,6 +2,8 @@
   "@@locale": "en",
   "appName": "Jahez Worker",
   "signIn": "Sign in",
+  "signInWelcome": "Welcome",
+  "signInToContinue": "Sign in to continue.",
   "phoneNumber": "Phone number",
   "phoneHint": "Enter phone number",
   "password": "Password",

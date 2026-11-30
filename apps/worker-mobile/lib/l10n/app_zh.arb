@@ -2,6 +2,8 @@
   "@@locale": "zh",
   "appName": "Jahez 仓库助手",
   "signIn": "登录",
+  "signInWelcome": "欢迎",
+  "signInToContinue": "登录后继续。",
   "phoneNumber": "手机号码",
   "phoneHint": "请输入手机号码",
   "password": "密码",

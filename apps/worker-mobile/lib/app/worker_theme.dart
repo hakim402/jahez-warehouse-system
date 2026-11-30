@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 abstract final class JahezColors {
+  static const brand = Color(0xff7b57fc);
   static const deep = Color(0xff5734c9);
   static const ink = Color(0xff17132b);
   static const muted = Color(0xff625b78);

@@ -2,6 +2,8 @@
   "@@locale": "ar",
   "appName": "جاهز للمستودع",
   "signIn": "تسجيل الدخول",
+  "signInWelcome": "مرحبًا",
+  "signInToContinue": "سجّل الدخول للمتابعة.",
   "phoneNumber": "رقم الهاتف",
   "phoneHint": "أدخل رقم الهاتف",
   "password": "كلمة المرور",

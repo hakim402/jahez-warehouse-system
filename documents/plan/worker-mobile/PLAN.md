@@ -27,6 +27,15 @@ Server Steps 1–2 provide phone/password sign-in and reads of known assigned wa
 
 `flutter run -d <device-id>` from `apps/worker-mobile` uses the live international API and the Yiwu warehouse published by Office Web. For another HTTPS deployment, pass public settings with `--dart-define-from-file=.env` using the app’s environment example. A live worker account must already have membership in the configured warehouse.
 
+### Sign In UI refresh
+
+**Approved on iPhone.** The owner approved the refreshed Sign In screen and spacing on the iPhone 17 simulator. The final layout follows the first panel of the supplied `login.jpg` (Gradient Style), with the taller Jahez gradient header, lower language controls, and the phone/password requirements from `01-sign-in.png`. Next is the Home screen UI review.
+
+1. Rework the Sign In screen with a violet gradient header, a curved transition to a white form, and responsive scrolling for the iPhone keyboard. Reuse the form controllers, validation, password toggle, and sign-in feedback.
+2. Put flag-only language buttons below Sign In. Reuse the shared selector's English, Arabic, and Simplified Chinese options and existing locale persistence. Keep accessible language names and a visible selection state.
+3. Reuse Server Steps 1–2 for the existing phone/password sign-in and warehouse check. Reload on the iPhone 17 simulator for the owner's visual review. Skip automated checks for this review.
+4. Give the gradient header a little more height and move the language flags and shared-device note down. Keep Sign In close to the password field and leave the form scrollable when the keyboard opens.
+
 ## Step 2 — Offline order queue and receipt drafts
 
 **Verified for iOS.** The authenticated Yiwu queue, carton editing during a simulated outage, and offline draft recovery passed on iPhone and iPad simulators. Automated checks confirmed sign-out cleanup. Android device verification stays in Step 8.
