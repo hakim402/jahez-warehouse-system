@@ -8,8 +8,10 @@ import '../../../../offline/receiving_receipt.dart';
 import '../../../../offline/receipt_sync_controller.dart';
 import '../../../../shared/widgets/carton_quantity_dialog.dart';
 import 'receipt_measurements_screen.dart';
+import 'receipt_item_photo.dart';
 import 'receipt_summary.dart';
 import 'receipt_status_panel.dart';
+import '../receiving_header.dart';
 import '../../../photos/receipt_photo_controller.dart';
 import '../../../photos/receipt_photo_evidence.dart';
 
@@ -25,6 +27,7 @@ class ReceiptDraftScreen extends StatefulWidget {
     required this.onDone,
     this.sync,
     this.photos,
+    this.embedded = true,
   });
 
   final WorkerOrder order;
@@ -37,6 +40,7 @@ class ReceiptDraftScreen extends StatefulWidget {
   final VoidCallback onDone;
   final ReceiptSyncController? sync;
   final ReceiptPhotoController? photos;
+  final bool embedded;
 
   @override
   State<ReceiptDraftScreen> createState() => _ReceiptDraftScreenState();
@@ -91,6 +95,11 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
               WorkerStrings.of(context).checkGoods,
           cartons: delivery.cartons,
           initial: delivery.details.measurements,
+          itemPhoto: ReceiptItemPhoto(
+            line: line,
+            orderId: widget.order.id,
+            photos: widget.photos,
+          ),
         ),
       ),
     );
@@ -172,6 +181,15 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final content = _content(context);
+    if (widget.embedded) return content;
+    return Scaffold(
+      appBar: ReceivingAppBar(step: _reviewing || _confirmed != null ? 3 : 2),
+      body: SafeArea(child: content),
+    );
+  }
+
+  Widget _content(BuildContext context) {
     final draft = _draft ?? ReceiptDraft('', widget.order, const {});
     final confirmed = _confirmed;
     final order = confirmed?.order ?? draft.order;
@@ -196,107 +214,114 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
       );
     }
     if (_reviewing) return _review(context, lines, orderLabel);
-    return ListView(
-      key: ValueKey(_index),
-      padding: const EdgeInsets.all(20),
-      children: [
-        const ReceivingStage(2),
-        const SizedBox(height: 12),
-        Text(strings.checkGoods, style: theme.textTheme.headlineMedium),
-        const SizedBox(height: 4),
-        Text(orderLabel),
-        const SizedBox(height: 12),
-        Text(
-          strings.itemProgress(_index + 1, order.lines.length),
-          style: theme.textTheme.labelLarge,
-        ),
-        const SizedBox(height: 8),
-        Card(
-          color: JahezColors.lavender,
-          child: ListTile(
-            leading: const Icon(
-              Icons.inventory_2_outlined,
-              color: JahezColors.deep,
+    final itemProgress = strings.itemProgress(_index + 1, lines.length);
+    final itemName = line.nameFor(locale);
+    final canEditDetails = !_saving && cartons > 0;
+    return _withActions(
+      body: ListView(
+        key: ValueKey(_index),
+        padding: const EdgeInsets.fromLTRB(18, 4, 18, 12),
+        children: [
+          if (widget.embedded) ...[
+            const Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: ReceivingStep(step: 2),
             ),
-            title: Text(
-              line.nameFor(locale) ??
-                  strings.itemProgress(_index + 1, order.lines.length),
-            ),
-            subtitle: Text(strings.remainingCartons(line.remainingCartons)),
-          ),
-        ),
-        const SizedBox(height: 16),
-        Text(strings.cartonsArrived, style: theme.textTheme.titleMedium),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            IconButton.filledTonal(
-              tooltip: strings.decreaseCartons,
-              onPressed: _saving || cartons <= 0
-                  ? null
-                  : () => _save(line, cartons - 1),
-              icon: const Icon(Icons.remove),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: OutlinedButton(
-                onPressed: _saving ? null : () => _edit(line, cartons),
-                child: Semantics(
-                  label: strings.editCartons,
-                  child: Text(workerNumber(context, cartons)),
+            const SizedBox(height: 8),
+          ],
+          ReceivingHeading(title: strings.checkGoods, detail: orderLabel),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              ReceiptItemPhoto(
+                line: line,
+                orderId: order.id,
+                photos: widget.photos,
+              ),
+              Expanded(
+                child: Text(
+                  itemName ?? itemProgress,
+                  style: theme.textTheme.titleLarge,
                 ),
               ),
+              if (itemName != null) ...[
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    itemProgress,
+                    textAlign: TextAlign.end,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 10),
+          _CartonCounter(
+            cartons: cartons,
+            due: line.remainingCartons,
+            onDecrease: _saving || cartons <= 0
+                ? null
+                : () => _save(line, cartons - 1),
+            onEdit: _saving ? null : () => _edit(line, cartons),
+            onIncrease: _saving || cartons >= line.maximumReceiptCartons
+                ? null
+                : () => _save(line, cartons + 1),
+          ),
+          const SizedBox(height: 12),
+          Material(
+            color: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: const BorderSide(color: JahezColors.border),
             ),
-            const SizedBox(width: 8),
-            IconButton.filledTonal(
-              tooltip: strings.increaseCartons,
-              onPressed: _saving || cartons >= line.maximumReceiptCartons
-                  ? null
-                  : () => _save(line, cartons + 1),
-              icon: const Icon(Icons.add),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                ListTile(
+                  title: Text(strings.sizeAndWeight),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: canEditDetails
+                      ? () => _editMeasurements(delivery)
+                      : null,
+                  enabled: canEditDetails,
+                  minTileHeight: 48,
+                ),
+                const Divider(height: 1, indent: 12, endIndent: 12),
+                ListTile(
+                  title: Text(strings.reportProblem),
+                  subtitle: delivery.details.damaged && cartons > 0
+                      ? Text(strings.damagedGoods)
+                      : null,
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: canEditDetails ? () => _editDamage(delivery) : null,
+                  enabled: canEditDetails,
+                  minTileHeight: 48,
+                ),
+              ],
+            ),
+          ),
+          if (widget.photos case final photos? when cartons > 0) ...[
+            const SizedBox(height: 14),
+            ReceiptPhotoEvidence(
+              key: ValueKey(line.id),
+              controller: photos,
+              order: order,
+              orderLineId: line.id,
+              kinds: const [ReceiptPhotoKind.line, ReceiptPhotoKind.piece],
+              compact: true,
             ),
           ],
-        ),
-        const SizedBox(height: 8),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.straighten_outlined),
-            title: Text(strings.sizeAndWeight),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _saving || cartons == 0
-                ? null
-                : () => _editMeasurements(delivery),
-          ),
-        ),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.warning_amber_rounded),
-            title: Text(strings.reportProblem),
-            subtitle: delivery.details.damaged && cartons > 0
-                ? Text(strings.damagedGoods)
-                : null,
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _saving || cartons == 0 ? null : () => _editDamage(delivery),
-          ),
-        ),
-        if (widget.photos case final photos? when cartons > 0)
-          ReceiptPhotoEvidence(
-            key: ValueKey(line.id),
-            controller: photos,
-            order: order,
-            orderLineId: line.id,
-            kinds: const [ReceiptPhotoKind.line, ReceiptPhotoKind.piece],
-          ),
-        if (_saving) const LinearProgressIndicator(),
-        if (_failed || _draft != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Text(
-              _failed ? strings.draftStorageError : strings.savedDraft,
-              textAlign: TextAlign.center,
+          if (_draft != null && !_failed)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(strings.savedDraft, textAlign: TextAlign.center),
             ),
-          ),
-        const SizedBox(height: 12),
+        ],
+      ),
+      actions: [
+        if (_saving) const LinearProgressIndicator(),
+        if (_failed) Text(strings.draftStorageError),
         FilledButton(
           onPressed: _saving || _failed
               ? null
@@ -331,28 +356,76 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
         : lines.any((line) => !line.isValid)
         ? strings.invalidReceipt
         : null;
-    return ListView(
-      key: const ValueKey('receiptReview'),
-      padding: const EdgeInsets.all(20),
-      children: [
-        const ReceivingStage(3),
-        const SizedBox(height: 12),
-        Text(
-          widget.photos == null
-              ? strings.reviewReceipt
-              : strings.photosAndConfirm,
-          style: Theme.of(context).textTheme.headlineMedium,
-        ),
-        Text(orderLabel),
-        const SizedBox(height: 12),
-        if (widget.photos case final photos?)
-          ReceiptPhotoEvidence(
-            controller: photos,
-            order: widget.order,
-            kinds: const [ReceiptPhotoKind.receipt],
+    return _withActions(
+      body: ListView(
+        key: const ValueKey('receiptReview'),
+        padding: const EdgeInsets.fromLTRB(18, 4, 18, 12),
+        children: [
+          if (widget.embedded) ...[
+            const Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: ReceivingStep(step: 3),
+            ),
+            const SizedBox(height: 8),
+          ],
+          ReceivingHeading(
+            title: widget.photos == null
+                ? strings.reviewReceipt
+                : strings.photosAndConfirm,
+            detail: orderLabel,
           ),
-        if (widget.photos case final photos?
-            when lines.any((line) => line.cartons > 0 && line.details.damaged))
+          const SizedBox(height: 20),
+          ReceiptSummary(
+            lines: lines,
+            afterTotals: switch (widget.photos) {
+              final photos? => _reviewPhotos(context, photos, lines),
+              null => null,
+            },
+          ),
+        ],
+      ),
+      actions: [
+        if (_saving) const LinearProgressIndicator(),
+        if (_failed || error != null)
+          Text(_failed ? strings.receiptSaveFailed : error!),
+        FilledButton(
+          onPressed: _saving || error != null ? null : _confirm,
+          child: Text(strings.confirmReceipt),
+        ),
+        TextButton(
+          onPressed: _saving
+              ? null
+              : () => setState(() {
+                  _failed = false;
+                  _index = 0;
+                  _reviewing = false;
+                }),
+          child: Text(strings.editItems),
+        ),
+      ],
+    );
+  }
+
+  Widget _reviewPhotos(
+    BuildContext context,
+    ReceiptPhotoController photos,
+    List<ReceiptDeliveryLine> lines,
+  ) {
+    final strings = WorkerStrings.of(context);
+    final damaged = lines.where(
+      (line) => line.cartons > 0 && line.details.damaged,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        ReceiptPhotoEvidence(
+          controller: photos,
+          order: widget.order,
+          kinds: const [ReceiptPhotoKind.receipt],
+          compact: true,
+        ),
+        if (damaged.isNotEmpty)
           ListenableBuilder(
             listenable: photos,
             builder: (context, _) => FutureBuilder(
@@ -366,39 +439,124 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
                     )
                     .map((photo) => photo.orderLineId)
                     .toSet();
-                final missing = lines.any(
-                  (line) =>
-                      line.cartons > 0 &&
-                      line.details.damaged &&
-                      !covered.contains(line.orderLine.id),
-                );
-                return missing
+                return damaged.any(
+                      (line) => !covered.contains(line.orderLine.id),
+                    )
                     ? Text(strings.damagePhotoMissing)
                     : const SizedBox.shrink();
               },
             ),
           ),
-        ReceiptSummary(lines: lines),
-        if (_saving) const LinearProgressIndicator(),
-        if (_failed || error != null)
-          Text(_failed ? strings.receiptSaveFailed : error!),
-        const SizedBox(height: 16),
-        FilledButton(
-          onPressed: _saving || error != null ? null : _confirm,
-          child: Text(strings.confirmReceipt),
-        ),
-        const SizedBox(height: 8),
-        OutlinedButton(
-          onPressed: _saving
-              ? null
-              : () => setState(() {
-                  _failed = false;
-                  _index = 0;
-                  _reviewing = false;
-                }),
-          child: Text(strings.editItems),
-        ),
       ],
+    );
+  }
+
+  Widget _withActions({required Widget body, required List<Widget> actions}) =>
+      Column(
+        children: [
+          Expanded(child: body),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 4,
+              children: actions,
+            ),
+          ),
+        ],
+      );
+}
+
+class _CartonCounter extends StatelessWidget {
+  const _CartonCounter({
+    required this.cartons,
+    required this.due,
+    required this.onDecrease,
+    required this.onEdit,
+    required this.onIncrease,
+  });
+
+  final int cartons;
+  final int due;
+  final VoidCallback? onDecrease;
+  final VoidCallback? onEdit;
+  final VoidCallback? onIncrease;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = WorkerStrings.of(context);
+    final text = Theme.of(context).textTheme;
+    final stepStyle = IconButton.styleFrom(
+      backgroundColor: Colors.white,
+      foregroundColor: JahezColors.deep,
+      minimumSize: const Size(48, 48),
+      side: const BorderSide(color: JahezColors.border),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: JahezColors.lavender,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          spacing: 8,
+          children: [
+            Text(
+              strings.receivingArrivedTitle,
+              textAlign: TextAlign.center,
+              style: text.titleMedium,
+            ),
+            Row(
+              spacing: 10,
+              children: [
+                IconButton.outlined(
+                  tooltip: strings.decreaseCartons,
+                  style: stepStyle,
+                  onPressed: onDecrease,
+                  icon: const Icon(Icons.remove),
+                ),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: onEdit,
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: JahezColors.ink,
+                      minimumSize: const Size(0, 54),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 5,
+                      ),
+                      side: const BorderSide(color: JahezColors.border),
+                    ),
+                    child: Semantics(
+                      label: strings.editCartons,
+                      child: Text(
+                        workerNumber(context, cartons),
+                        textAlign: TextAlign.center,
+                        style: text.headlineMedium,
+                      ),
+                    ),
+                  ),
+                ),
+                IconButton.outlined(
+                  tooltip: strings.increaseCartons,
+                  style: stepStyle,
+                  onPressed: onIncrease,
+                  icon: const Icon(Icons.add),
+                ),
+              ],
+            ),
+            Text(
+              strings.receivingCartonsDue(due),
+              textAlign: TextAlign.center,
+              style: text.bodySmall?.copyWith(color: JahezColors.muted),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

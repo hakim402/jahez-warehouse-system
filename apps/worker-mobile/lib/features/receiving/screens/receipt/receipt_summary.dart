@@ -5,96 +5,112 @@ import '../../../../l10n/generated/worker_strings.dart';
 import '../../../../offline/receiving_receipt.dart';
 import '../../../../shared/widgets/carton_quantity_dialog.dart';
 
-class ReceivingStage extends StatelessWidget {
-  const ReceivingStage(this.step, {super.key});
-
-  final int step;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    spacing: 4,
-    children: [
-      for (var stage = 1; stage <= 3; stage++)
-        Container(
-          width: 18,
-          height: 5,
-          decoration: BoxDecoration(
-            color: stage == step ? JahezColors.deep : JahezColors.border,
-            borderRadius: BorderRadius.circular(8),
-          ),
-        ),
-      const SizedBox(width: 4),
-      Expanded(child: Text(WorkerStrings.of(context).receivingStage(step))),
-    ],
-  );
-}
-
 class ReceiptSummary extends StatelessWidget {
-  const ReceiptSummary({super.key, required this.lines});
+  const ReceiptSummary({super.key, required this.lines, this.afterTotals});
 
   final List<ReceiptDeliveryLine> lines;
+  final Widget? afterTotals;
 
   @override
   Widget build(BuildContext context) {
     final strings = WorkerStrings.of(context);
-    final theme = Theme.of(context);
+    final text = Theme.of(context).textTheme;
     final locale = Localizations.localeOf(context).languageCode;
     final missing = _sum((line) => line.missing);
     final extra = _sum((line) => line.extra);
+    final totals = [
+      (
+        label: strings.receivingDueLabel,
+        value: _sum((line) => line.due),
+        difference: false,
+      ),
+      (
+        label: strings.arrivedCartons,
+        value: _sum((line) => line.cartons),
+        difference: false,
+      ),
+      if (missing > 0)
+        (
+          label: strings.receivingMissingLabel,
+          value: missing,
+          difference: true,
+        ),
+      if (extra > 0)
+        (label: strings.extraCartons, value: extra, difference: true),
+    ];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Card(
-          color: JahezColors.lavender,
+        DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border.all(color: JahezColors.border),
+            borderRadius: BorderRadius.circular(16),
+          ),
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 12,
               children: [
-                Text(strings.cartonSummary, style: theme.textTheme.titleMedium),
-                const SizedBox(height: 8),
-                _quantity(
-                  context,
-                  strings.dueCartons,
-                  _sum((line) => line.due),
+                Text(strings.cartonSummary, style: text.titleLarge),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final columns =
+                        MediaQuery.textScalerOf(context).scale(16) > 23
+                        ? 2
+                        : totals.length;
+                    const gap = 6.0;
+                    final width =
+                        (constraints.maxWidth - gap * (columns - 1)) / columns;
+                    return Wrap(
+                      spacing: gap,
+                      runSpacing: gap,
+                      children: [
+                        for (final total in totals)
+                          SizedBox(
+                            width: width,
+                            child: _CartonTotal(
+                              label: total.label,
+                              value: total.value,
+                              difference: total.difference,
+                            ),
+                          ),
+                      ],
+                    );
+                  },
                 ),
-                _quantity(
-                  context,
-                  strings.arrivedCartons,
-                  _sum((line) => line.cartons),
-                ),
-                if (missing > 0)
-                  _quantity(context, strings.missingCartons, missing),
-                if (extra > 0) _quantity(context, strings.extraCartons, extra),
               ],
             ),
           ),
         ),
+        if (afterTotals case final details?) ...[
+          const SizedBox(height: 14),
+          details,
+        ],
+        const SizedBox(height: 14),
         for (final (index, line) in lines.indexed) ...[
-          const SizedBox(height: 8),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    line.orderLine.nameFor(locale) ??
-                        strings.itemProgress(index + 1, lines.length),
-                    style: theme.textTheme.titleMedium,
-                  ),
-                  _quantity(context, strings.dueCartons, line.due),
-                  _quantity(context, strings.arrivedCartons, line.cartons),
-                  if (line.missing > 0)
-                    _quantity(context, strings.missingCartons, line.missing),
-                  if (line.extra > 0)
-                    _quantity(context, strings.extraCartons, line.extra),
-                  if (line.cartons > 0) ...[
-                    if (line.details.damaged) Text(strings.damagedGoods),
-                    ..._measurements(context, line),
-                  ],
+          const Divider(height: 1),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 3,
+              children: [
+                Text(
+                  line.orderLine.nameFor(locale) ??
+                      strings.itemProgress(index + 1, lines.length),
+                  style: text.titleMedium,
+                ),
+                Text(
+                  strings.receivingCartonProgress(line.cartons, line.due),
+                  style: text.bodyMedium?.copyWith(color: JahezColors.muted),
+                ),
+                if (line.cartons > 0) ...[
+                  if (line.details.damaged) Text(strings.damagedGoods),
+                  ..._measurements(context, line),
                 ],
-              ),
+              ],
             ),
           ),
         ],
@@ -104,17 +120,6 @@ class ReceiptSummary extends StatelessWidget {
 
   int _sum(int Function(ReceiptDeliveryLine) value) =>
       lines.fold(0, (total, line) => total + value(line));
-
-  Widget _quantity(BuildContext context, String label, int value) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 3),
-    child: Row(
-      children: [
-        Expanded(child: Text(label)),
-        const SizedBox(width: 12),
-        Text(workerNumber(context, value)),
-      ],
-    ),
-  );
 
   List<Widget> _measurements(BuildContext context, ReceiptDeliveryLine line) {
     final strings = WorkerStrings.of(context);
@@ -134,5 +139,51 @@ class ReceiptSummary extends StatelessWidget {
       if (measurements.weightKg case final weight?)
         Text(strings.weightValue(workerNumber(context, weight))),
     ];
+  }
+}
+
+class _CartonTotal extends StatelessWidget {
+  const _CartonTotal({
+    required this.label,
+    required this.value,
+    required this.difference,
+  });
+
+  final String label;
+  final int value;
+  final bool difference;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    const amber = Color(0xff835000);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: difference ? const Color(0xfffff2da) : null,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+        child: Column(
+          children: [
+            Text(
+              workerNumber(context, value),
+              textAlign: TextAlign.center,
+              style: text.headlineSmall?.copyWith(
+                color: difference ? amber : JahezColors.ink,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: text.bodySmall?.copyWith(
+                color: difference ? amber : JahezColors.muted,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

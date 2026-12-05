@@ -92,17 +92,12 @@ class _DeliveryNoteScreenState extends State<DeliveryNoteScreen> {
     if (!mounted || !repository.active) return false;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (context) => Scaffold(
-          appBar: AppBar(title: Text(WorkerStrings.of(context).receiving)),
-          body: SafeArea(
-            child: ReceiptOrderEditor(
-              repository: repository,
-              order: order,
-              data: data,
-              photos: widget.photos,
-              onDone: () => Navigator.pop(context),
-            ),
-          ),
+        builder: (context) => ReceiptOrderEditor(
+          repository: repository,
+          order: order,
+          data: data,
+          photos: widget.photos,
+          onDone: () => Navigator.pop(context),
         ),
       ),
     );

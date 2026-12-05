@@ -15,6 +15,7 @@ class ReceiptOrderEditor extends StatelessWidget {
     required this.onDone,
     this.photos,
     this.onChanged,
+    this.embedded = false,
   });
 
   final WorkerOrder order;
@@ -23,6 +24,7 @@ class ReceiptOrderEditor extends StatelessWidget {
   final VoidCallback onDone;
   final ReceiptPhotoController? photos;
   final Future<void> Function()? onChanged;
+  final bool embedded;
 
   @override
   Widget build(BuildContext context) {
@@ -34,6 +36,7 @@ class ReceiptOrderEditor extends StatelessWidget {
       confirmed: data.receipts[order.id],
       sync: repository.sync,
       photos: photos,
+      embedded: embedded,
       onDone: onDone,
       onSave: (line, cartons) async {
         final saved = await repository.saveCartons(activeOrder, line, cartons);

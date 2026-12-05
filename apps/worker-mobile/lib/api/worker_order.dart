@@ -62,6 +62,7 @@ class WorkerOrderLine {
       nameAr = (json['product'] as Map)['nameAr'] as String?,
       nameEn = (json['product'] as Map)['nameEn'] as String?,
       nameCn = (json['product'] as Map)['nameCn'] as String?,
+      photoUrl = _productPhotoUrl((json['product'] as Map)['photoUrl']),
       modelNumber = (json['product'] as Map)['modelNo'] as String? {
     if (piecesPerCarton != null && piecesPerCarton! <= 0) {
       throw const FormatException('Invalid pieces per carton');
@@ -74,6 +75,7 @@ class WorkerOrderLine {
   final String? nameAr;
   final String? nameEn;
   final String? nameCn;
+  final String? photoUrl;
   final String? modelNumber;
 
   int get maximumReceiptCartons => 2147483647 ~/ (piecesPerCarton ?? 1);
@@ -102,8 +104,20 @@ class WorkerOrderLine {
       'nameEn': nameEn,
       'nameCn': nameCn,
       'modelNo': modelNumber,
+      if (photoUrl != null) 'photoUrl': photoUrl,
     },
   };
+}
+
+String? _productPhotoUrl(Object? value) {
+  if (value is! String) return null;
+  final uri = Uri.tryParse(value.trim());
+  return uri != null &&
+          uri.scheme == 'https' &&
+          uri.host.isNotEmpty &&
+          uri.userInfo.isEmpty
+      ? uri.toString()
+      : null;
 }
 
 String _requiredText(Object? value) {

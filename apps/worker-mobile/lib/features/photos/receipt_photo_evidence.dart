@@ -17,6 +17,7 @@ class ReceiptPhotoEvidence extends StatefulWidget {
     this.orderLineId,
     this.operationId,
     this.damageNeeded = false,
+    this.compact = false,
   });
 
   final ReceiptPhotoController controller;
@@ -25,6 +26,7 @@ class ReceiptPhotoEvidence extends StatefulWidget {
   final String? orderLineId;
   final String? operationId;
   final bool damageNeeded;
+  final bool compact;
 
   @override
   State<ReceiptPhotoEvidence> createState() => _ReceiptPhotoEvidenceState();
@@ -54,46 +56,105 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
                   )
                   .toList() ??
               const <ReceiptPhoto>[];
-          return Card(
-            color: JahezColors.lavender,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (widget.kinds.contains(ReceiptPhotoKind.receipt))
-                    Text(
-                      strings.receiptPhotos,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  for (final kind in widget.kinds)
-                    TextButton.icon(
-                      onPressed: _busy ? null : () => _capture(kind),
-                      icon: const Icon(Icons.photo_camera_outlined),
-                      label: Text(_addLabel(strings, kind)),
-                    ),
-                  if (_busy) const LinearProgressIndicator(),
-                  if (snapshot.hasError) Text(strings.photoUnavailable),
-                  if (widget.damageNeeded &&
-                      snapshot.hasData &&
-                      !photos.any(
-                        (photo) => photo.kind == ReceiptPhotoKind.damage.name,
-                      ))
-                    Text(strings.damagePhotoMissing),
-                  if (photos.isNotEmpty)
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final photo in photos) _preview(context, photo),
-                      ],
-                    ),
-                ],
-              ),
-            ),
+          final content = Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (widget.compact)
+                _compactActions(context, strings)
+              else ...[
+                if (widget.kinds.contains(ReceiptPhotoKind.receipt))
+                  Text(
+                    strings.receiptPhotos,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                for (final kind in widget.kinds)
+                  TextButton.icon(
+                    onPressed: _busy ? null : () => _capture(kind),
+                    icon: const Icon(Icons.photo_camera_outlined),
+                    label: Text(_addLabel(strings, kind)),
+                  ),
+              ],
+              if (_busy) const LinearProgressIndicator(),
+              if (snapshot.hasError) Text(strings.photoUnavailable),
+              if (widget.damageNeeded &&
+                  snapshot.hasData &&
+                  !photos.any(
+                    (photo) => photo.kind == ReceiptPhotoKind.damage.name,
+                  ))
+                Text(strings.damagePhotoMissing),
+              if (photos.isNotEmpty) const SizedBox(height: 8),
+              if (photos.isNotEmpty)
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final photo in photos) _preview(context, photo),
+                  ],
+                ),
+            ],
           );
+          return widget.compact
+              ? content
+              : Card(
+                  color: JahezColors.lavender,
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: content,
+                  ),
+                );
         },
       ),
+    );
+  }
+
+  Widget _compactActions(BuildContext context, WorkerStrings strings) {
+    if (widget.kinds.contains(ReceiptPhotoKind.receipt)) {
+      return TextButton.icon(
+        onPressed: _busy ? null : () => _capture(ReceiptPhotoKind.receipt),
+        style: TextButton.styleFrom(
+          alignment: AlignmentDirectional.centerStart,
+          backgroundColor: JahezColors.lavender,
+          minimumSize: const Size(0, 52),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        icon: const Icon(Icons.photo_camera_outlined),
+        label: Text(strings.addReceiptPhoto),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        Text(
+          strings.receivingPhotos,
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        Material(
+          color: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: const BorderSide(color: JahezColors.border),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              for (final (index, kind) in widget.kinds.indexed) ...[
+                if (index > 0)
+                  const Divider(height: 1, indent: 12, endIndent: 12),
+                ListTile(
+                  title: Text(photoKindLabel(strings, kind.name)),
+                  trailing: const Icon(Icons.add, color: JahezColors.deep),
+                  onTap: _busy ? null : () => _capture(kind),
+                  enabled: !_busy,
+                  minTileHeight: 48,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 

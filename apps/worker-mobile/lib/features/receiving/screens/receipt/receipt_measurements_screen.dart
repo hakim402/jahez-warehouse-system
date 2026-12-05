@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 
+import '../../../../app/worker_theme.dart';
 import '../../../../l10n/generated/worker_strings.dart';
 import '../../../../shared/widgets/carton_quantity_dialog.dart';
 import '../../../../offline/receiving_receipt.dart';
+import '../receiving_header.dart';
 
 class ReceiptMeasurementsScreen extends StatefulWidget {
   const ReceiptMeasurementsScreen({
@@ -11,11 +13,13 @@ class ReceiptMeasurementsScreen extends StatefulWidget {
     required this.itemName,
     required this.cartons,
     required this.initial,
+    this.itemPhoto,
   });
 
   final String itemName;
   final int cartons;
   final ReceiptMeasurements initial;
+  final Widget? itemPhoto;
 
   @override
   State<ReceiptMeasurementsScreen> createState() =>
@@ -73,71 +77,177 @@ class _ReceiptMeasurementsScreenState extends State<ReceiptMeasurementsScreen> {
   Widget build(BuildContext context) {
     final strings = WorkerStrings.of(context);
     final theme = Theme.of(context);
-    final cbm = _values.cbm(widget.cartons);
+    final values = _values;
+    final cbm = values.isValid ? values.cbm(widget.cartons) : null;
+    final dimensions = [
+      for (final (label, field) in [
+        (strings.cartonLength, _length),
+        (strings.cartonWidth, _width),
+        (strings.cartonHeight, _height),
+      ])
+        _field(strings, label, field, 2, TextInputAction.next),
+    ];
     return Scaffold(
-      appBar: AppBar(title: Text(strings.sizeAndWeight)),
+      appBar: const ReceivingAppBar(step: 2),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560),
             child: Form(
               key: _form,
-              child: ListView(
-                padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(widget.itemName, style: theme.textTheme.titleLarge),
-                  const SizedBox(height: 8),
-                  Text(strings.measureCartonHelp),
-                  const SizedBox(height: 20),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      padding: const EdgeInsets.fromLTRB(18, 4, 18, 16),
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
-                            strings.cartonSize,
-                            style: theme.textTheme.titleMedium,
+                            strings.sizeAndWeight,
+                            style: theme.textTheme.headlineMedium,
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 14),
                           Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            spacing: 8,
                             children: [
-                              for (final (label, field) in [
-                                (strings.cartonLength, _length),
-                                (strings.cartonWidth, _width),
-                                (strings.cartonHeight, _height),
-                              ])
-                                Expanded(
-                                  child: _field(strings, label, field, 2),
+                              ?widget.itemPhoto,
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      widget.itemName,
+                                      style: theme.textTheme.titleMedium,
+                                    ),
+                                    Text(
+                                      strings.dispatchCartons(widget.cartons),
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(color: JahezColors.muted),
+                                    ),
+                                  ],
                                 ),
+                              ),
                             ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            strings.measureCartonHelp,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: JahezColors.muted,
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: JahezColors.lavender,
+                              border: Border.all(color: JahezColors.border),
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                spacing: 14,
+                                children: [
+                                  Text(
+                                    strings.cartonSize,
+                                    style: theme.textTheme.titleMedium,
+                                  ),
+                                  LayoutBuilder(
+                                    builder: (context, box) =>
+                                        box.maxWidth < 230 ||
+                                            MediaQuery.textScalerOf(
+                                                  context,
+                                                ).scale(14) >
+                                                20
+                                        ? Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.stretch,
+                                            spacing: 10,
+                                            children: dimensions,
+                                          )
+                                        : Row(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            spacing: 8,
+                                            children: [
+                                              for (final dimension
+                                                  in dimensions)
+                                                Expanded(child: dimension),
+                                            ],
+                                          ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          _field(
+                            strings,
+                            strings.totalWeight,
+                            _weight,
+                            3,
+                            TextInputAction.done,
+                          ),
+                          const SizedBox(height: 14),
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: JahezColors.lavender,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Row(
+                                spacing: 10,
+                                children: [
+                                  const Icon(
+                                    Icons.inventory_2_outlined,
+                                    color: JahezColors.deep,
+                                    size: 22,
+                                  ),
+                                  Expanded(
+                                    child: Text(strings.calculatedVolume),
+                                  ),
+                                  Expanded(
+                                    child: Text(
+                                      cbm == null
+                                          ? '–'
+                                          : strings.cbmValue(
+                                              workerNumber(context, cbm),
+                                            ),
+                                      textAlign: TextAlign.end,
+                                      style: theme.textTheme.titleMedium
+                                          ?.copyWith(color: JahezColors.deep),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ],
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  _field(strings, strings.totalWeight, _weight, 3),
-                  const SizedBox(height: 12),
-                  ListTile(
-                    title: Text(strings.calculatedVolume),
-                    trailing: Text(
-                      cbm == null
-                          ? '–'
-                          : strings.cbmValue(workerNumber(context, cbm)),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 6,
+                      children: [
+                        if (_error case final error?)
+                          Text(
+                            error,
+                            style: TextStyle(color: theme.colorScheme.error),
+                          ),
+                        FilledButton(
+                          onPressed: () => _save(strings),
+                          child: Text(strings.saveMeasurements),
+                        ),
+                      ],
                     ),
-                  ),
-                  if (_error case final error?)
-                    Text(
-                      error,
-                      style: TextStyle(color: theme.colorScheme.error),
-                    ),
-                  const SizedBox(height: 16),
-                  FilledButton(
-                    onPressed: () => _save(strings),
-                    child: Text(strings.saveMeasurements),
                   ),
                 ],
               ),
@@ -153,11 +263,18 @@ class _ReceiptMeasurementsScreenState extends State<ReceiptMeasurementsScreen> {
     String label,
     TextEditingController controller,
     int scale,
+    TextInputAction action,
   ) => TextFormField(
     controller: controller,
     textDirection: TextDirection.ltr,
     keyboardType: const TextInputType.numberWithOptions(decimal: true),
-    decoration: InputDecoration(labelText: label, errorMaxLines: 3),
+    textInputAction: action,
+    decoration: InputDecoration(
+      labelText: label,
+      floatingLabelBehavior: FloatingLabelBehavior.always,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
+      errorMaxLines: 3,
+    ),
     onChanged: (_) => setState(() => _error = null),
     validator: (text) {
       if (text == null || text.trim().isEmpty) return null;
