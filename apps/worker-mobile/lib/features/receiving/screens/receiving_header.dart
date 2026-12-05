@@ -4,10 +4,16 @@ import '../../../app/worker_theme.dart';
 import '../../../l10n/generated/worker_strings.dart';
 
 class ReceivingAppBar extends StatelessWidget implements PreferredSizeWidget {
-  const ReceivingAppBar({super.key, required this.step, this.action});
+  const ReceivingAppBar({
+    super.key,
+    required this.step,
+    this.centerTitle = false,
+    this.action,
+  });
 
   final int step;
   final Widget? action;
+  final bool centerTitle;
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
@@ -16,7 +22,8 @@ class ReceivingAppBar extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) => AppBar(
     backgroundColor: Colors.white,
     scrolledUnderElevation: 0,
-    centerTitle: false,
+    centerTitle: centerTitle,
+    foregroundColor: JahezColors.deep,
     titleSpacing: 0,
     title: ReceivingStep(step: step),
     actions: [if (action != null) action!],

@@ -8,6 +8,7 @@ import '../../../l10n/generated/worker_strings.dart';
 import '../../../offline/receiving_store.dart';
 import '../../delivery_notes/delivery_note_controller.dart';
 import '../../delivery_notes/delivery_note_screen.dart';
+import '../../home/delivery_note_card.dart';
 import '../receiving_repository.dart';
 import '../../photos/receipt_photo_controller.dart';
 import 'receipt/receipt_order_editor.dart';
@@ -129,6 +130,7 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
     return Scaffold(
       appBar: ReceivingAppBar(
         step: 1,
+        centerTitle: true,
         action: IconButton(
           tooltip: strings.retry,
           color: JahezColors.deep,
@@ -193,11 +195,49 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 4, 18, 24),
       children: [
-        ReceivingHeading(
-          title: strings.receivingQueue,
-          detail: widget.warehouseName,
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      strings.receivingQueue,
+                      style: Theme.of(context).textTheme.headlineMedium,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.location_on,
+                        color: JahezColors.deep,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          widget.warehouseName,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(color: JahezColors.muted),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Image.asset(
+              'assets/brand/queue-carton.png',
+              width: 90,
+              excludeFromSemantics: true,
+            ),
+          ],
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
         TextField(
           textInputAction: TextInputAction.search,
           onChanged: (value) => setState(() => _search = value),
@@ -208,35 +248,50 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
           ),
         ),
         const SizedBox(height: 8),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            spacing: 8,
-            children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final options = <Widget>[
               for (final (status, label) in [
                 (null, strings.allOrders),
                 (ReceivingOrderStatus.ready, strings.readyOrder),
                 (ReceivingOrderStatus.partlyReceived, strings.partlyReceived),
               ])
                 ChoiceChip(
-                  label: Text(label),
+                  label: SizedBox(
+                    width: double.infinity,
+                    child: Text(label, textAlign: TextAlign.center),
+                  ),
+                  labelPadding: EdgeInsets.zero,
                   labelStyle: TextStyle(
                     color: _filter == status ? Colors.white : JahezColors.ink,
+                    fontWeight: FontWeight.w600,
                   ),
                   selected: _filter == status,
                   selectedColor: JahezColors.deep,
-                  backgroundColor: Colors.white,
-                  side: BorderSide(
-                    color: _filter == status
-                        ? JahezColors.deep
-                        : JahezColors.border,
+                  backgroundColor: JahezColors.lavender,
+                  side: BorderSide.none,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
                   showCheckmark: false,
                   onSelected: (_) => setState(() => _filter = status),
                 ),
-            ],
-          ),
+            ];
+            if (constraints.maxWidth < 290 ||
+                MediaQuery.textScalerOf(context).scale(14) > 20) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: options,
+              );
+            }
+            return Row(
+              spacing: 8,
+              children: [
+                for (var i = 0; i < options.length; i++)
+                  Expanded(flex: i == 2 ? 4 : 3, child: options[i]),
+              ],
+            );
+          },
         ),
         const SizedBox(height: 12),
         if (_refreshing) const LinearProgressIndicator(),
@@ -274,22 +329,21 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
             ),
           ),
         if (widget.notes case final notes?)
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: TextButton.icon(
-              onPressed: _active
-                  ? () => Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => DeliveryNoteScreen(
-                          controller: notes,
-                          receiving: widget.repository,
-                          photos: widget.photos,
-                        ),
-                      ),
-                    )
-                  : null,
-              icon: const Icon(Icons.description_outlined),
-              label: Text(strings.homeCaptureDeliveryNote),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: DeliveryNoteCard(
+              onTap: () {
+                if (!_active) return;
+                Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => DeliveryNoteScreen(
+                      controller: notes,
+                      receiving: widget.repository,
+                      photos: widget.photos,
+                    ),
+                  ),
+                );
+              },
             ),
           ),
       ],

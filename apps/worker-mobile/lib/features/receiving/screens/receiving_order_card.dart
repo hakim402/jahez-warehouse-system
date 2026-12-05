@@ -46,17 +46,13 @@ class ReceivingOrderCard extends StatelessWidget {
             child: Row(
               spacing: 10,
               children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: JahezColors.lavender,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const SizedBox.square(
-                    dimension: 40,
-                    child: Icon(
-                      Icons.inventory_2_outlined,
-                      color: JahezColors.deep,
-                    ),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Image.asset(
+                    'assets/brand/queue-cartons-icon.png',
+                    width: 52,
+                    height: 52,
+                    excludeFromSemantics: true,
                   ),
                 ),
                 Expanded(
@@ -102,6 +98,7 @@ class ReceivingOrderCard extends StatelessWidget {
                     ],
                   ),
                 ),
+                Container(width: 1, height: 64, color: JahezColors.border),
                 Flexible(
                   flex: 2,
                   child: Align(
@@ -116,6 +113,7 @@ class ReceivingOrderCard extends StatelessWidget {
                             workerNumber(context, cartons),
                             textAlign: TextAlign.end,
                             style: text.headlineMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
                               color: JahezColors.deep,
                             ),
                           ),

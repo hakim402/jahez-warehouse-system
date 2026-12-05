@@ -9,6 +9,7 @@ import '../../../../offline/receipt_sync_controller.dart';
 import '../../../../shared/widgets/carton_quantity_dialog.dart';
 import 'receipt_measurements_screen.dart';
 import 'receipt_item_photo.dart';
+import 'receipt_problem_screen.dart';
 import 'receipt_summary.dart';
 import 'receipt_status_panel.dart';
 import '../receiving_header.dart';
@@ -115,47 +116,14 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
   }
 
   Future<void> _editDamage(ReceiptDeliveryLine delivery) async {
-    var damaged = delivery.details.damaged;
-    final updated = await showDialog<bool>(
-      context: context,
-      builder: (context) {
-        final strings = WorkerStrings.of(context);
-        return StatefulBuilder(
-          builder: (context, update) => AlertDialog(
-            scrollable: true,
-            title: Text(strings.reportProblem),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(strings.damagedGoods),
-                  value: damaged,
-                  onChanged: (value) => update(() => damaged = value!),
-                ),
-                if (widget.photos case final photos? when damaged)
-                  ReceiptPhotoEvidence(
-                    controller: photos,
-                    order: widget.order,
-                    orderLineId: delivery.orderLine.id,
-                    kinds: const [ReceiptPhotoKind.damage],
-                    damageNeeded: true,
-                  ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text(strings.cancel),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, damaged),
-                child: Text(strings.saveProblem),
-              ),
-            ],
-          ),
-        );
-      },
+    final updated = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (context) => ReceiptProblemScreen(
+          delivery: delivery,
+          order: widget.order,
+          photos: widget.photos,
+        ),
+      ),
     );
     if (mounted && updated != null) {
       await _saveDetails(
@@ -184,7 +152,10 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
     final content = _content(context);
     if (widget.embedded) return content;
     return Scaffold(
-      appBar: ReceivingAppBar(step: _reviewing || _confirmed != null ? 3 : 2),
+      appBar: ReceivingAppBar(
+        step: _reviewing || _confirmed != null ? 3 : 2,
+        centerTitle: !_reviewing && _confirmed == null,
+      ),
       body: SafeArea(child: content),
     );
   }
@@ -231,30 +202,45 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
           ],
           ReceivingHeading(title: strings.checkGoods, detail: orderLabel),
           const SizedBox(height: 18),
-          Row(
-            children: [
-              ReceiptItemPhoto(
-                line: line,
-                orderId: order.id,
-                photos: widget.photos,
-              ),
-              Expanded(
-                child: Text(
-                  itemName ?? itemProgress,
-                  style: theme.textTheme.titleLarge,
+          Container(
+            constraints: const BoxConstraints(minHeight: 62),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: const Color(0xfff8f5ff),
+              border: Border.all(color: JahezColors.border),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              children: [
+                ReceiptItemPhoto(
+                  line: line,
+                  orderId: order.id,
+                  photos: widget.photos,
                 ),
-              ),
-              if (itemName != null) ...[
-                const SizedBox(width: 8),
-                Flexible(
+                Expanded(
+                  flex: 2,
                   child: Text(
-                    itemProgress,
-                    textAlign: TextAlign.end,
-                    style: theme.textTheme.bodySmall,
+                    itemName ?? itemProgress,
+                    style: theme.textTheme.titleMedium,
                   ),
                 ),
+                if (itemName != null) ...[
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: Text(
+                        itemProgress,
+                        textAlign: TextAlign.end,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: JahezColors.muted,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
           const SizedBox(height: 10),
           _CartonCounter(
@@ -279,8 +265,12 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
             child: Column(
               children: [
                 ListTile(
+                  leading: const _DetailIcon(Icons.straighten_outlined),
                   title: Text(strings.sizeAndWeight),
-                  trailing: const Icon(Icons.chevron_right),
+                  trailing: const Icon(
+                    Icons.chevron_right,
+                    color: JahezColors.deep,
+                  ),
                   onTap: canEditDetails
                       ? () => _editMeasurements(delivery)
                       : null,
@@ -289,11 +279,18 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
                 ),
                 const Divider(height: 1, indent: 12, endIndent: 12),
                 ListTile(
+                  leading: const _DetailIcon(
+                    Icons.warning_amber_rounded,
+                    warning: true,
+                  ),
                   title: Text(strings.reportProblem),
                   subtitle: delivery.details.damaged && cartons > 0
                       ? Text(strings.damagedGoods)
                       : null,
-                  trailing: const Icon(Icons.chevron_right),
+                  trailing: const Icon(
+                    Icons.chevron_right,
+                    color: JahezColors.deep,
+                  ),
                   onTap: canEditDetails ? () => _editDamage(delivery) : null,
                   enabled: canEditDetails,
                   minTileHeight: 48,
@@ -312,17 +309,30 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
               compact: true,
             ),
           ],
-          if (_draft != null && !_failed)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(strings.savedDraft, textAlign: TextAlign.center),
-            ),
         ],
       ),
       actions: [
+        if (_draft != null && !_failed && !_saving)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              strings.savedDraft,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: JahezColors.muted,
+              ),
+            ),
+          ),
         if (_saving) const LinearProgressIndicator(),
         if (_failed) Text(strings.draftStorageError),
         FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: JahezColors.deep,
+            minimumSize: const Size.fromHeight(52),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
           onPressed: _saving || _failed
               ? null
               : hasNext
@@ -468,6 +478,25 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
       );
 }
 
+class _DetailIcon extends StatelessWidget {
+  const _DetailIcon(this.icon, {this.warning = false});
+  final IconData icon;
+  final bool warning;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 38,
+    height: 34,
+    decoration: BoxDecoration(
+      color: warning ? const Color(0xffffebd9) : JahezColors.lavender,
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Icon(
+      icon,
+      color: warning ? const Color(0xff9d500b) : JahezColors.deep,
+    ),
+  );
+}
+
 class _CartonCounter extends StatelessWidget {
   const _CartonCounter({
     required this.cartons,
@@ -490,13 +519,13 @@ class _CartonCounter extends StatelessWidget {
     final stepStyle = IconButton.styleFrom(
       backgroundColor: Colors.white,
       foregroundColor: JahezColors.deep,
-      minimumSize: const Size(48, 48),
-      side: const BorderSide(color: JahezColors.border),
+      minimumSize: const Size(56, 52),
+      side: BorderSide.none,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     );
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: JahezColors.lavender,
+        color: const Color(0xffefe8ff),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Padding(
@@ -504,10 +533,9 @@ class _CartonCounter extends StatelessWidget {
         child: Column(
           spacing: 8,
           children: [
-            Text(
-              strings.receivingArrivedTitle,
-              textAlign: TextAlign.center,
-              style: text.titleMedium,
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(strings.cartonsArrived, style: text.titleLarge),
             ),
             Row(
               spacing: 10,
@@ -529,14 +557,17 @@ class _CartonCounter extends StatelessWidget {
                         horizontal: 4,
                         vertical: 5,
                       ),
-                      side: const BorderSide(color: JahezColors.border),
+                      side: BorderSide.none,
                     ),
                     child: Semantics(
                       label: strings.editCartons,
                       child: Text(
                         workerNumber(context, cartons),
                         textAlign: TextAlign.center,
-                        style: text.headlineMedium,
+                        style: text.headlineMedium?.copyWith(
+                          color: JahezColors.deep,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ),

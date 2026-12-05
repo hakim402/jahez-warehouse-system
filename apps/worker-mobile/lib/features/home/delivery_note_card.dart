@@ -13,11 +13,8 @@ class DeliveryNoteCard extends StatelessWidget {
     final strings = WorkerStrings.of(context);
     final theme = Theme.of(context);
     return Material(
-      color: JahezColors.lavender,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: JahezColors.border),
-      ),
+      color: const Color(0xfffff0eb),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       clipBehavior: Clip.antiAlias,
       child: Semantics(
         button: true,
@@ -33,12 +30,7 @@ class DeliveryNoteCard extends StatelessWidget {
                     children: [
                       Text(
                         strings.homeDeliveryWithoutOrder,
-                        style: theme.textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        strings.homeDeliveryNoteHelp,
-                        style: theme.textTheme.bodyMedium,
+                        style: theme.textTheme.titleMedium,
                       ),
                       const SizedBox(height: 10),
                       Row(
@@ -80,10 +72,9 @@ class _NoteScanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    const document = Icon(
-      Icons.document_scanner_outlined,
-      color: JahezColors.deep,
-      size: 65,
+    final document = Image.asset(
+      'assets/brand/home-delivery-note.png',
+      fit: BoxFit.contain,
     );
     const scanLine = DecoratedBox(
       decoration: BoxDecoration(
@@ -96,14 +87,12 @@ class _NoteScanner extends StatelessWidget {
 
     return ExcludeSemantics(
       child: SizedBox.square(
-        dimension: 68,
+        dimension: 85,
         child: Stack(
           alignment: Alignment.center,
           children: [
             document,
-            if (reduceMotion)
-              scanLine
-            else
+            if (!reduceMotion)
               TweenAnimationBuilder<double>(
                 tween: Tween(begin: 0, end: 1),
                 duration: const Duration(milliseconds: 900),

@@ -6,6 +6,7 @@ import '../../../../l10n/generated/worker_strings.dart';
 import '../../../../shared/widgets/carton_quantity_dialog.dart';
 import '../../../../offline/receiving_receipt.dart';
 import '../receiving_header.dart';
+import 'receipt_item_strip.dart';
 
 class ReceiptMeasurementsScreen extends StatefulWidget {
   const ReceiptMeasurementsScreen({
@@ -79,16 +80,31 @@ class _ReceiptMeasurementsScreenState extends State<ReceiptMeasurementsScreen> {
     final theme = Theme.of(context);
     final values = _values;
     final cbm = values.isValid ? values.cbm(widget.cartons) : null;
+    final cartonCount = strings.dispatchCartons(widget.cartons);
     final dimensions = [
       for (final (label, field) in [
         (strings.cartonLength, _length),
         (strings.cartonWidth, _width),
         (strings.cartonHeight, _height),
       ])
-        _field(strings, label, field, 2, TextInputAction.next),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(label, style: theme.textTheme.labelLarge),
+            const SizedBox(height: 5),
+            _field(
+              strings,
+              label,
+              strings.centimeterUnit,
+              field,
+              2,
+              TextInputAction.next,
+            ),
+          ],
+        ),
     ];
     return Scaffold(
-      appBar: const ReceivingAppBar(step: 2),
+      appBar: const ReceivingAppBar(step: 2, centerTitle: true),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -111,51 +127,35 @@ class _ReceiptMeasurementsScreenState extends State<ReceiptMeasurementsScreen> {
                             style: theme.textTheme.headlineMedium,
                           ),
                           const SizedBox(height: 14),
-                          Row(
-                            children: [
-                              ?widget.itemPhoto,
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      widget.itemName,
-                                      style: theme.textTheme.titleMedium,
-                                    ),
-                                    Text(
-                                      strings.dispatchCartons(widget.cartons),
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(color: JahezColors.muted),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
+                          ReceiptItemStrip(
+                            itemName: widget.itemName,
+                            cartonCount: cartonCount,
+                            itemPhoto: widget.itemPhoto,
                           ),
-                          const SizedBox(height: 8),
-                          Text(
-                            strings.measureCartonHelp,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: JahezColors.muted,
-                            ),
-                          ),
-                          const SizedBox(height: 18),
+                          const SizedBox(height: 12),
                           DecoratedBox(
                             decoration: BoxDecoration(
-                              color: JahezColors.lavender,
-                              border: Border.all(color: JahezColors.border),
+                              color: const Color(0xfff1e7fc),
                               borderRadius: BorderRadius.circular(16),
                             ),
                             child: Padding(
                               padding: const EdgeInsets.all(14),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                                spacing: 14,
+                                spacing: 4,
                                 children: [
                                   Text(
                                     strings.cartonSize,
-                                    style: theme.textTheme.titleMedium,
+                                    style: theme.textTheme.titleLarge,
                                   ),
+                                  Text(strings.oneCarton),
+                                  Image.asset(
+                                    'assets/brand/carton-dimensions.png',
+                                    height: 120,
+                                    fit: BoxFit.contain,
+                                    excludeFromSemantics: true,
+                                  ),
+                                  const SizedBox(height: 4),
                                   LayoutBuilder(
                                     builder: (context, box) =>
                                         box.maxWidth < 230 ||
@@ -185,9 +185,16 @@ class _ReceiptMeasurementsScreenState extends State<ReceiptMeasurementsScreen> {
                             ),
                           ),
                           const SizedBox(height: 16),
+                          Text(
+                            strings.totalWeight,
+                            style: theme.textTheme.titleLarge,
+                          ),
+                          Text(strings.weightForAllCartons(cartonCount)),
+                          const SizedBox(height: 8),
                           _field(
                             strings,
                             strings.totalWeight,
+                            strings.kilogramUnit,
                             _weight,
                             3,
                             TextInputAction.done,
@@ -209,7 +216,21 @@ class _ReceiptMeasurementsScreenState extends State<ReceiptMeasurementsScreen> {
                                     size: 22,
                                   ),
                                   Expanded(
-                                    child: Text(strings.calculatedVolume),
+                                    flex: 2,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          strings.calculatedVolume,
+                                          style: theme.textTheme.titleMedium,
+                                        ),
+                                        Text(
+                                          strings.volumeForCartons(cartonCount),
+                                          style: theme.textTheme.bodySmall,
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                   Expanded(
                                     child: Text(
@@ -219,7 +240,7 @@ class _ReceiptMeasurementsScreenState extends State<ReceiptMeasurementsScreen> {
                                               workerNumber(context, cbm),
                                             ),
                                       textAlign: TextAlign.end,
-                                      style: theme.textTheme.titleMedium
+                                      style: theme.textTheme.titleLarge
                                           ?.copyWith(color: JahezColors.deep),
                                     ),
                                   ),
@@ -261,30 +282,44 @@ class _ReceiptMeasurementsScreenState extends State<ReceiptMeasurementsScreen> {
   Widget _field(
     WorkerStrings strings,
     String label,
+    String unit,
     TextEditingController controller,
     int scale,
     TextInputAction action,
-  ) => TextFormField(
-    controller: controller,
-    textDirection: TextDirection.ltr,
-    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-    textInputAction: action,
-    decoration: InputDecoration(
-      labelText: label,
-      floatingLabelBehavior: FloatingLabelBehavior.always,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
-      errorMaxLines: 3,
+  ) => Semantics(
+    label: label,
+    child: TextFormField(
+      controller: controller,
+      textDirection: TextDirection.ltr,
+      style: Theme.of(
+        context,
+      ).textTheme.titleLarge?.copyWith(color: JahezColors.deep),
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      textInputAction: action,
+      decoration: InputDecoration(
+        suffixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
+        suffixIcon: Padding(
+          padding: const EdgeInsetsDirectional.only(end: 8),
+          child: Text(unit, style: Theme.of(context).textTheme.bodySmall),
+        ),
+        hintText: "–",
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 15,
+        ),
+        errorMaxLines: 3,
+      ),
+      onChanged: (_) => setState(() => _error = null),
+      validator: (text) {
+        if (text == null || text.trim().isEmpty) return null;
+        final value = _parse(controller, scale);
+        final limit = scale == 2
+            ? ReceiptMeasurements.dimensionLimit
+            : ReceiptMeasurements.weightLimit;
+        return value == null || value <= 0 || value >= limit
+            ? strings.measurementInvalid
+            : null;
+      },
     ),
-    onChanged: (_) => setState(() => _error = null),
-    validator: (text) {
-      if (text == null || text.trim().isEmpty) return null;
-      final value = _parse(controller, scale);
-      final limit = scale == 2
-          ? ReceiptMeasurements.dimensionLimit
-          : ReceiptMeasurements.weightLimit;
-      return value == null || value <= 0 || value >= limit
-          ? strings.measurementInvalid
-          : null;
-    },
   );
 }

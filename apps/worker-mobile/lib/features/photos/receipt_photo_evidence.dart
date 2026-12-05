@@ -18,6 +18,7 @@ class ReceiptPhotoEvidence extends StatefulWidget {
     this.operationId,
     this.damageNeeded = false,
     this.compact = false,
+    this.damageReport = false,
   });
 
   final ReceiptPhotoController controller;
@@ -27,6 +28,7 @@ class ReceiptPhotoEvidence extends StatefulWidget {
   final String? operationId;
   final bool damageNeeded;
   final bool compact;
+  final bool damageReport;
 
   @override
   State<ReceiptPhotoEvidence> createState() => _ReceiptPhotoEvidenceState();
@@ -56,6 +58,82 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
                   )
                   .toList() ??
               const <ReceiptPhoto>[];
+          if (widget.damageReport) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 10,
+              children: [
+                Text(
+                  strings.damagePhoto,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                if (snapshot.hasError) Text(strings.photoUnavailable),
+                if (photos.isEmpty && snapshot.hasData)
+                  Container(
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: JahezColors.lavender,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Column(
+                      spacing: 8,
+                      children: [
+                        const Icon(
+                          Icons.photo_camera_outlined,
+                          color: JahezColors.deep,
+                          size: 32,
+                        ),
+                        Text(
+                          strings.damagePhotoMissing,
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  ),
+                for (final photo in photos)
+                  AspectRatio(
+                    aspectRatio: 1.4,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          ColoredBox(
+                            color: JahezColors.lavender,
+                            child: _photoImage(photo, large: true),
+                          ),
+                          PositionedDirectional(
+                            top: 8,
+                            end: 8,
+                            child: IconButton.filled(
+                              tooltip: strings.removePhoto,
+                              style: IconButton.styleFrom(
+                                backgroundColor: Colors.white,
+                                foregroundColor: JahezColors.ink,
+                              ),
+                              onPressed: _busy ? null : () => _remove(photo.id),
+                              icon: const Icon(Icons.delete_outline),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                if (_busy || (!snapshot.hasData && !snapshot.hasError))
+                  const LinearProgressIndicator(),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: JahezColors.lavender,
+                  ),
+                  onPressed: _busy
+                      ? null
+                      : () => _capture(ReceiptPhotoKind.damage),
+                  icon: const Icon(Icons.photo_camera_outlined),
+                  label: Text(strings.addDamagePhoto),
+                ),
+              ],
+            );
+          }
           final content = Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -144,8 +222,23 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
                 if (index > 0)
                   const Divider(height: 1, indent: 12, endIndent: 12),
                 ListTile(
+                  leading: Container(
+                    width: 38,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: JahezColors.lavender,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Icon(
+                      Icons.image_outlined,
+                      color: JahezColors.deep,
+                    ),
+                  ),
                   title: Text(photoKindLabel(strings, kind.name)),
-                  trailing: const Icon(Icons.add, color: JahezColors.deep),
+                  trailing: const Icon(
+                    Icons.photo_camera_outlined,
+                    color: JahezColors.deep,
+                  ),
                   onTap: _busy ? null : () => _capture(kind),
                   enabled: !_busy,
                   minTileHeight: 48,
@@ -164,41 +257,7 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
       width: 105,
       child: Column(
         children: [
-          if (photo.fileId != null)
-            const SizedBox(height: 62, child: Icon(Icons.check_circle_outline))
-          else
-            FutureBuilder(
-              future: widget.controller.bytes(photo.id),
-              builder: (context, snapshot) {
-                final bytes = snapshot.data;
-                return bytes == null
-                    ? const SizedBox(
-                        height: 62,
-                        child: Icon(Icons.image_outlined),
-                      )
-                    : GestureDetector(
-                        onTap: () => showDialog<void>(
-                          context: context,
-                          builder: (context) => Dialog(
-                            child: InteractiveViewer(
-                              child: Image.memory(
-                                bytes,
-                                semanticLabel: strings.photoPreview,
-                              ),
-                            ),
-                          ),
-                        ),
-                        child: Image.memory(
-                          bytes,
-                          height: 62,
-                          width: 105,
-                          fit: BoxFit.cover,
-                          cacheWidth: 210,
-                          semanticLabel: strings.photoPreview,
-                        ),
-                      );
-              },
-            ),
+          SizedBox(width: 105, height: 62, child: _photoImage(photo)),
           Text(
             photoKindLabel(strings, photo.kind),
             textAlign: TextAlign.center,
@@ -211,6 +270,34 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
             ),
         ],
       ),
+    );
+  }
+
+  Widget _photoImage(ReceiptPhoto photo, {bool large = false}) {
+    if (photo.fileId != null) return const Icon(Icons.check_circle_outline);
+    final strings = WorkerStrings.of(context);
+    return FutureBuilder(
+      future: widget.controller.bytes(photo.id),
+      builder: (context, snapshot) {
+        final bytes = snapshot.data;
+        if (bytes == null) return const Icon(Icons.image_outlined);
+        return InkWell(
+          onTap: () => showDialog<void>(
+            context: context,
+            builder: (context) => Dialog(
+              child: InteractiveViewer(
+                child: Image.memory(bytes, semanticLabel: strings.photoPreview),
+              ),
+            ),
+          ),
+          child: Image.memory(
+            bytes,
+            fit: BoxFit.cover,
+            cacheWidth: large ? 1024 : 210,
+            semanticLabel: strings.photoPreview,
+          ),
+        );
+      },
     );
   }
 

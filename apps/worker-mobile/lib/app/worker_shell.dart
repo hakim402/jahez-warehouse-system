@@ -100,6 +100,7 @@ class _WorkerShellState extends State<WorkerShell> {
     final isHome = _section == 0;
     final navigation = NavigationBar(
       selectedIndex: _section,
+      indicatorColor: Colors.transparent,
       onDestinationSelected: (section) {
         session.markActivity();
         if (session.phase == SessionPhase.ready) {
@@ -109,7 +110,10 @@ class _WorkerShellState extends State<WorkerShell> {
       destinations: [
         NavigationDestination(
           icon: const Icon(Icons.home_outlined),
-          selectedIcon: const Icon(Icons.home),
+          selectedIcon: Icon(
+            Icons.home,
+            color: Theme.of(context).colorScheme.primary,
+          ),
           label: strings.home,
         ),
         NavigationDestination(
@@ -118,7 +122,7 @@ class _WorkerShellState extends State<WorkerShell> {
           enabled: dispatch != null,
         ),
         NavigationDestination(
-          icon: const Icon(Icons.assignment_outlined),
+          icon: const Icon(Icons.monitor_heart_outlined),
           label: strings.activity,
           enabled: false,
         ),

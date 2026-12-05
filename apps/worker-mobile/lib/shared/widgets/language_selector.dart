@@ -5,17 +5,17 @@ class LanguageSelector extends StatelessWidget {
     super.key,
     required this.locale,
     required this.onChanged,
-  }) : _flagsOnly = false;
+  }) : _segmented = false;
 
-  const LanguageSelector.flags({
+  const LanguageSelector.segmented({
     super.key,
     required this.locale,
     required this.onChanged,
-  }) : _flagsOnly = true;
+  }) : _segmented = true;
 
   final Locale locale;
   final ValueChanged<Locale> onChanged;
-  final bool _flagsOnly;
+  final bool _segmented;
 
   static const _languages = [
     (code: 'en', name: 'English', flag: '🇬🇧', font: 'JahezRoboto'),
@@ -37,31 +37,31 @@ class LanguageSelector extends StatelessWidget {
         ),
     ];
 
-    if (_flagsOnly) {
-      return Wrap(
-        alignment: WrapAlignment.center,
-        spacing: 12,
-        runSpacing: 8,
-        children: buttons,
-      );
-    }
     return LayoutBuilder(
       builder: (context, constraints) {
         final stack =
             constraints.maxWidth < 260 ||
             MediaQuery.textScalerOf(context).scale(14) > 21;
-        return stack
+        final options = stack
             ? Column(
-                spacing: 8,
+                spacing: _segmented ? 0 : 8,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: buttons,
               )
             : Row(
-                spacing: 8,
+                spacing: _segmented ? 0 : 8,
                 children: [
                   for (final button in buttons) Expanded(child: button),
                 ],
               );
+        if (!_segmented) return options;
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            color: const Color(0xffeeeeF1),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Padding(padding: const EdgeInsets.all(4), child: options),
+        );
       },
     );
   }
@@ -74,66 +74,85 @@ class LanguageSelector extends StatelessWidget {
     String? font,
   ) {
     final selected = locale.languageCode == option.languageCode;
+    if (_segmented) {
+      return Semantics(
+        selected: selected,
+        child: TextButton(
+          onPressed: () => onChanged(option),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(0, 44),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            foregroundColor: selected
+                ? colors.primary
+                : colors.onSurfaceVariant,
+            backgroundColor: selected ? colors.surface : Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          child: Text(
+            name,
+            style: TextStyle(
+              fontFamily: font,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            ),
+          ),
+        ),
+      );
+    }
     final flagText = Text(flag, style: const TextStyle(fontSize: 26));
-    final button = MergeSemantics(
+    return MergeSemantics(
       child: Semantics(
         label: name,
         selected: selected,
         child: OutlinedButton(
           onPressed: () => onChanged(option),
           style: OutlinedButton.styleFrom(
-            foregroundColor: _flagsOnly ? null : colors.onSurface,
+            foregroundColor: colors.onSurface,
             backgroundColor: selected
                 ? colors.secondaryContainer
                 : colors.surface,
-            minimumSize: _flagsOnly ? const Size(72, 52) : const Size(0, 82),
-            padding: _flagsOnly
-                ? const EdgeInsets.symmetric(horizontal: 14)
-                : const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+            minimumSize: const Size(0, 82),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
             side: BorderSide(
               color: selected ? colors.primary : colors.outlineVariant,
             ),
           ),
           child: ExcludeSemantics(
-            child: _flagsOnly
-                ? flagText
-                : Stack(
+            child: Stack(
+              children: [
+                Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            flagText,
-                            const SizedBox(height: 3),
-                            Text(
-                              name,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontFamily: font,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
+                      flagText,
+                      const SizedBox(height: 3),
+                      Text(
+                        name,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: font,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                      if (selected)
-                        PositionedDirectional(
-                          top: 0,
-                          end: 0,
-                          child: Icon(
-                            Icons.check_circle,
-                            size: 15,
-                            color: colors.primary,
-                          ),
-                        ),
                     ],
                   ),
+                ),
+                if (selected)
+                  PositionedDirectional(
+                    top: 0,
+                    end: 0,
+                    child: Icon(
+                      Icons.check_circle,
+                      size: 15,
+                      color: colors.primary,
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
     );
-    return _flagsOnly
-        ? Tooltip(message: name, excludeFromSemantics: true, child: button)
-        : button;
   }
 }

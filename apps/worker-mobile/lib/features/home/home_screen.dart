@@ -67,8 +67,8 @@ class HomeScreen extends StatelessWidget {
                 children: [
                   Image.asset(
                     'assets/brand/jahez-icon-brand.png',
-                    width: 40,
-                    height: 34,
+                    width: 60,
+                    height: 47,
                     excludeFromSemantics: true,
                   ),
                   const SizedBox(width: 12),
@@ -129,7 +129,7 @@ class _ConnectionBadge extends StatelessWidget {
     };
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: JahezColors.lavender,
+        color: color.withValues(alpha: .09),
         borderRadius: BorderRadius.circular(24),
       ),
       child: Padding(
@@ -164,14 +164,14 @@ class _WorkflowCards extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = WorkerStrings.of(context);
     final receiving = _WorkflowCard(
-      icon: Icons.move_to_inbox_outlined,
+      artwork: 'assets/brand/home-receiving.png',
       title: strings.receiving,
       subtitle: receivingSubtitle,
       primary: true,
       onTap: onReceiving,
     );
     final dispatch = _WorkflowCard(
-      icon: Icons.local_shipping_outlined,
+      artwork: 'assets/brand/home-dispatch.png',
       title: strings.dispatch,
       subtitle: onDispatch == null
           ? strings.comingSoon
@@ -205,14 +205,14 @@ class _WorkflowCards extends StatelessWidget {
 
 class _WorkflowCard extends StatelessWidget {
   const _WorkflowCard({
-    required this.icon,
+    required this.artwork,
     required this.title,
     required this.subtitle,
     this.primary = false,
     this.onTap,
   });
 
-  final IconData icon;
+  final String artwork;
   final String title;
   final String subtitle;
   final bool primary;
@@ -222,57 +222,36 @@ class _WorkflowCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final foreground = primary ? Colors.white : JahezColors.ink;
-    final accent = primary ? Colors.white : JahezColors.deep;
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(16),
-      side: BorderSide(color: primary ? JahezColors.deep : JahezColors.border),
-    );
     return Material(
-      color: JahezColors.lavender,
-      shape: shape,
+      color: primary ? const Color(0xff4f1cc6) : const Color(0xffece4fd),
+      borderRadius: BorderRadius.circular(18),
       clipBehavior: Clip.antiAlias,
-      child: Ink(
-        decoration: primary
-            ? const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: AlignmentDirectional.topStart,
-                  end: AlignmentDirectional.bottomEnd,
-                  colors: [JahezColors.deep, JahezColors.brand],
-                  stops: [0.35, 1],
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Image.asset(
+                  artwork,
+                  height: 115,
+                  fit: BoxFit.contain,
+                  excludeFromSemantics: true,
                 ),
-              )
-            : null,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(icon, color: accent, size: 32),
-                    const Spacer(),
-                    if (onTap != null)
-                      Icon(Icons.chevron_right, color: accent, size: 24),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  title,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    color: foreground,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: primary ? Colors.white : JahezColors.muted,
-                  ),
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                title,
+                style: theme.textTheme.titleLarge?.copyWith(color: foreground),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                subtitle,
+                style: theme.textTheme.bodyMedium?.copyWith(color: foreground),
+              ),
+            ],
           ),
         ),
       ),
@@ -328,7 +307,8 @@ class _SyncSummary extends StatelessWidget {
         const SizedBox(height: 4),
         DecoratedBox(
           decoration: BoxDecoration(
-            color: JahezColors.lavender,
+            color: Colors.white,
+            border: Border.all(color: JahezColors.border),
             borderRadius: BorderRadius.circular(16),
           ),
           child: Column(
@@ -338,9 +318,10 @@ class _SyncSummary extends StatelessWidget {
                 label: strings.homeReceiptsPending,
                 value: receipts,
               ),
-              const Divider(height: 1, indent: 14, endIndent: 14),
+              const Divider(height: 1, indent: 60, endIndent: 14),
               _SyncCount(
                 icon: Icons.photo_outlined,
+                photo: true,
                 label: strings.homePhotosWaiting,
                 value: photos,
               ),
@@ -357,11 +338,13 @@ class _SyncCount extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.value,
+    this.photo = false,
   });
 
   final IconData icon;
   final String label;
   final int? value;
+  final bool photo;
 
   @override
   Widget build(BuildContext context) {
@@ -371,7 +354,19 @@ class _SyncCount extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       child: Row(
         children: [
-          Icon(icon, color: JahezColors.deep),
+          Container(
+            width: 38,
+            height: 38,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: photo ? const Color(0xffffeadb) : JahezColors.lavender,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              icon,
+              color: photo ? const Color(0xffa04c19) : JahezColors.deep,
+            ),
+          ),
           const SizedBox(width: 12),
           Expanded(child: Text(label, style: theme.textTheme.bodyLarge)),
           const SizedBox(width: 12),
@@ -379,9 +374,7 @@ class _SyncCount extends StatelessWidget {
             count == null
                 ? '—'
                 : MaterialLocalizations.of(context).formatDecimal(count),
-            style: theme.textTheme.titleLarge?.copyWith(
-              color: JahezColors.deep,
-            ),
+            style: theme.textTheme.titleLarge?.copyWith(color: JahezColors.ink),
           ),
         ],
       ),

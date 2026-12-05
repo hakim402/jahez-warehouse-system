@@ -52,7 +52,7 @@ void main() {
     }
 
     await tapVisible(find.widgetWithText(FilledButton, 'Review and confirm'));
-    await tapVisible(find.widgetWithText(OutlinedButton, 'Edit items'));
+    await tapVisible(find.text('Edit items'));
     await tapVisible(find.byTooltip('Remove one carton'));
     await tapVisible(find.text('Size and weight'));
     for (final (index, value) in ['60', '45', '9', '12,5'].indexed) {
@@ -63,9 +63,15 @@ void main() {
     await tapVisible(find.widgetWithText(FilledButton, 'Save measurements'));
     await tapVisible(find.text('Report a problem'));
     await tapVisible(find.text('Damaged goods'));
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(draft.delivery.single.details.damaged, isFalse);
+    await tapVisible(find.text('Report a problem'));
+    await tapVisible(find.text('Damaged goods'));
     await tapVisible(find.widgetWithText(FilledButton, 'Save problem'));
     await tapVisible(find.widgetWithText(FilledButton, 'Review and confirm'));
-    expect(find.text('Still missing'), findsNWidgets(2));
+    expect(find.text('Missing'), findsOneWidget);
+    expect(find.text('Damaged goods'), findsOneWidget);
     expect(find.text('12.5 kg'), findsOneWidget);
     await tapVisible(find.widgetWithText(FilledButton, 'Confirm receipt'));
     expect(find.text('Receipt saved on device'), findsOneWidget);
