@@ -98,3 +98,7 @@ xcuserdata/
 
 # Keep internal documentation and private source files local
 /documents/
+
+# Keep local Jahez feature skills out of Git
+/.agents/skills/jahez-feature/
+/.qoder/skills/jahez-feature/
