@@ -1,5 +1,7 @@
 import 'dart:typed_data';
+import 'dart:convert';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:worker_mobile/api/receipt_evidence.dart';
@@ -11,6 +13,42 @@ import 'package:worker_mobile/offline/worker_database.dart';
 import 'fixtures/receiving_order.dart';
 
 void main() {
+  testWidgets(
+    'confirmed gallery loads both uploaded files once across sync notifications',
+    (tester) async {
+      final photos = _ReviewPhotos();
+      for (var i = 0; i < 2; i++) {
+        photos.entries[i] = photos.entries[i].copyWith(
+          fileId: Value('file-$i'),
+        );
+      }
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: WorkerStrings.localizationsDelegates,
+          supportedLocales: WorkerStrings.supportedLocales,
+          home: Scaffold(
+            body: ReceiptPhotoEvidence(
+              controller: photos,
+              order: fixtureOrder(),
+              kinds: const [ReceiptPhotoKind.receipt],
+              operationId: 'draft',
+              compact: true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      photos.refresh();
+      await tester.pumpAndSettle();
+      expect(photos.previewed, ['file-0', 'file-1']);
+      expect(find.byType(Image), findsNWidgets(2));
+      await tester.tap(find.byType(Image).first);
+      await tester.pumpAndSettle();
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      expect(find.byTooltip('Remove photo'), findsNothing);
+    },
+  );
+
   testWidgets('removing a receipt thumbnail keeps the other draft evidence', (
     tester,
   ) async {
@@ -63,6 +101,8 @@ class _ReviewPhotos extends ChangeNotifier implements ReceiptPhotoController {
       ),
   ];
   String? requestedOrder;
+  final previewed = <String?>[];
+  void refresh() => notifyListeners();
 
   @override
   Future<List<ReceiptPhoto>> list({
@@ -74,7 +114,14 @@ class _ReviewPhotos extends ChangeNotifier implements ReceiptPhotoController {
   }
 
   @override
-  Future<Uint8List?> bytes(String id) async => null;
+  Future<Uint8List?> preview(ReceiptPhoto photo) async {
+    previewed.add(photo.fileId);
+    return photo.fileId == null
+        ? null
+        : base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNIaXADAAJ2ASsO52GHAAAAAElFTkSuQmCC',
+          );
+  }
 
   @override
   Future<void> removeDraft(String id) async {

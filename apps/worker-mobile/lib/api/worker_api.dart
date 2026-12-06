@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
@@ -254,6 +255,14 @@ class WorkerApi {
     ),
   );
 
+  Future<Uint8List> receiptPhotoContent(String fileId, String token) =>
+      _request<Uint8List>(
+        'GET',
+        '/files/${Uri.encodeComponent(fileId)}/content',
+        accessToken: token,
+        binary: true,
+      );
+
   Future<String> uploadReceiptPhoto(
     String warehouseId,
     EvidenceUpload photo,
@@ -343,6 +352,7 @@ class WorkerApi {
     Map<String, Object?>? body,
     Map<String, String>? query,
     http.MultipartRequest? multipart,
+    bool binary = false,
     Exception? Function(int status, String body)? decodeFailure,
   }) async {
     final base = _baseUrl;
@@ -363,7 +373,10 @@ class WorkerApi {
           throw const ApiFailure();
         }
         outgoing.followRedirects = false;
-        outgoing.headers.set(HttpHeaders.acceptHeader, 'application/json');
+        outgoing.headers.set(
+          HttpHeaders.acceptHeader,
+          binary ? 'image/*' : 'application/json',
+        );
         if (accessToken != null) {
           outgoing.headers.set(
             HttpHeaders.authorizationHeader,
@@ -382,6 +395,13 @@ class WorkerApi {
 
         final response = await outgoing.close();
         final status = response.statusCode;
+        if (binary && status >= 200 && status < 300) {
+          final bytes = BytesBuilder(copy: false);
+          await for (final chunk in response) {
+            bytes.add(chunk);
+          }
+          return bytes.takeBytes() as T;
+        }
         final text = await utf8.decoder.bind(response).join();
         if (status < 200 || status >= 300) {
           final failure = decodeFailure?.call(status, text);

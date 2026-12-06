@@ -62,6 +62,17 @@ class ReceiptPhotoController extends ChangeNotifier {
     return _session.receivingScope == scope ? bytes : null;
   }
 
+  Future<Uint8List?> preview(ReceiptPhoto photo) async {
+    final fileId = photo.fileId;
+    if (fileId == null) return bytes(photo.id);
+    final scope = _session.receivingScope;
+    if (scope == null || _session.receivingOwnerScope != photo.ownerScope) {
+      return null;
+    }
+    final jpeg = await _session.receiptPhotoContent(scope, fileId);
+    return _session.receivingScope == scope ? jpeg : null;
+  }
+
   Future<void> capture({
     required ImageSource source,
     required WorkerOrder order,

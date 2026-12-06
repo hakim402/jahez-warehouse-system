@@ -58,105 +58,126 @@ class ReceiptStatusPanel extends StatelessWidget {
     final title = synced || failed
         ? receiptStatus(strings, receipt)
         : strings.localReceiptSaved;
-    return ListView(
-      padding: const EdgeInsets.all(20),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Icon(
-          synced
-              ? Icons.check_circle_outline
-              : failed
-              ? Icons.warning_amber_rounded
-              : Icons.cloud_download_outlined,
-          size: 44,
-          color: synced
-              ? Colors.green.shade800
-              : failed
-              ? Colors.orange.shade900
-              : JahezColors.deep,
-        ),
-        const SizedBox(height: 12),
-        Text(title, style: theme.textTheme.headlineMedium),
-        Text(
-          synced
-              ? strings.receiptStockUpdated
-              : receipt.needsReview
-              ? strings.receiptReviewSyncPrompt
-              : failed
-              ? (receipt.retryable
-                    ? strings.receiptRetryHelp
-                    : strings.receiptOfficeReview)
-              : strings.receiptWaitingForSync,
-        ),
-        if (acknowledgment != null && acknowledgment.findings > 0)
-          Text(strings.receiptOfficeFindings),
-        const SizedBox(height: 12),
-        Text(
-          [
-            receipt.order.supplierFor(locale),
-            ?receipt.order.shippingMark,
-          ].join(' · '),
-        ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.receipt_long_outlined),
-          title: Text(
-            synced ? strings.officialReceiptNumber : strings.temporaryReference,
-          ),
-          subtitle: Text(receipt.reference),
-        ),
-        ReceiptSummary(lines: receipt.delivery),
-        if (photos case final controller?) ...[
-          ListenableBuilder(
-            listenable: controller,
-            builder: (context, _) => FutureBuilder(
-              future: controller.list(operationId: receipt.operationId),
-              builder: (context, snapshot) =>
-                  snapshot.data?.any((photo) => photo.fileId == null) == true
-                  ? Text(strings.photosStillUploading)
-                  : const SizedBox.shrink(),
-            ),
-          ),
-          ReceiptPhotoEvidence(
-            controller: controller,
-            order: receipt.order,
-            operationId: receipt.operationId,
-            kinds: const [ReceiptPhotoKind.receipt],
-          ),
-          for (final line in receipt.delivery.where((line) => line.cartons > 0))
-            ExpansionTile(
-              title: Text(line.orderLine.nameFor(locale) ?? strings.linePhotos),
-              children: [
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              Icon(
+                synced
+                    ? Icons.check_circle_outline
+                    : failed
+                    ? Icons.warning_amber_rounded
+                    : Icons.cloud_download_outlined,
+                size: 44,
+                color: synced
+                    ? Colors.green.shade800
+                    : failed
+                    ? Colors.orange.shade900
+                    : JahezColors.deep,
+              ),
+              const SizedBox(height: 12),
+              Text(title, style: theme.textTheme.headlineMedium),
+              Text(
+                synced
+                    ? strings.receiptStockUpdated
+                    : receipt.needsReview
+                    ? strings.receiptReviewSyncPrompt
+                    : failed
+                    ? (receipt.retryable
+                          ? strings.receiptRetryHelp
+                          : strings.receiptOfficeReview)
+                    : strings.receiptWaitingForSync,
+              ),
+              if (acknowledgment != null && acknowledgment.findings > 0)
+                Text(strings.receiptOfficeFindings),
+              const SizedBox(height: 12),
+              Text(
+                [
+                  receipt.order.supplierFor(locale),
+                  ?receipt.order.shippingMark,
+                ].join(' · '),
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.receipt_long_outlined),
+                title: Text(
+                  synced
+                      ? strings.officialReceiptNumber
+                      : strings.temporaryReference,
+                ),
+                subtitle: Text(receipt.reference),
+              ),
+              ReceiptSummary(lines: receipt.delivery),
+              if (photos case final controller?) ...[
+                ListenableBuilder(
+                  listenable: controller,
+                  builder: (context, _) => FutureBuilder(
+                    future: controller.list(operationId: receipt.operationId),
+                    builder: (context, snapshot) =>
+                        snapshot.data?.any((photo) => photo.fileId == null) ==
+                            true
+                        ? Text(strings.photosStillUploading)
+                        : const SizedBox.shrink(),
+                  ),
+                ),
                 ReceiptPhotoEvidence(
                   controller: controller,
                   order: receipt.order,
                   operationId: receipt.operationId,
-                  orderLineId: line.orderLine.id,
-                  kinds: const [
-                    ReceiptPhotoKind.line,
-                    ReceiptPhotoKind.piece,
-                    ReceiptPhotoKind.damage,
-                  ],
-                  damageNeeded: line.details.damaged,
+                  kinds: const [ReceiptPhotoKind.receipt],
+                  compact: true,
                 ),
+                for (final line in receipt.delivery.where(
+                  (line) => line.cartons > 0,
+                ))
+                  ExpansionTile(
+                    title: Text(
+                      line.orderLine.nameFor(locale) ?? strings.linePhotos,
+                    ),
+                    children: [
+                      ReceiptPhotoEvidence(
+                        controller: controller,
+                        order: receipt.order,
+                        operationId: receipt.operationId,
+                        orderLineId: line.orderLine.id,
+                        kinds: const [
+                          ReceiptPhotoKind.line,
+                          ReceiptPhotoKind.piece,
+                          ReceiptPhotoKind.damage,
+                        ],
+                        damageNeeded: line.details.damaged,
+                      ),
+                    ],
+                  ),
               ],
-            ),
-        ],
-        const SizedBox(height: 16),
-        if (sync case final controller?) ...[
-          if (receipt.needsReview)
-            FilledButton(
-              onPressed: controller.busy
-                  ? null
-                  : () => _approve(context, controller, receipt),
-              child: Text(strings.receiptReviewSyncAction),
-            )
-          else if (failed && receipt.retryable)
-            FilledButton(
-              onPressed: controller.busy ? null : () => controller.sync(),
-              child: Text(strings.retrySync),
-            ),
-        ],
-        OutlinedButton(onPressed: onDone, child: Text(strings.backToReceiving)),
+              const SizedBox(height: 16),
+              if (sync case final controller?) ...[
+                if (receipt.needsReview)
+                  FilledButton(
+                    onPressed: controller.busy
+                        ? null
+                        : () => _approve(context, controller, receipt),
+                    child: Text(strings.receiptReviewSyncAction),
+                  )
+                else if (failed && receipt.retryable)
+                  FilledButton(
+                    onPressed: controller.busy ? null : () => controller.sync(),
+                    child: Text(strings.retrySync),
+                  ),
+              ],
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+          child: OutlinedButton(
+            onPressed: onDone,
+            child: Text(strings.backToReceiving),
+          ),
+        ),
       ],
     );
   }

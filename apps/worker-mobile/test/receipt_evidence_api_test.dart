@@ -7,6 +7,22 @@ import 'package:worker_mobile/api/receipt_evidence.dart';
 import 'package:worker_mobile/api/worker_api.dart';
 
 void main() {
+  test('downloads synced evidence as authenticated binary content', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final jpeg = [255, 216, 255, 217];
+    server.listen((request) async {
+      expect(request.uri.path, '/api/v1/files/file-1/content');
+      expect(request.headers.value('authorization'), 'Bearer test-token');
+      request.response.headers.contentType = ContentType('image', 'jpeg');
+      request.response.add(jpeg);
+      await request.response.close();
+    });
+    final api = WorkerApi(Uri.parse('http://127.0.0.1:${server.port}/api/v1'));
+    addTearDown(api.close);
+    expect(await api.receiptPhotoContent('file-1', 'test-token'), jpeg);
+  });
+
   test(
     'photo retry sends the same attachment and JPEG and checks the acknowledgment',
     () async {

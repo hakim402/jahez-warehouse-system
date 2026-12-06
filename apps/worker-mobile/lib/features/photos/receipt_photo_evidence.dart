@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../../api/receipt_evidence.dart';
@@ -91,7 +93,7 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
                     ),
                   ),
                 for (final photo in photos)
-                  _draftPhoto(photo, Icons.delete_outline),
+                  _galleryPhoto(photo, Icons.delete_outline),
                 if (_busy || (!snapshot.hasData && !snapshot.hasError))
                   const LinearProgressIndicator(),
                 OutlinedButton.icon(
@@ -131,7 +133,7 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
                           for (final photo in photos)
                             SizedBox(
                               width: width,
-                              child: _draftPhoto(photo, Icons.close),
+                              child: _galleryPhoto(photo, Icons.close),
                             ),
                         ],
                       );
@@ -253,7 +255,7 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
     );
   }
 
-  Widget _draftPhoto(ReceiptPhoto photo, IconData icon) {
+  Widget _galleryPhoto(ReceiptPhoto photo, IconData icon) {
     final strings = WorkerStrings.of(context);
     return AspectRatio(
       aspectRatio: 1.4,
@@ -266,19 +268,20 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
               color: JahezColors.lavender,
               child: _photoImage(photo, large: true),
             ),
-            PositionedDirectional(
-              top: 8,
-              end: 8,
-              child: IconButton.filled(
-                tooltip: strings.removePhoto,
-                style: IconButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: JahezColors.ink,
+            if (widget.operationId == null)
+              PositionedDirectional(
+                top: 8,
+                end: 8,
+                child: IconButton.filled(
+                  tooltip: strings.removePhoto,
+                  style: IconButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: JahezColors.ink,
+                  ),
+                  onPressed: _busy ? null : () => _remove(photo.id),
+                  icon: Icon(icon),
                 ),
-                onPressed: _busy ? null : () => _remove(photo.id),
-                icon: Icon(icon),
               ),
-            ),
           ],
         ),
       ),
@@ -308,30 +311,11 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
   }
 
   Widget _photoImage(ReceiptPhoto photo, {bool large = false}) {
-    if (photo.fileId != null) return const Icon(Icons.check_circle_outline);
-    final strings = WorkerStrings.of(context);
-    return FutureBuilder(
-      future: widget.controller.bytes(photo.id),
-      builder: (context, snapshot) {
-        final bytes = snapshot.data;
-        if (bytes == null) return const Icon(Icons.image_outlined);
-        return InkWell(
-          onTap: () => showDialog<void>(
-            context: context,
-            builder: (context) => Dialog(
-              child: InteractiveViewer(
-                child: Image.memory(bytes, semanticLabel: strings.photoPreview),
-              ),
-            ),
-          ),
-          child: Image.memory(
-            bytes,
-            fit: BoxFit.cover,
-            cacheWidth: large ? 1024 : 210,
-            semanticLabel: strings.photoPreview,
-          ),
-        );
-      },
+    return _PhotoPreview(
+      key: ValueKey((widget.controller, photo.id, photo.fileId)),
+      controller: widget.controller,
+      photo: photo,
+      large: large,
     );
   }
 
@@ -366,6 +350,70 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(WorkerStrings.of(context).photoUnavailable)),
+    );
+  }
+}
+
+class _PhotoPreview extends StatefulWidget {
+  const _PhotoPreview({
+    super.key,
+    required this.controller,
+    required this.photo,
+    required this.large,
+  });
+  final ReceiptPhotoController controller;
+  final ReceiptPhoto photo;
+  final bool large;
+
+  @override
+  State<_PhotoPreview> createState() => _PhotoPreviewState();
+}
+
+class _PhotoPreviewState extends State<_PhotoPreview> {
+  late Future<Uint8List?> _bytes = widget.controller.preview(widget.photo);
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = WorkerStrings.of(context);
+    return FutureBuilder(
+      future: _bytes,
+      builder: (context, snapshot) {
+        final bytes = snapshot.data;
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator.adaptive());
+        }
+        if (bytes == null) {
+          return Center(
+            child: IconButton(
+              tooltip: strings.photoUnavailable,
+              icon: const Icon(Icons.refresh),
+              onPressed: () => setState(
+                () => _bytes = widget.controller.preview(widget.photo),
+              ),
+            ),
+          );
+        }
+        return InkWell(
+          onTap: () => showDialog<void>(
+            context: context,
+            builder: (context) => Dialog(
+              child: InteractiveViewer(
+                child: Image.memory(bytes, semanticLabel: strings.photoPreview),
+              ),
+            ),
+          ),
+          child: Image.memory(
+            bytes,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => Tooltip(
+              message: strings.photoUnavailable,
+              child: const Icon(Icons.broken_image_outlined),
+            ),
+            cacheWidth: widget.large ? 720 : 210,
+            semanticLabel: strings.photoPreview,
+          ),
+        );
+      },
     );
   }
 }

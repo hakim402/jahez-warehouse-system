@@ -303,6 +303,13 @@ class SessionController extends ChangeNotifier {
         revokeWarehouse: false,
       );
 
+  Future<Uint8List> receiptPhotoContent(String scope, String fileId) =>
+      _warehouseRequest(
+        scope,
+        (token) => _api.receiptPhotoContent(fileId, token),
+        revokeWarehouse: false,
+      );
+
   Future<String> uploadReceiptPhoto(String scope, EvidenceUpload photo) =>
       _warehouseRequest(
         scope,
