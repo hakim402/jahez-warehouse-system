@@ -1,0 +1,381 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:worker_mobile/api/receipt_sync.dart';
+import 'package:worker_mobile/app/worker_theme.dart';
+import 'package:worker_mobile/features/delivery_notes/delivery_note_controller.dart';
+import 'package:worker_mobile/features/delivery_notes/delivery_note_screen.dart';
+import 'package:worker_mobile/features/photos/receipt_photo_controller.dart';
+import 'package:worker_mobile/features/receiving/receiving_repository.dart';
+import 'package:worker_mobile/features/receiving/screens/receipt_sync_screen.dart';
+import 'package:worker_mobile/l10n/generated/worker_strings.dart';
+import 'package:worker_mobile/offline/receipt_sync_controller.dart';
+import 'package:worker_mobile/offline/receiving_receipt.dart';
+import 'package:worker_mobile/offline/worker_database.dart';
+
+import 'fixtures/receiving_order.dart';
+
+void main() {
+  Future<void> showScreen(
+    WidgetTester tester,
+    _Sync sync, {
+    _Photos? photos,
+    _Notes? notes,
+    Locale locale = const Locale('en'),
+    Size size = const Size(402, 1000),
+    double textScale = 1,
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(sync.dispose);
+    if (photos != null) addTearDown(photos.dispose);
+    if (notes != null) addTearDown(notes.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: locale,
+        theme: workerTheme(locale),
+        localizationsDelegates: WorkerStrings.localizationsDelegates,
+        supportedLocales: WorkerStrings.supportedLocales,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
+        home: ReceiptSyncScreen(
+          sync: sync,
+          receiving: _Receiving(),
+          photos: photos,
+          notes: notes,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tapVisible(WidgetTester tester, Finder finder) async {
+    await tester.ensureVisible(finder);
+    await tester.tap(finder);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('keeps receipt, photo and delivery-note retries independent', (
+    tester,
+  ) async {
+    final sync = _Sync();
+    final photos = _Photos();
+    final notes = _Notes();
+    await showScreen(tester, sync, photos: photos, notes: notes);
+    expect(find.text('Sync & uploads'), findsOneWidget);
+    expect(find.textContaining('Last checked at'), findsOneWidget);
+    expect(find.text('Pending'), findsOneWidget);
+    expect(find.text('Synced'), findsOneWidget);
+    expect(find.text('TEST-MARK'), findsOneWidget);
+    expect(find.text('RCPT-000006'), findsOneWidget);
+    expect(find.text('Waiting for receipt'), findsOneWidget);
+    expect(find.text('Upload failed'), findsOneWidget);
+
+    await tapVisible(tester, find.widgetWithText(FilledButton, 'Sync now'));
+    expect(sync.calls, 1);
+    expect(sync.refreshRequested, isTrue);
+    expect(photos.retries, 0);
+    expect(notes.retries, 0);
+    await tapVisible(
+      tester,
+      find.widgetWithText(OutlinedButton, 'Retry photos'),
+    );
+    expect(photos.retries, 1);
+    expect(sync.calls, 1);
+    expect(notes.retries, 0);
+    await tapVisible(tester, find.widgetWithText(TextButton, 'Retry'));
+    expect(notes.retries, 1);
+    expect(find.byType(DeliveryNoteScreen), findsNothing);
+    expect(photos.retries, 1);
+    expect(sync.calls, 1);
+
+    await tapVisible(tester, find.text('Note 7d2a9c10'));
+    expect(find.byType(DeliveryNoteScreen), findsOneWidget);
+    expect(find.text('Waiting to upload'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Sync & uploads'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('opens receipt details and distinguishes review from failure', (
+    tester,
+  ) async {
+    final sync = _Sync()
+      ..entries.addAll([
+        _receipt('review', review: true),
+        _receipt('failed', failed: true),
+      ]);
+    await showScreen(tester, sync);
+    expect(find.text('Review'), findsOneWidget);
+    expect(find.text('Failed'), findsOneWidget);
+    await tapVisible(tester, find.text('RCPT-000006'));
+    expect(find.text('Receipt synced'), findsOneWidget);
+    expect(find.text('Stock updated.'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Sync & uploads'), findsOneWidget);
+    expect(sync.calls, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'shows empty and storage-error states without losing sync action',
+    (tester) async {
+      final sync = _Sync()..entries.clear();
+      final photos = _Photos()..entries.clear();
+      final notes = _Notes()..entries.clear();
+      await showScreen(tester, sync, photos: photos, notes: notes);
+      expect(find.text('Confirmed receipts will appear here.'), findsOneWidget);
+      expect(find.text('Photos'), findsNothing);
+      expect(find.text('Delivery notes'), findsNothing);
+      sync.failRead = true;
+      sync.refresh();
+      await tester.pumpAndSettle();
+      final strings = WorkerStrings.of(
+        tester.element(find.byType(ReceiptSyncScreen)),
+      );
+      expect(find.text(strings.draftStorageError), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Sync now'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'disables receipt sync and photo retry during their active work',
+    (tester) async {
+      final sync = _Sync();
+      final photos = _Photos();
+      await showScreen(tester, sync, photos: photos);
+      sync.isBusy = true;
+      sync.refresh();
+      photos.activeUpload = 'waiting';
+      photos.refresh();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Sync now'))
+            .onPressed,
+        isNull,
+      );
+      await tester.ensureVisible(find.text('Retry photos'));
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.widgetWithText(OutlinedButton, 'Retry photos'),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(find.text('Uploading'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('does not retry photos rejected for office review', (
+    tester,
+  ) async {
+    final photos = _Photos()
+      ..entries = [
+        ReceiptPhoto(
+          id: 'rejected',
+          ownerScope: 'worker',
+          operationId: 'operation',
+          kind: 'damage',
+          capturedAt: DateTime.utc(2026),
+          failureStatus: 403,
+          retryable: false,
+        ),
+      ];
+    await showScreen(tester, _Sync(), photos: photos);
+    expect(find.text('Upload needs review'), findsOneWidget);
+    expect(find.text('Retry photos'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final language in ['en', 'ar', 'zh']) {
+    testWidgets('supports narrow $language layout with enlarged text', (
+      tester,
+    ) async {
+      final sync = _Sync()..entries.add(_receipt('review', review: true));
+      await showScreen(
+        tester,
+        sync,
+        photos: _Photos(),
+        notes: _Notes(),
+        locale: Locale(language),
+        size: const Size(320, 740),
+        textScale: 1.5,
+      );
+      final strings = WorkerStrings.of(
+        tester.element(find.byType(ReceiptSyncScreen)),
+      );
+      await tester.scrollUntilVisible(
+        find.text(strings.deliveryNoteReference('7d2a9c10')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(
+        Directionality.of(tester.element(find.byType(ReceiptSyncScreen))),
+        language == 'ar' ? TextDirection.rtl : TextDirection.ltr,
+      );
+    });
+  }
+
+  testWidgets('keeps tablet content constrained and scrollable', (
+    tester,
+  ) async {
+    await showScreen(
+      tester,
+      _Sync(),
+      photos: _Photos(),
+      notes: _Notes(),
+      size: const Size(820, 1180),
+    );
+    expect(tester.getSize(find.byType(ListView).first).width, 620);
+    expect(find.text('Delivery notes'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}
+
+LocalReceipt _receipt(
+  String id, {
+  bool synced = false,
+  bool review = false,
+  bool failed = false,
+}) {
+  final order = fixtureOrder();
+  final lines = [
+    {'orderLineId': 'line-one', 'cartons': 4, 'condition': 'ok'},
+  ];
+  return LocalReceipt(
+    order,
+    {'clientOperationId': id, 'lines': lines},
+    needsReview: review,
+    failureStatus: failed ? 409 : null,
+    retryable: !failed,
+    acknowledgment: synced
+        ? ReceiptAcknowledgment.fromJson({
+            'id': 'receipt-id',
+            'receiptNo': 'RCPT-000006',
+            'orderId': order.id,
+            'warehouseId': 'yiwu',
+            'orderStatus': 'received',
+            'findings': [],
+            'lines': lines,
+          })
+        : null,
+  );
+}
+
+class _Sync extends ChangeNotifier implements ReceiptSyncController {
+  final entries = [_receipt('pending'), _receipt('synced', synced: true)];
+  var calls = 0;
+  var refreshRequested = false;
+  var failRead = false;
+  var isBusy = false;
+
+  void refresh() => notifyListeners();
+
+  @override
+  bool get busy => isBusy;
+
+  @override
+  Future<List<LocalReceipt>> history() async {
+    if (failRead) throw StateError('Synthetic storage failure');
+    return List.of(entries);
+  }
+
+  @override
+  Future<DateTime?> lastChecked() async => DateTime(2026, 12, 7, 9, 41);
+
+  @override
+  Future<bool> sync({bool refreshQueue = false}) async {
+    calls++;
+    refreshRequested = refreshQueue;
+    return true;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Photos extends ChangeNotifier implements ReceiptPhotoController {
+  var retries = 0;
+  String? activeUpload;
+  var entries = [
+    ReceiptPhoto(
+      id: 'waiting',
+      ownerScope: 'worker',
+      operationId: 'operation',
+      kind: 'line',
+      capturedAt: DateTime.utc(2026),
+      retryable: true,
+    ),
+    ReceiptPhoto(
+      id: 'failed',
+      ownerScope: 'worker',
+      operationId: 'operation',
+      kind: 'damage',
+      capturedAt: DateTime.utc(2026),
+      entityId: 'receipt-line',
+      failureStatus: 503,
+      retryable: true,
+    ),
+  ];
+
+  void refresh() => notifyListeners();
+
+  @override
+  String? get uploadingId => activeUpload;
+
+  @override
+  Future<List<ReceiptPhoto>> list({
+    String? operationId,
+    String? orderId,
+  }) async => operationId == null ? entries : [];
+
+  @override
+  void kick() => retries++;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Notes extends ChangeNotifier implements DeliveryNoteController {
+  var retries = 0;
+  final entries = [
+    DeliveryNote(
+      id: '7d2a9c10-note',
+      ownerScope: 'worker',
+      capturedAt: DateTime.utc(2026),
+      retryable: true,
+    ),
+  ];
+
+  @override
+  String? get uploadingId => null;
+
+  @override
+  Future<List<DeliveryNote>> list() async => entries;
+
+  @override
+  void retry() => retries++;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Receiving implements ReceivingRepository {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}

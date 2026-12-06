@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app/worker_theme.dart';
 import '../../l10n/generated/worker_strings.dart';
 import '../../offline/worker_database.dart';
+import '../../shared/widgets/sync_upload_section.dart';
 import 'delivery_note_controller.dart';
 
 class DeliveryNoteUploads extends StatelessWidget {
@@ -54,21 +55,9 @@ class DeliveryNoteUploads extends StatelessWidget {
             );
           }
           if (notes.isEmpty) return const SizedBox.shrink();
-          return Card(
-            color: JahezColors.lavender,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.description_outlined),
-                  title: Text(
-                    strings.deliveryNotes,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ),
-                for (final note in notes) _row(strings, note),
-              ],
-            ),
+          return SyncUploadSection(
+            title: strings.deliveryNotes,
+            children: [for (final note in notes) _row(strings, note)],
           );
         },
       ),
@@ -87,20 +76,42 @@ class DeliveryNoteUploads extends StatelessWidget {
         : note.failureStatus != null
         ? strings.photoFailed
         : strings.photoWaitingUpload;
+    if (noteId == null) {
+      return SyncUploadRow(
+        icon: Icons.description_outlined,
+        title: strings.deliveryNoteReference(note.id.split('-').first),
+        subtitle:
+            !uploaded &&
+                !uploading &&
+                note.failureStatus != null &&
+                note.retryable
+            ? strings.syncUploadFailed
+            : status,
+        peachIcon: true,
+        warning:
+            !uploaded &&
+            !uploading &&
+            (!note.retryable || note.failureStatus != null),
+        onTap: onOpen == null ? null : () => onOpen!(note.id),
+        trailing: !uploaded && !uploading && note.retryable
+            ? TextButton(
+                onPressed: controller.retry,
+                child: Text(strings.syncRetryUpload),
+              )
+            : onOpen != null
+            ? const Icon(Icons.chevron_right, color: JahezColors.deep, size: 22)
+            : const SizedBox.shrink(),
+      );
+    }
     return ListTile(
       onTap: onOpen == null ? null : () => onOpen!(note.id),
       leading: Icon(
         uploaded ? Icons.check_circle_outline : Icons.description_outlined,
       ),
-      title: Text(
-        noteId == null
-            ? strings.deliveryNoteReference(note.id.split('-').first)
-            : status,
-      ),
+      title: Text(status),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (noteId == null) Text(status),
           if (note.fileId case final file?)
             SelectableText(strings.deliveryNoteFileReference(file)),
         ],
