@@ -134,6 +134,7 @@
   "arrivedCartons": "Arrived",
   "missingCartons": "Still missing",
   "extraCartons": "Extra",
+  "receiptItems": "Items",
   "editItems": "Edit items",
   "confirmReceipt": "Confirm receipt",
   "noCartonsToConfirm": "Enter at least one received carton before confirming.",

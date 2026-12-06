@@ -154,7 +154,7 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
     return Scaffold(
       appBar: ReceivingAppBar(
         step: _reviewing || _confirmed != null ? 3 : 2,
-        centerTitle: !_reviewing && _confirmed == null,
+        centerTitle: _confirmed == null,
       ),
       body: SafeArea(child: content),
     );
@@ -373,7 +373,7 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
         children: [
           if (widget.embedded) ...[
             const Align(
-              alignment: AlignmentDirectional.centerStart,
+              alignment: Alignment.center,
               child: ReceivingStep(step: 3),
             ),
             const SizedBox(height: 8),
@@ -387,6 +387,11 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
           const SizedBox(height: 20),
           ReceiptSummary(
             lines: lines,
+            itemPhoto: (line) => ReceiptItemPhoto(
+              line: line.orderLine,
+              orderId: widget.order.id,
+              photos: widget.photos,
+            ),
             afterTotals: switch (widget.photos) {
               final photos? => _reviewPhotos(context, photos, lines),
               null => null,

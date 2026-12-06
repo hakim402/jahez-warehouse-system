@@ -119,6 +119,7 @@
   "arrivedCartons": "已到货",
   "missingCartons": "仍缺少",
   "extraCartons": "超收",
+  "receiptItems": "商品",
   "editItems": "修改货物",
   "confirmReceipt": "确认收货",
   "noCartonsToConfirm": "确认前请至少录入一箱到货。",

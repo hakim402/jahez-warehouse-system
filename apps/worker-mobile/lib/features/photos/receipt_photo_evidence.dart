@@ -91,34 +91,7 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
                     ),
                   ),
                 for (final photo in photos)
-                  AspectRatio(
-                    aspectRatio: 1.4,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          ColoredBox(
-                            color: JahezColors.lavender,
-                            child: _photoImage(photo, large: true),
-                          ),
-                          PositionedDirectional(
-                            top: 8,
-                            end: 8,
-                            child: IconButton.filled(
-                              tooltip: strings.removePhoto,
-                              style: IconButton.styleFrom(
-                                backgroundColor: Colors.white,
-                                foregroundColor: JahezColors.ink,
-                              ),
-                              onPressed: _busy ? null : () => _remove(photo.id),
-                              icon: const Icon(Icons.delete_outline),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+                  _draftPhoto(photo, Icons.delete_outline),
                 if (_busy || (!snapshot.hasData && !snapshot.hasError))
                   const LinearProgressIndicator(),
                 OutlinedButton.icon(
@@ -130,6 +103,50 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
                       : () => _capture(ReceiptPhotoKind.damage),
                   icon: const Icon(Icons.photo_camera_outlined),
                   label: Text(strings.addDamagePhoto),
+                ),
+              ],
+            );
+          }
+          if (widget.compact &&
+              widget.kinds.contains(ReceiptPhotoKind.receipt)) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
+              children: [
+                Text(
+                  strings.receiptPhotos,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                if (snapshot.hasError) Text(strings.photoUnavailable),
+                if (photos.isNotEmpty)
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final width = constraints.maxWidth < 240
+                          ? constraints.maxWidth
+                          : (constraints.maxWidth - 8) / 2;
+                      return Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final photo in photos)
+                            SizedBox(
+                              width: width,
+                              child: _draftPhoto(photo, Icons.close),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
+                if (_busy) const LinearProgressIndicator(),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: JahezColors.lavender,
+                  ),
+                  onPressed: _busy
+                      ? null
+                      : () => _capture(ReceiptPhotoKind.receipt),
+                  icon: const Icon(Icons.photo_camera_outlined),
+                  label: Text(strings.addReceiptPhoto),
                 ),
               ],
             );
@@ -186,21 +203,6 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
   }
 
   Widget _compactActions(BuildContext context, WorkerStrings strings) {
-    if (widget.kinds.contains(ReceiptPhotoKind.receipt)) {
-      return TextButton.icon(
-        onPressed: _busy ? null : () => _capture(ReceiptPhotoKind.receipt),
-        style: TextButton.styleFrom(
-          alignment: AlignmentDirectional.centerStart,
-          backgroundColor: JahezColors.lavender,
-          minimumSize: const Size(0, 52),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-        icon: const Icon(Icons.photo_camera_outlined),
-        label: Text(strings.addReceiptPhoto),
-      );
-    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
@@ -248,6 +250,38 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _draftPhoto(ReceiptPhoto photo, IconData icon) {
+    final strings = WorkerStrings.of(context);
+    return AspectRatio(
+      aspectRatio: 1.4,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            ColoredBox(
+              color: JahezColors.lavender,
+              child: _photoImage(photo, large: true),
+            ),
+            PositionedDirectional(
+              top: 8,
+              end: 8,
+              child: IconButton.filled(
+                tooltip: strings.removePhoto,
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: JahezColors.ink,
+                ),
+                onPressed: _busy ? null : () => _remove(photo.id),
+                icon: Icon(icon),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
