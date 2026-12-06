@@ -7,6 +7,7 @@ import '../../api/worker_api.dart';
 import '../../app/worker_theme.dart';
 import '../../l10n/generated/worker_strings.dart';
 import '../../shared/widgets/carton_quantity_dialog.dart';
+import 'dispatch_quantity_card.dart';
 import 'dispatch_repository.dart';
 
 class DispatchScreen extends StatefulWidget {
@@ -261,47 +262,83 @@ class _DispatchScreenState extends State<DispatchScreen> {
       );
     }
     final language = Localizations.localeOf(context).languageCode;
+    final selecting = _stage == _Stage.select;
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
+      resizeToAvoidBottomInset: false,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        foregroundColor: JahezColors.deep,
+        scrolledUnderElevation: 0,
+        centerTitle: selecting,
+        title: selecting
+            ? Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: JahezColors.lavender,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  strings.dispatchStage(1),
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: JahezColors.deep,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              )
+            : Text(title),
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 620),
-            child: ListView(
-              key: ValueKey(_stage),
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (_stage == _Stage.select || _stage == _Stage.review) ...[
-                  LinearProgressIndicator(
-                    value: _stage == _Stage.select ? .5 : 1,
+                Expanded(
+                  child: ListView(
+                    key: ValueKey(_stage),
+                    padding: const EdgeInsets.fromLTRB(18, 4, 18, 12),
+                    children: [
+                      if (selecting) _selectionHeader(),
+                      if (_stage == _Stage.review) ...[
+                        const LinearProgressIndicator(value: 1),
+                        const SizedBox(height: 8),
+                        Text(strings.dispatchStage(2)),
+                        const SizedBox(height: 16),
+                      ],
+                      if (_error)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Text(
+                            _locked
+                                ? strings.dispatchRetryHelp
+                                : strings.unexpectedResponse,
+                          ),
+                        ),
+                      if (_offline && selecting)
+                        Text(
+                          _hasCache
+                              ? strings.cachedStock
+                              : strings.serviceUnavailable,
+                        ),
+                      if (_needsRefresh || (_offline && selecting))
+                        TextButton(
+                          onPressed: _submitting ? null : _refresh,
+                          child: Text(strings.retry),
+                        ),
+                      ...switch (_stage) {
+                        _Stage.select => _selection(),
+                        _Stage.review => _review(language),
+                        _Stage.shortage => _shortages(language),
+                        _Stage.packing => _packingList(language),
+                      },
+                    ],
                   ),
-                  const SizedBox(height: 8),
-                  Text(strings.dispatchStage(_stage == _Stage.select ? 1 : 2)),
-                  const SizedBox(height: 16),
-                ],
-                if (_error)
-                  Text(
-                    _locked
-                        ? strings.dispatchRetryHelp
-                        : strings.unexpectedResponse,
-                  ),
-                if (_offline && _stage == _Stage.select)
-                  Text(
-                    _hasCache
-                        ? strings.cachedStock
-                        : strings.serviceUnavailable,
-                  ),
-                if (_needsRefresh || (_offline && _stage == _Stage.select))
-                  TextButton(
-                    onPressed: _submitting ? null : _refresh,
-                    child: Text(strings.retry),
-                  ),
-                ...switch (_stage) {
-                  _Stage.select => _selection(language),
-                  _Stage.review => _review(language),
-                  _Stage.shortage => _shortages(language),
-                  _Stage.packing => _packingList(language),
-                },
+                ),
+                if (selecting && _customer != null) _selectionActions(),
               ],
             ),
           ),
@@ -310,105 +347,206 @@ class _DispatchScreenState extends State<DispatchScreen> {
     );
   }
 
-  List<Widget> _selection(String language) {
+  Widget _selectionHeader() {
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 20),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(_strings.dispatch, style: text.headlineMedium),
+                const SizedBox(height: 4),
+                Text(
+                  _strings.dispatchFromStock,
+                  style: text.bodyLarge?.copyWith(color: JahezColors.muted),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: Image.asset(
+              'assets/brand/home-dispatch.png',
+              width: 90,
+              height: 72,
+              fit: BoxFit.cover,
+              excludeFromSemantics: true,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _selection() {
     final customers = _customers;
     final strings = _strings;
+    final text = Theme.of(context).textTheme;
+    final groups = _groups;
     return [
       if (customers.isEmpty && _hasCache) Text(strings.noDispatchStock),
-      if (customers.isNotEmpty)
-        InputDecorator(
-          decoration: InputDecoration(labelText: strings.customerMark),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              value: _customer,
-              isExpanded: true,
-              hint: Text(strings.selectCustomerMark),
-              items: [
-                for (final customer in customers.entries)
-                  DropdownMenuItem(
-                    value: customer.key,
-                    child: Text(
-                      customer.value,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+      if (customers.isNotEmpty) ...[
+        Text(strings.customerMark, style: text.bodyMedium),
+        const SizedBox(height: 6),
+        Semantics(
+          label: strings.customerMark,
+          child: InputDecorator(
+            decoration: InputDecoration(
+              fillColor: JahezColors.lavender,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+              prefixIcon: Padding(
+                padding: const EdgeInsets.all(8),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(8),
                   ),
-              ],
-              onChanged: _submitting ? null : _selectCustomer,
+                  child: const Icon(
+                    Icons.sell_outlined,
+                    color: JahezColors.deep,
+                  ),
+                ),
+              ),
+            ),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                value: _customer,
+                isExpanded: true,
+                itemHeight: null,
+                style: text.titleMedium,
+                icon: const Icon(
+                  Icons.keyboard_arrow_down,
+                  color: JahezColors.deep,
+                ),
+                hint: Text(strings.selectCustomerMark),
+                items: [
+                  for (final customer in customers.entries)
+                    DropdownMenuItem(
+                      value: customer.key,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Text(customer.value),
+                      ),
+                    ),
+                ],
+                onChanged: _submitting ? null : _selectCustomer,
+              ),
             ),
           ),
         ),
+      ],
       if (_customer != null) ...[
-        const SizedBox(height: 16),
-        Text(
-          strings.selectDispatchCartons,
-          style: Theme.of(context).textTheme.titleMedium,
+        const SizedBox(height: 24),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                strings.dispatchAvailableStock,
+                style: text.titleMedium,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                strings.dispatchItemCount(groups.length),
+                textAlign: TextAlign.end,
+                style: text.bodyMedium?.copyWith(color: JahezColors.muted),
+              ),
+            ),
+          ],
         ),
-        for (final row in _groups.values) _quantityCard(row, language),
         const SizedBox(height: 12),
-        Text(strings.dispatchSelected(_total)),
-        const SizedBox(height: 16),
-        OutlinedButton(
-          onPressed: _submitting ? null : () => _save(review: false),
-          child: Text(strings.saveDraftAction),
-        ),
-        FilledButton(
-          onPressed: !_valid || _submitting ? null : () => _save(review: true),
-          child: Text(strings.reviewDispatch),
-        ),
+        for (final row in groups.values) _quantityCard(row),
       ],
     ];
   }
 
-  Widget _quantityCard(WorkerStock row, String language) {
-    final strings = _strings;
+  Widget _quantityCard(WorkerStock row) {
     final selected = _selected[row.group]?.cartons ?? 0;
     final available = _available(row);
-    return Card(
-      color: JahezColors.lavender,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              row.nameFor(language) ?? strings.stockItem,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            if (row.supplierAndBrand case final details?) Text(details),
-            Text(strings.dispatchAvailable(available)),
-            Row(
-              children: [
-                IconButton.filledTonal(
-                  tooltip: strings.decreaseCartons,
-                  icon: const Icon(Icons.remove),
-                  onPressed: selected == 0 || _submitting
-                      ? null
-                      : () => _setCartons(row, selected - 1),
+    return DispatchQuantityCard(
+      key: ValueKey(row.group),
+      stock: row,
+      cartons: selected,
+      available: available,
+      onDecrease: selected == 0 || _submitting
+          ? null
+          : () => _setCartons(row, selected - 1),
+      onEdit: _submitting || (selected == 0 && available == 0)
+          ? null
+          : () => _editQuantity(row, selected, available),
+      onIncrease: selected >= available || _submitting
+          ? null
+          : () => _setCartons(row, selected + 1),
+    );
+  }
+
+  Widget _selectionActions() {
+    final strings = _strings;
+    final text = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 4),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: JahezColors.border)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  strings.dispatchTotalSelected,
+                  style: text.bodyMedium,
                 ),
-                const SizedBox(width: 8),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  strings.dispatchCartons(_total),
+                  textAlign: TextAlign.end,
+                  style: text.titleLarge?.copyWith(color: JahezColors.deep),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (_submitting) const LinearProgressIndicator(),
+          FilledButton(
+            onPressed: !_valid || _submitting
+                ? null
+                : () => _save(review: true),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 56),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+            child: Row(
+              children: [
+                const SizedBox(width: 24),
                 Expanded(
-                  child: OutlinedButton(
-                    onPressed: _submitting || (selected == 0 && available == 0)
-                        ? null
-                        : () => _editQuantity(row, selected, available),
-                    child: Semantics(
-                      label: strings.editCartons,
-                      child: Text(workerNumber(context, selected)),
-                    ),
+                  child: Text(
+                    strings.reviewDispatch,
+                    textAlign: TextAlign.center,
                   ),
                 ),
-                const SizedBox(width: 8),
-                IconButton.filledTonal(
-                  tooltip: strings.increaseCartons,
-                  icon: const Icon(Icons.add),
-                  onPressed: selected >= available || _submitting
-                      ? null
-                      : () => _setCartons(row, selected + 1),
-                ),
+                const Icon(Icons.arrow_forward),
               ],
             ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 4),
+          TextButton.icon(
+            onPressed: _submitting ? null : () => _save(review: false),
+            icon: const Icon(Icons.save_outlined, size: 20),
+            label: Text(strings.saveDraftAction),
+          ),
+        ],
       ),
     );
   }
