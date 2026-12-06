@@ -120,25 +120,7 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 if (snapshot.hasError) Text(strings.photoUnavailable),
-                if (photos.isNotEmpty)
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final width = constraints.maxWidth < 240
-                          ? constraints.maxWidth
-                          : (constraints.maxWidth - 8) / 2;
-                      return Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final photo in photos)
-                            SizedBox(
-                              width: width,
-                              child: _galleryPhoto(photo, Icons.close),
-                            ),
-                        ],
-                      );
-                    },
-                  ),
+                if (photos.isNotEmpty) _gallery(photos),
                 if (_busy) const LinearProgressIndicator(),
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
@@ -151,6 +133,26 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
                   label: Text(strings.addReceiptPhoto),
                 ),
               ],
+            );
+          }
+          if (widget.operationId != null && widget.orderLineId != null) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Divider(height: 1),
+                  for (final kind in widget.kinds)
+                    _itemPhotoSection(
+                      strings,
+                      kind,
+                      photos.where((photo) => photo.kind == kind.name).toList(),
+                      snapshot.hasData,
+                    ),
+                  if (snapshot.hasError) Text(strings.photoUnavailable),
+                  if (_busy) const LinearProgressIndicator(),
+                ],
+              ),
             );
           }
           final content = Column(
@@ -203,6 +205,82 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
       ),
     );
   }
+
+  Widget _itemPhotoSection(
+    WorkerStrings strings,
+    ReceiptPhotoKind kind,
+    List<ReceiptPhoto> photos,
+    bool loaded,
+  ) {
+    final damage = kind == ReceiptPhotoKind.damage;
+    final icon = switch (kind) {
+      ReceiptPhotoKind.line => Icons.inventory_2_outlined,
+      ReceiptPhotoKind.piece => Icons.category_outlined,
+      ReceiptPhotoKind.damage => Icons.warning_amber_rounded,
+      ReceiptPhotoKind.receipt => Icons.receipt_long_outlined,
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          minTileHeight: 48,
+          leading: Container(
+            width: 32,
+            height: 32,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: damage ? const Color(0xffffeddf) : JahezColors.lavender,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(
+              icon,
+              size: 19,
+              color: damage ? const Color(0xff995400) : JahezColors.deep,
+            ),
+          ),
+          title: Text(
+            photoKindLabel(strings, kind.name),
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          subtitle: damage && widget.damageNeeded && loaded && photos.isEmpty
+              ? Text(strings.damagePhotoMissing)
+              : null,
+          trailing: Tooltip(
+            message: _addLabel(strings, kind),
+            child: const Icon(
+              Icons.add_a_photo_outlined,
+              size: 21,
+              color: JahezColors.deep,
+            ),
+          ),
+          enabled: !_busy,
+          onTap: _busy ? null : () => _capture(kind),
+        ),
+        if (photos.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _gallery(photos),
+          ),
+      ],
+    );
+  }
+
+  Widget _gallery(List<ReceiptPhoto> photos) => LayoutBuilder(
+    builder: (context, constraints) {
+      final width = constraints.maxWidth < 240
+          ? constraints.maxWidth
+          : (constraints.maxWidth - 8) / 2;
+      return Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final photo in photos)
+            SizedBox(width: width, child: _galleryPhoto(photo, Icons.close)),
+        ],
+      );
+    },
+  );
 
   Widget _compactActions(BuildContext context, WorkerStrings strings) {
     return Column(

@@ -13,6 +13,46 @@ import 'package:worker_mobile/offline/worker_database.dart';
 import 'fixtures/receiving_order.dart';
 
 void main() {
+  testWidgets('expanded product groups evidence under its capture action', (
+    tester,
+  ) async {
+    final photos = _ReviewPhotos();
+    photos.entries[2] = photos.entries[2].copyWith(
+      fileId: const Value('uploaded-damage'),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: WorkerStrings.localizationsDelegates,
+        supportedLocales: WorkerStrings.supportedLocales,
+        home: Scaffold(
+          body: ReceiptPhotoEvidence(
+            controller: photos,
+            order: fixtureOrder(),
+            operationId: 'draft',
+            orderLineId: 'line-one',
+            kinds: const [
+              ReceiptPhotoKind.line,
+              ReceiptPhotoKind.piece,
+              ReceiptPhotoKind.damage,
+            ],
+            damageNeeded: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(photos.previewed, ['uploaded-damage']);
+    expect(
+      tester.getTopLeft(find.byType(Image)).dy,
+      greaterThan(tester.getBottomLeft(find.text('Damage photo')).dy),
+    );
+    expect(find.text('Damage photo needed'), findsNothing);
+    expect(find.text('Piece photo'), findsOneWidget);
+    await tester.tap(find.text('Item photo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose from photos'), findsOneWidget);
+  });
+
   testWidgets(
     'confirmed gallery loads both uploaded files once across sync notifications',
     (tester) async {
