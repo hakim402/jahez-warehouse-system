@@ -9,6 +9,7 @@ import '../../delivery_notes/delivery_note_screen.dart';
 import '../../delivery_notes/delivery_note_uploads.dart';
 import '../receiving_repository.dart';
 import 'receipt/receipt_status_panel.dart';
+import 'receiving_header.dart';
 import '../../photos/receipt_photo_controller.dart';
 import '../../photos/receipt_photo_evidence.dart';
 
@@ -135,7 +136,7 @@ class ReceiptSyncScreen extends StatelessWidget {
     Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (context) => Scaffold(
-          appBar: AppBar(title: Text(WorkerStrings.of(context).receiptsTitle)),
+          appBar: const ReceivingAppBar(step: 3, centerTitle: true),
           body: SafeArea(
             child: ReceiptStatusPanel(
               initialReceipt: receipt,

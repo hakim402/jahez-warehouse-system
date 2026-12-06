@@ -11,17 +11,18 @@ class ReceiptSummary extends StatelessWidget {
     required this.lines,
     this.afterTotals,
     this.itemPhoto,
+    this.itemEvidence,
   });
 
   final List<ReceiptDeliveryLine> lines;
   final Widget? afterTotals;
+  final Widget Function(ReceiptDeliveryLine)? itemEvidence;
   final Widget Function(ReceiptDeliveryLine)? itemPhoto;
 
   @override
   Widget build(BuildContext context) {
     final strings = WorkerStrings.of(context);
     final text = Theme.of(context).textTheme;
-    final locale = Localizations.localeOf(context).languageCode;
     final missing = _sum((line) => line.missing);
     final extra = _sum((line) => line.extra);
     final totals = [
@@ -100,57 +101,67 @@ class ReceiptSummary extends StatelessWidget {
               for (final (index, line) in lines.indexed) ...[
                 if (index > 0)
                   const Divider(height: 1, indent: 10, endIndent: 10),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 10,
-                    horizontal: 12,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 3,
-                    children: [
-                      Row(
-                        children: [
-                          ?itemPhoto?.call(line),
-                          Expanded(
-                            flex: 3,
-                            child: Text(
-                              line.orderLine.nameFor(locale) ??
-                                  strings.itemProgress(index + 1, lines.length),
-                              style: text.titleMedium,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            flex: 2,
-                            child: Align(
-                              alignment: AlignmentDirectional.centerEnd,
-                              child: Text(
-                                strings.receivingCartonProgress(
-                                  line.cartons,
-                                  line.due,
-                                ),
-                                textAlign: TextAlign.end,
-                                style: text.bodyMedium?.copyWith(
-                                  color: JahezColors.muted,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (line.cartons > 0) ...[
-                        if (line.details.damaged) Text(strings.damagedGoods),
-                        ..._measurements(context, line),
-                      ],
-                    ],
-                  ),
-                ),
+                _itemRow(context, line, index),
               ],
             ],
           ),
         ),
       ],
+    );
+  }
+
+  Widget _itemRow(BuildContext context, ReceiptDeliveryLine line, int index) {
+    final strings = WorkerStrings.of(context);
+    final text = Theme.of(context).textTheme;
+    final locale = Localizations.localeOf(context).languageCode;
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 3,
+      children: [
+        Row(
+          children: [
+            ?itemPhoto?.call(line),
+            Expanded(
+              flex: 3,
+              child: Text(
+                line.orderLine.nameFor(locale) ??
+                    strings.itemProgress(index + 1, lines.length),
+                style: text.titleMedium,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              flex: 2,
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: Text(
+                  strings.receivingCartonProgress(line.cartons, line.due),
+                  textAlign: TextAlign.end,
+                  style: text.bodyMedium?.copyWith(color: JahezColors.muted),
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (line.cartons > 0) ...[
+          if (line.details.damaged) Text(strings.damagedGoods),
+          ..._measurements(context, line),
+        ],
+      ],
+    );
+    if (itemEvidence case final evidence? when line.cartons > 0) {
+      return ExpansionTile(
+        key: PageStorageKey(line.orderLine.id),
+        title: content,
+        tilePadding: const EdgeInsetsDirectional.only(start: 12, end: 8),
+        shape: const Border(),
+        collapsedShape: const Border(),
+        children: [evidence(line)],
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+      child: content,
     );
   }
 

@@ -8,6 +8,7 @@ import '../../../../offline/receiving_receipt.dart';
 import '../../../photos/receipt_photo_controller.dart';
 import '../../../photos/receipt_photo_evidence.dart';
 import 'receipt_summary.dart';
+import 'receipt_item_photo.dart';
 
 String receiptStatus(WorkerStrings strings, LocalReceipt receipt) {
   if (receipt.acknowledgment != null) return strings.localReceiptSynced;
@@ -63,55 +64,142 @@ class ReceiptStatusPanel extends StatelessWidget {
       children: [
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.fromLTRB(18, 4, 18, 16),
             children: [
-              Icon(
-                synced
-                    ? Icons.check_circle_outline
-                    : failed
-                    ? Icons.warning_amber_rounded
-                    : Icons.cloud_download_outlined,
-                size: 44,
-                color: synced
-                    ? Colors.green.shade800
-                    : failed
-                    ? Colors.orange.shade900
-                    : JahezColors.deep,
+              Row(
+                children: [
+                  Container(
+                    height: 48,
+                    width: 48,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: synced
+                          ? const Color(0xffdff5e4)
+                          : failed
+                          ? const Color(0xfffff2da)
+                          : JahezColors.lavender,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      synced
+                          ? Icons.check_rounded
+                          : failed
+                          ? Icons.warning_amber_rounded
+                          : Icons.cloud_download_outlined,
+                      color: synced
+                          ? Colors.green.shade800
+                          : failed
+                          ? Colors.orange.shade900
+                          : JahezColors.deep,
+                      size: 30,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title, style: theme.textTheme.headlineMedium),
+                        Text(
+                          synced
+                              ? strings.receiptStockUpdated
+                              : receipt.needsReview
+                              ? strings.receiptReviewSyncPrompt
+                              : failed
+                              ? (receipt.retryable
+                                    ? strings.receiptRetryHelp
+                                    : strings.receiptOfficeReview)
+                              : strings.receiptWaitingForSync,
+                          style: theme.textTheme.bodyLarge,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 12),
-              Text(title, style: theme.textTheme.headlineMedium),
-              Text(
-                synced
-                    ? strings.receiptStockUpdated
-                    : receipt.needsReview
-                    ? strings.receiptReviewSyncPrompt
-                    : failed
-                    ? (receipt.retryable
-                          ? strings.receiptRetryHelp
-                          : strings.receiptOfficeReview)
-                    : strings.receiptWaitingForSync,
-              ),
-              if (acknowledgment != null && acknowledgment.findings > 0)
-                Text(strings.receiptOfficeFindings),
-              const SizedBox(height: 12),
-              Text(
-                [
-                  receipt.order.supplierFor(locale),
-                  ?receipt.order.shippingMark,
-                ].join(' · '),
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.receipt_long_outlined),
-                title: Text(
-                  synced
-                      ? strings.officialReceiptNumber
-                      : strings.temporaryReference,
+              const SizedBox(height: 14),
+              Container(
+                decoration: BoxDecoration(
+                  color: JahezColors.lavender,
+                  borderRadius: BorderRadius.circular(14),
                 ),
-                subtitle: Text(receipt.reference),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 10,
+                  horizontal: 14,
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.receipt_long_outlined,
+                      color: JahezColors.deep,
+                      size: 30,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            receipt.reference,
+                            semanticsLabel:
+                                '${synced ? strings.officialReceiptNumber : strings.temporaryReference} ${receipt.reference}',
+                            style: theme.textTheme.titleLarge,
+                          ),
+                          Text(
+                            [
+                              receipt.order.supplierFor(locale),
+                              ?receipt.order.shippingMark,
+                            ].join(' · '),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: JahezColors.muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              ReceiptSummary(lines: receipt.delivery),
+              const SizedBox(height: 14),
+              ReceiptSummary(
+                lines: receipt.delivery,
+                afterTotals:
+                    acknowledgment != null && acknowledgment.findings > 0
+                    ? Row(
+                        children: [
+                          const Icon(
+                            Icons.info_outline,
+                            color: Color(0xff995400),
+                            size: 20,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(child: Text(strings.receiptOfficeFindings)),
+                        ],
+                      )
+                    : null,
+                itemPhoto: (line) => ReceiptItemPhoto(
+                  line: line.orderLine,
+                  orderId: receipt.order.id,
+                  operationId: receipt.operationId,
+                  photos: photos,
+                ),
+                itemEvidence: photos == null
+                    ? null
+                    : (line) => ReceiptPhotoEvidence(
+                        controller: photos!,
+                        order: receipt.order,
+                        operationId: receipt.operationId,
+                        orderLineId: line.orderLine.id,
+                        kinds: const [
+                          ReceiptPhotoKind.line,
+                          ReceiptPhotoKind.piece,
+                          ReceiptPhotoKind.damage,
+                        ],
+                        damageNeeded: line.details.damaged,
+                      ),
+              ),
               if (photos case final controller?) ...[
+                const SizedBox(height: 14),
                 ListenableBuilder(
                   listenable: controller,
                   builder: (context, _) => FutureBuilder(
@@ -130,28 +218,6 @@ class ReceiptStatusPanel extends StatelessWidget {
                   kinds: const [ReceiptPhotoKind.receipt],
                   compact: true,
                 ),
-                for (final line in receipt.delivery.where(
-                  (line) => line.cartons > 0,
-                ))
-                  ExpansionTile(
-                    title: Text(
-                      line.orderLine.nameFor(locale) ?? strings.linePhotos,
-                    ),
-                    children: [
-                      ReceiptPhotoEvidence(
-                        controller: controller,
-                        order: receipt.order,
-                        operationId: receipt.operationId,
-                        orderLineId: line.orderLine.id,
-                        kinds: const [
-                          ReceiptPhotoKind.line,
-                          ReceiptPhotoKind.piece,
-                          ReceiptPhotoKind.damage,
-                        ],
-                        damageNeeded: line.details.damaged,
-                      ),
-                    ],
-                  ),
               ],
               const SizedBox(height: 16),
               if (sync case final controller?) ...[
@@ -173,7 +239,7 @@ class ReceiptStatusPanel extends StatelessWidget {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-          child: OutlinedButton(
+          child: FilledButton(
             onPressed: onDone,
             child: Text(strings.backToReceiving),
           ),

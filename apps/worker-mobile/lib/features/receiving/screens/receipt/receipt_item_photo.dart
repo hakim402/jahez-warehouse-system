@@ -13,10 +13,12 @@ class ReceiptItemPhoto extends StatefulWidget {
     required this.line,
     required this.orderId,
     this.photos,
+    this.operationId,
   });
 
   final WorkerOrderLine line;
   final String orderId;
+  final String? operationId;
   final ReceiptPhotoController? photos;
 
   @override
@@ -24,6 +26,8 @@ class ReceiptItemPhoto extends StatefulWidget {
 }
 
 class _ReceiptItemPhotoState extends State<ReceiptItemPhoto> {
+  String? _fileId;
+  Future<Uint8List?>? _uploadedPreview;
   late Future<Uint8List?> _local = _readLocal();
 
   @override
@@ -40,8 +44,11 @@ class _ReceiptItemPhotoState extends State<ReceiptItemPhoto> {
       widget.photos?.addListener(_refresh);
     }
     if (oldWidget.photos != widget.photos ||
+        oldWidget.operationId != widget.operationId ||
         oldWidget.orderId != widget.orderId ||
         oldWidget.line.id != widget.line.id) {
+      _fileId = null;
+      _uploadedPreview = null;
       _local = _readLocal();
     }
   }
@@ -52,16 +59,32 @@ class _ReceiptItemPhotoState extends State<ReceiptItemPhoto> {
     final controller = widget.photos;
     if (controller == null) return null;
     final lineId = widget.line.id;
-    final photos = await controller.list(orderId: widget.orderId);
+    final operationId = widget.operationId;
+    final photos = await controller.list(
+      orderId: operationId == null ? widget.orderId : null,
+      operationId: operationId,
+    );
     final item = photos.reversed
         .where(
           (photo) =>
               photo.orderLineId == lineId &&
-              photo.kind == ReceiptPhotoKind.line.name &&
-              photo.fileId == null,
+              photo.kind == ReceiptPhotoKind.line.name,
         )
         .firstOrNull;
-    return item == null ? null : controller.bytes(item.id);
+    if (item == null) return null;
+    final fileId = item.fileId;
+    if (fileId == null) return controller.bytes(item.id);
+    if (_fileId != fileId) {
+      _fileId = fileId;
+      _uploadedPreview = null;
+    }
+    final preview = _uploadedPreview ??= controller.preview(item);
+    try {
+      return await preview;
+    } catch (_) {
+      if (identical(_uploadedPreview, preview)) _uploadedPreview = null;
+      rethrow;
+    }
   }
 
   @override
@@ -74,7 +97,7 @@ class _ReceiptItemPhotoState extends State<ReceiptItemPhoto> {
   Widget build(BuildContext context) {
     final label = WorkerStrings.of(context).photoPreview;
     final local = FutureBuilder(
-      key: ValueKey((widget.orderId, widget.line.id)),
+      key: ValueKey((widget.orderId, widget.operationId, widget.line.id)),
       future: _local,
       builder: (context, snapshot) {
         final bytes = snapshot.data;

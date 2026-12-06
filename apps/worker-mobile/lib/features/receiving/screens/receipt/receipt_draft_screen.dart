@@ -154,7 +154,7 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
     return Scaffold(
       appBar: ReceivingAppBar(
         step: _reviewing || _confirmed != null ? 3 : 2,
-        centerTitle: _confirmed == null,
+        centerTitle: true,
       ),
       body: SafeArea(child: content),
     );
@@ -177,11 +177,19 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
       ?order.shippingMark,
     ].join(' · ');
     if (confirmed != null) {
-      return ReceiptStatusPanel(
+      final panel = ReceiptStatusPanel(
         initialReceipt: confirmed,
         onDone: widget.onDone,
         sync: widget.sync,
         photos: widget.photos,
+      );
+      if (!widget.embedded) return panel;
+      return Column(
+        children: [
+          const ReceivingStep(step: 3),
+          const SizedBox(height: 8),
+          Expanded(child: panel),
+        ],
       );
     }
     if (_reviewing) return _review(context, lines, orderLabel);
