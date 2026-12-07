@@ -37,6 +37,26 @@ class LanguageSelector extends StatelessWidget {
         ),
     ];
 
+    if (!_segmented) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border.all(color: colors.outlineVariant),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(3),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var index = 0; index < buttons.length; index++) ...[
+                if (index > 0) Divider(height: 1, color: colors.outlineVariant),
+                buttons[index],
+              ],
+            ],
+          ),
+        ),
+      );
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
         final stack =
@@ -44,17 +64,16 @@ class LanguageSelector extends StatelessWidget {
             MediaQuery.textScalerOf(context).scale(14) > 21;
         final options = stack
             ? Column(
-                spacing: _segmented ? 0 : 8,
+                spacing: 0,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: buttons,
               )
             : Row(
-                spacing: _segmented ? 0 : 8,
+                spacing: 0,
                 children: [
                   for (final button in buttons) Expanded(child: button),
                 ],
               );
-        if (!_segmented) return options;
         return DecoratedBox(
           decoration: BoxDecoration(
             color: colors.secondaryContainer,
@@ -100,54 +119,45 @@ class LanguageSelector extends StatelessWidget {
         ),
       );
     }
-    final flagText = Text(flag, style: const TextStyle(fontSize: 26));
     return MergeSemantics(
       child: Semantics(
         label: name,
         selected: selected,
-        child: OutlinedButton(
+        inMutuallyExclusiveGroup: true,
+        child: TextButton(
           onPressed: () => onChanged(option),
-          style: OutlinedButton.styleFrom(
+          style: TextButton.styleFrom(
             foregroundColor: colors.onSurface,
             backgroundColor: selected
                 ? colors.secondaryContainer
                 : colors.surface,
-            minimumSize: const Size(0, 82),
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-            side: BorderSide(
-              color: selected ? colors.primary : colors.outlineVariant,
+            minimumSize: const Size(0, 54),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
             ),
           ),
           child: ExcludeSemantics(
-            child: Stack(
+            child: Row(
               children: [
-                Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      flagText,
-                      const SizedBox(height: 3),
-                      Text(
-                        name,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontFamily: font,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (selected)
-                  PositionedDirectional(
-                    top: 0,
-                    end: 0,
-                    child: Icon(
-                      Icons.check_circle,
-                      size: 15,
-                      color: colors.primary,
+                Text(flag, style: const TextStyle(fontSize: 26)),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Text(
+                    name,
+                    style: TextStyle(
+                      fontFamily: font,
+                      fontSize: 16,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                     ),
                   ),
+                ),
+                const SizedBox(width: 10),
+                Icon(
+                  selected ? Icons.check_circle : Icons.radio_button_unchecked,
+                  size: 22,
+                  color: selected ? colors.primary : colors.outline,
+                ),
               ],
             ),
           ),

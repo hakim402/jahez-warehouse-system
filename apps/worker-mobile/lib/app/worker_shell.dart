@@ -184,16 +184,6 @@ class _WorkerShellState extends State<WorkerShell> {
                             },
                           ),
                       ] else ...[
-                        Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: Image.asset(
-                            'assets/brand/jahez-icon-brand.png',
-                            width: 40,
-                            height: 34,
-                            excludeFromSemantics: true,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
                         SettingsScreen(
                           warehouseName: warehouse.name,
                           idleLimit: session.idleLimit,
