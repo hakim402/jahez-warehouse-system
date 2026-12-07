@@ -80,36 +80,51 @@ class SessionScreen extends StatelessWidget {
         session.phase == SessionPhase.blocked ||
         session.phase == SessionPhase.storageBlocked;
     final loading = !expired && !blocked;
-    if (blocked && session.issue == SessionIssue.storage) {
+    if (expired || (blocked && session.issue == SessionIssue.storage)) {
       return Scaffold(
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: WorkerStatusView(
-              illustration: 'assets/brand/status-error.png',
-              title: strings.storageAccessTitle,
-              message: strings.storageAccessMessage,
-              helper: strings.statusRetryHint,
-              infoIcon: Icons.info_outline,
-              infoTitle: strings.statusHelpTitle,
-              infoMessage: strings.statusHelpMessage,
-              action: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  FilledButton.icon(
-                    onPressed: session.retry,
-                    icon: const Icon(Icons.refresh),
-                    label: Text(strings.retry),
-                  ),
-                  if (session.phase == SessionPhase.blocked) ...[
-                    const SizedBox(height: 8),
-                    OutlinedButton(
-                      onPressed: session.signOut,
-                      child: Text(strings.switchWorker),
+              illustration: expired
+                  ? 'assets/brand/session-recovery.png'
+                  : 'assets/brand/status-error.png',
+              badge: expired ? strings.sessionEndedBadge : null,
+              title: expired ? strings.signInAgain : strings.storageAccessTitle,
+              message: expired
+                  ? strings.sessionEnded
+                  : strings.storageAccessMessage,
+              helper: expired ? null : strings.statusRetryHint,
+              infoIcon: expired ? Icons.schedule : Icons.info_outline,
+              infoTitle: expired
+                  ? strings.sharedDeviceProtection
+                  : strings.statusHelpTitle,
+              infoMessage: expired
+                  ? strings.sessionIdleProtection(session.idleLimit.inMinutes)
+                  : strings.statusHelpMessage,
+              action: expired
+                  ? FilledButton.icon(
+                      onPressed: session.dismissExpired,
+                      icon: const Icon(Icons.arrow_back),
+                      label: Text(strings.goToSignIn),
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        FilledButton.icon(
+                          onPressed: session.retry,
+                          icon: const Icon(Icons.refresh),
+                          label: Text(strings.retry),
+                        ),
+                        if (session.phase == SessionPhase.blocked) ...[
+                          const SizedBox(height: 8),
+                          OutlinedButton(
+                            onPressed: session.signOut,
+                            child: Text(strings.switchWorker),
+                          ),
+                        ],
+                      ],
                     ),
-                  ],
-                ],
-              ),
             ),
           ),
         ),
@@ -134,7 +149,7 @@ class SessionScreen extends StatelessWidget {
                         child: CircularProgressIndicator(strokeWidth: 3),
                       )
                     : Icon(
-                        expired ? Icons.lock_outline : Icons.info_outline,
+                        Icons.info_outline,
                         size: 36,
                         color: JahezColors.deep,
                       ),
@@ -142,25 +157,19 @@ class SessionScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 24),
-          if (expired || loading)
+          if (loading)
             Text(
-              expired ? strings.signInAgain : strings.checkingSession,
+              strings.checkingSession,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.headlineMedium,
             ),
-          if (expired || issue != null) ...[
+          if (issue != null) ...[
             const SizedBox(height: 8),
-            Text(
-              expired ? strings.sessionEnded : issue!,
-              textAlign: TextAlign.center,
-            ),
+            Text(issue, textAlign: TextAlign.center),
           ],
-          if (expired || blocked) ...[
+          if (blocked) ...[
             const SizedBox(height: 24),
-            FilledButton(
-              onPressed: expired ? session.dismissExpired : session.retry,
-              child: Text(expired ? strings.goToSignIn : strings.retry),
-            ),
+            FilledButton(onPressed: session.retry, child: Text(strings.retry)),
           ],
           if (session.phase == SessionPhase.blocked) ...[
             const SizedBox(height: 8),

@@ -69,22 +69,101 @@ void main() {
     });
   }
 
-  testWidgets('expired session still returns to sign-in rather than retrying', (
-    tester,
-  ) async {
-    final session = _Session(SessionPhase.expired, null);
-    addTearDown(session.dispose);
-    await _show(tester, SessionScreen(session: session));
-    final strings = _strings(tester);
+  testWidgets(
+    'expired session explains recovery and only dismisses to sign-in',
+    (tester) async {
+      final session = _Session(SessionPhase.expired, null);
+      addTearDown(session.dispose);
+      await _show(tester, SessionScreen(session: session));
+      final strings = _strings(tester);
 
-    expect(find.byType(WorkerStatusView), findsNothing);
-    expect(find.text(strings.signInAgain), findsOneWidget);
-    expect(find.text(strings.sessionEnded), findsOneWidget);
-    await _tapVisible(tester, _button(strings.goToSignIn));
-    expect(session.dismissals, 1);
-    expect(session.retries, 0);
-    expect(session.signOuts, 0);
-  });
+      expect(find.byType(WorkerStatusView), findsOneWidget);
+      expect(find.byType(SessionFrame), findsNothing);
+      expect(strings.sessionEndedBadge, 'Session ended');
+      expect(find.text(strings.sessionEndedBadge), findsOneWidget);
+      expect(find.text(strings.signInAgain), findsOneWidget);
+      expect(find.text(strings.sessionEnded), findsOneWidget);
+      expect(find.text(strings.sharedDeviceProtection), findsOneWidget);
+      expect(find.text(strings.sessionIdleProtection(15)), findsOneWidget);
+      _expectDecorativeIllustration(tester, 'session-recovery.png');
+      expect(
+        tester
+            .widget<WorkerStatusView>(find.byType(WorkerStatusView))
+            .illustration,
+        'assets/brand/session-recovery.png',
+      );
+      expect(_buttons(), findsOneWidget);
+      expect(find.text(strings.retry), findsNothing);
+      expect(find.text(strings.switchWorker), findsNothing);
+      final action = _button(strings.goToSignIn);
+      expect(tester.widget(action), isA<FilledButton>());
+      expect(
+        find.descendant(of: action, matching: find.byIcon(Icons.arrow_back)),
+        findsOneWidget,
+      );
+      _expectEnabled(tester, strings.goToSignIn, true);
+      expect(session.dismissals, 0);
+      await _tapVisible(tester, action);
+      expect(session.dismissals, 1);
+      expect(session.retries, 0);
+      expect(session.signOuts, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final minutes in [1, 7]) {
+    testWidgets('expired guidance uses the configured $minutes-minute limit', (
+      tester,
+    ) async {
+      final session = _Session(
+        SessionPhase.expired,
+        null,
+        idleLimit: Duration(minutes: minutes),
+      );
+      addTearDown(session.dispose);
+      await _show(tester, SessionScreen(session: session));
+      final strings = _strings(tester);
+      final guidance = strings.sessionIdleProtection(minutes);
+
+      expect(find.text(guidance), findsOneWidget);
+      expect(
+        guidance,
+        'Jahez signs out after $minutes '
+        '${minutes == 1 ? 'minute' : 'minutes'} of inactivity.',
+      );
+      expect(find.text(strings.sessionIdleProtection(15)), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final phase in [
+    SessionPhase.starting,
+    SessionPhase.signingIn,
+    SessionPhase.checking,
+    SessionPhase.signingOut,
+  ]) {
+    testWidgets('$phase keeps the existing checking screen and spinner', (
+      tester,
+    ) async {
+      final session = _Session(phase, null);
+      addTearDown(session.dispose);
+      await _show(tester, SessionScreen(session: session), settle: false);
+      await tester.pump(const Duration(milliseconds: 100));
+      final strings = _strings(tester);
+
+      expect(find.byType(SessionFrame), findsOneWidget);
+      expect(find.byType(WorkerStatusView), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text(strings.checkingSession), findsOneWidget);
+      expect(find.text(strings.sessionEndedBadge), findsNothing);
+      expect(find.text(strings.signInAgain), findsNothing);
+      expect(_buttons(), findsNothing);
+      expect(session.dismissals, 0);
+      expect(session.retries, 0);
+      expect(session.signOuts, 0);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('ready order revalidates its id and rejects duplicate requests', (
     tester,
@@ -354,6 +433,33 @@ void main() {
   });
 
   for (final language in ['en', 'ar', 'zh']) {
+    for (final size in [const Size(402, 874), const Size(440, 956)]) {
+      testWidgets(
+        'expired action fits $size safe area before scrolling in $language',
+        (tester) async {
+          final session = _Session(SessionPhase.expired, null);
+          addTearDown(session.dispose);
+          const safeArea = EdgeInsets.only(top: 62, bottom: 34);
+          await _show(
+            tester,
+            SessionScreen(session: session),
+            locale: Locale(language),
+            size: size,
+            safeArea: safeArea,
+          );
+          final action = _button(_strings(tester).goToSignIn);
+
+          // Do not reveal or scroll: the whole primary action must start in view.
+          final scrollable = find.byType(Scrollable);
+          expect(tester.state<ScrollableState>(scrollable).position.pixels, 0);
+          _expectWithinViewport(tester, action, size, safeArea: safeArea);
+          final actionRect = tester.getRect(action);
+          expect(actionRect.intersect(tester.getRect(scrollable)), actionRect);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+
     for (final layout in [
       (name: 'small large-text', size: const Size(320, 740), scale: 1.5),
       (name: 'phone', size: const Size(390, 844), scale: 1.0),
@@ -364,8 +470,10 @@ void main() {
           tester,
         ) async {
           final session = _Session(
-            SessionPhase.storageBlocked,
-            SessionIssue.storage,
+            screen == _Screen.expired
+                ? SessionPhase.expired
+                : SessionPhase.storageBlocked,
+            screen == _Screen.expired ? null : SessionIssue.storage,
           );
           addTearDown(session.dispose);
           final loader = _StatusLoader(
@@ -375,7 +483,7 @@ void main() {
           );
           await _show(
             tester,
-            screen == _Screen.storage
+            screen == _Screen.storage || screen == _Screen.expired
                 ? SessionScreen(session: session)
                 : Scaffold(body: loader.review()),
             locale: Locale(language),
@@ -385,16 +493,19 @@ void main() {
           final strings = _strings(tester);
           final title = switch (screen) {
             _Screen.storage => strings.storageAccessTitle,
+            _Screen.expired => strings.signInAgain,
             _Screen.ready => strings.deliveryNoteOrderReady,
             _Screen.waiting => strings.deliveryNoteUnderReview,
           };
           final action = switch (screen) {
             _Screen.storage => strings.retry,
+            _Screen.expired => strings.goToSignIn,
             _Screen.ready => strings.deliveryNoteOpenOrder,
             _Screen.waiting => _backLabel,
           };
           final image = switch (screen) {
             _Screen.storage => 'status-error.png',
+            _Screen.expired => 'session-recovery.png',
             _Screen.ready => 'status-success.png',
             _Screen.waiting => 'status-waiting.png',
           };
@@ -413,8 +524,16 @@ void main() {
           await _reveal(tester, _illustration(image));
           _expectDecorativeIllustration(tester, image);
 
+          if (screen == _Screen.expired) {
+            expect(find.text(strings.sessionEndedBadge), findsOneWidget);
+            expect(find.text(strings.sessionEnded), findsOneWidget);
+            expect(find.text(strings.sharedDeviceProtection), findsOneWidget);
+          }
           final reference = switch (screen) {
             _Screen.storage => strings.storageAccessMessage,
+            _Screen.expired => strings.sessionIdleProtection(
+              session.idleLimit.inMinutes,
+            ),
             _Screen.ready => 'PO-QA-01',
             _Screen.waiting => strings.deliveryNoteReference(_noteReference),
           };
@@ -442,7 +561,7 @@ void main() {
   }
 }
 
-enum _Screen { storage, ready, waiting }
+enum _Screen { storage, expired, ready, waiting }
 
 const _noteReference = 'DN-QA-01';
 const _backLabel = 'Back to test notes';
@@ -453,6 +572,8 @@ Future<void> _show(
   Locale locale = const Locale('en'),
   Size size = const Size(390, 844),
   double textScale = 1,
+  EdgeInsets safeArea = EdgeInsets.zero,
+  bool settle = true,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -466,15 +587,21 @@ Future<void> _show(
       localizationsDelegates: WorkerStrings.localizationsDelegates,
       supportedLocales: WorkerStrings.supportedLocales,
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(
-          context,
-        ).copyWith(textScaler: TextScaler.linear(textScale)),
+        data: MediaQuery.of(context).copyWith(
+          textScaler: TextScaler.linear(textScale),
+          padding: safeArea,
+          viewPadding: safeArea,
+        ),
         child: child!,
       ),
       home: home,
     ),
   );
-  await tester.pumpAndSettle();
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+  }
 }
 
 WorkerStrings _strings(WidgetTester tester) =>
@@ -545,12 +672,18 @@ Future<void> _tapVisible(
   }
 }
 
-void _expectWithinViewport(WidgetTester tester, Finder finder, Size size) {
+void _expectWithinViewport(
+  WidgetTester tester,
+  Finder finder,
+  Size size, {
+  EdgeInsets safeArea = EdgeInsets.zero,
+}) {
+  expect(finder, findsOneWidget);
   final rect = tester.getRect(finder);
-  expect(rect.left, greaterThanOrEqualTo(0));
-  expect(rect.top, greaterThanOrEqualTo(0));
-  expect(rect.right, lessThanOrEqualTo(size.width));
-  expect(rect.bottom, lessThanOrEqualTo(size.height));
+  expect(rect.left, greaterThanOrEqualTo(safeArea.left));
+  expect(rect.top, greaterThanOrEqualTo(safeArea.top));
+  expect(rect.right, lessThanOrEqualTo(size.width - safeArea.right));
+  expect(rect.bottom, lessThanOrEqualTo(size.height - safeArea.bottom));
   expect(finder.hitTestable(), findsOneWidget);
 }
 
@@ -602,12 +735,18 @@ class _StatusLoader {
 }
 
 class _Session extends ChangeNotifier implements SessionController {
-  _Session(this.phase, this.issue);
+  _Session(
+    this.phase,
+    this.issue, {
+    this.idleLimit = const Duration(minutes: 15),
+  });
 
   @override
   final SessionPhase phase;
   @override
   final SessionIssue? issue;
+  @override
+  final Duration idleLimit;
   int retries = 0;
   int signOuts = 0;
   int dismissals = 0;
