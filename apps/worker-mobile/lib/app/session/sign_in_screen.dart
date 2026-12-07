@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 
 import '../../l10n/generated/worker_strings.dart';
 import '../../shared/widgets/language_selector.dart';
-import '../worker_config.dart';
 import '../worker_theme.dart';
 import 'session_controller.dart';
 import 'session_screen.dart';
@@ -24,17 +23,43 @@ class SignInScreen extends StatefulWidget {
   State<SignInScreen> createState() => _SignInScreenState();
 }
 
-class _SignInScreenState extends State<SignInScreen> {
+class _SignInScreenState extends State<SignInScreen>
+    with SingleTickerProviderStateMixin {
   final _form = GlobalKey<FormState>();
   final _phone = TextEditingController();
   final _password = TextEditingController();
+  late final _entrance = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 420),
+  );
+  late final _fade = CurvedAnimation(
+    parent: _entrance,
+    curve: Curves.easeOutCubic,
+  );
+  late final _slide = Tween<Offset>(
+    begin: const Offset(0, 0.018),
+    end: Offset.zero,
+  ).animate(_fade);
+  bool _entered = false;
   bool _hidePassword = true;
+  bool _showValidation = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _entrance.value = 1;
+    } else if (!_entered) {
+      _entrance.forward();
+    }
+    _entered = true;
+  }
 
   Future<void> _submit() async {
-    if (widget.session.phase != SessionPhase.signedOut ||
-        !_form.currentState!.validate()) {
-      return;
-    }
+    if (widget.session.phase != SessionPhase.signedOut) return;
+    final valid = _form.currentState!.validate();
+    setState(() => _showValidation = !valid);
+    if (!valid) return;
     FocusScope.of(context).unfocus();
     final password = _password.text;
     _password.clear();
@@ -43,6 +68,8 @@ class _SignInScreenState extends State<SignInScreen> {
 
   @override
   void dispose() {
+    _fade.dispose();
+    _entrance.dispose();
     _phone.dispose();
     _password.dispose();
     super.dispose();
@@ -54,16 +81,44 @@ class _SignInScreenState extends State<SignInScreen> {
       value: SystemUiOverlayStyle.dark,
       child: Scaffold(
         backgroundColor: Colors.white,
-        body: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
-              child: ListView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
-                children: [_buildForm(context)],
-              ),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                PositionedDirectional(
+                  top: 0,
+                  end: 0,
+                  width: 210,
+                  height: 240,
+                  child: IgnorePointer(
+                    child: ExcludeSemantics(
+                      child: CustomPaint(
+                        painter: _SignInRelief(
+                          rtl: Directionality.of(context) == TextDirection.rtl,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                SafeArea(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => SingleChildScrollView(
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      padding: const EdgeInsets.fromLTRB(28, 28, 28, 24),
+                      child: FadeTransition(
+                        opacity: _fade,
+                        child: SlideTransition(
+                          position: _slide,
+                          child: _buildForm(context, constraints.maxHeight),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -71,86 +126,121 @@ class _SignInScreenState extends State<SignInScreen> {
     );
   }
 
-  Widget _buildForm(BuildContext context) {
+  Widget _buildForm(BuildContext context, double height) {
     final strings = WorkerStrings.of(context);
     final theme = Theme.of(context);
     final textTheme = theme.textTheme;
     final signingIn = widget.session.phase == SessionPhase.signingIn;
     final issue = sessionIssueText(strings, widget.session.issue);
-    final warehouse =
-        widget.session.config.warehouseId == WorkerConfig.yiwuWarehouseId
-        ? strings.shortWarehouseLabel
-        : strings.warehouse;
-
-    final labelStyle = textTheme.titleMedium?.copyWith(
+    final labelStyle = textTheme.bodyMedium?.copyWith(
       fontWeight: FontWeight.w600,
+    );
+    const outline = OutlineInputBorder(
+      borderRadius: BorderRadius.all(Radius.circular(14)),
+      borderSide: BorderSide(color: JahezColors.border),
     );
     const fieldStyle = InputDecoration(
       filled: true,
-      fillColor: Color(0xfff7f7f9),
-      contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      fillColor: Color(0xfffaf9fd),
+      contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 17),
+      border: outline,
+      enabledBorder: outline,
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.all(Radius.circular(14)),
+        borderSide: BorderSide(color: JahezColors.deep, width: 1.5),
+      ),
+      prefixIconColor: JahezColors.muted,
+      suffixIconColor: JahezColors.muted,
+      hintStyle: TextStyle(color: JahezColors.muted, fontSize: 15),
+      errorMaxLines: 3,
     );
     return Form(
       key: _form,
+      autovalidateMode: _showValidation
+          ? AutovalidateMode.always
+          : AutovalidateMode.disabled,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _SignInHero(warehouse: warehouse, appName: strings.appName),
-          const SizedBox(height: 22),
+          _SignInBrand(appName: strings.appName),
+          SizedBox(height: (height - 650).clamp(28.0, 132.0)),
           Semantics(
             header: true,
             child: Text(
-              strings.signIn,
+              strings.signInWelcome,
               style: textTheme.headlineLarge?.copyWith(
+                fontSize: 32,
                 fontWeight: FontWeight.w700,
-                letterSpacing: -0.8,
+                letterSpacing: -0.7,
               ),
             ),
           ),
-          const SizedBox(height: 18),
-          Text(strings.phoneNumber, style: labelStyle),
-          const SizedBox(height: 6),
-          TextFormField(
-            controller: _phone,
-            enabled: !signingIn,
-            textDirection: TextDirection.ltr,
-            keyboardType: TextInputType.phone,
-            textInputAction: TextInputAction.next,
-            decoration: fieldStyle.copyWith(hintText: strings.phoneHint),
-            validator: (value) => value == null || value.trim().isEmpty
-                ? strings.phoneRequired
-                : null,
+          const SizedBox(height: 8),
+          Text(
+            strings.signInToContinue,
+            style: textTheme.bodyLarge?.copyWith(
+              color: JahezColors.muted,
+              fontSize: 15,
+              height: 1.5,
+            ),
           ),
-          const SizedBox(height: 14),
-          Text(strings.password, style: labelStyle),
-          const SizedBox(height: 6),
-          TextFormField(
-            controller: _password,
-            enabled: !signingIn,
-            obscureText: _hidePassword,
-            autocorrect: false,
-            enableSuggestions: false,
-            textInputAction: TextInputAction.done,
-            onFieldSubmitted: (_) => _submit(),
-            decoration: fieldStyle.copyWith(
-              hintText: strings.passwordHint,
-              suffixIcon: IconButton(
-                tooltip: _hidePassword
-                    ? strings.showPassword
-                    : strings.hidePassword,
-                onPressed: signingIn
-                    ? null
-                    : () => setState(() => _hidePassword = !_hidePassword),
-                icon: Icon(
-                  _hidePassword
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
+          const SizedBox(height: 32),
+          ExcludeSemantics(child: Text(strings.phoneNumber, style: labelStyle)),
+          const SizedBox(height: 8),
+          Semantics(
+            label: strings.phoneNumber,
+            child: TextFormField(
+              controller: _phone,
+              enabled: !signingIn,
+              textDirection: TextDirection.ltr,
+              keyboardType: TextInputType.phone,
+              textInputAction: TextInputAction.next,
+              style: textTheme.bodyLarge,
+              decoration: fieldStyle.copyWith(
+                hintText: strings.phoneHint,
+                prefixIcon: const Icon(Icons.phone_outlined, size: 20),
+              ),
+              validator: (value) => value == null || value.trim().isEmpty
+                  ? strings.phoneRequired
+                  : null,
+            ),
+          ),
+          const SizedBox(height: 22),
+          ExcludeSemantics(child: Text(strings.password, style: labelStyle)),
+          const SizedBox(height: 8),
+          Semantics(
+            label: strings.password,
+            child: TextFormField(
+              controller: _password,
+              enabled: !signingIn,
+              obscureText: _hidePassword,
+              autocorrect: false,
+              enableSuggestions: false,
+              textInputAction: TextInputAction.done,
+              onFieldSubmitted: (_) => _submit(),
+              style: textTheme.bodyLarge,
+              decoration: fieldStyle.copyWith(
+                hintText: strings.passwordHint,
+                prefixIcon: const Icon(Icons.lock_outline, size: 20),
+                suffixIcon: IconButton(
+                  tooltip: _hidePassword
+                      ? strings.showPassword
+                      : strings.hidePassword,
+                  onPressed: signingIn
+                      ? null
+                      : () => setState(() => _hidePassword = !_hidePassword),
+                  icon: Icon(
+                    _hidePassword
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    size: 22,
+                  ),
                 ),
               ),
+              validator: (value) => value == null || value.isEmpty
+                  ? strings.passwordRequired
+                  : null,
             ),
-            validator: (value) => value == null || value.isEmpty
-                ? strings.passwordRequired
-                : null,
           ),
           if (issue != null) ...[
             const SizedBox(height: 12),
@@ -158,39 +248,47 @@ class _SignInScreenState extends State<SignInScreen> {
               liveRegion: true,
               child: Text(
                 issue,
-                style: TextStyle(color: theme.colorScheme.error),
+                style: textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.error,
+                ),
               ),
             ),
           ],
-          const SizedBox(height: 28),
+          const SizedBox(height: 26),
           FilledButton(
             onPressed: signingIn ? null : _submit,
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xff5122bd),
               minimumSize: const Size.fromHeight(56),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
               ),
+              textStyle: textTheme.titleMedium?.copyWith(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             child: signingIn
-                ? const SizedBox.square(
+                ? SizedBox.square(
                     dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      semanticsLabel: strings.checkingSession,
+                    ),
                   )
-                : Text(strings.signIn, style: const TextStyle(fontSize: 21)),
+                : Text(strings.signIn),
           ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 24),
           LanguageSelector.segmented(
             locale: widget.locale,
             onChanged: widget.onLocaleChanged,
           ),
-          const SizedBox(height: 26),
+          const SizedBox(height: 30),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               const Icon(
                 Icons.laptop_mac_outlined,
-                size: 18,
+                size: 17,
                 color: JahezColors.muted,
               ),
               const SizedBox(width: 8),
@@ -199,7 +297,7 @@ class _SignInScreenState extends State<SignInScreen> {
                   strings.sharedDeviceHelp,
                   style: textTheme.bodySmall?.copyWith(
                     color: JahezColors.muted,
-                    fontSize: 14,
+                    height: 1.5,
                   ),
                 ),
               ),
@@ -211,72 +309,114 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 }
 
-class _SignInHero extends StatelessWidget {
-  const _SignInHero({required this.warehouse, required this.appName});
+class _SignInBrand extends StatelessWidget {
+  const _SignInBrand({required this.appName});
 
-  final String warehouse;
   final String appName;
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: const Color(0xfff1ecfe),
-        borderRadius: BorderRadius.circular(22),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AspectRatio(
-            aspectRatio: 2.4,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.all(10),
-                      child: Image.asset(
-                        'assets/brand/jahez-master-brand.png',
-                        semanticLabel: appName,
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: Image.asset(
-                      'assets/brand/sign-in-cartons.png',
-                      excludeFromSemantics: true,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const Divider(height: 1, thickness: 1, color: Color(0xffdbd0f6)),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+    return Semantics(
+      label: appName,
+      image: true,
+      child: ExcludeSemantics(
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Directionality(
+            textDirection: TextDirection.ltr,
             child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
-                  Icons.location_on_outlined,
-                  size: 22,
-                  color: JahezColors.deep,
+                Image.asset(
+                  'assets/brand/jahez-icon-brand.png',
+                  width: 58,
+                  height: 44,
+                  fit: BoxFit.contain,
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 Flexible(
-                  child: Text(
-                    warehouse,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: const Color(0xff392271),
-                      fontWeight: FontWeight.w500,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'JAHEZ',
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontFamily: 'JahezRoboto',
+                          fontSize: 19,
+                          letterSpacing: 0.3,
+                        ),
+                      ),
+                      const Text(
+                        'TRADE CO.',
+                        style: TextStyle(
+                          fontFamily: 'JahezRoboto',
+                          fontSize: 11,
+                          letterSpacing: 1.1,
+                          color: JahezColors.muted,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }
+}
+
+class _SignInRelief extends CustomPainter {
+  const _SignInRelief({required this.rtl});
+
+  final bool rtl;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    if (rtl) {
+      canvas.translate(size.width, 0);
+      canvas.scale(-1, 1);
+    }
+    canvas.scale(size.width / 210, size.height / 240);
+    final outer = Path()
+      ..moveTo(36, 0)
+      ..cubicTo(40, 72, 65, 104, 126, 135)
+      ..cubicTo(172, 158, 199, 173, 210, 222)
+      ..lineTo(210, 0)
+      ..close();
+    canvas.drawShadow(outer, const Color(0x36625b78), 12, false);
+    canvas.drawPath(
+      outer,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Colors.white, Color(0xfff3eef8), Colors.white],
+          stops: [0, 0.6, 1],
+        ).createShader(const Rect.fromLTWH(30, 0, 180, 220)),
+    );
+    final inner = Path()
+      ..moveTo(64, 0)
+      ..cubicTo(68, 64, 86, 90, 143, 121)
+      ..cubicTo(180, 143, 205, 159, 210, 195)
+      ..lineTo(210, 0)
+      ..close();
+    canvas.drawShadow(inner, const Color(0x33625b78), 7, false);
+    canvas.drawPath(
+      inner,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [JahezColors.border, Color(0xfffaf8fc), Colors.white],
+          stops: [0, 0.65, 1],
+        ).createShader(const Rect.fromLTWH(64, 0, 146, 195)),
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_SignInRelief oldDelegate) => rtl != oldDelegate.rtl;
 }

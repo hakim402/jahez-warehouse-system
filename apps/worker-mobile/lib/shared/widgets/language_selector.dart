@@ -57,7 +57,7 @@ class LanguageSelector extends StatelessWidget {
         if (!_segmented) return options;
         return DecoratedBox(
           decoration: BoxDecoration(
-            color: const Color(0xffeeeeF1),
+            color: colors.secondaryContainer,
             borderRadius: BorderRadius.circular(14),
           ),
           child: Padding(padding: const EdgeInsets.all(4), child: options),
