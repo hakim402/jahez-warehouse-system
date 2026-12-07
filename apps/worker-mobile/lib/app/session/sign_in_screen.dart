@@ -107,7 +107,7 @@ class _SignInScreenState extends State<SignInScreen>
                     builder: (context, constraints) => SingleChildScrollView(
                       keyboardDismissBehavior:
                           ScrollViewKeyboardDismissBehavior.onDrag,
-                      padding: const EdgeInsets.fromLTRB(28, 28, 28, 24),
+                      padding: const EdgeInsets.fromLTRB(28, 16, 28, 24),
                       child: FadeTransition(
                         opacity: _fade,
                         child: SlideTransition(
@@ -163,7 +163,7 @@ class _SignInScreenState extends State<SignInScreen>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _SignInBrand(appName: strings.appName),
-          SizedBox(height: (height - 650).clamp(28.0, 132.0)),
+          SizedBox(height: (height - 650).clamp(28.0, 132.0) + 12),
           Semantics(
             header: true,
             child: Text(
