@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../features/activity/activity_repository.dart';
+import '../features/activity/activity_screen.dart';
 import '../features/delivery_notes/delivery_note_controller.dart';
 import '../features/delivery_notes/delivery_note_screen.dart';
 import '../features/dispatch/dispatch_repository.dart';
@@ -53,6 +55,12 @@ class _WorkerShellState extends State<WorkerShell> {
     return DispatchRepository(session, store);
   }
 
+  ActivityRepository? get _activity {
+    final session = widget.session;
+    if (session.receivingScope == null) return null;
+    return ActivityRepository(session);
+  }
+
   void _openDispatch() {
     final repository = _dispatch;
     if (repository == null) return;
@@ -96,6 +104,7 @@ class _WorkerShellState extends State<WorkerShell> {
     final session = widget.session;
     final warehouse = session.warehouse!;
     final dispatch = _dispatch;
+    final activity = _activity;
     final receiving = _receiving();
     final isHome = _section == 0;
     final navigation = NavigationBar(
@@ -124,7 +133,7 @@ class _WorkerShellState extends State<WorkerShell> {
         NavigationDestination(
           icon: const Icon(Icons.monitor_heart_outlined),
           label: strings.activity,
-          enabled: false,
+          enabled: activity != null,
         ),
         NavigationDestination(
           icon: const Icon(Icons.settings_outlined),
@@ -136,6 +145,8 @@ class _WorkerShellState extends State<WorkerShell> {
     return Scaffold(
       body: _section == 1 && dispatch != null
           ? StockScreen(repository: dispatch)
+          : _section == 2 && activity != null
+          ? ActivityScreen(repository: activity)
           : SafeArea(
               child: Center(
                 child: ConstrainedBox(

@@ -10,6 +10,7 @@ import 'delivery_note_status.dart';
 import 'dispatch.dart';
 import 'receipt_evidence.dart';
 import 'receipt_sync.dart';
+import 'stock_movement.dart';
 import 'worker_order.dart';
 
 class ApiFailure implements Exception {
@@ -187,6 +188,34 @@ class WorkerApi {
         .cast<Map<String, Object?>>()
         .map(WorkerStock.fromJson)
         .toList();
+  }
+
+  Future<StockMovementPage> getStockMovements(
+    String warehouseId,
+    String accessToken, {
+    required int limit,
+    String? cursor,
+  }) async {
+    final response = await _request<Map<String, Object?>>(
+      'GET',
+      '/stock/movements',
+      accessToken: accessToken,
+      query: {
+        'warehouseId': warehouseId,
+        'limit': '$limit',
+        'cursor': ?cursor,
+      },
+    );
+    if (response['warehouseId'] != warehouseId) {
+      throw const FormatException('Unexpected stock movement warehouse');
+    }
+    return StockMovementPage(
+      movements: (response['movements'] as List)
+          .cast<Map<String, Object?>>()
+          .map(StockMovement.fromJson)
+          .toList(),
+      nextCursor: response['nextCursor'] as String?,
+    );
   }
 
   Future<DispatchPacking> confirmDispatch(
