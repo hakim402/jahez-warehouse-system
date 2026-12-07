@@ -82,13 +82,11 @@ void main() {
     status = 'order_ready';
     await refreshed();
     expect(find.text('PO-01'), findsOneWidget);
-    await tester.tap(find.text('Open order'));
-    await tester.pumpAndSettle();
+    await _tapVisible(tester, find.text('Open order'));
     expect(opened, ['order-a']);
 
     status = 'retake_requested';
-    await tester.tap(find.text('Open order'));
-    await tester.pumpAndSettle();
+    await _tapVisible(tester, find.text('Open order'));
     expect(opened, ['order-a']);
     expect(find.text('Photo needs a retake'), findsOneWidget);
     await tester.tap(find.text('Retake photo'));

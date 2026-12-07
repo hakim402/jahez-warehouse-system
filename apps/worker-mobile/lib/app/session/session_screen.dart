@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../l10n/generated/worker_strings.dart';
+import '../../shared/widgets/worker_status_view.dart';
 import '../worker_theme.dart';
 import 'session_controller.dart';
 
@@ -79,6 +80,41 @@ class SessionScreen extends StatelessWidget {
         session.phase == SessionPhase.blocked ||
         session.phase == SessionPhase.storageBlocked;
     final loading = !expired && !blocked;
+    if (blocked && session.issue == SessionIssue.storage) {
+      return Scaffold(
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: WorkerStatusView(
+              illustration: 'assets/brand/status-error.png',
+              title: strings.storageAccessTitle,
+              message: strings.storageAccessMessage,
+              helper: strings.statusRetryHint,
+              infoIcon: Icons.info_outline,
+              infoTitle: strings.statusHelpTitle,
+              infoMessage: strings.statusHelpMessage,
+              action: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  FilledButton.icon(
+                    onPressed: session.retry,
+                    icon: const Icon(Icons.refresh),
+                    label: Text(strings.retry),
+                  ),
+                  if (session.phase == SessionPhase.blocked) ...[
+                    const SizedBox(height: 8),
+                    OutlinedButton(
+                      onPressed: session.signOut,
+                      child: Text(strings.switchWorker),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return SessionFrame(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

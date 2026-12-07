@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../api/delivery_note_status.dart';
 import '../../app/worker_theme.dart';
 import '../../l10n/generated/worker_strings.dart';
+import '../../shared/widgets/worker_status_view.dart';
 
 class DeliveryNoteReview extends StatefulWidget {
   const DeliveryNoteReview({
@@ -169,15 +170,90 @@ class _DeliveryNoteReviewState extends State<DeliveryNoteReview> {
         onPressed: _acting ? null : widget.onRetake,
         child: Text(strings.retakePhoto),
       ),
-      DeliveryNoteStage.orderReady => FilledButton(
+      DeliveryNoteStage.orderReady => FilledButton.icon(
         onPressed: busy || order == null ? null : () => _openOrder(order.id),
-        child: Text(strings.deliveryNoteOpenOrder),
+        icon: const Icon(Icons.inventory_2_outlined),
+        label: Text(strings.deliveryNoteOpenOrder),
       ),
       _ => OutlinedButton(
         onPressed: () => Navigator.pop(context),
         child: Text(widget.backLabel),
       ),
     };
+    final feedback = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_acting || (stage == null && !_refreshFailed))
+          const LinearProgressIndicator(),
+        if (_refreshFailed || _orderUnavailable)
+          Semantics(
+            liveRegion: true,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    _orderUnavailable
+                        ? strings.deliveryNoteOrderUnavailable
+                        : strings.deliveryNoteStatusUnavailable,
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                  if (_refreshFailed)
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: TextButton(
+                        onPressed: busy ? null : _refresh,
+                        child: Text(strings.retry),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+    if (stage == DeliveryNoteStage.orderReady ||
+        stage == DeliveryNoteStage.waitingForReview) {
+      final ready = stage == DeliveryNoteStage.orderReady;
+      return WorkerStatusView(
+        illustration: ready
+            ? 'assets/brand/status-success.png'
+            : 'assets/brand/status-waiting.png',
+        title: title,
+        message: description!,
+        badge: ready
+            ? strings.deliveryNoteConfirmed
+            : strings.deliveryNoteInReview,
+        helper: ready && !_orderUnavailable
+            ? strings.deliveryNoteStartReceiving
+            : null,
+        infoIcon: ready
+            ? Icons.inventory_2_outlined
+            : Icons.cloud_done_outlined,
+        infoTitle: ready
+            ? (_orderUnavailable
+                  ? strings.deliveryNote
+                  : strings.deliveryNoteReadyToReceive)
+            : strings.deliveryNoteUploaded,
+        infoMessage: ready
+            ? strings.deliveryNoteOpenOrderHelp
+            : strings.deliveryNoteRefreshHelp,
+        reference:
+            order?.number ??
+            strings.deliveryNoteReference(widget.noteReference),
+        feedback: _acting || _refreshFailed || _orderUnavailable
+            ? feedback
+            : null,
+        action: ready
+            ? action
+            : FilledButton.icon(
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.arrow_back),
+                label: Text(widget.backLabel),
+              ),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -216,23 +292,7 @@ class _DeliveryNoteReviewState extends State<DeliveryNoteReview> {
                       : null,
                 ),
               ),
-              if (_acting || (stage == null && !_refreshFailed))
-                const LinearProgressIndicator(),
-              if (_refreshFailed || _orderUnavailable)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    _orderUnavailable
-                        ? strings.deliveryNoteOrderUnavailable
-                        : strings.deliveryNoteStatusUnavailable,
-                  ),
-                  trailing: _refreshFailed
-                      ? TextButton(
-                          onPressed: busy ? null : _refresh,
-                          child: Text(strings.retry),
-                        )
-                      : null,
-                ),
+              feedback,
             ],
           ),
         ),
