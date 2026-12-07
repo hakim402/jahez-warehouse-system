@@ -135,7 +135,7 @@ class _WorkerShellState extends State<WorkerShell> {
     );
     return Scaffold(
       body: _section == 1 && dispatch != null
-          ? StockScreen(repository: dispatch, warehouseName: warehouse.name)
+          ? StockScreen(repository: dispatch)
           : SafeArea(
               child: Center(
                 child: ConstrainedBox(

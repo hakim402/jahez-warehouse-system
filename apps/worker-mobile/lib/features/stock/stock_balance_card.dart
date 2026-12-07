@@ -16,82 +16,138 @@ class StockBalanceCard extends StatelessWidget {
     final theme = Theme.of(context);
     final language = Localizations.localeOf(context).languageCode;
     final volume = stock.cbm;
-    final secondary = theme.textTheme.bodyMedium?.copyWith(
-      color: JahezColors.muted,
-    );
+    final quantity = workerNumber(context, stock.cartons);
     final details = {stock.customerLabel, stock.supplierAndBrand}.nonNulls;
+    final title = Text(
+      stock.nameFor(language) ?? strings.stockItem,
+      style: theme.textTheme.titleMedium?.copyWith(height: 1.2),
+    );
+    final icon = ExcludeSemantics(
+      child: Container(
+        width: 36,
+        height: 40,
+        decoration: BoxDecoration(
+          color: JahezColors.lavender,
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: const Icon(
+          Icons.inventory_2_outlined,
+          size: 23,
+          color: JahezColors.deep,
+        ),
+      ),
+    );
+    final metadata = [
+      for (final detail in details)
+        Padding(
+          padding: const EdgeInsets.only(top: 3),
+          child: Text(
+            detail,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: JahezColors.muted,
+              fontSize: 13,
+              height: 1.25,
+            ),
+          ),
+        ),
+      if (volume != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: JahezColors.lavender,
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+              child: Text(
+                strings.cbmValue(workerNumber(context, volume)),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: JahezColors.muted,
+                  height: 1.2,
+                ),
+              ),
+            ),
+          ),
+        ),
+    ];
+    final cartons = Semantics(
+      label: strings.dispatchCartons(stock.cartons),
+      excludeSemantics: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            quantity,
+            textAlign: TextAlign.end,
+            style: theme.textTheme.headlineMedium?.copyWith(
+              color: JahezColors.deep,
+              height: 1.1,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            strings.stockCartonUnit(stock.cartons),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: JahezColors.muted,
+            ),
+          ),
+        ],
+      ),
+    );
 
     return DecoratedBox(
       decoration: BoxDecoration(
         color: Colors.white,
         border: Border.all(color: JahezColors.border),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
       ),
       child: Padding(
         padding: const EdgeInsets.all(12),
-        child: Row(
-          children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: JahezColors.lavender,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const SizedBox.square(
-                dimension: 42,
-                child: Icon(
-                  Icons.inventory_2_outlined,
-                  color: JahezColors.deep,
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              flex: 5,
-              child: Column(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final stacked =
+                constraints.maxWidth < 290 ||
+                MediaQuery.textScalerOf(context).scale(14) > 19 ||
+                quantity.length > 5;
+            if (stacked) {
+              return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    stock.nameFor(language) ?? strings.stockItem,
-                    style: theme.textTheme.titleMedium,
-                  ),
-                  for (final detail in details) Text(detail, style: secondary),
-                  if (volume != null)
-                    Text(
-                      strings.cbmValue(workerNumber(context, volume)),
-                      style: secondary,
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Flexible(
-              flex: 2,
-              child: Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: Semantics(
-                  label: strings.dispatchCartons(stock.cartons),
-                  excludeSemantics: true,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        workerNumber(context, stock.cartons),
-                        textAlign: TextAlign.end,
-                        style: theme.textTheme.headlineMedium?.copyWith(
-                          color: JahezColors.deep,
-                        ),
-                      ),
-                      Text(
-                        strings.stockCartonUnit(stock.cartons),
-                        textAlign: TextAlign.end,
-                        style: secondary,
-                      ),
+                      icon,
+                      const SizedBox(width: 10),
+                      Expanded(child: title),
                     ],
                   ),
+                  ...metadata,
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: cartons,
+                  ),
+                ],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                icon,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [title, ...metadata],
+                  ),
                 ),
-              ),
-            ),
-          ],
+                const SizedBox(width: 10),
+                cartons,
+              ],
+            );
+          },
         ),
       ),
     );
