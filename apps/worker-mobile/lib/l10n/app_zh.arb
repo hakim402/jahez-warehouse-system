@@ -195,6 +195,8 @@
   "saveDraftAction": "保存草稿",
   "reviewDispatch": "检查出库信息",
   "shipmentSummary": "出库摘要",
+  "dispatchReviewHint": "出库前请核对箱数",
+  "dispatchTotalToDispatch": "待出库合计",
   "dispatchStockChecked": "确认时会检查库存。",
   "dispatchOnlineRequired": "确认出库需要联网。",
   "dispatchRetryHelp": "正在等待确认，请重试同一笔出库。",

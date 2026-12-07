@@ -263,14 +263,15 @@ class _DispatchScreenState extends State<DispatchScreen> {
     }
     final language = Localizations.localeOf(context).languageCode;
     final selecting = _stage == _Stage.select;
+    final reviewing = _stage == _Stage.review;
     return Scaffold(
       resizeToAvoidBottomInset: false,
       appBar: AppBar(
         backgroundColor: Colors.white,
         foregroundColor: JahezColors.deep,
         scrolledUnderElevation: 0,
-        centerTitle: selecting,
-        title: selecting
+        centerTitle: selecting || reviewing,
+        title: selecting || reviewing
             ? Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
@@ -281,7 +282,7 @@ class _DispatchScreenState extends State<DispatchScreen> {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
-                  strings.dispatchStage(1),
+                  strings.dispatchStage(reviewing ? 2 : 1),
                   style: Theme.of(context).textTheme.labelLarge?.copyWith(
                     color: JahezColors.deep,
                     fontWeight: FontWeight.w700,
@@ -302,14 +303,9 @@ class _DispatchScreenState extends State<DispatchScreen> {
                     key: ValueKey(_stage),
                     padding: const EdgeInsets.fromLTRB(18, 4, 18, 12),
                     children: [
-                      if (selecting) _selectionHeader(),
-                      if (_stage == _Stage.review) ...[
-                        const LinearProgressIndicator(value: 1),
-                        const SizedBox(height: 8),
-                        Text(strings.dispatchStage(2)),
-                        const SizedBox(height: 16),
-                      ],
-                      if (_error)
+                      if (selecting || reviewing)
+                        _dispatchHeader(reviewing: reviewing),
+                      if (_error && !(reviewing && _locked))
                         Padding(
                           padding: const EdgeInsets.only(bottom: 12),
                           child: Text(
@@ -338,7 +334,8 @@ class _DispatchScreenState extends State<DispatchScreen> {
                     ],
                   ),
                 ),
-                if (selecting && _customer != null) _selectionActions(),
+                if (reviewing || (selecting && _customer != null))
+                  _dispatchActions(reviewing: reviewing),
               ],
             ),
           ),
@@ -347,7 +344,7 @@ class _DispatchScreenState extends State<DispatchScreen> {
     );
   }
 
-  Widget _selectionHeader() {
+  Widget _dispatchHeader({required bool reviewing}) {
     final text = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.only(bottom: 20),
@@ -357,10 +354,19 @@ class _DispatchScreenState extends State<DispatchScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(_strings.dispatch, style: text.headlineMedium),
+                Text(
+                  reviewing ? _strings.confirmDispatch : _strings.dispatch,
+                  style: reviewing
+                      ? text.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        )
+                      : text.headlineMedium,
+                ),
                 const SizedBox(height: 4),
                 Text(
-                  _strings.dispatchFromStock,
+                  reviewing
+                      ? _strings.dispatchReviewHint
+                      : _strings.dispatchFromStock,
                   style: text.bodyLarge?.copyWith(color: JahezColors.muted),
                 ),
               ],
@@ -371,7 +377,7 @@ class _DispatchScreenState extends State<DispatchScreen> {
             borderRadius: BorderRadius.circular(14),
             child: Image.asset(
               'assets/brand/home-dispatch.png',
-              width: 90,
+              width: reviewing ? 80 : 90,
               height: 72,
               fit: BoxFit.cover,
               excludeFromSemantics: true,
@@ -485,7 +491,7 @@ class _DispatchScreenState extends State<DispatchScreen> {
     );
   }
 
-  Widget _selectionActions() {
+  Widget _dispatchActions({required bool reviewing}) {
     final strings = _strings;
     final text = Theme.of(context).textTheme;
     return Container(
@@ -500,7 +506,9 @@ class _DispatchScreenState extends State<DispatchScreen> {
             children: [
               Expanded(
                 child: Text(
-                  strings.dispatchTotalSelected,
+                  reviewing
+                      ? strings.dispatchTotalToDispatch
+                      : strings.dispatchTotalSelected,
                   style: text.bodyMedium,
                 ),
               ),
@@ -514,11 +522,28 @@ class _DispatchScreenState extends State<DispatchScreen> {
               ),
             ],
           ),
+          if (reviewing) ...[
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                const Icon(Icons.wifi, size: 18, color: JahezColors.muted),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    strings.dispatchOnlineRequired,
+                    style: text.bodySmall?.copyWith(color: JahezColors.muted),
+                  ),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 12),
           if (_submitting) const LinearProgressIndicator(),
           FilledButton(
-            onPressed: !_valid || _submitting
+            onPressed: _submitting || (!reviewing && !_valid)
                 ? null
+                : reviewing
+                ? _confirm
                 : () => _save(review: true),
             style: FilledButton.styleFrom(
               minimumSize: const Size(0, 56),
@@ -532,7 +557,9 @@ class _DispatchScreenState extends State<DispatchScreen> {
                 const SizedBox(width: 24),
                 Expanded(
                   child: Text(
-                    strings.reviewDispatch,
+                    reviewing
+                        ? (_locked ? strings.retry : strings.confirmDispatch)
+                        : strings.reviewDispatch,
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -540,42 +567,193 @@ class _DispatchScreenState extends State<DispatchScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 4),
-          TextButton.icon(
-            onPressed: _submitting ? null : () => _save(review: false),
-            icon: const Icon(Icons.save_outlined, size: 20),
-            label: Text(strings.saveDraftAction),
-          ),
+          if (!reviewing || !_locked) ...[
+            const SizedBox(height: 4),
+            TextButton.icon(
+              onPressed: _submitting
+                  ? null
+                  : reviewing
+                  ? () => setState(() => _stage = _Stage.select)
+                  : () => _save(review: false),
+              icon: Icon(
+                reviewing ? Icons.edit_outlined : Icons.save_outlined,
+                size: 20,
+              ),
+              label: Text(
+                reviewing ? strings.editSelection : strings.saveDraftAction,
+              ),
+            ),
+          ],
         ],
       ),
     );
   }
 
-  List<Widget> _review(String language) => [
-    if (_customers[_customer] case final label?) Text(label),
-    _summary(
-      _strings.shipmentSummary,
-      _selected.values.map(
-        (line) => (stock: line.stock, cartons: line.cartons),
+  List<Widget> _review(String language) {
+    final strings = _strings;
+    final text = Theme.of(context).textTheme;
+    final lines = _selected.values.toList();
+    return [
+      if (_customers[_customer] case final label?) ...[
+        Text(strings.customerMark, style: text.bodyMedium),
+        const SizedBox(height: 6),
+        Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: JahezColors.lavender,
+            border: Border.all(color: JahezColors.border),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(Icons.sell_outlined, color: JahezColors.deep),
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: Text(label, style: text.titleMedium)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+      ],
+      Row(
+        children: [
+          Expanded(
+            child: Text(strings.shipmentSummary, style: text.titleMedium),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              strings.dispatchItemCount(lines.length),
+              textAlign: TextAlign.end,
+              style: text.bodyMedium?.copyWith(color: JahezColors.muted),
+            ),
+          ),
+        ],
       ),
-      _total,
-      language,
-    ),
-    Text(_locked ? _strings.dispatchRetryHelp : _strings.dispatchStockChecked),
-    const SizedBox(height: 12),
-    FilledButton(
-      onPressed: _submitting ? null : _confirm,
-      child: Text(_locked ? _strings.retry : _strings.confirmDispatch),
-    ),
-    Text(_strings.dispatchOnlineRequired),
-    if (!_locked)
-      TextButton(
-        onPressed: _submitting
-            ? null
-            : () => setState(() => _stage = _Stage.select),
-        child: Text(_strings.editSelection),
+      const SizedBox(height: 12),
+      DecoratedBox(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          border: Border.all(color: JahezColors.border),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Column(
+            children: [
+              for (var index = 0; index < lines.length; index++) ...[
+                if (index > 0)
+                  const Divider(height: 1, color: JahezColors.border),
+                _reviewLine(lines[index], language),
+              ],
+            ],
+          ),
+        ),
       ),
-  ];
+      const SizedBox(height: 18),
+      Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: JahezColors.lavender,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              _locked ? Icons.hourglass_top_rounded : Icons.info_outline,
+              size: 20,
+              color: JahezColors.deep,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                _locked
+                    ? strings.dispatchRetryHelp
+                    : strings.dispatchStockChecked,
+                style: text.bodyMedium?.copyWith(color: JahezColors.muted),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ];
+  }
+
+  Widget _reviewLine(DispatchSelection line, String language) {
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact =
+              constraints.maxWidth < 300 ||
+              MediaQuery.textScalerOf(context).scale(14) > 18;
+          final quantity = Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: JahezColors.lavender,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              _strings.dispatchCartons(line.cartons),
+              style: text.bodyMedium?.copyWith(
+                color: JahezColors.deep,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          );
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Image.asset(
+                'assets/brand/queue-cartons-icon.png',
+                width: 48,
+                height: 60,
+                fit: BoxFit.contain,
+                excludeFromSemantics: true,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      line.stock.nameFor(language) ?? _strings.stockItem,
+                      style: text.titleMedium,
+                    ),
+                    if (line.stock.supplierAndBrand case final details?) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        details,
+                        style: text.bodySmall?.copyWith(
+                          color: JahezColors.muted,
+                        ),
+                      ),
+                    ],
+                    if (compact) ...[const SizedBox(height: 8), quantity],
+                  ],
+                ),
+              ),
+              if (!compact) ...[
+                const SizedBox(width: 12),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 110),
+                  child: quantity,
+                ),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
 
   List<Widget> _shortages(String language) {
     final lines = _selected.values.toList();

@@ -420,9 +420,10 @@ void main() {
     await _showScreen(tester, repository);
     final strings = _strings(tester);
     expect(
-      find.widgetWithText(AppBar, strings.confirmDispatch),
+      find.widgetWithText(AppBar, strings.dispatchStage(2)),
       findsOneWidget,
     );
+    expect(find.text(strings.confirmDispatch), findsOneWidget);
     expect(find.text(strings.dispatchStage(2)), findsOneWidget);
     expect(find.text(strings.shipmentSummary), findsOneWidget);
     expect(find.text(strings.dispatchRetryHelp), findsOneWidget);
@@ -437,7 +438,348 @@ void main() {
     expect(repository.confirmations, 0);
   });
 
+  testWidgets('review is read-only and Edit selection retains every count', (
+    tester,
+  ) async {
+    final stock = List.generate(
+      3,
+      (index) => _selectionStock(productId: 'product-$index'),
+    );
+    final draft = DispatchDraft(
+      customerId: 'customer-a',
+      lines: [DispatchSelection(stock[0], 1), DispatchSelection(stock[1], 2)],
+    );
+    final repository = _SelectionFixture(stock: stock, saved: draft);
+    await _showScreen(tester, repository);
+    final strings = _strings(tester);
+    await _tapVisible(tester, _reviewButton(strings));
+
+    expect(
+      find.widgetWithText(AppBar, strings.dispatchStage(2)),
+      findsOneWidget,
+    );
+    expect(tester.widget<AppBar>(find.byType(AppBar)).centerTitle, isTrue);
+    expect(_reviewHeading(strings), findsOneWidget);
+    expect(find.text(strings.dispatchReviewHint), findsOneWidget);
+    expect(find.text(stock.first.customerLabel!), findsOneWidget);
+    expect(find.text(strings.shipmentSummary), findsOneWidget);
+    expect(find.text(strings.dispatchItemCount(2)), findsOneWidget);
+    expect(find.text(strings.dispatchItemCount(3)), findsNothing);
+    _expectReadOnlyReview(strings);
+    final scrollable = find.byType(Scrollable).first;
+    for (final line in draft.lines) {
+      await tester.scrollUntilVisible(
+        find.text(line.stock.nameFor('en')!),
+        100,
+        scrollable: scrollable,
+      );
+      expect(find.text(line.stock.nameFor('en')!), findsOneWidget);
+      expect(find.text(strings.dispatchCartons(line.cartons)), findsOneWidget);
+    }
+    expect(find.text(stock[2].nameFor('en')!), findsNothing);
+    expect(find.text(stock.first.supplierAndBrand!), findsNWidgets(2));
+    await tester.scrollUntilVisible(
+      find.text(strings.dispatchStockChecked),
+      100,
+      scrollable: scrollable,
+    );
+    expect(find.text(strings.dispatchStockChecked), findsOneWidget);
+    expect(find.text(strings.dispatchRetryHelp), findsNothing);
+    expect(find.text(strings.dispatchTotalToDispatch), findsOneWidget);
+    expect(find.text(strings.dispatchCartons(3)), findsOneWidget);
+    expect(find.text(strings.dispatchOnlineRequired), findsOneWidget);
+    final edit = _textButton(strings.editSelection);
+    expect(
+      find.descendant(of: edit, matching: find.byType(Icon)),
+      findsOneWidget,
+    );
+    expect(repository.saves, hasLength(1));
+    expect(repository.saved!.toJson(), draft.toJson());
+    expect(repository.confirmations, 0);
+
+    await _tapVisible(tester, edit);
+    expect(find.text(strings.dispatchStage(1)), findsOneWidget);
+    expect(find.byType(DropdownButton<String>), findsOneWidget);
+    for (final line in draft.lines) {
+      final editor = find.descendant(
+        of: find.byKey(ValueKey(line.stock.group)),
+        matching: _quantityEditor(strings),
+      );
+      await tester.scrollUntilVisible(
+        editor,
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(
+        find.descendant(
+          of: editor,
+          matching: find.text(
+            workerNumber(tester.element(editor), line.cartons),
+          ),
+        ),
+        findsOneWidget,
+      );
+    }
+    await _tapVisible(tester, _reviewButton(strings));
+    expect(repository.saves, hasLength(2));
+    expect(repository.saves.last.toJson(), draft.toJson());
+    expect(repository.confirmations, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'pending confirmation blocks duplicate confirmation and editing',
+    (tester) async {
+      final stock = _selectionStock();
+      final draft = DispatchDraft(
+        customerId: stock.customerId!,
+        lines: [DispatchSelection(stock, 2)],
+      );
+      final gate = Completer<void>();
+      addTearDown(() {
+        if (!gate.isCompleted) gate.complete();
+      });
+      final repository = _ReviewFixture(stock: [stock], saved: draft)
+        ..confirmGate = gate;
+      await _showScreen(tester, repository);
+      final strings = _strings(tester);
+      await _tapVisible(tester, _reviewButton(strings));
+      final confirm = _confirmButton(strings);
+      final edit = _textButton(strings.editSelection);
+      await _tapVisible(tester, confirm, settle: false);
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(repository.confirmations, 1);
+      expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+      expect(tester.widget<TextButton>(edit).onPressed, isNull);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              (widget is LinearProgressIndicator && widget.value == null) ||
+              (widget is CircularProgressIndicator && widget.value == null),
+        ),
+        findsOneWidget,
+      );
+      await _tapVisible(tester, confirm, settle: false);
+      await _tapVisible(tester, edit, settle: false);
+      expect(repository.confirmations, 1);
+      expect(repository.saves, hasLength(1));
+      expect(find.text(strings.dispatchStage(2)), findsOneWidget);
+      _expectReadOnlyReview(strings);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.text(strings.packingList), findsOneWidget);
+      expect(find.text('DSP-TEST-REVIEW'), findsOneWidget);
+      expect(repository.confirmations, 1);
+      expect(repository.requests.single['lines'], [draft.lines.single.request]);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'uncertain confirmation locks the exact selection until retry succeeds',
+    (tester) async {
+      final stock = [
+        _selectionStock(productId: 'product-a'),
+        _selectionStock(productId: 'product-b'),
+      ];
+      final draft = DispatchDraft(
+        customerId: 'customer-a',
+        lines: [DispatchSelection(stock[0], 1), DispatchSelection(stock[1], 3)],
+      );
+      final repository = _ReviewFixture(stock: stock, saved: draft)
+        ..failAfterReservation = true;
+      await _showScreen(tester, repository);
+      final strings = _strings(tester);
+      await _tapVisible(tester, _reviewButton(strings));
+      await _tapVisible(tester, _confirmButton(strings));
+
+      expect(repository.confirmations, 1);
+      expect(repository.operation, isNotNull);
+      expect(_reviewHeading(strings), findsOneWidget);
+      expect(
+        find.widgetWithText(AppBar, strings.dispatchStage(2)),
+        findsOneWidget,
+      );
+      final scrollable = find.byType(Scrollable).first;
+      await tester.scrollUntilVisible(
+        find.text(strings.dispatchRetryHelp),
+        100,
+        scrollable: scrollable,
+      );
+      expect(find.text(strings.dispatchRetryHelp), findsOneWidget);
+      expect(find.text(strings.dispatchStockChecked), findsNothing);
+      expect(find.text(strings.unexpectedResponse), findsNothing);
+      expect(_confirmButton(strings), findsNothing);
+      expect(find.text(strings.editSelection), findsNothing);
+      expect(find.text(strings.saveDraftAction), findsNothing);
+      expect(find.text(strings.reviewDispatch), findsNothing);
+      _expectReadOnlyReview(strings);
+      final retry = find.widgetWithText(FilledButton, strings.retry);
+      expect(retry, findsOneWidget);
+      expect(find.byType(FilledButton), findsOneWidget);
+      expect(tester.widget<FilledButton>(retry).onPressed, isNotNull);
+      expect(repository.saved!.toJson(), draft.toJson());
+      expect(repository.requests, [
+        draft.request('yiwu', repository.operation!),
+      ]);
+      expect(repository.saves, hasLength(1));
+      expect(find.text(strings.dispatchCartons(4)), findsOneWidget);
+
+      repository.failAfterReservation = false;
+      await _tapVisible(tester, retry);
+      expect(repository.confirmations, 2);
+      expect(repository.requests[1], repository.requests[0]);
+      expect(repository.saved!.toJson(), draft.toJson());
+      expect(repository.saves, hasLength(1));
+      expect(find.text(strings.packingList), findsOneWidget);
+      expect(find.text('DSP-TEST-REVIEW'), findsOneWidget);
+      expect(find.text(strings.dispatchRetryHelp), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('failure before reserving an operation leaves review editable', (
+    tester,
+  ) async {
+    final stock = _selectionStock();
+    final draft = DispatchDraft(
+      customerId: stock.customerId!,
+      lines: [DispatchSelection(stock, 2)],
+    );
+    final repository = _ReviewFixture(stock: [stock], saved: draft)
+      ..failBeforeReservation = true;
+    await _showScreen(tester, repository);
+    final strings = _strings(tester);
+    await _tapVisible(tester, _reviewButton(strings));
+    await _tapVisible(tester, _confirmButton(strings));
+
+    expect(repository.confirmations, 1);
+    expect(repository.operation, isNull);
+    expect(repository.requests, isEmpty);
+    expect(find.text(strings.unexpectedResponse), findsOneWidget);
+    expect(find.text(strings.dispatchRetryHelp), findsNothing);
+    expect(
+      tester.widget<FilledButton>(_confirmButton(strings)).onPressed,
+      isNotNull,
+    );
+    expect(
+      tester.widget<TextButton>(_textButton(strings.editSelection)).onPressed,
+      isNotNull,
+    );
+    await _tapVisible(tester, _textButton(strings.editSelection));
+    _expectQuantity(tester, strings, 2);
+    await _tapVisible(tester, find.byTooltip(strings.decreaseCartons));
+    _expectQuantity(tester, strings, 1);
+    await _tapVisible(tester, _reviewButton(strings));
+    expect(repository.saved!.cartons, 1);
+    expect(repository.confirmations, 1);
+    expect(find.text(strings.unexpectedResponse), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final language in ['en', 'ar', 'zh']) {
+    testWidgets(
+      'review fits 320x740 at 150% text in $language with stationary footer',
+      (tester) async {
+        final stock = List.generate(
+          12,
+          (index) =>
+              _selectionStock(productId: 'product-$index', longNames: true),
+        );
+        final draft = DispatchDraft(
+          customerId: stock.first.customerId!,
+          lines: [
+            for (var index = 0; index < stock.length; index++)
+              DispatchSelection(stock[index], index % 3 + 1),
+          ],
+        );
+        final repository = _SelectionFixture(stock: stock, saved: draft);
+        const size = Size(320, 740);
+        await _showScreen(
+          tester,
+          repository,
+          locale: Locale(language),
+          size: size,
+          textScale: 1.5,
+        );
+        final strings = _strings(tester);
+        await _tapVisible(tester, _reviewButton(strings));
+        final heading = _reviewHeading(strings);
+        expect(heading, findsOneWidget);
+        expect(
+          Directionality.of(tester.element(heading)),
+          language == 'ar' ? TextDirection.rtl : TextDirection.ltr,
+        );
+        expect(MediaQuery.textScalerOf(tester.element(heading)).scale(10), 15);
+        expect(
+          find.widgetWithText(AppBar, strings.dispatchStage(2)),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+        _expectReadOnlyReview(strings);
+
+        final footer = [
+          find.text(strings.dispatchTotalToDispatch),
+          find.text(strings.dispatchCartons(draft.cartons)),
+          find.text(strings.dispatchOnlineRequired),
+          _confirmButton(strings),
+          _textButton(strings.editSelection),
+        ];
+        final rects = [for (final finder in footer) tester.getRect(finder)];
+        for (final finder in footer) {
+          _expectOnScreen(tester, finder, size);
+          expect(
+            find.ancestor(of: finder, matching: find.byType(Scrollable)),
+            findsNothing,
+          );
+        }
+        final scrollable = find.byType(Scrollable).first;
+        final position = tester.state<ScrollableState>(scrollable).position;
+        final before = position.pixels;
+        await tester.drag(scrollable, const Offset(0, -180));
+        await tester.pumpAndSettle();
+        expect(position.pixels, greaterThan(before));
+        for (var index = 0; index < footer.length; index++) {
+          expect(tester.getRect(footer[index]), rects[index]);
+        }
+        await tester.scrollUntilVisible(
+          find.text(strings.dispatchItemCount(stock.length)),
+          100,
+          scrollable: scrollable,
+        );
+        expect(
+          find.text(strings.dispatchItemCount(stock.length)),
+          findsOneWidget,
+        );
+        for (final row in [stock.first, stock.last]) {
+          await tester.scrollUntilVisible(
+            find.text(row.nameFor(language)!),
+            180,
+            scrollable: scrollable,
+            maxScrolls: 100,
+          );
+          expect(find.text(row.nameFor(language)!), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }
+        for (var index = 0; index < footer.length; index++) {
+          expect(tester.getRect(footer[index]), rects[index]);
+          _expectOnScreen(tester, footer[index], size);
+        }
+        // Both actions remain reachable without scrolling the review back up.
+        await tester.tap(_textButton(strings.editSelection));
+        await tester.pumpAndSettle();
+        expect(find.text(strings.dispatchStage(1)), findsOneWidget);
+        await tester.tap(_reviewButton(strings));
+        await tester.pumpAndSettle();
+        expect(find.text(strings.dispatchStage(2)), findsOneWidget);
+        expect(repository.saved!.toJson(), draft.toJson());
+        expect(repository.confirmations, 0);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
     testWidgets(
       'selection fits 320x740 at 150% text in $language with fixed actions',
       (tester) async {
@@ -515,6 +857,52 @@ void main() {
       },
     );
   }
+
+  testWidgets('tablet review and footer stay within centered 620px content', (
+    tester,
+  ) async {
+    final stock = _selectionStock(longNames: true);
+    final repository = _SelectionFixture(
+      stock: [stock],
+      saved: DispatchDraft(
+        customerId: stock.customerId!,
+        lines: [DispatchSelection(stock, 2)],
+      ),
+    );
+    const size = Size(1024, 1366);
+    await _showScreen(tester, repository, size: size);
+    final strings = _strings(tester);
+    await _tapVisible(tester, _reviewButton(strings));
+    final content = find
+        .ancestor(
+          of: _reviewHeading(strings),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is ConstrainedBox && widget.constraints.maxWidth == 620,
+          ),
+        )
+        .first;
+    expect(content, findsOneWidget);
+    final contentRect = tester.getRect(content);
+    expect(contentRect.width, 620);
+    expect(contentRect.center.dx, size.width / 2);
+    for (final finder in [
+      _reviewHeading(strings),
+      find.text(stock.customerLabel!),
+      find.text(stock.nameFor('en')!),
+      find.text(strings.shipmentSummary),
+      find.text(strings.dispatchTotalToDispatch),
+      _confirmButton(strings),
+      _textButton(strings.editSelection),
+    ]) {
+      final rect = tester.getRect(finder);
+      expect(rect.left, greaterThanOrEqualTo(contentRect.left));
+      expect(rect.right, lessThanOrEqualTo(contentRect.right));
+      _expectOnScreen(tester, finder, size);
+    }
+    expect(repository.confirmations, 0);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'tablet selection and actions stay within centered 620px content',
@@ -618,6 +1006,22 @@ Finder _textButton(String label) => find.ancestor(
 Finder _reviewButton(WorkerStrings strings) =>
     find.widgetWithText(FilledButton, strings.reviewDispatch);
 
+Finder _confirmButton(WorkerStrings strings) =>
+    find.widgetWithText(FilledButton, strings.confirmDispatch);
+
+Finder _reviewHeading(WorkerStrings strings) => find.descendant(
+  of: find.byType(ListView),
+  matching: find.text(strings.confirmDispatch),
+);
+
+void _expectReadOnlyReview(WorkerStrings strings) {
+  expect(find.byType(DropdownButton<String>), findsNothing);
+  expect(find.byTooltip(strings.increaseCartons), findsNothing);
+  expect(find.byTooltip(strings.decreaseCartons), findsNothing);
+  expect(_quantityEditor(strings), findsNothing);
+  expect(find.byType(TextFormField), findsNothing);
+}
+
 Finder _stepper(String tooltip) => find.byWidgetPredicate(
   (widget) => widget is IconButton && widget.tooltip == tooltip,
 );
@@ -663,17 +1067,26 @@ WorkerStock _selectionStock({
   String customerId = 'customer-a',
   String customerMark = 'TEST-A',
   String productId = 'product',
+  bool longNames = false,
 }) => WorkerStock.fromJson({
   'customerId': customerId,
   'customerMark': customerMark,
   'supplierId': 'synthetic-supplier',
-  'supplierName': 'Synthetic supplier',
+  'supplierName': longNames
+      ? 'Synthetic supplier with a deliberately long warehouse display name'
+      : 'Synthetic supplier',
   'brand': 'TEST',
   'productId': productId,
   'product': {
-    'nameEn': 'Synthetic packing boxes $productId',
-    'nameAr': 'صناديق تعبئة تجريبية $productId',
-    'nameCn': '测试包装箱 $productId',
+    'nameEn': longNames
+        ? 'Synthetic extra large reinforced packing boxes for fragile warehouse goods $productId'
+        : 'Synthetic packing boxes $productId',
+    'nameAr': longNames
+        ? 'صناديق تعبئة تجريبية كبيرة جداً ومقواة لحماية البضائع القابلة للكسر في المستودع $productId'
+        : 'صناديق تعبئة تجريبية $productId',
+    'nameCn': longNames
+        ? '用于仓库易碎货物保护的合成特大型加固测试包装纸箱和运输包装材料 $productId'
+        : '测试包装箱 $productId',
   },
   'cartons': 3,
 });
@@ -693,7 +1106,7 @@ class _SelectionFixture implements DispatchRepository {
   final bool hasCache;
   final bool failDraftRead;
   final bool failCacheRead;
-  final String? operation;
+  String? operation;
   bool offline;
   bool failSave = false;
   DispatchDraft? saved;
@@ -747,6 +1160,40 @@ class _SelectionFixture implements DispatchRepository {
 
   @override
   Future<void> dismiss(DispatchPacking packing) async {}
+}
+
+class _ReviewFixture extends _SelectionFixture {
+  _ReviewFixture({required super.stock, required super.saved});
+
+  Completer<void>? confirmGate;
+  bool failBeforeReservation = false;
+  bool failAfterReservation = false;
+  final requests = <Map<String, Object?>>[];
+
+  @override
+  Future<DispatchPacking> confirm() async {
+    confirmations++;
+    if (failBeforeReservation) {
+      throw StateError('Synthetic failure before operation reservation');
+    }
+    final draft = saved!;
+    operation ??= 'synthetic-review-operation';
+    requests.add(draft.request('yiwu', operation!));
+    if (confirmGate case final gate?) await gate.future;
+    if (failAfterReservation) throw const ApiFailure();
+    return DispatchPacking.fromJson({
+      'id': 'synthetic-review-dispatch',
+      'dispatchNo': 'DSP-TEST-REVIEW',
+      'warehouseId': 'yiwu',
+      'status': 'confirmed',
+      'customerId': draft.customerId,
+      'customerMark': draft.lines.first.stock.customerLabel,
+      'lines': [
+        for (final line in draft.lines)
+          {...line.stock.toJson(), 'cartons': line.cartons},
+      ],
+    });
+  }
 }
 
 class _DispatchFixture implements DispatchRepository {

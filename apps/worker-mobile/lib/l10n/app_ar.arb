@@ -195,6 +195,8 @@
   "saveDraftAction": "حفظ المسودة",
   "reviewDispatch": "مراجعة الشحنة",
   "shipmentSummary": "ملخص الشحنة",
+  "dispatchReviewHint": "راجع الكراتين قبل الشحن",
+  "dispatchTotalToDispatch": "إجمالي الكراتين للشحن",
   "dispatchStockChecked": "يتم التحقق من المخزون عند التأكيد.",
   "dispatchOnlineRequired": "يلزم الاتصال بالإنترنت للتأكيد.",
   "dispatchRetryHelp": "بانتظار التأكيد. أعد محاولة تأكيد الشحنة نفسها.",

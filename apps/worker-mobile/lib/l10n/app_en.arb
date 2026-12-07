@@ -216,6 +216,8 @@
   "saveDraftAction": "Save draft",
   "reviewDispatch": "Review dispatch",
   "shipmentSummary": "Shipment summary",
+  "dispatchReviewHint": "Review cartons before shipping",
+  "dispatchTotalToDispatch": "Total to dispatch",
   "dispatchStockChecked": "Stock is checked when you confirm.",
   "dispatchOnlineRequired": "Connection required to confirm.",
   "dispatchRetryHelp": "Waiting for confirmation. Retry this same dispatch.",
