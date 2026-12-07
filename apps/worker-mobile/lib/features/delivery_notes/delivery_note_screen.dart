@@ -107,13 +107,18 @@ class _DeliveryNoteScreenState extends State<DeliveryNoteScreen> {
   @override
   Widget build(BuildContext context) {
     final strings = WorkerStrings.of(context);
-    final photo = _jpeg;
     final noteId = _noteId;
     final backLabel =
         widget.backLabel ??
         (widget.initialNoteId == null ? strings.backToReceiving : strings.done);
     return Scaffold(
-      appBar: AppBar(title: Text(strings.deliveryNote)),
+      appBar: AppBar(
+        title: noteId == null ? null : Text(strings.deliveryNote),
+        backgroundColor: Colors.white,
+        foregroundColor: JahezColors.deep,
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -136,64 +141,269 @@ class _DeliveryNoteScreenState extends State<DeliveryNoteScreen> {
                       ),
                     ),
                   )
-                : ListView(
-                    padding: const EdgeInsets.all(20),
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(strings.noMatchingOrderForNote),
-                      const SizedBox(height: 12),
-                      Card(
-                        color: JahezColors.lavender,
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                leading: const Icon(Icons.description_outlined),
-                                title: Text(strings.deliveryNotePhoto),
-                              ),
-                              if (photo != null) ...[
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: Image.memory(
-                                    photo,
-                                    height: 210,
-                                    fit: BoxFit.contain,
-                                    semanticLabel: strings.photoPreview,
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                              ],
-                              OutlinedButton.icon(
-                                onPressed: _busy ? null : _capture,
-                                icon: const Icon(Icons.photo_camera_outlined),
-                                label: Text(
-                                  photo == null
-                                      ? strings.addDeliveryNotePhoto
-                                      : strings.retakePhoto,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      if (_busy) const LinearProgressIndicator(),
-                      if (_photoFailed) Text(strings.photoUnavailable),
-                      if (_saveFailed) Text(strings.deliveryNoteStorageError),
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.cloud_upload_outlined),
-                        title: Text(strings.deliveryNoteOfflineHelp),
-                      ),
-                      FilledButton(
-                        onPressed: _busy || photo == null ? null : _save,
-                        child: Text(strings.saveDeliveryNote),
-                      ),
+                      Expanded(child: _captureContent(strings)),
+                      _saveActions(strings),
                     ],
                   ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _captureContent(WorkerStrings strings) {
+    final text = Theme.of(context).textTheme;
+    return LayoutBuilder(
+      builder: (context, constraints) => ListView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(strings.deliveryNote, style: text.headlineMedium),
+                    const SizedBox(height: 4),
+                    Text(
+                      strings.noMatchingOrderForNote,
+                      style: text.bodyLarge?.copyWith(color: JahezColors.muted),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xfffff1e9),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.description_outlined,
+                  color: JahezColors.ink,
+                  size: 26,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          Row(
+            children: [
+              Expanded(
+                child: Text(strings.deliveryNotePhoto, style: text.titleMedium),
+              ),
+              const SizedBox(width: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: JahezColors.lavender,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  strings.deliveryNotePhotoRequired,
+                  style: text.labelMedium?.copyWith(color: JahezColors.deep),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _photoCard(strings, (constraints.maxHeight * .27).clamp(110, 190)),
+          const SizedBox(height: 14),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(Icons.light_mode_outlined, color: JahezColors.deep),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  strings.deliveryNoteLightingHint,
+                  style: text.bodyMedium?.copyWith(color: JahezColors.muted),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _photoCard(WorkerStrings strings, double illustrationHeight) {
+    final text = Theme.of(context).textTheme;
+    final photo = _jpeg;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        border: Border.all(color: JahezColors.border),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: ColoredBox(
+          color: JahezColors.lavender,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (photo == null)
+                Image.asset(
+                  'assets/brand/delivery-note-photo.png',
+                  height: illustrationHeight,
+                  fit: BoxFit.contain,
+                  excludeFromSemantics: true,
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.memory(
+                      photo,
+                      height: 210,
+                      fit: BoxFit.contain,
+                      semanticLabel: strings.photoPreview,
+                    ),
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (photo == null) ...[
+                      Text(
+                        strings.deliveryNoteAddClearPhoto,
+                        textAlign: TextAlign.center,
+                        style: text.titleMedium,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        strings.deliveryNoteFrameHint,
+                        textAlign: TextAlign.center,
+                        style: text.bodyMedium?.copyWith(
+                          color: JahezColors.muted,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                    FilledButton.icon(
+                      onPressed: _busy ? null : _capture,
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 14,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      icon: const Icon(Icons.photo_camera_outlined),
+                      label: Text(
+                        photo == null
+                            ? strings.addDeliveryNotePhoto
+                            : strings.retakePhoto,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _saveActions(WorkerStrings strings) {
+    final text = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: JahezColors.border)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: JahezColors.lavender,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.cloud_upload_outlined,
+                  size: 28,
+                  color: JahezColors.deep,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        strings.deliveryNoteSavesLocally,
+                        style: text.bodyMedium,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        strings.deliveryNoteUploadsConnected,
+                        style: text.bodyMedium?.copyWith(
+                          color: JahezColors.muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (_busy) const LinearProgressIndicator(),
+          if (_photoFailed || _saveFailed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  _photoFailed
+                      ? strings.photoUnavailable
+                      : strings.deliveryNoteStorageError,
+                  style: text.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                ),
+              ),
+            ),
+          FilledButton.icon(
+            onPressed: _busy || _jpeg == null ? null : _save,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 56),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            icon: const Icon(Icons.save_outlined),
+            label: Text(strings.saveDeliveryNote, textAlign: TextAlign.center),
+          ),
+          if (_jpeg == null) ...[
+            const SizedBox(height: 8),
+            Text(
+              strings.deliveryNoteAddPhotoToContinue,
+              textAlign: TextAlign.center,
+              style: text.bodySmall?.copyWith(color: JahezColors.muted),
+            ),
+          ],
+        ],
       ),
     );
   }
