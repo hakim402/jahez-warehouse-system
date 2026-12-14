@@ -14,6 +14,7 @@ const { Workbook } = server('exceljs');
 const { io } = server('socket.io-client');
 const { NestFactory } = server('@nestjs/core');
 const { runMigrations } = server('./dist/platform/migrator');
+const { checkHeldReceiving } = require('../../server/test/held-receipt-workflow.cjs');
 const { checkReview } = require('../../server/test/receipt-review-workflow.cjs');
 const { hashPassword } = server('./dist/modules/auth/password');
 
@@ -39,7 +40,9 @@ function makeApi(origin) {
       body: json ? JSON.stringify(json) : form,
       signal: AbortSignal.timeout(8_000),
     });
-    assert.equal(response.status, status, (method ?? (json || form ? 'POST' : 'GET')) + ' ' + path);
+    const label = (method ?? (json || form ? 'POST' : 'GET')) + ' ' + path;
+    if (Array.isArray(status)) assert.ok(status.includes(response.status), label + ' HTTP ' + response.status);
+    else assert.equal(response.status, status, label);
     return binary ? Buffer.from(await response.arrayBuffer()) : response.json();
   };
 }
@@ -188,7 +191,6 @@ async function runWorkflows(origin, fixture, clients, hooks) {
   assert.equal(balances.balances.reduce((total, row) => total + Number(row.cartons), 0), 4);
 
   const [otherWorker, otherTrader] = await Promise.all(['0005', '0006'].map(login));
-  await hooks.upgradeReviews();
   const [workerSession, traderSession, otherTraderSession] = await Promise.all(['0003', '0002', '0006'].map(auth));
   const receiptReview = await checkReview(api, {
     warehouse, unassigned, owner, trader: { id: traderSession.user.id, token: trader },
@@ -292,12 +294,53 @@ async function runWorkflows(origin, fixture, clients, hooks) {
   assert.equal((await api(rejectedPath + '/retake', { token: trader, method: 'POST', status: 201 })).status, 'retake_requested');
   assert.equal((await api(rejectedPath, { token: worker })).status, 'retake_requested');
   await api('/imports/' + retried.importId + '/commit', { token: trader, method: 'POST', status: 400 });
+
+  await hooks.enableReceiptReview();
+  await checkHeldReceiving(api, {
+    ...fixture, owner, trader, worker, otherWorker, image: source, workerId: workerSession.user.id,
+  }, socket, hooks.checkReleaseLedger);
+
+}
+
+async function seedHistoricalReceipt(pool, fixture, withReview) {
+  const tenant = (await pool.query('SELECT tenant_id FROM warehouses WHERE id = $1', [fixture.unassigned])).rows[0].tenant_id;
+  const owner = (await pool.query("SELECT id FROM users WHERE tenant_id = $1 AND phone = '0006'", [tenant])).rows[0].id;
+  const orderId = randomUUID(), orderLineId = randomUUID(), receiptId = randomUUID(), receiptLineId = randomUUID();
+  await pool.query(`INSERT INTO orders (id, tenant_id, warehouse_id, order_no, customer_id, supplier_id, status)
+    VALUES ($1, $2, $3, 'LEGACY-PO', $4, $5, 'received')`, [orderId, tenant, fixture.unassigned, fixture.customer, fixture.supplier]);
+  await pool.query(`INSERT INTO order_lines (id, tenant_id, order_id, product_id, cartons, qty_per_carton, qty)
+    VALUES ($1, $2, $3, $4, 2, 3, 6)`, [orderLineId, tenant, orderId, fixture.product]);
+  await pool.query(`INSERT INTO receipts (id, tenant_id, warehouse_id, receipt_no, order_id, received_by)
+    VALUES ($1, $2, $3, 'LEGACY-RCPT', $4, $5)`, [receiptId, tenant, fixture.unassigned, orderId, owner]);
+  await pool.query(`INSERT INTO receipt_lines (id, tenant_id, receipt_id, order_line_id, product_id, cartons, qty)
+    VALUES ($1, $2, $3, $4, $5, 2, 6)`, [receiptLineId, tenant, receiptId, orderLineId, fixture.product]);
+  await pool.query(`INSERT INTO stock_movements (tenant_id, warehouse_id, product_id, cartons, qty, kind, ref_id, receipt_line_id)
+    VALUES ($1, $2, $3, 2, 6, 'receipt', $4, $5)`, [tenant, fixture.unassigned, fixture.product, receiptId, receiptLineId]);
+  await pool.query(`INSERT INTO client_operations (tenant_id, operation_id, user_id, warehouse_id, kind, receipt_id, request_hash, response)
+    VALUES ($1, $2, $3, $4, 'receipt.confirm', $5, 'historical-ack', $6)`,
+    [tenant, randomUUID(), owner, fixture.unassigned, receiptId, JSON.stringify({ id: receiptId, status: 'confirmed' })]);
+  if (withReview) {
+    await pool.query(`INSERT INTO receipt_reviews
+      (tenant_id, warehouse_id, receipt_id, order_id, worker_id, arrived_at, submitted_at, expected_lines)
+      VALUES ($1, $2, $3, $4, $5, now(), now(), '[]')`, [tenant, fixture.unassigned, receiptId, orderId, owner]);
+  }
+}
+
+async function historicalRecords(pool) {
+  const movements = await pool.query("SELECT to_jsonb(m) - 'released_weight_kg' AS movement FROM stock_movements m ORDER BY id");
+  const operations = await pool.query('SELECT * FROM client_operations ORDER BY id');
+  const receipts = await pool.query('SELECT id, status, received_at FROM receipts ORDER BY id');
+  return [movements.rows, operations.rows, receipts.rows];
 }
 
 async function main() {
   const profile = process.argv[2] ?? 'international';
   assert.ok(['international', 'cn-mainland'].includes(profile), 'Choose international or cn-mainland');
-  const upgrade = process.argv[3] === '--upgrade-reviews';
+  const previousVersion = {
+    '--upgrade-reviews': '0013_delivery_note_imports',
+    '--upgrade-release': '0014_receipt_reviews',
+  }[process.argv[3]];
+  const upgrade = Boolean(previousVersion);
   const admin = new URL(process.env.TEST_ADMIN_DATABASE_URL ?? '');
   assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(admin.hostname), 'This smoke runner requires local PostgreSQL');
   assert.equal(admin.search, '', 'Use a local PostgreSQL URL without connection overrides');
@@ -316,7 +359,7 @@ async function main() {
     const dbUrl = new URL(admin); dbUrl.pathname = '/' + name;
     pool = new Pool({ connectionString: dbUrl.href });
 
-    const reviewMigration = '0014_receipt_reviews';
+    const releaseMigration = '0015_held_receipt_stock_release';
     if (upgrade) {
       const staged = join(storage, 'previous');
       const migrations = join(staged, 'db/migrations');
@@ -326,24 +369,36 @@ async function main() {
       const current = join(__dirname, '../../server');
       await copyFile(join(current, 'dist/platform/migrator.js'), join(platform, 'migrator.js'));
       for (const entry of await readdir(join(current, 'db/migrations'))) {
-        if (/^\d{4}_.+\.sql$/.test(entry) && entry < reviewMigration) {
+        if (/^\d{4}_.+\.sql$/.test(entry) && entry.slice(0, -4) <= previousVersion) {
           await copyFile(join(current, 'db/migrations', entry), join(migrations, entry));
         }
       }
       const applied = await require(join(platform, 'migrator.js')).runMigrations(pool, role);
-      assert.equal(applied.at(-1), '0013_delivery_note_imports');
+      assert.equal(applied.at(-1), previousVersion);
     } else {
-      assert.ok((await runMigrations(pool, role)).includes(reviewMigration));
+      assert.ok((await runMigrations(pool, role)).includes(releaseMigration));
     }
     await pool.query(`GRANT USAGE ON SCHEMA public TO "${role}";
       GRANT SELECT ON ALL TABLES IN SCHEMA public TO "${role}";
       GRANT INSERT ON auth_sessions, audit_events, orders, order_lines, receipts, receipt_lines,
-        findings, stock_movements, sync_changes, files, expenses, export_jobs, invoice_imports TO "${role}";
+        findings, stock_movements, sync_changes, files, expenses, export_jobs, invoice_imports,
+        dispatches, dispatch_lines, dispatch_allocations, stock_adjustments TO "${role}";
       GRANT INSERT, UPDATE ON client_operations, document_counters TO "${role}";
       GRANT UPDATE ON users, parties, orders, order_lines, auth_sessions TO "${role}";
       GRANT DELETE ON order_lines TO "${role}";
       GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO "${role}"`);
     const fixture = await seed(pool);
+    if (upgrade) {
+      await seedHistoricalReceipt(pool, fixture, previousVersion === '0014_receipt_reviews');
+      const before = await historicalRecords(pool);
+      const applied = await runMigrations(pool, role);
+      assert.deepEqual(applied, previousVersion.startsWith('0013')
+        ? ['0014_receipt_reviews', releaseMigration] : [releaseMigration]);
+      assert.deepEqual(await historicalRecords(pool), before);
+    }
+    assert.deepEqual(await runMigrations(pool, role), []);
+    assert.equal((await pool.query('SELECT count(*) FROM warehouses WHERE receipt_review_enabled')).rows[0].count, '0');
+
     dbUrl.username = role; dbUrl.password = secret;
     Object.assign(process.env, {
       DATABASE_URL: dbUrl.href, MIGRATION_DATABASE_URL: '',
@@ -380,16 +435,13 @@ async function main() {
     await worker.get(JobsService).startConsuming();
     await runWorkflows(await api.getUrl(), fixture, clients, {
 
-      upgradeReviews: async () => {
-        if (upgrade) {
-          const ledgerBefore = await pool.query("SELECT id, kind, response FROM client_operations ORDER BY id");
-          const movementsBefore = await pool.query('SELECT * FROM stock_movements ORDER BY id');
-          assert.ok(movementsBefore.rowCount > 0);
-          assert.deepEqual(await runMigrations(pool, role), [reviewMigration]);
-          assert.deepEqual(await pool.query("SELECT id, kind, response FROM client_operations ORDER BY id").then(result => result.rows), ledgerBefore.rows);
-          assert.deepEqual(await pool.query('SELECT * FROM stock_movements ORDER BY id').then(result => result.rows), movementsBefore.rows);
-        }
-        assert.deepEqual(await runMigrations(pool, role), []);
+      enableReceiptReview: () => pool.query('UPDATE warehouses SET receipt_review_enabled = true WHERE id = $1', [fixture.warehouse]),
+      checkReleaseLedger: async (held, workerId) => {
+        const result = await pool.query(
+          `SELECT created_by, cartons, qty FROM stock_movements WHERE kind = 'receipt' AND ref_id = $1`, [held.id]);
+        assert.deepEqual(result.rows, [{ created_by: workerId, cartons: 16, qty: 400 }]);
+        const events = await pool.query('SELECT action FROM sync_changes WHERE entity_id = $1 ORDER BY seq', [held.id]);
+        assert.deepEqual(events.rows, [{ action: 'receipt.submitted' }, { action: 'receipt.confirmed' }]);
       },
       checkReviewPrivileges: async (id, workerUser) => {
         const client = await pool.connect();
@@ -418,7 +470,7 @@ async function main() {
       pauseNextDeliveryEnqueue: () => { pauseDeliveryEnqueue = true; },
       setDeliveryExtractionFailure: value => { failDeliveryExtraction = value; },
     });
-    console.log(`PASS ${profile} (${upgrade ? 'upgrade' : 'fresh'}): receipt reviews, private files, role and warehouse boundaries, purchase and expense imports, delivery-note extraction/retry/review/receiving, XLSX export, receipt live event, and REST catch-up`);
+    console.log(`PASS ${profile} (${upgrade ? 'upgrade' : 'fresh'}): held receiving and release, receipt reviews, private files, role and warehouse boundaries, purchase and expense imports, delivery-note extraction/retry/review/receiving, XLSX export, receipt live event, and REST catch-up`);
   } finally {
     clients.forEach(client => client.close());
     try {

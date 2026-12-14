@@ -14,15 +14,16 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { recordWarehouseChange, WarehouseChange } from '../sync/warehouse-change';
 import { TenancyService } from '../tenancy/tenancy.service';
 import { AuthenticatedUser, isUuid } from '../tenancy/types';
+import {
+  checkReceiptBalance, lockReceivingOrder, MAX_RECEIPT_QUANTITY, OrderLineBalance, refreshReceivingOrder,
+} from './receipt-order-balance';
+import { createReceiptReview } from './receipt-review-store';
 
-interface OrderLineRow {
-  id: string;
-  product_id: string;
+interface OrderLineRow extends OrderLineBalance {
   brand: string | null;
   size: string | null;
   cartons: number;
-  received_cartons: string;
-  qty_per_carton: number;
+  remaining_cartons: number;
   cbm: string | null;
   weight: string | null;
 }
@@ -38,8 +39,6 @@ interface SavedReceiptLine {
   condition: 'ok' | 'damaged';
   brand: string | null;
 }
-
-const MAX_QUANTITY = 2_147_483_647;
 
 interface ReceiptLineInput {
   orderLineId: string | null;
@@ -77,7 +76,7 @@ export class ReceivingService {
     if (!membership) throw new ForbiddenException('Warehouse access denied');
 
     const { response, change } = await this.database.withTenant(user.tenantId, user.id, async (client) => {
-      // Enforce the operation ID and record the stock movement in one transaction so a replay cannot add stock twice.
+      // Claim the operation in the same transaction as its receipt and acknowledgment.
       const claimed = await client.query(
         `INSERT INTO client_operations (tenant_id, operation_id, user_id, warehouse_id, kind, request_hash, created_by)
          VALUES ($1, $2, $3, $4, 'receipt.confirm', $5, $3)
@@ -86,7 +85,7 @@ export class ReceivingService {
         [user.tenantId, operationId, user.id, warehouseId, requestHash],
       );
       if (claimed.rowCount === 0) {
-        const existing = await client.query<{ response: ReturnType<ReceivingService['toResponse']> | null }>(
+        const existing = await client.query<{ response: Awaited<ReturnType<ReceivingService['loadReceiptResponse']>> & { reviewId?: string } | null }>(
           `SELECT response FROM client_operations
            WHERE operation_id = $1 AND user_id = $2 AND warehouse_id = $3
              AND kind = 'receipt.confirm' AND request_hash = $4`,
@@ -97,24 +96,32 @@ export class ReceivingService {
         return { response, change: null };
       }
 
-      const orders = await client.query(
-        'SELECT * FROM receiving_lock_order($1, $2)',
-        [orderId, warehouseId],
+      const order = await lockReceivingOrder(client, orderId, warehouseId);
+      const { rows: [warehouse] } = await client.query<{ receipt_review_enabled: boolean; has_held_receipts: boolean }>(
+        `SELECT w.receipt_review_enabled, EXISTS (
+           SELECT 1 FROM receipts WHERE order_id = $2 AND warehouse_id = w.id AND status = 'held'
+         ) AS has_held_receipts FROM warehouses w WHERE w.id = $1`, [warehouseId, orderId],
       );
-      const order = orders.rows[0];
-      if (!order) throw new NotFoundException('Order not found');
-      if (!['ready', 'partly_received', 'received'].includes(order.status)) {
-        throw new BadRequestException('Order is not open for receiving');
+      if (!warehouse) throw new ForbiddenException('Warehouse access denied');
+      const hold = warehouse.receipt_review_enabled;
+      if (!hold && warehouse.has_held_receipts) {
+        throw new ConflictException('Existing held receipts must be resolved before receiving without review');
       }
 
       const orderLines = await client.query<OrderLineRow>(
-        `SELECT id, product_id, brand, size, cartons, qty_per_carton, cbm, weight,
-                receiving_received_cartons(order_id, id) AS received_cartons
-         FROM order_lines WHERE order_id = $1`,
+        `SELECT l.id, l.product_id, l.brand, l.size, l.cartons, l.qty, l.qty_per_carton, l.cbm, l.weight, progress.*
+         FROM order_lines l CROSS JOIN LATERAL receiving_line_progress(l.order_id, l.id) progress
+         WHERE l.order_id = $1`,
         [orderId],
       );
+      for (const line of orderLines.rows) {
+        line.remaining_cartons = hold
+          ? Math.ceil(Math.max(0, line.qty - Number(line.approved_units) - Number(line.pending_units)) / line.qty_per_carton)
+          : Math.max(0, line.cartons - Number(line.approved_cartons));
+      }
       const byId = new Map(orderLines.rows.map((row) => [row.id, row]));
       const prepared = await prepareLines(client, lines, byId);
+      if (hold) checkReceiptBalance(prepared, byId);
       const tolerances = await client.query<{ cbm_tolerance_percent: string; weight_tolerance_percent: string }>(
         'SELECT cbm_tolerance_percent, weight_tolerance_percent FROM companies WHERE id = $1',
         [user.tenantId],
@@ -133,9 +140,9 @@ export class ReceivingService {
       const inserted = await client.query(
         `INSERT INTO receipts
            (tenant_id, warehouse_id, receipt_no, order_id, customer_id, supplier_id, received_by, received_at, status, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'confirmed', $7)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $7)
          RETURNING *`,
-        [user.tenantId, warehouseId, receiptNo, orderId, order.customer_id, order.supplier_id, user.id, receivedAt ?? new Date()],
+        [user.tenantId, warehouseId, receiptNo, orderId, order.customer_id, order.supplier_id, user.id, receivedAt ?? new Date(), hold ? 'held' : 'confirmed'],
       );
       const receipt = inserted.rows[0];
 
@@ -162,30 +169,34 @@ export class ReceivingService {
         weight: Number(tolerance.weight_tolerance_percent) / 100,
       });
 
-      await this.inventory.postReceiptMovements(client, {
-        tenantId: user.tenantId,
-        userId: user.id,
-        warehouseId,
-        receiptId: receipt.id,
-        supplierId: order.supplier_id,
-        customerId: order.customer_id,
-        lines: savedLines.map((line) => ({
-          receiptLineId: line.id,
-          productId: line.product_id,
-          brand: line.brand,
-          cartons: line.cartons,
-          qty: line.qty,
-          cbm: toNumber(line.cbm),
-        })),
-      });
+      let reviewId: string | undefined;
+      if (hold) {
+        const review = await createReceiptReview(client, user, warehouseId, {
+          id: receipt.id, orderId, workerId: user.id, arrivedAt: receipt.received_at, submittedAt: receipt.created_at,
+        }, null);
+        reviewId = review.id;
+      } else {
+        await this.inventory.postReceiptMovements(client, {
+          tenantId: user.tenantId,
+          userId: user.id,
+          warehouseId,
+          receiptId: receipt.id,
+          supplierId: order.supplier_id,
+          customerId: order.customer_id,
+          lines: savedLines.map((line) => ({
+            receiptLineId: line.id,
+            productId: line.product_id,
+            brand: line.brand,
+            cartons: line.cartons,
+            qty: line.qty,
+            cbm: toNumber(line.cbm),
+          })),
+        });
+      }
 
-      const updatedOrder = await client.query<{ status: string | null }>(
-        'SELECT receiving_refresh_order_status($1, $2) AS status',
-        [orderId, warehouseId],
-      );
-      if (!updatedOrder.rows[0]?.status) throw new ConflictException('Order is no longer open for receiving');
-
-      const response = await this.loadReceiptResponse(client, receipt.id);
+      await refreshReceivingOrder(client, orderId, warehouseId);
+      const detail = await this.loadReceiptResponse(client, receipt.id);
+      const response = reviewId ? { ...detail, reviewId } : detail;
       await client.query(
         'UPDATE client_operations SET receipt_id = $1, response = $2 WHERE operation_id = $3',
         [receipt.id, JSON.stringify(response), operationId],
@@ -196,12 +207,13 @@ export class ReceivingService {
         warehouseId,
         entity: 'receipt',
         entityId: receipt.id,
-        action: 'receipt.confirm',
+        action: hold ? 'receipt.submit' : 'receipt.confirm',
         after: response,
       });
       const change: WarehouseChange = {
         tenantId: user.tenantId, warehouseId, entity: 'receipt', entityId: receipt.id,
-        action: 'receipt.confirmed', payload: response,
+        action: hold ? 'receipt.submitted' : 'receipt.confirmed',
+        payload: hold ? { id: receipt.id, orderId, warehouseId, status: 'held', orderStatus: detail.orderStatus } : response,
       };
       await recordWarehouseChange(client, change);
       return { response, change };
@@ -222,13 +234,13 @@ export class ReceivingService {
     if (!receipt) throw new NotFoundException('Receipt not found');
     const lines = await client.query('SELECT * FROM receipt_lines WHERE receipt_id = $1 ORDER BY created_at, id', [receiptId]);
     const findings = await client.query('SELECT * FROM findings WHERE receipt_id = $1 ORDER BY created_at, id', [receiptId]);
-    const movements = await client.query(
+    const movements = receipt.status === 'held' ? null : await client.query(
       "SELECT * FROM stock_movements WHERE ref_id = $1 AND kind = 'receipt' ORDER BY created_at, id",
       [receiptId],
     );
     const orders = await client.query('SELECT status FROM orders WHERE id = $1', [receipt.order_id]);
     const orderStatus = orders.rows[0]?.status ?? null;
-    return this.toResponse(receipt, lines.rows, findings.rows, movements.rows, orderStatus);
+    return this.toResponse(receipt, lines.rows, findings.rows, movements?.rows ?? [], orderStatus);
   }
 
   private toResponse(receipt: any, lines: any[], findings: any[], movements: any[], orderStatus: string | null) {
@@ -238,6 +250,12 @@ export class ReceivingService {
       orderId: receipt.order_id,
       warehouseId: receipt.warehouse_id,
       status: receipt.status,
+      ...(receipt.status === 'held' || receipt.released_at ? {
+        stockState: receipt.status === 'held' ? 'held' : 'released',
+        submittedAt: receipt.created_at,
+        releasedAt: receipt.released_at,
+        approvedActualRevision: receipt.released_actual_revision,
+      } : {}),
       receivedAt: receipt.received_at instanceof Date ? receipt.received_at.toISOString() : receipt.received_at,
       receivedBy: receipt.received_by,
       orderStatus,
@@ -314,8 +332,8 @@ function optionalTimestamp(value: unknown): Date | null {
 
 function positiveInt(value: unknown, label: string): number {
   const parsed = typeof value === 'number' || typeof value === 'string' ? Number(value) : NaN;
-  if (!Number.isInteger(parsed) || parsed <= 0 || parsed > MAX_QUANTITY) {
-    throw new BadRequestException(`${label} must be a positive integer no greater than ${MAX_QUANTITY}`);
+  if (!Number.isInteger(parsed) || parsed <= 0 || parsed > MAX_RECEIPT_QUANTITY) {
+    throw new BadRequestException(`${label} must be a positive integer no greater than ${MAX_RECEIPT_QUANTITY}`);
   }
   return parsed;
 }
@@ -353,7 +371,7 @@ async function prepareLines(client: PoolClient, lines: ReceiptLineInput[], byId:
     if (line.orderLineId && !orderLine) throw new BadRequestException('Invalid order line id');
     if (orderLine && (!line.productId || line.productId === orderLine.product_id)) {
       const qty = line.cartons * orderLine.qty_per_carton;
-      if (qty > MAX_QUANTITY) throw new BadRequestException(`Quantity must not exceed ${MAX_QUANTITY}`);
+      if (qty > MAX_RECEIPT_QUANTITY) throw new BadRequestException(`Quantity must not exceed ${MAX_RECEIPT_QUANTITY}`);
       prepared.push({
         ...line,
         productId: orderLine.product_id,
@@ -425,7 +443,7 @@ async function createFindings(
     }
   }
   for (const orderLine of byId.values()) {
-    const expected = Math.max(0, orderLine.cartons - Number(orderLine.received_cartons));
+    const expected = orderLine.remaining_cartons;
     const receipt = delivered.get(orderLine.id);
     const actual = receipt?.cartons ?? 0;
     if (actual !== expected) {

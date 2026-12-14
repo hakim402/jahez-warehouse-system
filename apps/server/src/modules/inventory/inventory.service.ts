@@ -19,6 +19,7 @@ export interface ReceiptMovementInput {
     cartons: number;
     qty: number | null;
     cbm: number | null;
+    releasedWeightKg?: number | null;
   }>;
 }
 
@@ -62,6 +63,10 @@ export interface AdjustmentMovementInput {
   cbm: number | null;
 }
 
+export async function lockWarehouseStock(client: PoolClient, tenantId: string, warehouseId: string) {
+  await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`jahez.stock:${tenantId}:${warehouseId}`]);
+}
+
 @Injectable()
 export class InventoryService {
   constructor(private readonly database: DatabaseService) {}
@@ -71,11 +76,11 @@ export class InventoryService {
     for (const line of input.lines) {
       await client.query(
         `INSERT INTO stock_movements
-           (tenant_id, warehouse_id, supplier_id, brand, customer_id, product_id, cartons, qty, cbm, kind, ref_id, receipt_line_id, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'receipt', $10, $11, $12)`,
+           (tenant_id, warehouse_id, supplier_id, brand, customer_id, product_id, cartons, qty, cbm, kind, ref_id, receipt_line_id, created_by, released_weight_kg)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'receipt', $10, $11, $12, $13)`,
         [
           input.tenantId, input.warehouseId, input.supplierId, line.brand, input.customerId, line.productId,
-          line.cartons, line.qty, line.cbm, input.receiptId, line.receiptLineId, input.userId,
+          line.cartons, line.qty, line.cbm, input.receiptId, line.receiptLineId, input.userId, line.releasedWeightKg ?? null,
         ],
       );
     }

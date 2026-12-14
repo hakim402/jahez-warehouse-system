@@ -1,34 +1,15 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { PoolClient } from 'pg';
-import { recordAudit } from '../../platform/audit';
 import { DatabaseService } from '../../platform/database.service';
 import { TenancyService } from '../tenancy/tenancy.service';
 import { AuthenticatedUser, isOfficeRole } from '../tenancy/types';
 import { ActualLine, openReview, reviewChange, reviewUuid } from './receipt-review-input';
 import { calculateCbm } from './receiving.service';
+import { createReceiptReview, HistoryAction, recordReview, ReviewRow, ReviewStatus } from './receipt-review-store';
+import { ReceiptReleaseService } from './receipt-release.service';
 
-type ReviewStatus = 'new' | 'under_review' | 'returned' | 'resolved' | 'approved';
 type IssueStatus = 'new' | 'under_review' | 'returned' | 'resolved';
-type HistoryAction = 'opened' | 'viewed' | 'returned' | 'replied' | 'resolved' | 'reassigned' | 'approved';
-
-interface ReviewRow {
-  id: string;
-  receipt_id: string;
-  order_id: string;
-  warehouse_id: string;
-  worker_id: string | null;
-  arrived_at: Date;
-  submitted_at: Date;
-  created_at: Date;
-  status: ReviewStatus;
-  revision: number;
-  assignee_id: string | null;
-  approved_by: string | null;
-  approved_at: Date | null;
-  expected_lines: unknown[];
-  viewed_at?: Date | null;
-}
 
 interface Acknowledgment {
   id: string;
@@ -43,14 +24,16 @@ export class ReceiptReviewsService {
   constructor(
     private readonly database: DatabaseService,
     private readonly tenancy: TenancyService,
+    private readonly release: ReceiptReleaseService,
   ) {}
 
   list(user: AuthenticatedUser, warehouse: string, after?: string) {
     const cursor = after === undefined ? null : reviewUuid(after, 'after');
     return this.withAccess(user, warehouse, async (client, actor, warehouseId) => {
       const result = await client.query<ReviewRow>(
-        `SELECT r.*, v.viewed_at
+        `SELECT r.*, receipt.status AS stock_status, receipt.released_at, v.viewed_at
          FROM receipt_reviews r
+         JOIN receipts receipt ON receipt.id = r.receipt_id
          LEFT JOIN receipt_review_views v ON v.review_id = r.id AND v.revision = r.revision AND v.user_id = $4
          WHERE r.warehouse_id = $1 AND ($2::uuid IS NULL OR r.id > $2)
            AND ($3::boolean OR r.worker_id = $4)
@@ -113,42 +96,10 @@ export class ReceiptReviewsService {
           throw new ForbiddenException('Only an owner can assign another reviewer');
         }
         await this.checkAssignee(client, warehouseId, command.assigneeId);
-        const expected = await client.query(
-          `SELECT l.id AS "orderLineId", l.product_id AS "productId", p.model_no AS "modelNo",
-                  l.cartons, l.qty_per_carton AS "unitsPerCarton", l.qty AS "totalUnits",
-                  l.brand, l.size, l.cbm::float8, l.weight::float8 AS "weightKg"
-           FROM order_lines l JOIN products p ON p.id = l.product_id
-           WHERE l.order_id = $1 ORDER BY l.id`, [receipt.order_id],
-        );
-        const actual = await client.query<ActualLine>(
-          `SELECT l.id AS "receiptLineId", l.order_line_id AS "orderLineId", l.product_id AS "productId",
-                  p.model_no AS "modelNo", l.cartons, NULL AS "unitsPerCarton", l.qty AS "totalUnits",
-                  l.length_cm::float8 AS "lengthCm", l.width_cm::float8 AS "widthCm",
-                  l.height_cm::float8 AS "heightCm", l.cbm::float8, l.weight_kg::float8 AS "weightKg",
-                  l.condition, NULL AS observation
-           FROM receipt_lines l JOIN products p ON p.id = l.product_id
-           WHERE l.receipt_id = $1 ORDER BY l.id`, [command.receiptId],
-        );
-        const { rows: [review] } = await client.query<ReviewRow>(
-          `INSERT INTO receipt_reviews
-             (tenant_id, warehouse_id, receipt_id, order_id, worker_id, arrived_at, submitted_at, expected_lines, assignee_id)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-           ON CONFLICT (receipt_id) DO NOTHING RETURNING *`,
-          [actor.tenantId, warehouseId, command.receiptId, receipt.order_id, receipt.received_by,
-            receipt.received_at, receipt.created_at, JSON.stringify(expected.rows), command.assigneeId],
-        );
-        if (!review) throw new ConflictException({ code: 'RECEIPT_REVIEW_EXISTS', message: 'Receipt already has a review' });
-
-        await client.query(
-          `INSERT INTO receipt_review_revisions (review_id, revision, actor_id, actual_lines) VALUES ($1, 1, $2, $3)`,
-          [review.id, receipt.received_by, JSON.stringify(actual.rows)],
-        );
-        await client.query(
-          `INSERT INTO receipt_review_issues (review_id, id, order_line_id, receipt_line_id, kind, expected, actual)
-           SELECT $1, id, order_line_id, receipt_line_id, type, expected, actual FROM findings WHERE receipt_id = $2`,
-          [review.id, command.receiptId],
-        );
-        await this.record(client, actor, review, 'opened', null, command.assigneeId);
+        const review = await createReceiptReview(client, actor, warehouseId, {
+          id: command.receiptId, orderId: receipt.order_id, workerId: receipt.received_by,
+          arrivedAt: receipt.received_at, submittedAt: receipt.created_at,
+        }, command.assigneeId);
         return acknowledge(review);
       });
     });
@@ -179,7 +130,7 @@ export class ReceiptReviewsService {
             `INSERT INTO receipt_review_views (review_id, user_id, revision) VALUES ($1, $2, $3)
              ON CONFLICT DO NOTHING`, [review.id, actor.id, review.revision],
           );
-          if (inserted.rowCount) await this.record(client, actor, review, 'viewed');
+          if (inserted.rowCount) await recordReview(client, actor, review, 'viewed');
           return acknowledge(review);
         }
         if (review.status === 'approved') throw new ConflictException('Receipt review is already approved');
@@ -233,6 +184,7 @@ export class ReceiptReviewsService {
         if (await this.issueStatus(client, review.id) !== 'resolved') {
           throw new ConflictException('Resolve every review issue before approval');
         }
+        await this.release.approve(client, actor, review);
         status = 'approved';
         action = 'approved';
         break;
@@ -248,7 +200,7 @@ export class ReceiptReviewsService {
        WHERE id = $1 RETURNING *`, [review.id, status, assignee, actor.id],
     );
     const next = updated.rows[0];
-    await this.record(client, actor, next, action, issueId, action === 'reassigned' ? assignee : null, change.note);
+    await recordReview(client, actor, next, action, issueId, action === 'reassigned' ? assignee : null, change.note);
     return acknowledge(next);
   }
 
@@ -285,12 +237,17 @@ export class ReceiptReviewsService {
       if (!edit) return line;
       corrections.delete(line.receiptLineId);
       const revised = { ...line, ...edit };
+      if (('cartons' in edit || 'unitsPerCarton' in edit) && !('totalUnits' in edit)
+          && review.stock_status === 'held') {
+        revised.totalUnits = null;
+      }
       if ('cartons' in edit || 'lengthCm' in edit || 'widthCm' in edit || 'heightCm' in edit) {
         revised.cbm = calculateCbm(revised);
       }
       return revised;
     });
     if (corrections.size) throw new BadRequestException('Every correction must reference a line on this receipt');
+    if (review.stock_status === 'held') await this.release.reserveCorrection(client, review, actual);
     await client.query(
       `INSERT INTO receipt_review_revisions (review_id, revision, actor_id, actual_lines) VALUES ($1, $2, $3, $4)`,
       [review.id, review.revision + 1, actor.id, JSON.stringify(actual)],
@@ -313,8 +270,10 @@ export class ReceiptReviewsService {
     client: PoolClient, actor: AuthenticatedUser, warehouseId: string, id: string, lock: 'FOR UPDATE' | 'FOR SHARE',
   ) {
     const { rows: [review] } = await client.query<ReviewRow>(
-      `SELECT * FROM receipt_reviews WHERE warehouse_id = $1 AND id = $2
-       AND ($3::boolean OR worker_id = $4) ${lock}`,
+      `SELECT review.*, receipt.status AS stock_status, receipt.released_at FROM receipt_reviews review
+       JOIN receipts receipt ON receipt.id = review.receipt_id
+       WHERE review.warehouse_id = $1 AND review.id = $2
+         AND ($3::boolean OR review.worker_id = $4) ${lock} OF review`,
       [warehouseId, id, isOfficeRole(actor.role), actor.id],
     );
     if (!review) throw new NotFoundException('Receipt review not found');
@@ -362,20 +321,7 @@ export class ReceiptReviewsService {
     return result;
   }
 
-  private async record(
-    client: PoolClient, actor: AuthenticatedUser, review: ReviewRow, action: HistoryAction,
-    issueId: string | null = null, assigneeId: string | null = null, note: string | null = null,
-  ) {
-    await client.query(
-      `INSERT INTO receipt_review_history (review_id, actor_id, revision, action, issue_id, assignee_id, note)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`, [review.id, actor.id, review.revision, action, issueId, assigneeId, note],
-    );
-    await recordAudit(client, {
-      tenantId: actor.tenantId, userId: actor.id, warehouseId: review.warehouse_id,
-      entity: 'receipt_review', entityId: review.id, action: `receipt.review.${action}`,
-      after: { revision: review.revision, status: review.status, issueId, assigneeId },
-    });
-  }
+
 }
 
 function acknowledge(review: ReviewRow): Acknowledgment {
@@ -389,5 +335,7 @@ function summary(review: ReviewRow) {
     workerId: review.worker_id, assigneeId: review.assignee_id,
     arrivedAt: review.arrived_at, submittedAt: review.submitted_at, createdAt: review.created_at,
     approvedBy: review.approved_by, approvedAt: review.approved_at, viewedAt: review.viewed_at ?? null,
+    stockState: review.stock_status === 'held' ? 'held' : review.released_at ? 'released' : 'posted',
+    releasedAt: review.released_at ?? null,
   };
 }

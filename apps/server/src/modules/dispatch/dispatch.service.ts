@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { PoolClient } from 'pg';
 import { DatabaseService } from '../../platform/database.service';
 import { recordAudit } from '../../platform/audit';
-import { InventoryService } from '../inventory/inventory.service';
+import { InventoryService, lockWarehouseStock } from '../inventory/inventory.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { recordWarehouseChange, WarehouseChange } from '../sync/warehouse-change';
 import { TenancyService } from '../tenancy/tenancy.service';
@@ -85,9 +85,7 @@ export class DispatchService {
       }
 
       // Serialize stock drawdowns per warehouse so concurrent dispatches can never overdraw the ledger.
-      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
-        `jahez.stock:${user.tenantId}:${warehouseId}`,
-      ]);
+      await lockWarehouseStock(client, user.tenantId, warehouseId);
 
       const customer = await client.query("SELECT id FROM parties WHERE id = $1 AND type = 'customer'", [customerId]);
       if (customer.rowCount === 0) throw new BadRequestException('Customer not found');
@@ -249,7 +247,7 @@ export class DispatchService {
   private async loadLots(client: PoolClient, warehouseId: string, customerId: string, line: DispatchLineInput) {
     const result = await client.query<LotRow>(
       `SELECT rm.receipt_line_id, rm.cartons AS received_cartons, rm.qty AS received_qty, rm.cbm AS received_cbm,
-              rl.weight_kg,
+              CASE WHEN r.released_at IS NULL THEN rl.weight_kg ELSE rm.released_weight_kg END AS weight_kg,
               rm.cartons + COALESCE((
                 SELECT SUM(m2.cartons) FROM stock_movements m2
                 WHERE m2.receipt_line_id = rm.receipt_line_id AND m2.kind <> 'receipt'

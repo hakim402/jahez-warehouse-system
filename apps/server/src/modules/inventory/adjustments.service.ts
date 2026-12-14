@@ -12,7 +12,7 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { recordWarehouseChange, WarehouseChange } from '../sync/warehouse-change';
 import { TenancyService } from '../tenancy/tenancy.service';
 import { AuthenticatedUser, isOfficeRole, isUuid } from '../tenancy/types';
-import { InventoryService } from './inventory.service';
+import { InventoryService, lockWarehouseStock } from './inventory.service';
 
 const MAX_QUANTITY = 2_147_483_647;
 
@@ -83,9 +83,7 @@ export class AdjustmentsService {
       }
 
       // Share the dispatch lock so a drawdown cannot race a concurrent dispatch or adjustment.
-      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
-        `jahez.stock:${user.tenantId}:${warehouseId}`,
-      ]);
+      await lockWarehouseStock(client, user.tenantId, warehouseId);
 
       const photo = await client.query(
         "SELECT id FROM files WHERE id = $1 AND warehouse_id = $2 AND purpose = 'adjustment_photo'",

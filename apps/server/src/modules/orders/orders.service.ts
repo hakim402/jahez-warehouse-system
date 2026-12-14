@@ -55,8 +55,14 @@ interface QueueOrderRow extends OrderRow {
   customer_shipping_mark: string | null;
 }
 
-interface QueueLineRow extends LineRow {
-  received_cartons: string;
+interface ReceivingProgressRow {
+  pending_cartons: string;
+  pending_units: string;
+  approved_cartons: string;
+  approved_units: string;
+}
+
+interface QueueLineRow extends LineRow, ReceivingProgressRow {
   name_ar: string | null;
   name_en: string | null;
   name_cn: string | null;
@@ -153,8 +159,16 @@ export class OrdersService {
     const orderId = requireUuid(id, 'Order id');
     return this.database.withTenant(user.tenantId, user.id, async (client) => {
       const order = await findOrder(client, orderId);
-      const lines = await findLines(client, orderId);
-      return toFullOrder(order, lines);
+      const lines = await client.query<LineRow & ReceivingProgressRow>(
+        `SELECT l.*, progress.* FROM order_lines l
+         CROSS JOIN LATERAL receiving_line_progress(l.order_id, l.id) progress
+         WHERE l.order_id = $1 ORDER BY l.created_at`, [orderId],
+      );
+      const detail = toFullOrder(order, lines.rows);
+      return {
+        ...detail,
+        lines: detail.lines.map((line, index) => ({ ...line, ...receivingProgress(lines.rows[index]) })),
+      };
     });
   }
 
@@ -223,9 +237,10 @@ export class OrdersService {
       const ids = orders.rows.map((row) => row.id);
       const lines = await client.query<QueueLineRow>(
         `SELECT l.*, p.name_ar, p.name_en, p.name_cn, p.model_no,
-                receiving_received_cartons(l.order_id, l.id) AS received_cartons
+                progress.*
          FROM order_lines l
          JOIN products p ON p.id = l.product_id
+         CROSS JOIN LATERAL receiving_line_progress(l.order_id, l.id) progress
          WHERE l.order_id = ANY($1::uuid[])
          ORDER BY l.created_at`,
         [ids],
@@ -510,6 +525,12 @@ function toWorkerOrder(row: QueueOrderRow, lines: QueueLineRow[]) {
     customer: { id: row.customer_id, name: row.customer_name, shippingMark: row.customer_shipping_mark },
     expectedCartons: lines.reduce((sum, line) => sum + line.cartons, 0),
     remainingCartons: lines.reduce((sum, line) => sum + remainingCartons(line), 0),
+    orderedUnits: lines.reduce((sum, line) => sum + line.qty, 0),
+    pendingCartons: lines.reduce((sum, line) => sum + Number(line.pending_cartons), 0),
+    pendingUnits: lines.reduce((sum, line) => sum + Number(line.pending_units), 0),
+    approvedCartons: lines.reduce((sum, line) => sum + Number(line.approved_cartons), 0),
+    approvedUnits: lines.reduce((sum, line) => sum + Number(line.approved_units), 0),
+    remainingUnits: lines.reduce((sum, line) => sum + remainingUnits(line), 0),
     lines: lines.map((line) => ({
       id: line.id,
       product: {
@@ -522,7 +543,8 @@ function toWorkerOrder(row: QueueOrderRow, lines: QueueLineRow[]) {
       brand: line.brand,
       size: line.size,
       cartons: line.cartons,
-      receivedCartons: Number(line.received_cartons),
+      receivedCartons: Number(line.approved_cartons) + Number(line.pending_cartons),
+      ...receivingProgress(line),
       remainingCartons: remainingCartons(line),
       qtyPerCarton: line.qty_per_carton,
       qty: line.qty,
@@ -533,5 +555,20 @@ function toWorkerOrder(row: QueueOrderRow, lines: QueueLineRow[]) {
 }
 
 function remainingCartons(line: QueueLineRow): number {
-  return Math.max(0, line.cartons - Number(line.received_cartons));
+  return Math.ceil(remainingUnits(line) / line.qty_per_carton);
+}
+
+function remainingUnits(line: LineRow & ReceivingProgressRow): number {
+  return Math.max(0, line.qty - Number(line.approved_units) - Number(line.pending_units));
+}
+
+function receivingProgress(line: LineRow & ReceivingProgressRow) {
+  return {
+    orderedUnits: line.qty,
+    pendingCartons: Number(line.pending_cartons),
+    pendingUnits: Number(line.pending_units),
+    approvedCartons: Number(line.approved_cartons),
+    approvedUnits: Number(line.approved_units),
+    remainingUnits: remainingUnits(line),
+  };
 }
