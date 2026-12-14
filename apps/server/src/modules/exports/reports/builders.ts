@@ -25,7 +25,8 @@ export async function goodsReceived(client: PoolClient, warehouseId: string, fil
            p.name_en AS product, rl.brand, rl.size, rl.cartons, rl.qty, rl.cbm, rl.weight_kg,
            u.name AS worker,
            (SELECT string_agg('/api/v1/files/' || f.id || '/content', ', ' ORDER BY f.created_at)
-              FROM files f WHERE f.entity_type = 'receipt' AND f.entity_id = r.id) AS photo_links
+              FROM files f WHERE f.entity_type = 'receipt' AND f.entity_id = r.id
+                AND f.purpose NOT IN ('supplier_receipt', 'supplier_invoice')) AS photo_links
     FROM receipts r
     JOIN receipt_lines rl ON rl.receipt_id = r.id
     LEFT JOIN parties c ON c.id = r.customer_id

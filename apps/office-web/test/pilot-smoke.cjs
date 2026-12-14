@@ -15,6 +15,7 @@ const { io } = server('socket.io-client');
 const { NestFactory } = server('@nestjs/core');
 const { runMigrations } = server('./dist/platform/migrator');
 const { checkHeldReceiving } = require('../../server/test/held-receipt-workflow.cjs');
+const { checkReceivingDiscrepancies } = require('../../server/test/receiving-discrepancy-workflow.cjs');
 const { checkReview } = require('../../server/test/receipt-review-workflow.cjs');
 const { hashPassword } = server('./dist/modules/auth/password');
 
@@ -67,7 +68,7 @@ async function seed(pool) {
     await pool.query('INSERT INTO memberships(tenant_id,user_id,warehouse_id) VALUES($1,$2,$3)', [tenant, id, scope]);
   }
   await pool.query("INSERT INTO parties(id,tenant_id,name,type) VALUES($1,$2,'Sample supplier','supplier'),($3,$2,'Sample customer','customer')", [supplier, company, customer]);
-  await pool.query("INSERT INTO products(id,tenant_id,name_en,name_ar,name_cn) VALUES($1,$2,'Synthetic item','منتج تجريبي','测试商品')", [product, company]);
+  await pool.query("INSERT INTO products(id,tenant_id,name_en,name_ar,name_cn,model_no) VALUES($1,$2,'Synthetic item','منتج تجريبي','测试商品','ORDERED-40')", [product, company]);
   return { warehouse, unassigned, supplier, customer, product, password };
 }
 
@@ -260,11 +261,25 @@ async function runWorkflows(origin, fixture, clients, hooks) {
   assert.equal((await workerStatus()).status, 'order_ready');
   const queuedOrder = (await awaiting()).find(row => row.id === receivedOrder);
   assert.ok(queuedOrder);
+  await hooks.enableReceiptReview();
   const receiptPayload = { clientOperationId: randomUUID(), warehouseId: warehouse, orderId: receivedOrder,
     lines: [{ orderLineId: queuedOrder.lines[0].id, cartons: 3, condition: 'ok' }] };
   const receipt = await api('/receipts/confirm', { token: worker, json: receiptPayload });
   assert.equal((await api('/receipts/confirm', { token: worker, json: receiptPayload })).id, receipt.id);
-  assert.equal(receipt.stockMovements.length, 1);
+  assert.equal(receipt.stockState, 'held');
+  assert.equal(receipt.stockMovements.length, 0);
+  const noteReceiptReview = '/warehouses/' + warehouse + '/receipt-reviews/' + receipt.reviewId;
+  let noteReviewRevision = 1;
+  for (const issue of (await api(noteReceiptReview, { token: owner })).issues) {
+    const resolved = await api(noteReceiptReview + '/resolve', { token: owner, json: {
+      clientOperationId: randomUUID(), expectedRevision: noteReviewRevision, issueId: issue.id, note: 'Checked the received quantities.',
+    } });
+    noteReviewRevision = resolved.revision;
+  }
+  await api(noteReceiptReview + '/approve', { token: owner, json: {
+    clientOperationId: randomUUID(), expectedRevision: noteReviewRevision,
+  } });
+  assert.equal((await api('/receipts/' + receipt.id, { token: worker })).stockMovements.length, 1);
   assert.equal((await workerStatus()).status, 'received');
   assert.equal((await workerStatus()).order, null);
 
@@ -295,10 +310,17 @@ async function runWorkflows(origin, fixture, clients, hooks) {
   assert.equal((await api(rejectedPath, { token: worker })).status, 'retake_requested');
   await api('/imports/' + retried.importId + '/commit', { token: trader, method: 'POST', status: 400 });
 
-  await hooks.enableReceiptReview();
   await checkHeldReceiving(api, {
     ...fixture, owner, trader, worker, otherWorker, image: source, workerId: workerSession.user.id,
   }, socket, hooks.checkReleaseLedger);
+  const evidence = await checkReceivingDiscrepancies(api, {
+    ...fixture, owner, trader, traderId: traderSession.user.id, worker, otherWorker, otherTrader, other, image: source,
+  }, hooks.failNextStorageWrite);
+  const receivedSheet = await workbook('goods_received', { from: '2026-12-04', to: '2026-12-04' });
+  const receiptRow = receivedSheet.getRows(2, receivedSheet.rowCount - 1)
+    .find(row => row.getCell(1).value === evidence.receiptNo);
+  assert.equal(receiptRow?.getCell(13).value, '/api/v1/files/' + evidence.goodsPhotoId + '/content');
+
 
 }
 
@@ -339,6 +361,7 @@ async function main() {
   const previousVersion = {
     '--upgrade-reviews': '0013_delivery_note_imports',
     '--upgrade-release': '0014_receipt_reviews',
+    '--upgrade-evidence': '0015_held_receipt_stock_release',
   }[process.argv[3]];
   const upgrade = Boolean(previousVersion);
   const admin = new URL(process.env.TEST_ADMIN_DATABASE_URL ?? '');
@@ -359,7 +382,7 @@ async function main() {
     const dbUrl = new URL(admin); dbUrl.pathname = '/' + name;
     pool = new Pool({ connectionString: dbUrl.href });
 
-    const releaseMigration = '0015_held_receipt_stock_release';
+    const evidenceMigration = '0016_receiving_discrepancies_supplier_evidence';
     if (upgrade) {
       const staged = join(storage, 'previous');
       const migrations = join(staged, 'db/migrations');
@@ -376,7 +399,7 @@ async function main() {
       const applied = await require(join(platform, 'migrator.js')).runMigrations(pool, role);
       assert.equal(applied.at(-1), previousVersion);
     } else {
-      assert.ok((await runMigrations(pool, role)).includes(releaseMigration));
+      assert.ok((await runMigrations(pool, role)).includes(evidenceMigration));
     }
     await pool.query(`GRANT USAGE ON SCHEMA public TO "${role}";
       GRANT SELECT ON ALL TABLES IN SCHEMA public TO "${role}";
@@ -389,11 +412,11 @@ async function main() {
       GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO "${role}"`);
     const fixture = await seed(pool);
     if (upgrade) {
-      await seedHistoricalReceipt(pool, fixture, previousVersion === '0014_receipt_reviews');
+      await seedHistoricalReceipt(pool, fixture, !previousVersion.startsWith('0013'));
       const before = await historicalRecords(pool);
       const applied = await runMigrations(pool, role);
-      assert.deepEqual(applied, previousVersion.startsWith('0013')
-        ? ['0014_receipt_reviews', releaseMigration] : [releaseMigration]);
+      const expected = ['0014_receipt_reviews', '0015_held_receipt_stock_release', evidenceMigration];
+      assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);
     }
     assert.deepEqual(await runMigrations(pool, role), []);
@@ -406,6 +429,7 @@ async function main() {
       DEPLOYMENT_PROFILE: profile, INVOICE_AI_PROVIDER: 'sample',
       STORAGE_DRIVER: 'local', STORAGE_LOCAL_DIR: storage,
     });
+    const { StorageService } = server('./dist/platform/storage.service');
     const { AppModule } = server('./dist/app.module');
     const { RealtimeService } = server('./dist/modules/realtime/realtime.service');
     const { JobsService } = server('./dist/modules/jobs/jobs.service');
@@ -415,6 +439,16 @@ async function main() {
     api.get(RealtimeService).attach(api.getHttpServer());
     await api.listen(0, '127.0.0.1');
     worker = await NestFactory.createApplicationContext(AppModule, { logger: ["error"], abortOnError: false });
+    const storageProvider = api.get(StorageService).writeProvider;
+    const originalPut = storageProvider.put.bind(storageProvider);
+    let failWrite = false;
+    storageProvider.put = (...args) => {
+      if (failWrite) {
+        failWrite = false;
+        throw new Error('Synthetic private storage outage');
+      }
+      return originalPut(...args);
+    };
     const queue = api.get(JobsService);
     const originalSend = queue.send.bind(queue);
     let pauseDeliveryEnqueue = false;
@@ -467,10 +501,11 @@ async function main() {
           client.release();
         }
       },
+      failNextStorageWrite: () => { failWrite = true; },
       pauseNextDeliveryEnqueue: () => { pauseDeliveryEnqueue = true; },
       setDeliveryExtractionFailure: value => { failDeliveryExtraction = value; },
     });
-    console.log(`PASS ${profile} (${upgrade ? 'upgrade' : 'fresh'}): held receiving and release, receipt reviews, private files, role and warehouse boundaries, purchase and expense imports, delivery-note extraction/retry/review/receiving, XLSX export, receipt live event, and REST catch-up`);
+    console.log(`PASS ${profile} (${upgrade ? 'upgrade' : 'fresh'}): receipt discrepancies, supplier evidence, held receiving and release, receipt reviews, private files, role and warehouse boundaries, purchase and expense imports, delivery-note extraction/retry/review/receiving, XLSX export, receipt live event, and REST catch-up`);
   } finally {
     clients.forEach(client => client.close());
     try {

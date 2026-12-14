@@ -46,6 +46,9 @@ interface LineRow {
   amount: string | null;
   cbm: string | null;
   weight: string | null;
+  length_cm: string | null;
+  width_cm: string | null;
+  height_cm: string | null;
 }
 
 interface QueueOrderRow extends OrderRow {
@@ -80,6 +83,9 @@ interface NormalizedLine {
   amount: string | null;
   cbm: number | null;
   weight: number | null;
+  lengthCm: number | null;
+  widthCm: number | null;
+  heightCm: number | null;
 }
 
 @Injectable()
@@ -352,6 +358,17 @@ function optionalNumber(value: unknown): number | null {
   return parsed;
 }
 
+function optionalDimension(value: unknown): number | null {
+  if (value == null || value === '') return null;
+  if (typeof value !== 'number' && typeof value !== 'string') throw new BadRequestException('Invalid dimension');
+  const parsed = Number(value);
+  const rounded = Number(parsed.toFixed(2));
+  if (!Number.isFinite(rounded) || parsed < 0 || rounded >= 100_000_000) {
+    throw new BadRequestException('Dimension is outside its allowed range');
+  }
+  return rounded;
+}
+
 function positiveInt(value: unknown, label: string): number {
   const parsed = typeof value === 'number' || typeof value === 'string' ? Number(value) : NaN;
   if (!Number.isInteger(parsed) || parsed <= 0 || parsed > MAX_QUANTITY) {
@@ -393,6 +410,9 @@ function normalizeLines(value: unknown): NormalizedLine[] {
       amount: formatMoney(amount, 2, 'Line amount'),
       cbm: optionalNumber(line.cbm),
       weight: optionalNumber(line.weight),
+      lengthCm: optionalDimension(line.lengthCm),
+      widthCm: optionalDimension(line.widthCm),
+      heightCm: optionalDimension(line.heightCm),
     };
   });
 }
@@ -418,12 +438,13 @@ async function insertLines(
   for (const line of lines) {
     const inserted = await client.query(
       `INSERT INTO order_lines
-         (tenant_id, order_id, product_id, brand, size, cartons, qty_per_carton, qty, unit_price, amount, cbm, weight, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+         (tenant_id, order_id, product_id, brand, size, cartons, qty_per_carton, qty, unit_price, amount, cbm, weight, created_by,
+          length_cm, width_cm, height_cm)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
        RETURNING *`,
       [
         user.tenantId, orderId, line.productId, line.brand, line.size, line.cartons, line.qtyPerCarton,
-        line.qty, line.unitPrice, line.amount, line.cbm, line.weight, user.id,
+        line.qty, line.unitPrice, line.amount, line.cbm, line.weight, user.id, line.lengthCm, line.widthCm, line.heightCm,
       ],
     );
     saved.push(inserted.rows[0] as LineRow);
@@ -510,6 +531,9 @@ function toFullOrder(row: OrderRow, lines: LineRow[]) {
       amount: toNumber(line.amount),
       cbm: toNumber(line.cbm),
       weight: toNumber(line.weight),
+      lengthCm: toNumber(line.length_cm),
+      widthCm: toNumber(line.width_cm),
+      heightCm: toNumber(line.height_cm),
     })),
   };
 }
@@ -550,6 +574,9 @@ function toWorkerOrder(row: QueueOrderRow, lines: QueueLineRow[]) {
       qty: line.qty,
       cbm: toNumber(line.cbm),
       weight: toNumber(line.weight),
+      lengthCm: toNumber(line.length_cm),
+      widthCm: toNumber(line.width_cm),
+      heightCm: toNumber(line.height_cm),
     })),
   };
 }

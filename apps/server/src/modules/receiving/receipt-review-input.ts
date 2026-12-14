@@ -12,6 +12,7 @@ export interface ActualLine {
   cartons: number;
   unitsPerCarton: number | null;
   totalUnits: number | null;
+  totalUnitsObserved?: boolean;
   lengthCm: number | null;
   widthCm: number | null;
   heightCm: number | null;
@@ -22,7 +23,7 @@ export interface ActualLine {
 }
 
 type LineChange = Pick<ActualLine, 'receiptLineId'> & Partial<Omit<ActualLine,
-  'receiptLineId' | 'orderLineId' | 'productId' | 'cbm'>>;
+  'receiptLineId' | 'orderLineId' | 'productId' | 'cbm' | 'totalUnitsObserved'>>;
 
 export function reviewUuid(value: unknown, field: string): string {
   if (!isUuid(value)) throw new BadRequestException(`${field} must be a UUID`);
@@ -58,7 +59,7 @@ export function reviewChange(value: string, input: unknown) {
   }
   const action = value as ReviewAction;
   const fields = {
-    view: [],
+    view: ['issueId'],
     return: ['issueId', 'note'],
     reply: ['issueId', 'note', 'lines'],
     resolve: ['issueId', 'note'],
@@ -67,7 +68,7 @@ export function reviewChange(value: string, input: unknown) {
   };
   const { body, operationId } = reviewCommand(input, fields[action]);
   const expectedRevision = positiveInteger(body.expectedRevision, 'expectedRevision');
-  const issueId = action === 'reply' || action === 'resolve' || (action === 'return' && body.issueId != null)
+  const issueId = action === 'reply' || action === 'resolve' || ((action === 'return' || action === 'view') && body.issueId != null)
     ? reviewUuid(body.issueId, 'issueId')
     : null;
   const note = action === 'return' || action === 'reply' || action === 'resolve'

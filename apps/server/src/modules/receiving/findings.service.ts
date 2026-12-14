@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { recordAudit } from '../../platform/audit';
 import { DatabaseService } from '../../platform/database.service';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -13,6 +13,8 @@ interface FindingRow {
   type: string;
   expected: string | null;
   actual: string | null;
+  expected_text: string | null;
+  actual_text: string | null;
   status: 'open' | 'resolved';
   resolved_by: string | null;
   note: string | null;
@@ -51,6 +53,14 @@ export class FindingsService {
     const note = typeof input.note === 'string' ? input.note.trim() || null : null;
 
     const { finding, change } = await this.database.withTenant(user.tenantId, user.id, async (client) => {
+      const managed = await client.query(
+        `SELECT 1 FROM findings f JOIN receipts r ON r.id = f.receipt_id
+         WHERE f.id = $1 AND (r.status = 'held' OR r.released_at IS NOT NULL
+           OR EXISTS (SELECT 1 FROM receipt_reviews review WHERE review.receipt_id = r.id))`, [id],
+      );
+      if (managed.rowCount) throw new ConflictException({
+        code: 'RECEIPT_REVIEW_REQUIRED', message: 'Resolve this issue through the receipt review',
+      });
       const result = await client.query<FindingRow>(
         `SELECT f.*, r.warehouse_id FROM findings f JOIN receipts r ON r.id = f.receipt_id
          WHERE f.id = $1 FOR UPDATE OF f`,
@@ -94,6 +104,8 @@ function toFinding(row: FindingRow) {
     type: row.type,
     expected: row.expected === null ? null : Number(row.expected),
     actual: row.actual === null ? null : Number(row.actual),
+    ...(row.expected_text !== null ? { expectedText: row.expected_text } : {}),
+    ...(row.actual_text !== null ? { actualText: row.actual_text } : {}),
     status: row.status,
     resolvedBy: row.resolved_by,
     note: row.note,

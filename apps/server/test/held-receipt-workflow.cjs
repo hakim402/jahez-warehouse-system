@@ -88,8 +88,12 @@ async function checkHeldReceiving(api, fixture, socket, checkLedger) {
   assert.equal(reply.revision, 3);
   const corrected = (await api(orderPath(firstOrder.id), { token: trader })).lines[0];
   assert.deepEqual([corrected.pendingCartons, corrected.pendingUnits, corrected.approvedUnits], [16, 400, 0]);
-  const resolved = await command(held, 'resolve', owner, 3, { issueId, note: 'Accepted the corrected packing.' });
-  const approval = { expectedRevision: resolved.revision, clientOperationId: randomUUID() };
+  let revision = 3;
+  for (const issue of (await detail(held.reviewId)).issues) {
+    const resolved = await command(held, 'resolve', owner, revision, { issueId: issue.id, note: 'Accepted the corrected packing.' });
+    revision = resolved.revision;
+  }
+  const approval = { expectedRevision: revision, clientOperationId: randomUUID() };
   const approve = () => api(reviews + '/' + held.reviewId + '/approve', { token: owner, json: approval });
   const releasedEvent = event('receipt.confirmed', held.id);
   const dispatchOperation = randomUUID();
@@ -99,7 +103,7 @@ async function checkHeldReceiving(api, fixture, socket, checkLedger) {
   assert.deepEqual(approved, approvalReplay);
   assert.equal((await releasedEvent)?.stockState, 'released');
   assert.equal((await detail(held.reviewId)).history.filter(row => row.action === 'approved').length, 1);
-  await command(held, 'approve', owner, resolved.revision, {}, 409);
+  await command(held, 'approve', owner, revision, {}, 409);
   const released = await api('/receipts/' + held.id, { token: worker });
   assert.equal(released.status, 'confirmed');
   assert.equal(released.receivedAt, arrival);

@@ -13,17 +13,21 @@ import { InventoryService } from '../inventory/inventory.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { recordWarehouseChange, WarehouseChange } from '../sync/warehouse-change';
 import { TenancyService } from '../tenancy/tenancy.service';
-import { AuthenticatedUser, isUuid } from '../tenancy/types';
+import { AuthenticatedUser, isOfficeRole, isUuid } from '../tenancy/types';
 import {
   checkReceiptBalance, lockReceivingOrder, MAX_RECEIPT_QUANTITY, OrderLineBalance, refreshReceivingOrder,
 } from './receipt-order-balance';
-import { createReceiptReview } from './receipt-review-store';
+import { createReceiptReview, readReceiptActual } from './receipt-review-store';
+import { compareReceipt, ExpectedLine, receivingTolerance, saveReceiptFindings } from './receipt-discrepancies';
 
 interface OrderLineRow extends OrderLineBalance {
   brand: string | null;
   size: string | null;
   cartons: number;
-  remaining_cartons: number;
+  model_no: string | null;
+  length_cm: string | null;
+  width_cm: string | null;
+  height_cm: string | null;
   cbm: string | null;
   weight: string | null;
 }
@@ -51,6 +55,10 @@ interface ReceiptLineInput {
   condition: 'ok' | 'damaged';
   brand: string | null;
   size: string | null;
+  unitsPerCarton?: number;
+  totalUnits?: number;
+  modelNo?: string;
+  observation?: string;
 }
 
 @Injectable()
@@ -68,8 +76,12 @@ export class ReceivingService {
     const orderId = requireUuid(input.orderId, 'Order id');
     const lines = normalizeLines(input.lines);
     const receivedAt = optionalTimestamp(input.receivedAt);
+    const workerNote = optionalObservation(input.workerNote, 'Worker note');
     const requestHash = createHash('sha256')
-      .update(JSON.stringify({ warehouseId, orderId, lines, receivedAt: receivedAt?.toISOString() ?? null }))
+      .update(JSON.stringify({
+        warehouseId, orderId, lines, receivedAt: receivedAt?.toISOString() ?? null,
+        ...(workerNote === undefined ? {} : { workerNote }),
+      }))
       .digest('hex');
 
     const membership = await this.tenancy.findWarehouseAccess(user.id, warehouseId, user.tenantId);
@@ -109,24 +121,15 @@ export class ReceivingService {
       }
 
       const orderLines = await client.query<OrderLineRow>(
-        `SELECT l.id, l.product_id, l.brand, l.size, l.cartons, l.qty, l.qty_per_carton, l.cbm, l.weight, progress.*
-         FROM order_lines l CROSS JOIN LATERAL receiving_line_progress(l.order_id, l.id) progress
+        `SELECT l.id, l.product_id, l.brand, l.size, l.cartons, l.qty, l.qty_per_carton, l.cbm, l.weight,
+                l.length_cm, l.width_cm, l.height_cm, p.model_no, progress.*
+         FROM order_lines l JOIN products p ON p.id = l.product_id CROSS JOIN LATERAL receiving_line_progress(l.order_id, l.id) progress
          WHERE l.order_id = $1`,
         [orderId],
       );
-      for (const line of orderLines.rows) {
-        line.remaining_cartons = hold
-          ? Math.ceil(Math.max(0, line.qty - Number(line.approved_units) - Number(line.pending_units)) / line.qty_per_carton)
-          : Math.max(0, line.cartons - Number(line.approved_cartons));
-      }
       const byId = new Map(orderLines.rows.map((row) => [row.id, row]));
       const prepared = await prepareLines(client, lines, byId);
       if (hold) checkReceiptBalance(prepared, byId);
-      const tolerances = await client.query<{ cbm_tolerance_percent: string; weight_tolerance_percent: string }>(
-        'SELECT cbm_tolerance_percent, weight_tolerance_percent FROM companies WHERE id = $1',
-        [user.tenantId],
-      );
-
       const counter = await client.query<{ next_value: string }>(
         `INSERT INTO document_counters (tenant_id, kind, next_value)
          VALUES ($1, 'receipt', 1)
@@ -139,10 +142,10 @@ export class ReceivingService {
 
       const inserted = await client.query(
         `INSERT INTO receipts
-           (tenant_id, warehouse_id, receipt_no, order_id, customer_id, supplier_id, received_by, received_at, status, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $7)
+           (tenant_id, warehouse_id, receipt_no, order_id, customer_id, supplier_id, received_by, received_at, status, created_by, worker_note)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $7, $10)
          RETURNING *`,
-        [user.tenantId, warehouseId, receiptNo, orderId, order.customer_id, order.supplier_id, user.id, receivedAt ?? new Date(), hold ? 'held' : 'confirmed'],
+        [user.tenantId, warehouseId, receiptNo, orderId, order.customer_id, order.supplier_id, user.id, receivedAt ?? new Date(), hold ? 'held' : 'confirmed', workerNote ?? null],
       );
       const receipt = inserted.rows[0];
 
@@ -151,29 +154,34 @@ export class ReceivingService {
         const cbm = calculateCbm(line);
         const saved = await client.query<SavedReceiptLine>(
           `INSERT INTO receipt_lines
-             (tenant_id, receipt_id, order_line_id, product_id, cartons, qty, length_cm, width_cm, height_cm, cbm, weight_kg, condition, brand, size, created_by)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+             (tenant_id, receipt_id, order_line_id, product_id, cartons, qty, length_cm, width_cm, height_cm, cbm, weight_kg, condition, brand, size, created_by,
+              observed_units_per_carton, observed_model_no, observed_unit_count, observation)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
            RETURNING *`,
           [
             user.tenantId, receipt.id, line.orderLineId, line.productId, line.cartons, line.qty,
             line.lengthCm, line.widthCm, line.heightCm, cbm, line.weightKg, line.condition,
-            line.brand, line.size, user.id,
+            line.brand, line.size, user.id, line.unitsPerCarton ?? null, line.modelNo ?? null,
+            line.totalUnits !== undefined || line.unitsPerCarton !== undefined, line.observation ?? null,
           ],
         );
         savedLines.push(saved.rows[0]);
       }
 
-      const tolerance = tolerances.rows[0];
-      await createFindings(client, user, receipt.id, savedLines, byId, {
-        cbm: Number(tolerance.cbm_tolerance_percent) / 100,
-        weight: Number(tolerance.weight_tolerance_percent) / 100,
-      });
+      const expected = orderLines.rows.map(expectedLine);
+      const actual = await readReceiptActual(client, receipt.id);
+      const enhanced = hold || workerNote !== undefined ||
+        lines.some(line => line.unitsPerCarton !== undefined || line.totalUnits !== undefined ||
+          line.modelNo !== undefined || line.observation !== undefined);
+      const tolerance = await receivingTolerance(client, user.tenantId);
+      await saveReceiptFindings(client, user.tenantId, user.id, receipt.id,
+        compareReceipt(expected, actual, tolerance, enhanced, workerNote));
 
       let reviewId: string | undefined;
       if (hold) {
         const review = await createReceiptReview(client, user, warehouseId, {
           id: receipt.id, orderId, workerId: user.id, arrivedAt: receipt.received_at, submittedAt: receipt.created_at,
-        }, null);
+        }, null, { expected, actual });
         reviewId = review.id;
       } else {
         await this.inventory.postReceiptMovements(client, {
@@ -195,7 +203,7 @@ export class ReceivingService {
       }
 
       await refreshReceivingOrder(client, orderId, warehouseId);
-      const detail = await this.loadReceiptResponse(client, receipt.id);
+      const detail = await this.loadReceiptResponse(client, receipt.id, user);
       const response = reviewId ? { ...detail, reviewId } : detail;
       await client.query(
         'UPDATE client_operations SET receipt_id = $1, response = $2 WHERE operation_id = $3',
@@ -213,7 +221,9 @@ export class ReceivingService {
       const change: WarehouseChange = {
         tenantId: user.tenantId, warehouseId, entity: 'receipt', entityId: receipt.id,
         action: hold ? 'receipt.submitted' : 'receipt.confirmed',
-        payload: hold ? { id: receipt.id, orderId, warehouseId, status: 'held', orderStatus: detail.orderStatus } : response,
+        payload: enhanced
+          ? { id: receipt.id, orderId, warehouseId, status: receipt.status, orderStatus: detail.orderStatus }
+          : response,
       };
       await recordWarehouseChange(client, change);
       return { response, change };
@@ -225,10 +235,10 @@ export class ReceivingService {
 
   async getReceipt(user: AuthenticatedUser, id: string) {
     const receiptId = requireUuid(id, 'Receipt id');
-    return this.database.withTenant(user.tenantId, user.id, (client) => this.loadReceiptResponse(client, receiptId));
+    return this.database.withTenant(user.tenantId, user.id, (client) => this.loadReceiptResponse(client, receiptId, user));
   }
 
-  private async loadReceiptResponse(client: PoolClient, receiptId: string) {
+  private async loadReceiptResponse(client: PoolClient, receiptId: string, user: AuthenticatedUser) {
     const receipts = await client.query('SELECT * FROM receipts WHERE id = $1', [receiptId]);
     const receipt = receipts.rows[0];
     if (!receipt) throw new NotFoundException('Receipt not found');
@@ -240,10 +250,11 @@ export class ReceivingService {
     );
     const orders = await client.query('SELECT status FROM orders WHERE id = $1', [receipt.order_id]);
     const orderStatus = orders.rows[0]?.status ?? null;
-    return this.toResponse(receipt, lines.rows, findings.rows, movements?.rows ?? [], orderStatus);
+    const canReadNotes = isOfficeRole(user.role) || receipt.received_by === user.id;
+    return this.toResponse(receipt, lines.rows, findings.rows, movements?.rows ?? [], orderStatus, canReadNotes);
   }
 
-  private toResponse(receipt: any, lines: any[], findings: any[], movements: any[], orderStatus: string | null) {
+  private toResponse(receipt: any, lines: any[], findings: any[], movements: any[], orderStatus: string | null, canReadNotes: boolean) {
     return {
       id: receipt.id,
       receiptNo: receipt.receipt_no,
@@ -258,6 +269,7 @@ export class ReceivingService {
       } : {}),
       receivedAt: receipt.received_at instanceof Date ? receipt.received_at.toISOString() : receipt.received_at,
       receivedBy: receipt.received_by,
+      ...(canReadNotes && receipt.worker_note ? { workerNote: receipt.worker_note } : {}),
       orderStatus,
       lines: lines.map((line) => ({
         id: line.id,
@@ -273,14 +285,20 @@ export class ReceivingService {
         cbm: toNumber(line.cbm),
         weightKg: toNumber(line.weight_kg),
         condition: line.condition,
+        ...(line.observed_units_per_carton !== null ? { unitsPerCarton: line.observed_units_per_carton } : {}),
+        ...(line.observed_unit_count ? { totalUnits: line.qty } : {}),
+        ...(line.observed_model_no !== null ? { modelNo: line.observed_model_no } : {}),
+        ...(canReadNotes && line.observation ? { observation: line.observation } : {}),
       })),
-      findings: findings.map((finding) => ({
+      findings: findings.filter(finding => canReadNotes || finding.type !== 'worker_concern').map((finding) => ({
         id: finding.id,
         receiptLineId: finding.receipt_line_id,
         orderLineId: finding.order_line_id,
         type: finding.type,
         expected: toNumber(finding.expected),
         actual: toNumber(finding.actual),
+        ...(finding.expected_text !== null ? { expectedText: finding.expected_text } : {}),
+        ...(finding.actual_text !== null ? { actualText: finding.actual_text } : {}),
         status: finding.status,
         note: finding.note,
       })),
@@ -338,6 +356,14 @@ function positiveInt(value: unknown, label: string): number {
   return parsed;
 }
 
+function optionalObservation(value: unknown, label: string): string | undefined {
+  if (value == null || value === '') return undefined;
+  if (typeof value !== 'string' || !value.trim() || value.trim().length > 2000 || value.includes('\0')) {
+    throw new BadRequestException(`${label} must contain between 1 and 2000 characters`);
+  }
+  return value.trim();
+}
+
 function normalizeLines(value: unknown): ReceiptLineInput[] {
   if (!Array.isArray(value) || value.length === 0) {
     throw new BadRequestException('At least one receipt line is required');
@@ -349,6 +375,8 @@ function normalizeLines(value: unknown): ReceiptLineInput[] {
     if (condition !== 'ok' && condition !== 'damaged') {
       throw new BadRequestException('Condition must be ok or damaged');
     }
+    const modelNo = optionalObservation(line.modelNo, 'Model');
+    const observation = optionalObservation(line.observation, 'Line observation');
     return {
       orderLineId: optionalUuid(line.orderLineId),
       productId: optionalUuid(line.productId),
@@ -360,6 +388,10 @@ function normalizeLines(value: unknown): ReceiptLineInput[] {
       condition,
       brand: optionalString(line.brand),
       size: optionalString(line.size),
+      ...(line.unitsPerCarton != null ? { unitsPerCarton: positiveInt(line.unitsPerCarton, 'Pieces per carton') } : {}),
+      ...(line.totalUnits != null ? { totalUnits: positiveInt(line.totalUnits, 'Total units') } : {}),
+      ...(modelNo === undefined ? {} : { modelNo }),
+      ...(observation === undefined ? {} : { observation }),
     };
   });
 }
@@ -369,8 +401,16 @@ async function prepareLines(client: PoolClient, lines: ReceiptLineInput[], byId:
   for (const line of lines) {
     const orderLine = line.orderLineId ? byId.get(line.orderLineId) : undefined;
     if (line.orderLineId && !orderLine) throw new BadRequestException('Invalid order line id');
+    const packedUnits = line.unitsPerCarton === undefined ? undefined : line.cartons * line.unitsPerCarton;
+    if (packedUnits !== undefined && line.totalUnits !== undefined && packedUnits !== line.totalUnits) {
+      throw new BadRequestException('Total units must match cartons times pieces per carton. Use separate lines for split packing.');
+    }
+    const observedUnits = line.totalUnits ?? packedUnits;
+    if (observedUnits !== undefined && observedUnits > MAX_RECEIPT_QUANTITY) {
+      throw new BadRequestException(`Quantity must not exceed ${MAX_RECEIPT_QUANTITY}`);
+    }
     if (orderLine && (!line.productId || line.productId === orderLine.product_id)) {
-      const qty = line.cartons * orderLine.qty_per_carton;
+      const qty = observedUnits ?? line.cartons * orderLine.qty_per_carton;
       if (qty > MAX_RECEIPT_QUANTITY) throw new BadRequestException(`Quantity must not exceed ${MAX_RECEIPT_QUANTITY}`);
       prepared.push({
         ...line,
@@ -383,7 +423,7 @@ async function prepareLines(client: PoolClient, lines: ReceiptLineInput[], byId:
       if (!line.productId) throw new BadRequestException('Product id is required for an unmatched line');
       const products = await client.query('SELECT id FROM products WHERE id = $1', [line.productId]);
       if (products.rows.length === 0) throw new BadRequestException('Invalid product id');
-      prepared.push({ ...line, productId: line.productId, qty: null });
+      prepared.push({ ...line, productId: line.productId, qty: observedUnits ?? null });
     }
   }
   return prepared;
@@ -396,71 +436,16 @@ export function calculateCbm(line: { lengthCm: number | null; widthCm: number | 
   return cbm;
 }
 
-interface FindingInput {
-  receiptLineId: string | null;
-  orderLineId: string | null;
-  type: 'missing' | 'extra' | 'wrong' | 'damaged' | 'cbm' | 'weight';
-  expected: number | null;
-  actual: number | null;
-  note?: string;
-}
-
-async function createFindings(
-  client: PoolClient,
-  user: AuthenticatedUser,
-  receiptId: string,
-  savedLines: SavedReceiptLine[],
-  byId: Map<string, OrderLineRow>,
-  tolerance: { cbm: number; weight: number },
-): Promise<void> {
-  const findings: FindingInput[] = [];
-  const delivered = new Map<string, { cartons: number; receiptLineId: string }>();
-  for (const line of savedLines) {
-    const orderLine = line.order_line_id ? byId.get(line.order_line_id) : undefined;
-    const context = { receiptLineId: line.id, orderLineId: line.order_line_id };
-    if (!orderLine || line.product_id !== orderLine.product_id) {
-      findings.push({ ...context, type: 'wrong', expected: null, actual: line.cartons, note: 'Product does not match an ordered line' });
-    } else {
-      const previous = delivered.get(orderLine.id);
-      delivered.set(orderLine.id, {
-        cartons: (previous?.cartons ?? 0) + line.cartons,
-        receiptLineId: previous?.receiptLineId ?? line.id,
-      });
-      const fraction = line.cartons / orderLine.cartons;
-      for (const type of ['cbm', 'weight'] as const) {
-        const ordered = toNumber(orderLine[type]);
-        const actual = toNumber(type === 'cbm' ? line.cbm : line.weight_kg);
-        if (ordered !== null && ordered > 0 && actual !== null) {
-          const expected = ordered * fraction;
-          if (Math.abs(actual - expected) / expected > tolerance[type]) {
-            findings.push({ ...context, type, expected, actual });
-          }
-        }
-      }
-    }
-    if (line.condition === 'damaged') {
-      findings.push({ ...context, type: 'damaged', expected: null, actual: line.cartons });
-    }
-  }
-  for (const orderLine of byId.values()) {
-    const expected = orderLine.remaining_cartons;
-    const receipt = delivered.get(orderLine.id);
-    const actual = receipt?.cartons ?? 0;
-    if (actual !== expected) {
-      findings.push({
-        receiptLineId: receipt?.receiptLineId ?? null, orderLineId: orderLine.id,
-        type: actual < expected ? 'missing' : 'extra', expected, actual,
-      });
-    }
-  }
-  for (const finding of findings) {
-    await client.query(
-      `INSERT INTO findings (tenant_id, receipt_id, receipt_line_id, order_line_id, type, expected, actual, note, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [user.tenantId, receiptId, finding.receiptLineId, finding.orderLineId, finding.type,
-        finding.expected, finding.actual, finding.note ?? null, user.id],
-    );
-  }
+function expectedLine(line: OrderLineRow): ExpectedLine {
+  return {
+    orderLineId: line.id, productId: line.product_id, modelNo: line.model_no,
+    cartons: line.cartons, unitsPerCarton: line.qty_per_carton, totalUnits: line.qty,
+    remainingCartons: Math.max(0, line.cartons - Number(line.approved_cartons) - Number(line.pending_cartons)),
+    remainingUnits: Math.max(0, line.qty - Number(line.approved_units) - Number(line.pending_units)),
+    cbm: toNumber(line.cbm), weightKg: toNumber(line.weight),
+    lengthCm: toNumber(line.length_cm), widthCm: toNumber(line.width_cm), heightCm: toNumber(line.height_cm),
+    brand: line.brand, size: line.size,
+  };
 }
 
 function toNumber(value: string | number | null): number | null {

@@ -5,6 +5,7 @@ import { DatabaseService } from '../../platform/database.service';
 import { TenancyService } from '../tenancy/tenancy.service';
 import { AuthenticatedUser, isOfficeRole } from '../tenancy/types';
 import { ActualLine, openReview, reviewChange, reviewUuid } from './receipt-review-input';
+import { appendRevisionIssues, compareReceipt, comparisonGaps, receivingTolerance } from './receipt-discrepancies';
 import { calculateCbm } from './receiving.service';
 import { createReceiptReview, HistoryAction, recordReview, ReviewRow, ReviewStatus } from './receipt-review-store';
 import { ReceiptReleaseService } from './receipt-release.service';
@@ -58,9 +59,14 @@ export class ReceiptReviewsService {
          FROM receipt_review_revisions WHERE review_id = $1 ORDER BY revision`, [review.id],
       );
       const issues = await client.query(
-        `SELECT id, order_line_id AS "orderLineId", receipt_line_id AS "receiptLineId", kind,
-                expected::float8, actual::float8, status
-         FROM receipt_review_issues WHERE review_id = $1 ORDER BY id`, [review.id],
+        `SELECT i.id, i.order_line_id AS "orderLineId", i.receipt_line_id AS "receiptLineId", i.kind,
+                i.expected::float8, i.actual::float8, i.expected_text AS "expectedText", i.actual_text AS "actualText",
+                i.worker_note AS "workerNote", i.created_revision AS "createdRevision", i.status,
+                v.viewed_at AS "viewedAt"
+         FROM receipt_review_issues i
+         LEFT JOIN receipt_review_issue_views v
+           ON v.review_id = i.review_id AND v.issue_id = i.id AND v.revision = $2 AND v.user_id = $3
+         WHERE i.review_id = $1 ORDER BY i.created_revision, i.id`, [review.id, review.revision, actor.id],
       );
       const history = await client.query(
         `SELECT id::text, actor_id AS "actorId", revision, action, issue_id AS "issueId",
@@ -71,6 +77,7 @@ export class ReceiptReviewsService {
         ...summary({ ...review, viewed_at: view.rows[0]?.viewed_at }),
         expectedLines: review.expected_lines,
         actualRevisions: revisions.rows,
+        comparisonGaps: comparisonGaps(review.expected_lines, revisions.rows.at(-1)?.lines ?? []),
         issues: issues.rows,
         history: history.rows,
       };
@@ -126,11 +133,7 @@ export class ReceiptReviewsService {
           });
         }
         if (change.action === 'view') {
-          const inserted = await client.query(
-            `INSERT INTO receipt_review_views (review_id, user_id, revision) VALUES ($1, $2, $3)
-             ON CONFLICT DO NOTHING`, [review.id, actor.id, review.revision],
-          );
-          if (inserted.rowCount) await recordReview(client, actor, review, 'viewed');
+          await this.acknowledgeView(client, actor, review, change.issueId);
           return acknowledge(review);
         }
         if (review.status === 'approved') throw new ConflictException('Receipt review is already approved');
@@ -140,6 +143,24 @@ export class ReceiptReviewsService {
         return this.apply(client, actor, review, change);
       });
     });
+  }
+
+  private async acknowledgeView(client: PoolClient, actor: AuthenticatedUser, review: ReviewRow, issueId: string | null) {
+    if (!issueId) {
+      const viewed = await client.query(
+        `INSERT INTO receipt_review_views (review_id, user_id, revision) VALUES ($1, $2, $3)
+         ON CONFLICT DO NOTHING`, [review.id, actor.id, review.revision],
+      );
+      if (viewed.rowCount) await recordReview(client, actor, review, 'viewed');
+      return;
+    }
+    const issue = await client.query('SELECT 1 FROM receipt_review_issues WHERE review_id = $1 AND id = $2', [review.id, issueId]);
+    if (!issue.rowCount) throw new NotFoundException('Review issue not found');
+    const viewed = await client.query(
+      `INSERT INTO receipt_review_issue_views (review_id, issue_id, user_id, revision) VALUES ($1, $2, $3, $4)
+       ON CONFLICT DO NOTHING`, [review.id, issueId, actor.id, review.revision],
+    );
+    if (viewed.rowCount) await recordReview(client, actor, review, 'viewed', issueId);
   }
 
   private async apply(client: PoolClient, actor: AuthenticatedUser, review: ReviewRow, change: Change) {
@@ -200,7 +221,7 @@ export class ReceiptReviewsService {
        WHERE id = $1 RETURNING *`, [review.id, status, assignee, actor.id],
     );
     const next = updated.rows[0];
-    await recordReview(client, actor, next, action, issueId, action === 'reassigned' ? assignee : null, change.note);
+    await recordReview(client, actor, next, action, issueId, action === 'reassigned' || action === 'replied' ? assignee : null, change.note);
     return acknowledge(next);
   }
 
@@ -237,9 +258,15 @@ export class ReceiptReviewsService {
       if (!edit) return line;
       corrections.delete(line.receiptLineId);
       const revised = { ...line, ...edit };
-      if (('cartons' in edit || 'unitsPerCarton' in edit) && !('totalUnits' in edit)
-          && review.stock_status === 'held') {
-        revised.totalUnits = null;
+      if ('cartons' in edit || 'unitsPerCarton' in edit || 'totalUnits' in edit) {
+        const packedUnits = revised.unitsPerCarton === null ? null : revised.unitsPerCarton * revised.cartons;
+        if (edit.totalUnits != null && packedUnits !== null && edit.totalUnits !== packedUnits) {
+          throw new BadRequestException('Total units must match cartons times pieces per carton. Use separate lines for split packing.');
+        }
+        const previousCount = !('totalUnits' in edit) && line.unitsPerCarton === null && line.totalUnitsObserved
+          ? line.totalUnits : null;
+        revised.totalUnits = edit.totalUnits ?? packedUnits ?? previousCount;
+        revised.totalUnitsObserved = revised.totalUnits !== null;
       }
       if ('cartons' in edit || 'lengthCm' in edit || 'widthCm' in edit || 'heightCm' in edit) {
         revised.cbm = calculateCbm(revised);
@@ -247,7 +274,15 @@ export class ReceiptReviewsService {
       return revised;
     });
     if (corrections.size) throw new BadRequestException('Every correction must reference a line on this receipt');
-    if (review.stock_status === 'held') await this.release.reserveCorrection(client, review, actual);
+    if (review.stock_status === 'held') {
+      await this.release.reserveCorrection(client, review, actual);
+      if (review.expected_lines.some(line => line.remainingUnits !== undefined)) {
+        const tolerance = await receivingTolerance(client, actor.tenantId);
+        await appendRevisionIssues(client, review.id, review.revision + 1,
+          compareReceipt(review.expected_lines, previous.actual_lines, tolerance, true),
+          compareReceipt(review.expected_lines, actual, tolerance, true));
+      }
+    }
     await client.query(
       `INSERT INTO receipt_review_revisions (review_id, revision, actor_id, actual_lines) VALUES ($1, $2, $3, $4)`,
       [review.id, review.revision + 1, actor.id, JSON.stringify(actual)],
