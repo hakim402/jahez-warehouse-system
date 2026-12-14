@@ -371,7 +371,7 @@ async function prepareLines(client: PoolClient, lines: ReceiptLineInput[], byId:
   return prepared;
 }
 
-function calculateCbm(line: { lengthCm: number | null; widthCm: number | null; heightCm: number | null; cartons: number }): number | null {
+export function calculateCbm(line: { lengthCm: number | null; widthCm: number | null; heightCm: number | null; cartons: number }): number | null {
   if (line.lengthCm === null || line.widthCm === null || line.heightCm === null) return null;
   const cbm = Number(((line.lengthCm * line.widthCm * line.heightCm) / 1_000_000 * line.cartons).toFixed(6));
   if (!Number.isFinite(cbm) || cbm >= 1_000_000) throw new BadRequestException('Calculated CBM exceeds the maximum value');
