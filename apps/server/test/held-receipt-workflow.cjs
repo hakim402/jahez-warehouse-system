@@ -1,3 +1,4 @@
+const { approvalDetails } = require('./receipt-approval-fixture.cjs');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
@@ -25,7 +26,7 @@ async function checkHeldReceiving(api, fixture, socket, checkLedger) {
   const detail = (id, token = owner) => api(reviews + '/' + id, { token });
   const command = (receipt, action, token, revision, fields = {}, status = 200) =>
     api(reviews + '/' + receipt.reviewId + '/' + action, { token, status, json: {
-      expectedRevision: revision, clientOperationId: randomUUID(), ...fields,
+      expectedRevision: revision, clientOperationId: randomUUID(), ...(action === 'approve' ? { approval: approvalDetails() } : {}), ...fields,
     } });
   const dispatch = (brand, cartons, status = 201, clientOperationId = randomUUID()) =>
     api('/dispatches', { token: worker, status, json: {
@@ -93,7 +94,7 @@ async function checkHeldReceiving(api, fixture, socket, checkLedger) {
     const resolved = await command(held, 'resolve', owner, revision, { issueId: issue.id, note: 'Accepted the corrected packing.' });
     revision = resolved.revision;
   }
-  const approval = { expectedRevision: revision, clientOperationId: randomUUID() };
+  const approval = { expectedRevision: revision, clientOperationId: randomUUID(), approval: approvalDetails() };
   const approve = () => api(reviews + '/' + held.reviewId + '/approve', { token: owner, json: approval });
   const releasedEvent = event('receipt.confirmed', held.id);
   const dispatchOperation = randomUUID();
@@ -144,6 +145,11 @@ async function checkHeldReceiving(api, fixture, socket, checkLedger) {
   const second = await confirm(receivePayload(partialOrder, 4, oldestArrival));
   assert.equal((await stock('HELD-PARTIAL')).balances[0].cartons, 6);
   await command(second, 'approve', owner, 1);
+  const partialSnapshots = await Promise.all([first, second].map(delivery =>
+    api(reviews + '/' + delivery.reviewId + '/approval', { token: owner })));
+  assert.deepEqual(partialSnapshots.map(snapshot => [snapshot.receiptNo, snapshot.totals.cartons, snapshot.totals.units]),
+    [[first.receiptNo, 6, 240], [second.receiptNo, 4, 160]]);
+  assert.ok(partialSnapshots.every(snapshot => snapshot.pricing.ratePerCbm === null && snapshot.pricing.totalCost === null));
   assert.equal((await api(orderPath(partialOrder.id), { token: trader })).status, 'received');
   const concurrent = await Promise.all([
     dispatch('HELD-PARTIAL', 6, [201, 409]), dispatch('HELD-PARTIAL', 6, [201, 409]),

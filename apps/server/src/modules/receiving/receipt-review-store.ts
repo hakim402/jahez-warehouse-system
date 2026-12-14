@@ -90,6 +90,7 @@ export async function readReceiptActual(client: PoolClient, receiptId: string) {
 export async function recordReview(
   client: PoolClient, actor: AuthenticatedUser, review: ReviewRow, action: HistoryAction,
   issueId: string | null = null, assigneeId: string | null = null, note: string | null = null,
+  auditDetails: Record<string, unknown> = {},
 ) {
   await client.query(
     `INSERT INTO receipt_review_history (review_id, actor_id, revision, action, issue_id, assignee_id, note)
@@ -98,6 +99,6 @@ export async function recordReview(
   await recordAudit(client, {
     tenantId: actor.tenantId, userId: actor.id, warehouseId: review.warehouse_id,
     entity: 'receipt_review', entityId: review.id, action: `receipt.review.${action}`,
-    after: { revision: review.revision, status: review.status, issueId, assigneeId },
+    after: { revision: review.revision, status: review.status, issueId, assigneeId, ...auditDetails },
   });
 }

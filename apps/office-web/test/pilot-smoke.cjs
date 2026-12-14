@@ -16,6 +16,8 @@ const { NestFactory } = server('@nestjs/core');
 const { runMigrations } = server('./dist/platform/migrator');
 const { checkHeldReceiving } = require('../../server/test/held-receipt-workflow.cjs');
 const { checkReceivingDiscrepancies } = require('../../server/test/receiving-discrepancy-workflow.cjs');
+const { approvalDetails } = require('../../server/test/receipt-approval-fixture.cjs');
+const { checkApprovalAccountability } = require('../../server/test/receipt-approval-accountability.cjs');
 const { checkReview } = require('../../server/test/receipt-review-workflow.cjs');
 const { hashPassword } = server('./dist/modules/auth/password');
 
@@ -277,7 +279,7 @@ async function runWorkflows(origin, fixture, clients, hooks) {
     noteReviewRevision = resolved.revision;
   }
   await api(noteReceiptReview + '/approve', { token: owner, json: {
-    clientOperationId: randomUUID(), expectedRevision: noteReviewRevision,
+    clientOperationId: randomUUID(), expectedRevision: noteReviewRevision, approval: approvalDetails(),
   } });
   assert.equal((await api('/receipts/' + receipt.id, { token: worker })).stockMovements.length, 1);
   assert.equal((await workerStatus()).status, 'received');
@@ -316,6 +318,10 @@ async function runWorkflows(origin, fixture, clients, hooks) {
   const evidence = await checkReceivingDiscrepancies(api, {
     ...fixture, owner, trader, traderId: traderSession.user.id, worker, otherWorker, otherTrader, other, image: source,
   }, hooks.failNextStorageWrite);
+  await checkApprovalAccountability(api, {
+    ...fixture, owner, trader, worker, other, otherTrader, image: source,
+    ownerId: (await auth('0001')).user.id, traderId: traderSession.user.id, workerUser: workerSession.user,
+  }, hooks.accountability);
   const receivedSheet = await workbook('goods_received', { from: '2026-12-04', to: '2026-12-04' });
   const receiptRow = receivedSheet.getRows(2, receivedSheet.rowCount - 1)
     .find(row => row.getCell(1).value === evidence.receiptNo);
@@ -362,6 +368,7 @@ async function main() {
     '--upgrade-reviews': '0013_delivery_note_imports',
     '--upgrade-release': '0014_receipt_reviews',
     '--upgrade-evidence': '0015_held_receipt_stock_release',
+    '--upgrade-approval': '0016_receiving_discrepancies_supplier_evidence',
   }[process.argv[3]];
   const upgrade = Boolean(previousVersion);
   const admin = new URL(process.env.TEST_ADMIN_DATABASE_URL ?? '');
@@ -382,7 +389,7 @@ async function main() {
     const dbUrl = new URL(admin); dbUrl.pathname = '/' + name;
     pool = new Pool({ connectionString: dbUrl.href });
 
-    const evidenceMigration = '0016_receiving_discrepancies_supplier_evidence';
+    const approvalMigration = '0017_receipt_approval_accountability';
     if (upgrade) {
       const staged = join(storage, 'previous');
       const migrations = join(staged, 'db/migrations');
@@ -399,7 +406,7 @@ async function main() {
       const applied = await require(join(platform, 'migrator.js')).runMigrations(pool, role);
       assert.equal(applied.at(-1), previousVersion);
     } else {
-      assert.ok((await runMigrations(pool, role)).includes(evidenceMigration));
+      assert.ok((await runMigrations(pool, role)).includes(approvalMigration));
     }
     await pool.query(`GRANT USAGE ON SCHEMA public TO "${role}";
       GRANT SELECT ON ALL TABLES IN SCHEMA public TO "${role}";
@@ -415,7 +422,10 @@ async function main() {
       await seedHistoricalReceipt(pool, fixture, !previousVersion.startsWith('0013'));
       const before = await historicalRecords(pool);
       const applied = await runMigrations(pool, role);
-      const expected = ['0014_receipt_reviews', '0015_held_receipt_stock_release', evidenceMigration];
+      const expected = [
+        '0014_receipt_reviews', '0015_held_receipt_stock_release',
+        '0016_receiving_discrepancies_supplier_evidence', approvalMigration,
+      ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);
     }
@@ -477,6 +487,50 @@ async function main() {
         const events = await pool.query('SELECT action FROM sync_changes WHERE entity_id = $1 ORDER BY seq', [held.id]);
         assert.deepEqual(events.rows, [{ action: 'receipt.submitted' }, { action: 'receipt.confirmed' }]);
       },
+      accountability: {
+        age: reviewId => pool.query(
+          "UPDATE receipt_review_history SET created_at = now() - interval '3 hours' WHERE review_id = $1 AND action <> 'viewed'",
+          [reviewId],
+        ),
+        loseWarehouse: (userId, warehouseId) => pool.query(
+          'DELETE FROM memberships WHERE user_id = $1 AND warehouse_id = $2', [userId, warehouseId],
+        ),
+        addWarehouse: (userId, warehouseId) => pool.query(
+          'INSERT INTO memberships(tenant_id, user_id, warehouse_id) SELECT tenant_id, $1, id FROM warehouses WHERE id = $2',
+          [userId, warehouseId],
+        ),
+        verify: async (receiptId, reviewId, fixture) => {
+          const rows = await pool.query(
+            "SELECT (SELECT count(*) FROM receipt_approvals WHERE receipt_id = $1) AS approvals, (SELECT count(*) FROM stock_movements WHERE ref_id = $1 AND kind = 'receipt') AS releases",
+            [receiptId],
+          );
+          assert.deepEqual(rows.rows[0], { approvals: '1', releases: '1' });
+          const actions = await pool.query(
+            "SELECT after FROM audit_events WHERE entity_id = $1 AND action = 'receipt.review.reassigned' ORDER BY created_at",
+            [reviewId],
+          );
+          assert.deepEqual(actions.rows.map(event => event.after.previousAssigneeId), [null, fixture.traderId]);
+          const client = await pool.connect();
+          try {
+            await client.query('BEGIN');
+            await client.query(`SET LOCAL ROLE "${role}"`);
+            const setActor = user => client.query("SELECT set_config('app.tenant_id', $1, true), set_config('app.user_id', $2, true)",
+              [fixture.workerUser.tenantId, user]);
+            await setActor(fixture.workerUser.id);
+            assert.equal((await client.query('SELECT receipt_id FROM receipt_approvals WHERE receipt_id = $1', [receiptId])).rowCount, 0);
+            await setActor(fixture.ownerId);
+            assert.equal((await client.query('SELECT receipt_id FROM receipt_approvals WHERE receipt_id = $1', [receiptId])).rowCount, 1);
+            for (const sql of ['UPDATE receipt_approvals SET snapshot = NULL', 'DELETE FROM receipt_approvals', 'TRUNCATE receipt_approvals']) {
+              await client.query('SAVEPOINT immutable_approval');
+              await assert.rejects(client.query(sql), { code: '42501' });
+              await client.query('ROLLBACK TO SAVEPOINT immutable_approval');
+            }
+          } finally {
+            await client.query('ROLLBACK');
+            client.release();
+          }
+        },
+      },
       checkReviewPrivileges: async (id, workerUser) => {
         const client = await pool.connect();
         try {
@@ -505,7 +559,7 @@ async function main() {
       pauseNextDeliveryEnqueue: () => { pauseDeliveryEnqueue = true; },
       setDeliveryExtractionFailure: value => { failDeliveryExtraction = value; },
     });
-    console.log(`PASS ${profile} (${upgrade ? 'upgrade' : 'fresh'}): receipt discrepancies, supplier evidence, held receiving and release, receipt reviews, private files, role and warehouse boundaries, purchase and expense imports, delivery-note extraction/retry/review/receiving, XLSX export, receipt live event, and REST catch-up`);
+    console.log(`PASS ${profile} (${upgrade ? 'upgrade' : 'fresh'}): approval snapshots and accountability, receipt discrepancies, supplier evidence, held receiving and release, receipt reviews, private files, role and warehouse boundaries, purchase and expense imports, delivery-note extraction/retry/review/receiving, XLSX export, receipt live event, and REST catch-up`);
   } finally {
     clients.forEach(client => client.close());
     try {

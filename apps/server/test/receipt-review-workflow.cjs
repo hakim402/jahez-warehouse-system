@@ -88,6 +88,7 @@ async function checkReview(api, fixture) {
   assert.equal(finished.approvedBy, trader.id);
   assert.ok(finished.approvedAt);
   assert.equal(finished.history.filter(event => event.action === 'approved').length, 1);
+  await api(path + '/approval', { token: trader.token, status: 404 });
   assert.deepEqual(await api('/receipts/' + receipt.id, { token: worker.token }), receipt);
   return finished;
 }

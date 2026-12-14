@@ -8,6 +8,7 @@ import { ActualLine, openReview, reviewChange, reviewUuid } from './receipt-revi
 import { appendRevisionIssues, compareReceipt, comparisonGaps, receivingTolerance } from './receipt-discrepancies';
 import { calculateCbm } from './receiving.service';
 import { createReceiptReview, HistoryAction, recordReview, ReviewRow, ReviewStatus } from './receipt-review-store';
+import { recordReceiptApproval, ReleasedReceipt, requireApprovalEvidence } from './receipt-approval-store';
 import { ReceiptReleaseService } from './receipt-release.service';
 
 type IssueStatus = 'new' | 'under_review' | 'returned' | 'resolved';
@@ -62,6 +63,7 @@ export class ReceiptReviewsService {
         `SELECT i.id, i.order_line_id AS "orderLineId", i.receipt_line_id AS "receiptLineId", i.kind,
                 i.expected::float8, i.actual::float8, i.expected_text AS "expectedText", i.actual_text AS "actualText",
                 i.worker_note AS "workerNote", i.created_revision AS "createdRevision", i.status,
+                i.required_evidence AS "requiredEvidence",
                 v.viewed_at AS "viewedAt"
          FROM receipt_review_issues i
          LEFT JOIN receipt_review_issue_views v
@@ -81,6 +83,19 @@ export class ReceiptReviewsService {
         issues: issues.rows,
         history: history.rows,
       };
+    });
+  }
+
+  approval(user: AuthenticatedUser, warehouse: string, id: string) {
+    const reviewId = reviewUuid(id, 'reviewId');
+    return this.withAccess(user, warehouse, async (client, actor, warehouseId) => {
+      if (!isOfficeRole(actor.role)) throw new ForbiddenException('Office access required');
+      const { rows: [approval] } = await client.query<{ snapshot: Record<string, unknown> }>(
+        `SELECT a.snapshot FROM receipt_approvals a JOIN receipt_reviews r ON r.id = a.review_id
+         WHERE a.review_id = $1 AND r.warehouse_id = $2`, [reviewId, warehouseId],
+      );
+      if (!approval) throw new NotFoundException('Approval snapshot not found');
+      return approval.snapshot;
     });
   }
 
@@ -168,6 +183,7 @@ export class ReceiptReviewsService {
     let status = review.status;
     let assignee = review.assignee_id;
     let issueId = change.issueId;
+    let released: ReleasedReceipt | undefined;
     switch (change.action) {
       case 'reassign':
         await this.checkAssignee(client, review.warehouse_id, change.assigneeId);
@@ -182,10 +198,19 @@ export class ReceiptReviewsService {
           await this.setIssueStatus(client, review.id, issueId, 'returned', ['new', 'under_review']);
         } else {
           const inserted = await client.query<{ id: string }>(
-            `INSERT INTO receipt_review_issues (review_id, kind, status) VALUES ($1, 'manual', 'returned') RETURNING id`,
-            [review.id],
+            `INSERT INTO receipt_review_issues (review_id, kind, status, created_revision)
+             VALUES ($1, 'manual', 'returned', $2) RETURNING id`, [review.id, review.revision + 1],
           );
           issueId = inserted.rows[0].id;
+        }
+        if (change.requiredEvidence !== undefined) {
+          await client.query(
+            `UPDATE receipt_review_issues
+             SET required_evidence = ARRAY(
+               SELECT DISTINCT purpose FROM unnest(required_evidence || $3::text[]) AS item(purpose) ORDER BY purpose
+             ) WHERE review_id = $1 AND id = $2`,
+            [review.id, issueId, change.requiredEvidence],
+          );
         }
         status = 'returned';
         action = 'returned';
@@ -205,7 +230,16 @@ export class ReceiptReviewsService {
         if (await this.issueStatus(client, review.id) !== 'resolved') {
           throw new ConflictException('Resolve every review issue before approval');
         }
-        await this.release.approve(client, actor, review);
+        if (review.stock_status === 'held') {
+          if (!await this.activeMember(client, review.warehouse_id, actor.id, [actor.role])) {
+            throw new ForbiddenException('Warehouse approval access denied');
+          }
+          if (!change.approval) throw new BadRequestException('Confirmed customer and voucher details are required');
+          await requireApprovalEvidence(client, review);
+          released = await this.release.releaseHeldReceipt(client, actor, review);
+        } else if (change.approval) {
+          throw new ConflictException('A previously posted receipt cannot create a new approval snapshot');
+        }
         status = 'approved';
         action = 'approved';
         break;
@@ -217,11 +251,18 @@ export class ReceiptReviewsService {
       `UPDATE receipt_reviews
        SET revision = revision + 1, status = $2, assignee_id = $3,
            approved_by = CASE WHEN $2 = 'approved' THEN $4::uuid END,
-           approved_at = CASE WHEN $2 = 'approved' THEN clock_timestamp() END
-       WHERE id = $1 RETURNING *`, [review.id, status, assignee, actor.id],
+           approved_at = CASE WHEN $2 = 'approved' THEN COALESCE($5::timestamptz, clock_timestamp()) END
+       WHERE id = $1 RETURNING *`, [review.id, status, assignee, actor.id, released?.at ?? null],
     );
     const next = updated.rows[0];
-    await recordReview(client, actor, next, action, issueId, action === 'reassigned' || action === 'replied' ? assignee : null, change.note);
+    if (released && change.approval) {
+      await recordReceiptApproval(client, next, released, change.approval, actor.id);
+    }
+    await recordReview(client, actor, next, action, issueId, action === 'reassigned' || action === 'replied' ? assignee : null, change.note, {
+      ...(change.requiredEvidence !== undefined ? { requiredEvidence: change.requiredEvidence } : {}),
+      ...(action === 'reassigned' ? { previousAssigneeId: review.assignee_id } : {}),
+      ...(released ? { snapshotReceiptId: review.receipt_id } : {}),
+    });
     return acknowledge(next);
   }
 

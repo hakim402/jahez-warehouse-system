@@ -8,6 +8,7 @@ import { AuthenticatedUser } from '../tenancy/types';
 import {
   checkReceiptBalance, lockReceivingOrder, MAX_RECEIPT_QUANTITY, OrderLineBalance, refreshReceivingOrder,
 } from './receipt-order-balance';
+import type { ReleasedReceipt } from './receipt-approval-store';
 import { ActualLine } from './receipt-review-input';
 import { ReviewRow } from './receipt-review-store';
 
@@ -21,7 +22,7 @@ export class ReceiptReleaseService {
     await this.checkBalance(client, review, lines);
   }
 
-  async approve(client: PoolClient, actor: AuthenticatedUser, review: ReviewRow) {
+  async releaseHeldReceipt(client: PoolClient, actor: AuthenticatedUser, review: ReviewRow): Promise<ReleasedReceipt | undefined> {
     if (review.stock_status !== 'held') return;
 
     const order = await lockReceivingOrder(client, review.order_id, review.warehouse_id);
@@ -32,10 +33,10 @@ export class ReceiptReleaseService {
     if (!revision) throw new ConflictException('Held receipt has no recorded actual quantities');
     await this.checkBalance(client, review, revision.actual_lines);
 
-    const { rows: [release] } = await client.query<{ released_at: Date; received_by: string }>(
+    const { rows: [release] } = await client.query<{ released_at: Date; received_by: string; receipt_no: string }>(
       `UPDATE receipts
-       SET status = 'confirmed', released_at = clock_timestamp(), released_actual_revision = $2
-       WHERE id = $1 AND status = 'held' RETURNING released_at, received_by`,
+       SET status = 'confirmed', released_at = date_trunc('milliseconds', clock_timestamp()), released_actual_revision = $2
+       WHERE id = $1 AND status = 'held' RETURNING released_at, received_by, receipt_no`,
       [review.receipt_id, revision.revision],
     );
     if (!release) throw new ConflictException('Receipt is no longer held for release');
@@ -69,6 +70,10 @@ export class ReceiptReleaseService {
     };
     await recordWarehouseChange(client, change);
     this.realtime.publish(change);
+    return {
+      receiptNo: release.receipt_no, customerId: order.customer_id, actualRevision: revision.revision,
+      actualLines: revision.actual_lines, at: release.released_at,
+    };
   }
 
   private async checkBalance(client: PoolClient, review: ReviewRow, lines: ActualLine[]) {

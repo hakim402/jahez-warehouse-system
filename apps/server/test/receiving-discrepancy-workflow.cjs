@@ -1,3 +1,4 @@
+const { approvalDetails } = require('./receipt-approval-fixture.cjs');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 
@@ -32,7 +33,8 @@ async function checkReceivingDiscrepancies(api, fixture, failNextStorageWrite) {
   const url = receipts + '/' + held.reviewId;
   const review = (token = trader) => api(url, { token });
   const change = (action, token, revision, fields = {}, status = 200) =>
-    api(url + '/' + action, { token, status, json: { clientOperationId: randomUUID(), expectedRevision: revision, ...fields } });
+    api(url + '/' + action, { token, status, json: { clientOperationId: randomUUID(), expectedRevision: revision,
+      ...(action === 'approve' ? { approval: approvalDetails() } : {}), ...fields } });
 
   const initial = await review();
   const expected = initial.expectedLines[0];
@@ -151,7 +153,7 @@ async function checkReceivingDiscrepancies(api, fixture, failNextStorageWrite) {
       expectedRevision: index + 1, clientOperationId: randomUUID(), issueId: issue.id, note: 'Accepted the split pack.',
     } });
   }
-  await api(splitPath + '/approve', { token: owner, json: { expectedRevision: 3, clientOperationId: randomUUID() } });
+  await api(splitPath + '/approve', { token: owner, json: { expectedRevision: 3, clientOperationId: randomUUID(), approval: approvalDetails() } });
   assert.deepEqual((await api('/receipts/' + splitReceipt.id, { token: worker })).stockMovements
     .map(move => [move.cartons, move.qty]).sort(), [[5, 150], [5, 250]]);
 

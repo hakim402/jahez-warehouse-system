@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { approvalDetails, requestedEvidence } from './receipt-approval-input';
 import { isUuid } from '../tenancy/types';
 
 export const reviewActions = ['view', 'return', 'reply', 'resolve', 'reassign', 'approve'] as const;
@@ -60,11 +61,11 @@ export function reviewChange(value: string, input: unknown) {
   const action = value as ReviewAction;
   const fields = {
     view: ['issueId'],
-    return: ['issueId', 'note'],
+    return: ['issueId', 'note', 'requiredEvidence'],
     reply: ['issueId', 'note', 'lines'],
     resolve: ['issueId', 'note'],
     reassign: ['assigneeId'],
-    approve: [],
+    approve: ['approval'],
   };
   const { body, operationId } = reviewCommand(input, fields[action]);
   const expectedRevision = positiveInteger(body.expectedRevision, 'expectedRevision');
@@ -83,6 +84,8 @@ export function reviewChange(value: string, input: unknown) {
   return {
     action, operationId, expectedRevision, issueId, note, assigneeId,
     lines: action === 'reply' ? lineChanges(body.lines) : [],
+    ...(body.requiredEvidence === undefined ? {} : { requiredEvidence: requestedEvidence(body.requiredEvidence) }),
+    ...(body.approval === undefined ? {} : { approval: approvalDetails(body.approval) }),
   };
 }
 
