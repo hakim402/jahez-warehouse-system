@@ -27,10 +27,15 @@ export async function renderReceiptVoucher(snapshot: ReceiptSnapshot): Promise<B
     executablePath: process.env.CHROME_EXECUTABLE || (process.platform === 'darwin'
       ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : '/usr/bin/chromium'),
     headless: true,
+    pipe: true,
     timeout: 20_000,
     protocolTimeout: 25_000,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR, LANG: process.env.LANG },
-    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-background-networking'],
+    args: [
+      '--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-background-networking',
+      // This offline, one-page-at-a-time renderer runs within the rootless worker's process limit.
+      ...(process.platform === 'linux' ? ['--no-zygote', '--single-process', '--disable-gpu', '--num-raster-threads=1'] : []),
+    ],
   });
   try {
     const page = await browser.newPage();

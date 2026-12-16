@@ -15,10 +15,11 @@ ENV NODE_ENV=production
 ENV CHROME_EXECUTABLE=/usr/bin/chromium
 RUN apt-get update && apt-get install -y --no-install-recommends chromium fonts-noto-core fonts-noto-cjk \
   && rm -rf /var/lib/apt/lists/*
-RUN groupadd -r jahez && useradd -r -g jahez jahez
+RUN groupadd -r jahez && useradd -r -m -d /home/jahez -g jahez jahez
 COPY --from=build --chown=jahez:jahez /app/apps/server ./apps/server
 RUN mkdir -p /data/storage && chown jahez:jahez /data/storage
 USER jahez
+ENV HOME=/home/jahez
 EXPOSE 3000
 # Default runs migrations then the API; the worker service overrides this with dist/worker.js.
 CMD ["sh", "-c", "node apps/server/dist/migrate.js && node apps/server/dist/main.js"]
