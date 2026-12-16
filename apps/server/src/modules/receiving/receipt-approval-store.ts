@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { PoolClient } from 'pg';
 import type { ApprovalDetails } from './receipt-approval-input';
 import type { ActualLine } from './receipt-review-input';
@@ -41,9 +41,9 @@ export async function recordReceiptApproval(
 ) {
   const { rows: products } = await client.query<{
     receipt_line_id: string; brand: string | null; size: string | null;
-    name_ar: string | null; name_en: string | null; name_cn: string | null;
+    name_ar: string | null; name_en: string | null; name_cn: string | null; photo_url: string | null;
   }>(
-    `SELECT line.id AS receipt_line_id, line.brand, line.size, p.name_ar, p.name_en, p.name_cn
+    `SELECT line.id AS receipt_line_id, line.brand, line.size, p.name_ar, p.name_en, p.name_cn, p.photo_url
      FROM receipt_lines line JOIN products p ON p.id = line.product_id WHERE line.receipt_id = $1`, [review.receipt_id],
   );
   const byLine = new Map(products.map(product => [product.receipt_line_id, product]));
@@ -52,6 +52,7 @@ export async function recordReceiptApproval(
     return {
       receiptLineId: line.receiptLineId, orderLineId: line.orderLineId, productId: line.productId, modelNo: line.modelNo,
       nameAr: product?.name_ar ?? null, nameEn: product?.name_en ?? null, nameCn: product?.name_cn ?? null,
+      photoUrl: product?.photo_url ?? null,
       brand: product?.brand ?? null, size: product?.size ?? null, condition: line.condition,
       cartons: line.cartons, unitsPerCarton: line.unitsPerCarton, totalUnits: line.totalUnits,
       lengthCm: line.lengthCm, widthCm: line.widthCm, heightCm: line.heightCm,
@@ -89,6 +90,24 @@ export async function recordReceiptApproval(
       review.receipt_id, review.id, release.actualRevision, approverId, release.at, JSON.stringify(snapshot),
     ],
   );
+  return snapshot;
+}
+
+// JSON fields present in the database use ISO timestamps. Existing snapshots omit the optional image.
+type SavedApproval = Awaited<ReturnType<typeof recordReceiptApproval>>;
+export type ReceiptSnapshot = Omit<SavedApproval, 'arrivedAt' | 'approvedAt' | 'lines'> & {
+  arrivedAt: string; approvedAt: string;
+  lines: Array<Omit<SavedApproval['lines'][number], 'photoUrl'> & { photoUrl?: string | null }>;
+};
+
+export async function loadReceiptSnapshot(client: PoolClient, warehouseId: string, receiptId: string) {
+  const { rows: [row] } = await client.query<{ snapshot: ReceiptSnapshot }>(
+    `SELECT a.snapshot FROM receipt_approvals a
+     JOIN receipt_reviews r ON r.id = a.review_id AND r.receipt_id = a.receipt_id
+     WHERE a.receipt_id = $1 AND r.warehouse_id = $2`, [receiptId, warehouseId],
+  );
+  if (!row) throw new NotFoundException('Approved delivery not found');
+  return row.snapshot;
 }
 
 function sumMeasured(lines: ActualLine[], field: 'cbm' | 'weightKg', scale: number): bigint | null {

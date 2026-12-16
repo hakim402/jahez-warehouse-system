@@ -1,7 +1,7 @@
 // Local integration smoke. Each run owns a fresh database, role, and private storage directory.
 const assert = require('node:assert/strict');
 const { randomBytes, randomUUID } = require('node:crypto');
-const { copyFile, mkdir, mkdtemp, readdir, rm } = require('node:fs/promises');
+const { copyFile, mkdir, mkdtemp, readdir, readFile, rm } = require('node:fs/promises');
 const { createRequire } = require('node:module');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
@@ -19,6 +19,7 @@ const { checkReceivingDiscrepancies } = require('../../server/test/receiving-dis
 const { approvalDetails } = require('../../server/test/receipt-approval-fixture.cjs');
 const { checkApprovalAccountability } = require('../../server/test/receipt-approval-accountability.cjs');
 const { checkStaffNotifications } = require('../../server/test/staff-notification-workflow.cjs');
+const { checkReceiptDocuments } = require('../../server/test/receipt-documents.cjs');
 const { checkReview } = require('../../server/test/receipt-review-workflow.cjs');
 const { hashPassword } = server('./dist/modules/auth/password');
 
@@ -71,8 +72,10 @@ async function seed(pool) {
     await pool.query('INSERT INTO memberships(tenant_id,user_id,warehouse_id) VALUES($1,$2,$3)', [tenant, id, scope]);
   }
   await pool.query("INSERT INTO parties(id,tenant_id,name,type) VALUES($1,$2,'Sample supplier','supplier'),($3,$2,'Sample customer','customer')", [supplier, company, customer]);
-  await pool.query("INSERT INTO products(id,tenant_id,name_en,name_ar,name_cn,model_no) VALUES($1,$2,'Synthetic item','منتج تجريبي','测试商品','ORDERED-40')", [product, company]);
-  return { warehouse, unassigned, supplier, customer, product, password };
+  const productPhoto = 'https://catalog.example.invalid/synthetic-item.png';
+  await pool.query("INSERT INTO products(id,tenant_id,name_en,name_ar,name_cn,model_no,photo_url) VALUES($1,$2,'Synthetic item','منتج تجريبي','测试商品','ORDERED-40',$3)",
+    [product, company, productPhoto]);
+  return { warehouse, unassigned, supplier, customer, product, password, productPhoto };
 }
 
 async function runWorkflows(origin, fixture, clients, hooks) {
@@ -161,7 +164,7 @@ async function runWorkflows(origin, fixture, clients, hooks) {
 
   const orderSheet = await workbook('purchase_order', { orderId });
   for (const name of ['Synthetic item', 'منتج تجريبي', '测试商品']) {
-    assert.ok(orderSheet.getRow(2).values.includes(name));
+    assert.ok(orderSheet.getRow(10).values.includes(name));
   }
   const expenseSheet = await workbook('expenses', { customerId: customer });
   assert.equal(expenseSheet.getCell('D2').value, 100.5);
@@ -326,6 +329,7 @@ async function runWorkflows(origin, fixture, clients, hooks) {
   await checkStaffNotifications(api, {
     ...fixture, owner, trader, worker, other, reviewOwnerId: (await auth('0001')).user.id,
   }, hooks.staff);
+  await checkReceiptDocuments(api, { ...fixture, owner, trader, worker, other, otherTrader }, Workbook, hooks.documents);
   const receivedSheet = await workbook('goods_received', { from: '2026-12-04', to: '2026-12-04' });
   const receiptRow = receivedSheet.getRows(2, receivedSheet.rowCount - 1)
     .find(row => row.getCell(1).value === evidence.receiptNo);
@@ -373,6 +377,7 @@ async function main() {
     '--upgrade-release': '0014_receipt_reviews',
     '--upgrade-evidence': '0015_held_receipt_stock_release',
     '--upgrade-approval': '0016_receiving_discrepancies_supplier_evidence',
+    '--upgrade-documents': '0018_staff_notifications',
     '--upgrade-staff': '0017_receipt_approval_accountability',
   }[process.argv[3]];
   const upgrade = Boolean(previousVersion);
@@ -395,6 +400,7 @@ async function main() {
     pool = new Pool({ connectionString: dbUrl.href });
 
     const staffMigration = '0018_staff_notifications';
+    const documentMigration = '0019_customer_receipt_documents';
     if (upgrade) {
       const staged = join(storage, 'previous');
       const migrations = join(staged, 'db/migrations');
@@ -411,7 +417,7 @@ async function main() {
       const applied = await require(join(platform, 'migrator.js')).runMigrations(pool, role);
       assert.equal(applied.at(-1), previousVersion);
     } else {
-      assert.ok((await runMigrations(pool, role)).includes(staffMigration));
+      assert.ok((await runMigrations(pool, role)).includes(documentMigration));
     }
     await pool.query(`GRANT USAGE ON SCHEMA public TO "${role}";
       GRANT SELECT ON ALL TABLES IN SCHEMA public TO "${role}";
@@ -429,7 +435,7 @@ async function main() {
       const applied = await runMigrations(pool, role);
       const expected = [
         '0014_receipt_reviews', '0015_held_receipt_stock_release',
-        '0016_receiving_discrepancies_supplier_evidence', '0017_receipt_approval_accountability', staffMigration,
+        '0016_receiving_discrepancies_supplier_evidence', '0017_receipt_approval_accountability', staffMigration, documentMigration,
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);
@@ -466,6 +472,25 @@ async function main() {
       }
       return originalPut(...args);
     };
+    const reportStorage = worker.get(StorageService).writeProvider;
+    const originalReportWrite = reportStorage.put.bind(reportStorage);
+    let failVoucherFor;
+    reportStorage.put = async (key, ...args) => {
+      if (failVoucherFor && key.endsWith('.pdf')) {
+        const id = key.split('/').at(-1).slice(0, -4);
+        const target = await pool.query('SELECT approval_receipt_id FROM export_jobs WHERE id = $1', [id]);
+        if (target.rows[0]?.approval_receipt_id === failVoucherFor) {
+          failVoucherFor = undefined;
+          throw new Error('Synthetic voucher storage outage');
+        }
+      }
+      return originalReportWrite(key, ...args);
+    };
+    const catalog = server('./dist/modules/exports/reports/catalog-photo');
+    const originalCatalogPhoto = catalog.loadCatalogPhoto;
+    const syntheticPhoto = await readFile(join(__dirname, '../../server/dist/assets/receipt-documents/voucher-logo.png'));
+    catalog.loadCatalogPhoto = (url, signal) => url === fixture.productPhoto
+      ? Promise.resolve({ buffer: syntheticPhoto, extension: 'png' }) : originalCatalogPhoto(url, signal);
     const pushes = new Map();
     const simulatedFailures = new Map();
     const simulatedExpirations = new Map();
@@ -513,6 +538,16 @@ async function main() {
     await runWorkflows(await api.getUrl(), fixture, clients, {
 
       enableReceiptReview: () => pool.query('UPDATE warehouses SET receipt_review_enabled = true WHERE id = $1', [fixture.warehouse]),
+      documents: {
+        profile,
+        failNextVoucherWrite: receiptId => { failVoucherFor = receiptId; },
+        jobCount: async (receiptId, type) => (await pool.query(
+          'SELECT count(*)::integer AS count FROM export_jobs WHERE approval_receipt_id = $1 AND kind = $2',
+          [receiptId, type])).rows[0].count,
+        historical: async () => (await pool.query(
+          `SELECT id FROM receipts WHERE warehouse_id = $1 AND status = 'confirmed'
+           AND released_at IS NULL ORDER BY created_at LIMIT 1`, [fixture.warehouse])).rows[0],
+      },
       staff: {
         rejectNextEnqueue: () => { failStaffEnqueue = true; },
         count: async (order, operation) => (await pool.query(
@@ -632,7 +667,7 @@ async function main() {
       pauseNextDeliveryEnqueue: () => { pauseDeliveryEnqueue = true; },
       setDeliveryExtractionFailure: value => { failDeliveryExtraction = value; },
     });
-    console.log(`PASS ${profile} (${upgrade ? 'upgrade' : 'fresh'}): staff inbox and simulated push, approval snapshots and accountability, receipt discrepancies, supplier evidence, held receiving and release, receipt reviews, private files, role and warehouse boundaries, purchase and expense imports, delivery-note extraction/retry/review/receiving, XLSX export, receipt live event, and REST catch-up`);
+    console.log(`PASS ${profile} (${upgrade ? 'upgrade' : 'fresh'}): customer vouchers and receipt workbooks, staff inbox and simulated push, approval snapshots and accountability, receipt discrepancies, supplier evidence, held receiving and release, receipt reviews, private files, role and warehouse boundaries, purchase and expense imports, delivery-note extraction/retry/review/receiving, XLSX export, receipt live event, and REST catch-up`);
   } finally {
     clients.forEach(client => client.close());
     try {

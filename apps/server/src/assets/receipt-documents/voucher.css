@@ -1,0 +1,39 @@
+@page { size: A4 portrait; margin: 8mm; }
+* { box-sizing: border-box; }
+body { margin: 0; color: #161222; font: 9pt "Noto Sans", Arial, sans-serif; print-color-adjust: exact; }
+[lang="ar"], [dir="rtl"] { font-family: "Noto Sans Arabic", "Geeza Pro", Arial, sans-serif; }
+h1, h2, p { margin: 0; }
+.masthead { display: grid; grid-template-columns: 33mm 1fr 36mm; min-height: 26mm; background: #f6f2fc; border: 0.3mm solid #5a2bc6; break-inside: avoid; }
+.brand { display: grid; align-content: center; padding: 3mm; background: #c30000; color: white; font-size: 13pt; font-weight: 800; }
+.title { padding: 1.4mm 10mm 1.1mm; }
+.title h1 { color: #5931b3; font-size: 12pt; line-height: 1.25; }
+.title h1 span { display: block; font-size: 9.4pt; font-weight: 600; }
+.ref { margin-top: 1mm; overflow-wrap: anywhere; }
+.ref b { color: #be0000; }
+.logo { width: 29mm; height: 23mm; object-fit: contain; align-self: center; justify-self: center; }
+table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.contacts { margin: 4mm 0; text-align: center; break-inside: avoid; }
+thead { display: table-header-group; }
+th, td { border: 0.22mm solid #8666de; overflow-wrap: anywhere; padding: 0.7mm 1mm; }
+th { color: #5c31b8; background: #f6f2fc; font-weight: 600; line-height: 1.2; }
+th span { display: block; font-size: 7.5pt; }
+.contact-note { padding: 1mm 2mm; text-align: left; }
+.lines th { height: 10mm; border: 0.3mm solid #512ab3; }
+.lines td { height: 6mm; text-align: center; line-height: 1.22; }
+.lines td:first-child { text-align: start; }
+tr { break-inside: avoid; }
+.lines td span { display: block; }
+.total th { background: #662f97; color: white; text-align: center; }
+.charges { break-inside: avoid; }
+.charges td { padding: 1.15mm 1.7mm; font-size: 8.3pt; }
+.charges b { margin-right: 2mm; }
+.notes { white-space: pre-wrap; overflow-wrap: anywhere; margin: 3mm 0; }
+.terms { margin: 4mm 2mm 3mm; direction: rtl; font-size: 8pt; line-height: 1.42; }
+.terms h2 { color: #5b2ebc; font-size: 10pt; break-after: avoid; }
+.terms ul { padding-inline-start: 5mm; margin: 0; }
+.terms li { break-inside: avoid; margin-top: 0.65mm; }
+.footer { display: grid; grid-template-columns: 1fr 52mm 28mm; align-items: center; gap: 3mm; padding: 0 8mm; break-inside: avoid; }
+.footer address { font-style: normal; font-size: 7.5pt; line-height: 1.55; }
+.credit, .qr { border: 0.2mm solid #7b7488; border-radius: 1mm; padding: 1.5mm; }
+.credit { font-size: 7.4pt; letter-spacing: 0.08ch; }
+.qr { width: 23mm; height: 23mm; justify-self: end; background: white; }

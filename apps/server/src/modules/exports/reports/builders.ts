@@ -291,53 +291,6 @@ export async function expenses(client: PoolClient, warehouseId: string, filters:
 }
 
 // -- Purchase order: the client's trilingual order sheet for one order. ---------------------------
-export async function purchaseOrder(client: PoolClient, warehouseId: string, filters: ReportFilters): Promise<ReportSheet> {
-  const q = new FilterQuery('o.warehouse_id', warehouseId).uuid('o.id', filters.orderId);
-  const rows = await query(client, `
-    SELECT o.order_no, o.order_date, o.currency, s.name AS supplier_name, s.name_cn AS supplier_cn,
-           c.name AS customer_name, p.name_en, p.name_ar, p.name_cn, p.model_no, p.photo_url,
-           ol.brand, ol.size, ol.cartons, ol.qty_per_carton, ol.qty, ol.unit_price, ol.amount, ol.cbm, ol.weight
-    FROM orders o
-    JOIN order_lines ol ON ol.order_id = o.id
-    LEFT JOIN parties s ON s.id = o.supplier_id
-    LEFT JOIN parties c ON c.id = o.customer_id
-    LEFT JOIN products p ON p.id = ol.product_id
-    ${q.where()}
-    ORDER BY ol.id`, q.params);
-  const mapped = rows.map((r) => ({
-    orderNo: r.order_no, supplier: text(r.supplier_name), supplierCn: text(r.supplier_cn),
-    customer: text(r.customer_name), nameEn: text(r.name_en), nameAr: text(r.name_ar), nameCn: text(r.name_cn),
-    modelNo: text(r.model_no), brand: text(r.brand), size: text(r.size),
-    cartons: num(r.cartons), qtyPerCarton: num(r.qty_per_carton), qty: num(r.qty),
-    unitPrice: num(r.unit_price), amount: num(r.amount), cbm: num(r.cbm), weight: num(r.weight),
-    photoUrl: text(r.photo_url),
-  }));
-  return {
-    columns: [
-      { header: 'Order No', key: 'orderNo', width: 16 },
-      { header: 'Supplier', key: 'supplier', width: 20 },
-      { header: '供应商', key: 'supplierCn', width: 20 },
-      { header: 'Customer', key: 'customer', width: 20 },
-      { header: 'Product (EN)', key: 'nameEn', width: 22 },
-      { header: 'المنتج (AR)', key: 'nameAr', width: 22 },
-      { header: '产品 (CN)', key: 'nameCn', width: 22 },
-      { header: 'Model', key: 'modelNo', width: 14 },
-      { header: 'Brand', key: 'brand', width: 14 },
-      { header: 'Size', key: 'size', width: 12 },
-      { header: 'Cartons', key: 'cartons', numFmt: QTY_FORMAT },
-      { header: 'Qty/Carton', key: 'qtyPerCarton', numFmt: QTY_FORMAT },
-      { header: 'Qty', key: 'qty', numFmt: QTY_FORMAT },
-      { header: 'Unit Price', key: 'unitPrice', numFmt: MONEY_FORMAT },
-      { header: 'Amount', key: 'amount', numFmt: MONEY_FORMAT },
-      { header: 'CBM', key: 'cbm', numFmt: CBM_FORMAT },
-      { header: 'Weight (kg)', key: 'weight', numFmt: WEIGHT_FORMAT },
-      { header: 'Photo', key: 'photoUrl', width: 30 },
-    ],
-    rows: mapped,
-    totals: sum(mapped, { cartons: 'cartons', qty: 'qty', amount: 'amount', cbm: 'cbm', weight: 'weight' }, 'orderNo'),
-  };
-}
-
 /** Builds a totals row: the label goes under `labelKey`, each numeric column is summed. */
 function sum(rows: Record<string, unknown>[], columns: Record<string, string>, labelKey: string): Record<string, unknown> {
   const totals: Record<string, unknown> = { [labelKey]: 'TOTAL' };

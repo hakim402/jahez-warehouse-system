@@ -1,15 +1,18 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Readable } from 'node:stream';
+import { PoolClient } from 'pg';
 import { DatabaseService } from '../../platform/database.service';
 import { recordAudit } from '../../platform/audit';
 import { StorageService } from '../../platform/storage.service';
 import { JobsService } from '../jobs/jobs.service';
 import { TenancyService } from '../tenancy/tenancy.service';
 import { AuthenticatedUser, isOfficeRole, isUuid } from '../tenancy/types';
+import { loadReceiptSnapshot } from '../receiving/receipt-approval-store';
 import { parseFilters } from './reports/filters';
-import { isReportKind, REPORTS, ReportKind } from './reports/registry';
+import { isReportKind } from './reports/registry';
 
-const QUEUE = 'export.excel';
+export const EXPORT_QUEUE = 'export.excel';
+type ReceiptDocumentKind = 'receipt_voucher' | 'approved_receipt';
 const XLSX_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 @Injectable()
@@ -24,17 +27,30 @@ export class ExportsService {
   async createExport(user: AuthenticatedUser, input: Record<string, unknown>) {
     this.requireOffice(user);
     const kind = input.kind;
-    if (!isReportKind(kind)) throw new BadRequestException('Unknown report kind');
-    const definition = REPORTS[kind as ReportKind];
+    if (kind !== 'receipt_voucher' && !isReportKind(kind)) throw new BadRequestException('Unknown report kind');
     const warehouseId = requireUuid(input.warehouseId, 'Warehouse id');
     const filters = parseFilters(input.filters);
-    if (definition.requiresOrder && !filters.orderId) {
-      throw new BadRequestException(`${definition.label} requires filters.orderId`);
+    const receiptDocument = kind === 'receipt_voucher' || kind === 'approved_receipt';
+    if (receiptDocument && (!filters.receiptId || Object.keys(filters).length !== 1)) {
+      throw new BadRequestException('Receipt documents require filters.receiptId only');
     }
+    if (!receiptDocument && filters.receiptId) throw new BadRequestException('This export does not use filters.receiptId');
+    if (kind === 'purchase_order' && !filters.orderId) throw new BadRequestException('Purchase Order requires filters.orderId');
     const membership = await this.tenancy.findWarehouseAccess(user.id, warehouseId, user.tenantId);
     if (!membership) throw new ForbiddenException('Warehouse access denied');
 
+    if (receiptDocument) {
+      return this.database.withTenant(user.tenantId, user.id, async client => {
+        await loadReceiptSnapshot(client, warehouseId, filters.receiptId!);
+        return this.queueReceiptDocument(client, user, warehouseId, filters.receiptId!, kind);
+      });
+    }
+
     const job = await this.database.withTenant(user.tenantId, user.id, async (client) => {
+      if (kind === 'purchase_order') {
+        const order = await client.query('SELECT 1 FROM orders WHERE id = $1 AND warehouse_id = $2', [filters.orderId, warehouseId]);
+        if (!order.rowCount) throw new NotFoundException('Purchase order not found');
+      }
       const inserted = await client.query(
         `INSERT INTO export_jobs (tenant_id, warehouse_id, kind, filters, requested_by, created_by)
          VALUES ($1, $2, $3, $4, $5, $5) RETURNING *`,
@@ -50,12 +66,58 @@ export class ExportsService {
 
     // Enqueue after commit so the worker only ever sees a persisted job row.
     try {
-      await this.jobs.send(QUEUE, { exportJobId: job.id, tenantId: user.tenantId, requestedBy: user.id }, job.id);
+      await this.jobs.send(EXPORT_QUEUE, { exportJobId: job.id, tenantId: user.tenantId, requestedBy: user.id }, job.id);
     } catch (error) {
       await this.markUnsendable(user, job.id);
       throw new ConflictException('Export could not be queued');
     }
     return job;
+  }
+
+  async queueReceiptDocument(
+    client: PoolClient, user: AuthenticatedUser, warehouseId: string, receiptId: string, kind: ReceiptDocumentKind,
+  ) {
+    const filters = { receiptId };
+    const inserted = await client.query(
+      `INSERT INTO export_jobs (tenant_id, warehouse_id, kind, filters, requested_by, created_by, approval_receipt_id)
+       VALUES ($1, $2, $3, $4, $5, $5, $6)
+       ON CONFLICT (kind, approval_receipt_id) WHERE approval_receipt_id IS NOT NULL DO NOTHING RETURNING *`,
+      [user.tenantId, warehouseId, kind, JSON.stringify(filters), user.id, receiptId],
+    );
+    let row = inserted.rows[0];
+    if (!row) {
+      const existing = await client.query(
+        'SELECT * FROM export_jobs WHERE kind = $1 AND approval_receipt_id = $2 AND warehouse_id = $3 FOR UPDATE',
+        [kind, receiptId, warehouseId],
+      );
+      row = existing.rows[0];
+      if (!row) throw new NotFoundException('Receipt document not found');
+      if (row.status !== 'failed') return toExport(row);
+      const retried = await client.query(
+        "UPDATE export_jobs SET status = 'queued', error = NULL WHERE id = $1 RETURNING *", [row.id],
+      );
+      row = retried.rows[0];
+    }
+    await this.jobs.send(EXPORT_QUEUE, { exportJobId: row.id, tenantId: user.tenantId, requestedBy: user.id }, undefined, client);
+    await recordAudit(client, {
+      tenantId: user.tenantId, userId: user.id, warehouseId, entity: 'export', entityId: row.id,
+      action: inserted.rowCount ? 'export.created' : 'export.retried', after: { kind, filters },
+    });
+    return toExport(row);
+  }
+
+  async voucher(user: AuthenticatedUser, warehouse: unknown, receipt: string) {
+    this.requireOffice(user);
+    const warehouseId = requireUuid(warehouse, 'Warehouse id');
+    const receiptId = requireUuid(receipt, 'Receipt id');
+    return this.database.withTenant(user.tenantId, user.id, async client => {
+      const { rows: [row] } = await client.query(
+        "SELECT * FROM export_jobs WHERE warehouse_id = $1 AND approval_receipt_id = $2 AND kind = 'receipt_voucher'",
+        [warehouseId, receiptId],
+      );
+      if (!row) throw new NotFoundException('Receipt voucher not found');
+      return toExport(row);
+    });
   }
 
   async listExports(user: AuthenticatedUser, warehouseId: string) {
@@ -88,7 +150,11 @@ export class ExportsService {
       throw new ConflictException(job.status === 'failed' ? 'Export failed' : 'Export is not ready yet');
     }
     const stream = await this.storage.providerFor(job.storageProvider).get(job.objectKey);
-    return { stream, fileName: job.fileName ?? `${exportId}.xlsx`, contentType: XLSX_CONTENT_TYPE };
+    const voucher = job.kind === 'receipt_voucher';
+    return {
+      stream, fileName: job.fileName ?? `${exportId}.${voucher ? 'pdf' : 'xlsx'}`,
+      contentType: voucher ? 'application/pdf' : XLSX_CONTENT_TYPE,
+    };
   }
 
   private async loadExport(client: import('pg').PoolClient, exportId: string) {

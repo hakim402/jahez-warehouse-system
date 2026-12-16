@@ -12,6 +12,9 @@ RUN pnpm build && pnpm prune --prod
 FROM node:22-bookworm-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
+ENV CHROME_EXECUTABLE=/usr/bin/chromium
+RUN apt-get update && apt-get install -y --no-install-recommends chromium fonts-noto-core fonts-noto-cjk \
+  && rm -rf /var/lib/apt/lists/*
 RUN groupadd -r jahez && useradd -r -g jahez jahez
 COPY --from=build --chown=jahez:jahez /app/apps/server ./apps/server
 RUN mkdir -p /data/storage && chown jahez:jahez /data/storage

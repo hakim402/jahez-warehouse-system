@@ -2,6 +2,7 @@ import { PoolClient } from 'pg';
 import { ReportSheet } from './excel';
 import { ReportFilters } from './filters';
 import * as builders from './builders';
+import { approvedReceipt, JahezWorksheet, purchaseOrder } from './jahez-workbook';
 
 export type ReportKind =
   | 'goods_received'
@@ -10,14 +11,13 @@ export type ReportKind =
   | 'stock_movements'
   | 'order_vs_received'
   | 'expenses'
-  | 'purchase_order';
+  | 'purchase_order'
+  | 'approved_receipt';
 
 export interface ReportDefinition {
   kind: ReportKind;
   label: string;
-  /** True when the report needs filters.orderId to select a single record. */
-  requiresOrder?: boolean;
-  build(client: PoolClient, warehouseId: string, filters: ReportFilters): Promise<ReportSheet>;
+  build(client: PoolClient, warehouseId: string, filters: ReportFilters): Promise<ReportSheet | JahezWorksheet>;
 }
 
 export const REPORTS: Record<ReportKind, ReportDefinition> = {
@@ -27,11 +27,12 @@ export const REPORTS: Record<ReportKind, ReportDefinition> = {
   stock_movements: { kind: 'stock_movements', label: 'Stock Movements', build: builders.stockMovements },
   order_vs_received: { kind: 'order_vs_received', label: 'Order vs Received', build: builders.orderVsReceived },
   expenses: { kind: 'expenses', label: 'Expenses', build: builders.expenses },
-  purchase_order: { kind: 'purchase_order', label: 'Purchase Order', requiresOrder: true, build: builders.purchaseOrder },
+  approved_receipt: { kind: 'approved_receipt', label: 'Approved Receipt', build: approvedReceipt },
+  purchase_order: { kind: 'purchase_order', label: 'Purchase Order', build: purchaseOrder },
 };
 
 export const REPORT_KINDS = Object.keys(REPORTS) as ReportKind[];
 
 export function isReportKind(value: unknown): value is ReportKind {
-  return typeof value === 'string' && value in REPORTS;
+  return typeof value === 'string' && Object.hasOwn(REPORTS, value);
 }

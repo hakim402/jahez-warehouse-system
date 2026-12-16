@@ -2,11 +2,13 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { DatabaseService } from '../../platform/database.service';
 import { StorageService } from '../../platform/storage.service';
 import { JobsService } from '../jobs/jobs.service';
+import { loadReceiptSnapshot } from '../receiving/receipt-approval-store';
+import { EXPORT_QUEUE } from './exports.service';
+import { renderReceiptVoucher } from './receipt-voucher';
 import { buildWorkbook } from './reports/excel';
 import { REPORTS, ReportKind } from './reports/registry';
 
 const XLSX_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-const QUEUE = 'export.excel';
 
 interface ExportJobData {
   exportJobId: string;
@@ -15,7 +17,7 @@ interface ExportJobData {
 }
 
 /**
- * Executes queued Excel exports on the worker. The handler runs inside the requesting user's tenant
+ * Executes queued Excel and PDF exports on the worker. The handler runs inside the requesting user's tenant
  * context, so RLS and office-only policies scope every report query exactly as an interactive read
  * would. Generation is idempotent: a completed job is never reprocessed and the object key is
  * stable, so a retry overwrites the same file rather than creating a duplicate.
@@ -31,7 +33,9 @@ export class ExportJobRunner implements OnModuleInit {
   ) {}
 
   onModuleInit(): void {
-    this.jobs.register(QUEUE, (data) => this.run(data as unknown as ExportJobData));
+    this.jobs.register(EXPORT_QUEUE, (data) => this.run(data as unknown as ExportJobData), {
+      workOptions: { pollingIntervalSeconds: 1 },
+    });
   }
 
   private async run(data: ExportJobData): Promise<void> {
@@ -39,7 +43,7 @@ export class ExportJobRunner implements OnModuleInit {
     try {
       await this.database.withTenant(tenantId, requestedBy, async (client) => {
         const existing = await client.query(
-          'SELECT id, kind, warehouse_id, filters, status FROM export_jobs WHERE id = $1',
+          'SELECT id, kind, warehouse_id, filters, status, approval_receipt_id FROM export_jobs WHERE id = $1 FOR UPDATE',
           [exportJobId],
         );
         if (existing.rowCount === 0) return;
@@ -49,15 +53,28 @@ export class ExportJobRunner implements OnModuleInit {
 
         await client.query("UPDATE export_jobs SET status = 'processing' WHERE id = $1", [exportJobId]);
 
-        const definition = REPORTS[job.kind as ReportKind];
-        const sheet = await definition.build(client, job.warehouse_id, job.filters ?? {});
-        const buffer = await buildWorkbook(sheet);
+        let buffer: Buffer;
+        let fileName: string;
+        let contentType = XLSX_CONTENT_TYPE;
+        let extension = 'xlsx';
+        if (job.kind === 'receipt_voucher') {
+          const snapshot = await loadReceiptSnapshot(client, job.warehouse_id, job.approval_receipt_id);
+          buffer = await renderReceiptVoucher(snapshot);
+          const reference = snapshot.receiptNo.replace(/[^a-zA-Z0-9_-]/g, '-');
+          fileName = `goods-receipt-${reference}.pdf`;
+          contentType = 'application/pdf';
+          extension = 'pdf';
+        } else {
+          const definition = REPORTS[job.kind as ReportKind];
+          const sheet = await definition.build(client, job.warehouse_id, job.filters ?? {});
+          buffer = await buildWorkbook(sheet);
+          fileName = `${definition.label.toLowerCase().replace(/\s+/g, '-')}-${exportJobId.slice(0, 8)}.xlsx`;
+        }
 
         const provider = this.storage.writeProvider;
-        const objectKey = `exports/${tenantId}/${job.warehouse_id}/${exportJobId}.xlsx`;
-        await provider.put(objectKey, buffer, XLSX_CONTENT_TYPE);
+        const objectKey = `exports/${tenantId}/${job.warehouse_id}/${exportJobId}.${extension}`;
+        await provider.put(objectKey, buffer, contentType);
 
-        const fileName = `${definition.label.toLowerCase().replace(/\s+/g, '-')}-${exportJobId.slice(0, 8)}.xlsx`;
         await client.query(
           `UPDATE export_jobs
              SET status = 'completed', storage_provider = $1, object_key = $2, file_name = $3,
@@ -68,7 +85,7 @@ export class ExportJobRunner implements OnModuleInit {
       });
     } catch (error) {
       // Record the failure in a separate transaction so it survives the rollback of the failed run.
-      const message = error instanceof Error ? error.message.slice(0, 200) : 'Export failed';
+      const message = 'Could not generate or store the export';
       await this.database
         .withTenant(tenantId, requestedBy, (client) =>
           client.query(

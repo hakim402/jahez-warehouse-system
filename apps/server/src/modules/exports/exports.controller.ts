@@ -19,6 +19,13 @@ export class ExportsController {
     return this.exports.listExports(request.user!, warehouseId);
   }
 
+  @Get('receipt-voucher/:receiptId')
+  voucher(
+    @Req() request: AuthenticatedRequest, @Query('warehouseId') warehouseId: string, @Param('receiptId') receiptId: string,
+  ) {
+    return this.exports.voucher(request.user!, warehouseId, receiptId);
+  }
+
   @Get(':id')
   get(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
     return this.exports.getExport(request.user!, id);
@@ -31,6 +38,7 @@ export class ExportsController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const file = await this.exports.downloadExport(request.user!, id);
+    res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('Content-Type', file.contentType);
     res.setHeader('Content-Disposition', `attachment; filename="${file.fileName}"`);
     return new StreamableFile(file.stream);

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { PlatformModule } from '../../platform/platform.module';
+import { ExportsModule } from '../exports/exports.module';
 import { InventoryModule } from '../inventory/inventory.module';
 import { RealtimeModule } from '../realtime/realtime.module';
 import { StaffNotificationsModule } from '../staff-notifications/staff-notifications.module';
@@ -14,7 +15,7 @@ import { ReceivingController } from './receiving.controller';
 import { ReceivingService } from './receiving.service';
 
 @Module({
-  imports: [PlatformModule, TenancyModule, InventoryModule, RealtimeModule, StaffNotificationsModule],
+  imports: [PlatformModule, TenancyModule, InventoryModule, RealtimeModule, StaffNotificationsModule, ExportsModule],
   controllers: [ReceivingController, FindingsController, ReceiptReviewsController, ReceiptReviewDashboardController],
   providers: [ReceivingService, FindingsService, ReceiptReviewsService, ReceiptReleaseService, ReceiptReviewDashboard],
   exports: [ReceivingService],

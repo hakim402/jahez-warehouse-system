@@ -1,4 +1,5 @@
 import { Row, Workbook } from 'exceljs';
+import { JahezWorksheet, renderJahezWorksheet } from './jahez-workbook';
 
 export interface ReportColumn {
   header: string;
@@ -20,7 +21,8 @@ export interface ReportSheet {
  * downloads are byte-identical. Number formats come from the column definitions, keeping the
  * builders free of styling concerns.
  */
-export async function buildWorkbook(sheet: ReportSheet): Promise<Buffer> {
+export async function buildWorkbook(sheet: ReportSheet | JahezWorksheet): Promise<Buffer> {
+  if ('type' in sheet) return renderJahezWorksheet(sheet);
   const workbook = new Workbook();
   const worksheet = workbook.addWorksheet('Report', { views: [{ state: 'frozen', ySplit: 1 }] });
 

@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { createHash } from 'node:crypto';
 import { PoolClient } from 'pg';
 import { DatabaseService } from '../../platform/database.service';
+import { ExportsService } from '../exports/exports.service';
 import { StaffNotificationsService } from '../staff-notifications/staff-notifications.service';
 import { TenancyService } from '../tenancy/tenancy.service';
 import { AuthenticatedUser, isOfficeRole } from '../tenancy/types';
@@ -29,6 +30,7 @@ export class ReceiptReviewsService {
     private readonly tenancy: TenancyService,
     private readonly staff: StaffNotificationsService,
     private readonly release: ReceiptReleaseService,
+    private readonly exports: ExportsService,
   ) {}
 
   list(user: AuthenticatedUser, warehouse: string, after?: string) {
@@ -259,6 +261,7 @@ export class ReceiptReviewsService {
     const next = updated.rows[0];
     if (released && change.approval) {
       await recordReceiptApproval(client, next, released, change.approval, actor.id);
+      await this.exports.queueReceiptDocument(client, actor, review.warehouse_id, review.receipt_id, 'receipt_voucher');
     }
     await recordReview(client, actor, next, action, issueId, action === 'reassigned' || action === 'replied' ? assignee : null, change.note, {
       ...(change.requiredEvidence !== undefined ? { requiredEvidence: change.requiredEvidence } : {}),
