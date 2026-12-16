@@ -161,7 +161,7 @@ async function rejects(action, status, code) {
     await pool.query("INSERT INTO parties(id,tenant_id,name,type) VALUES($1,$2,'Supplier','supplier'),($3,$2,'Customer','customer')",[supplier,tenant,customer]);
     await pool.query("INSERT INTO products(id,tenant_id,name_en) VALUES($1,$2,'Product')",[product,tenant]);
     await pool.query('INSERT INTO memberships(tenant_id,user_id,warehouse_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[tenant,survivor,warehouse]);
-    const receiving=new ReceivingService(db,new TenancyService(db),new InventoryService(db),{publish(){}});
+    const receiving=new ReceivingService(db,new TenancyService(db),{record(){}},new InventoryService(db),{publish(){}});
     async function receive(no) {
       const order=randomUUID(),line=randomUUID();
       await pool.query("INSERT INTO orders(id,tenant_id,warehouse_id,order_no,customer_id,supplier_id,status) VALUES($1,$2,$3,$4,$5,$6,'ready')",[order,tenant,warehouse,'SYNTH-'+no,customer,supplier]);

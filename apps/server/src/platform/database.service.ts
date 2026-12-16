@@ -54,15 +54,22 @@ export class DatabaseService implements OnModuleDestroy {
       }
       return fn(active.client);
     }
+    const afterCommit: Array<() => void> = [];
+    const result = await this.runTransaction(async client => {
+      await client.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
+      await client.query("SELECT set_config('app.user_id', $1, true)", [userId]);
+      return this.transaction.run({ tenantId, userId, client, afterCommit }, () => fn(client));
+    });
+    for (const action of afterCommit) action();
+    return result;
+  }
+
+  async runTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
-      await client.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
-      await client.query("SELECT set_config('app.user_id', $1, true)", [userId]);
-      const afterCommit: Array<() => void> = [];
-      const result = await this.transaction.run({ tenantId, userId, client, afterCommit }, () => fn(client));
+      const result = await fn(client);
       await client.query('COMMIT');
-      for (const action of afterCommit) action();
       return result;
     } catch (error) {
       await client.query('ROLLBACK');

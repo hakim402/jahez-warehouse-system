@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { createHash } from 'node:crypto';
 import { PoolClient } from 'pg';
 import { DatabaseService } from '../../platform/database.service';
+import { StaffNotificationsService } from '../staff-notifications/staff-notifications.service';
 import { TenancyService } from '../tenancy/tenancy.service';
 import { AuthenticatedUser, isOfficeRole } from '../tenancy/types';
 import { ActualLine, openReview, reviewChange, reviewUuid } from './receipt-review-input';
@@ -26,6 +27,7 @@ export class ReceiptReviewsService {
   constructor(
     private readonly database: DatabaseService,
     private readonly tenancy: TenancyService,
+    private readonly staff: StaffNotificationsService,
     private readonly release: ReceiptReleaseService,
   ) {}
 
@@ -263,6 +265,9 @@ export class ReceiptReviewsService {
       ...(action === 'reassigned' ? { previousAssigneeId: review.assignee_id } : {}),
       ...(released ? { snapshotReceiptId: review.receipt_id } : {}),
     });
+    if (action === 'returned' || action === 'replied' || action === 'reassigned' || action === 'approved') {
+      await this.staff.record(client, next.id, next.revision, action, issueId);
+    }
     return acknowledge(next);
   }
 

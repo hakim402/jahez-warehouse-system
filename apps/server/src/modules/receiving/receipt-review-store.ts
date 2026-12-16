@@ -40,6 +40,7 @@ export async function createReceiptReview(
   client: PoolClient, actor: AuthenticatedUser, warehouseId: string,
   receipt: ReviewReceipt, assigneeId: string | null,
   snapshots?: { expected: ExpectedLine[]; actual: ActualLine[] },
+  assignPrimary = false,
 ): Promise<ReviewRow> {
   const expected = snapshots?.expected ?? (await client.query<ExpectedLine>(
     `SELECT l.id AS "orderLineId", l.product_id AS "productId", p.model_no AS "modelNo",
@@ -71,7 +72,11 @@ export async function createReceiptReview(
      FROM findings WHERE receipt_id = $2`,
     [review.id, receipt.id],
   );
-  await recordReview(client, actor, review, 'opened', null, assigneeId);
+  if (assignPrimary) {
+    const assignment = await client.query<{ id: string | null }>('SELECT staff_assign_primary($1) AS id', [review.id]);
+    review.assignee_id = assignment.rows[0].id;
+  }
+  await recordReview(client, actor, review, 'opened', null, review.assignee_id);
   return review;
 }
 

@@ -1,10 +1,11 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { PgBoss } from 'pg-boss';
+import { PgBoss, type WorkOptions } from 'pg-boss';
 import type { PoolClient } from 'pg';
 import { SERVER_CONFIG, ServerConfig } from '../../platform/server-config';
 
 export type JobData = Record<string, unknown>;
 export type JobHandler = (data: JobData) => Promise<void>;
+type JobRegistration = { handler: JobHandler; retryDelay?: number; workOptions?: WorkOptions };
 
 /**
  * pg-boss is shared by every background feature. Both API and worker start the connection; only the
@@ -15,7 +16,8 @@ export type JobHandler = (data: JobData) => Promise<void>;
 export class JobsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(JobsService.name);
   private readonly boss: PgBoss;
-  private readonly handlers = new Map<string, JobHandler>();
+  private readonly handlers = new Map<string, JobRegistration>();
+  private readonly schedules = new Map<string, { cron: string; data: JobData }>();
   private readonly ensured = new Set<string>();
   private consuming = false;
   private startup: Promise<unknown> | null = null;
@@ -47,16 +49,22 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     return this.startup;
   }
 
-  register(name: string, handler: JobHandler): void {
-    this.handlers.set(name, handler);
+  register(name: string, handler: JobHandler, options: Omit<JobRegistration, 'handler'> = {}): void {
+    this.handlers.set(name, { handler, ...options });
+  }
+
+  registerSchedule(name: string, cron: string, data: JobData): void {
+    this.schedules.set(name, { cron, data });
   }
 
   /** Begin working every registered queue. Called by the worker entry point only. */
   async startConsuming(): Promise<void> {
     if (this.consuming) return;
-    for (const [name, handler] of this.handlers) {
+    for (const [name, { handler, workOptions }] of this.handlers) {
       await this.ensureQueue(name);
-      await this.boss.work(name, async (job) => {
+      const schedule = this.schedules.get(name);
+      if (schedule) await this.boss.schedule(name, schedule.cron, schedule.data, { retryLimit: 1 });
+      await this.boss.work(name, workOptions ?? {}, async (job) => {
         // pg-boss may deliver a single job or a batch depending on queue config; normalize both.
         const delivered = Array.isArray(job) ? job : [job];
         for (const item of delivered) {
@@ -89,7 +97,7 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
   private async ensureQueue(name: string): Promise<void> {
     await this.start();
     if (this.ensured.has(name)) return;
-    await this.boss.createQueue(name, { retryLimit: 3, retryBackoff: true, retryDelay: 1000 });
+    await this.boss.createQueue(name, { retryLimit: 3, retryBackoff: true, retryDelay: this.handlers.get(name)?.retryDelay ?? 1000 });
     this.ensured.add(name);
   }
 

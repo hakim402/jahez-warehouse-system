@@ -4,8 +4,6 @@ import { AuthenticatedUser } from '../tenancy/types';
 import { reviewUuid } from './receipt-review-input';
 import type { ReviewStatus } from './receipt-review-store';
 
-const overdueAfterSeconds = 2 * 60 * 60;
-
 interface DashboardRow {
   id: string;
   warehouse_id: string;
@@ -66,6 +64,7 @@ export class ReceiptReviewDashboard {
          JOIN warehouses w ON w.id = r.warehouse_id
          JOIN receipts receipt ON receipt.id = r.receipt_id
          JOIN orders o ON o.id = r.order_id
+         LEFT JOIN staff_review_settings settings ON settings.warehouse_id = r.warehouse_id
          LEFT JOIN users assignee ON assignee.id = r.assignee_id AND assignee.tenant_id = r.tenant_id
          LEFT JOIN users worker ON worker.id = r.worker_id AND worker.tenant_id = r.tenant_id
          CROSS JOIN LATERAL (
@@ -86,9 +85,8 @@ export class ReceiptReviewDashboard {
            WHERE review_id = r.id AND action <> 'viewed' ORDER BY id DESC LIMIT 1
          ) last_work ON true
          CROSS JOIN LATERAL (
-           SELECT r.status <> 'approved' AND (
-             COALESCE(last_work.created_at, r.created_at) <= statement_timestamp() - make_interval(secs => $6)
-           ) AS overdue
+           SELECT staff_review_overdue(r.status, COALESCE(last_work.created_at, r.created_at),
+             COALESCE(settings.escalation_minutes, 120)) AS overdue
          ) due
          WHERE app_has_warehouse_access(r.warehouse_id)
            AND ($1::uuid IS NULL OR r.warehouse_id = $1)
@@ -98,7 +96,7 @@ export class ReceiptReviewDashboard {
            AND ($3::text = 'all' OR ($3 = 'open' AND r.status <> 'approved') OR r.status = $3)
            AND (NOT $4::boolean OR NOT assignment.active) AND (NOT $5::boolean OR due.overdue)
          ORDER BY r.submitted_at, r.id LIMIT 51`,
-        [warehouseId, after, status, unassigned, overdue, overdueAfterSeconds],
+        [warehouseId, after, status, unassigned, overdue],
       );
       const page = result.rows.slice(0, 50);
       return { reviews: page.map(dashboardReview), nextCursor: result.rows.length > 50 ? page[49].id : null };

@@ -18,14 +18,15 @@ const { checkHeldReceiving } = require('../../server/test/held-receipt-workflow.
 const { checkReceivingDiscrepancies } = require('../../server/test/receiving-discrepancy-workflow.cjs');
 const { approvalDetails } = require('../../server/test/receipt-approval-fixture.cjs');
 const { checkApprovalAccountability } = require('../../server/test/receipt-approval-accountability.cjs');
+const { checkStaffNotifications } = require('../../server/test/staff-notification-workflow.cjs');
 const { checkReview } = require('../../server/test/receipt-review-workflow.cjs');
 const { hashPassword } = server('./dist/modules/auth/password');
 
 const xlsxType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const source = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
 
-async function poll(read, ready, label) {
-  const deadline = Date.now() + 25_000;
+async function poll(read, ready, label, timeout = 25_000) {
+  const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
     const result = await read();
     assert.notEqual(result.status, 'failed', label + ' failed');
@@ -46,7 +47,7 @@ function makeApi(origin) {
     const label = (method ?? (json || form ? 'POST' : 'GET')) + ' ' + path;
     if (Array.isArray(status)) assert.ok(status.includes(response.status), label + ' HTTP ' + response.status);
     else assert.equal(response.status, status, label);
-    return binary ? Buffer.from(await response.arrayBuffer()) : response.json();
+    return response.status === 204 ? undefined : binary ? Buffer.from(await response.arrayBuffer()) : response.json();
   };
 }
 
@@ -322,6 +323,9 @@ async function runWorkflows(origin, fixture, clients, hooks) {
     ...fixture, owner, trader, worker, other, otherTrader, image: source,
     ownerId: (await auth('0001')).user.id, traderId: traderSession.user.id, workerUser: workerSession.user,
   }, hooks.accountability);
+  await checkStaffNotifications(api, {
+    ...fixture, owner, trader, worker, other, reviewOwnerId: (await auth('0001')).user.id,
+  }, hooks.staff);
   const receivedSheet = await workbook('goods_received', { from: '2026-12-04', to: '2026-12-04' });
   const receiptRow = receivedSheet.getRows(2, receivedSheet.rowCount - 1)
     .find(row => row.getCell(1).value === evidence.receiptNo);
@@ -369,6 +373,7 @@ async function main() {
     '--upgrade-release': '0014_receipt_reviews',
     '--upgrade-evidence': '0015_held_receipt_stock_release',
     '--upgrade-approval': '0016_receiving_discrepancies_supplier_evidence',
+    '--upgrade-staff': '0017_receipt_approval_accountability',
   }[process.argv[3]];
   const upgrade = Boolean(previousVersion);
   const admin = new URL(process.env.TEST_ADMIN_DATABASE_URL ?? '');
@@ -389,7 +394,7 @@ async function main() {
     const dbUrl = new URL(admin); dbUrl.pathname = '/' + name;
     pool = new Pool({ connectionString: dbUrl.href });
 
-    const approvalMigration = '0017_receipt_approval_accountability';
+    const staffMigration = '0018_staff_notifications';
     if (upgrade) {
       const staged = join(storage, 'previous');
       const migrations = join(staged, 'db/migrations');
@@ -406,7 +411,7 @@ async function main() {
       const applied = await require(join(platform, 'migrator.js')).runMigrations(pool, role);
       assert.equal(applied.at(-1), previousVersion);
     } else {
-      assert.ok((await runMigrations(pool, role)).includes(approvalMigration));
+      assert.ok((await runMigrations(pool, role)).includes(staffMigration));
     }
     await pool.query(`GRANT USAGE ON SCHEMA public TO "${role}";
       GRANT SELECT ON ALL TABLES IN SCHEMA public TO "${role}";
@@ -424,7 +429,7 @@ async function main() {
       const applied = await runMigrations(pool, role);
       const expected = [
         '0014_receipt_reviews', '0015_held_receipt_stock_release',
-        '0016_receiving_discrepancies_supplier_evidence', approvalMigration,
+        '0016_receiving_discrepancies_supplier_evidence', '0017_receipt_approval_accountability', staffMigration,
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);
@@ -441,6 +446,8 @@ async function main() {
     });
     const { StorageService } = server('./dist/platform/storage.service');
     const { AppModule } = server('./dist/app.module');
+    const { StaffPushProviders } = server('./dist/modules/staff-notifications/staff-push.providers');
+    const { StaffNotificationsService } = server('./dist/modules/staff-notifications/staff-notifications.service');
     const { RealtimeService } = server('./dist/modules/realtime/realtime.service');
     const { JobsService } = server('./dist/modules/jobs/jobs.service');
     const { ExtractionService } = server('./dist/modules/invoice-ingestion/extraction.service');
@@ -459,10 +466,36 @@ async function main() {
       }
       return originalPut(...args);
     };
+    const pushes = new Map();
+    const simulatedFailures = new Map();
+    const simulatedExpirations = new Map();
+    let failNextNoticeTo, expireNextNoticeTo;
+    api.get(StaffPushProviders).availability = () => ({ apns: true, xiaomi: true, web: true, vapidPublicKey: 'synthetic' });
+    worker.get(StaffPushProviders).send = async (provider, target, id) => {
+      const destination = target.token ?? target.endpoint;
+      const seen = pushes.get(id) ?? [];
+      pushes.set(id, [...seen, destination]);
+      if (simulatedFailures.get(id) === destination) {
+        simulatedFailures.delete(id);
+        throw new Error('Synthetic provider outage');
+      }
+      return simulatedExpirations.get(id) === destination ? 'expired' : 'accepted';
+    };
+    let failStaffEnqueue = false;
     const queue = api.get(JobsService);
     const originalSend = queue.send.bind(queue);
     let pauseDeliveryEnqueue = false;
-    queue.send = (...args) => {
+    queue.send = async (...args) => {
+      if (args[0] === 'staff.notifications' && args[1].notificationId) {
+        if (failNextNoticeTo) simulatedFailures.set(args[1].notificationId, failNextNoticeTo);
+        if (expireNextNoticeTo) simulatedExpirations.set(args[1].notificationId, expireNextNoticeTo);
+        failNextNoticeTo = expireNextNoticeTo = undefined;
+      }
+      if (failStaffEnqueue && args[0] === 'staff.notifications') {
+        failStaffEnqueue = false;
+        await originalSend(...args);
+        throw new Error('Synthetic failure after transactional notification enqueue');
+      }
       if (pauseDeliveryEnqueue && args[0] === 'invoice.extract' && args[1].version !== undefined) {
         pauseDeliveryEnqueue = false;
         throw new Error('Synthetic queue outage');
@@ -480,6 +513,46 @@ async function main() {
     await runWorkflows(await api.getUrl(), fixture, clients, {
 
       enableReceiptReview: () => pool.query('UPDATE warehouses SET receipt_review_enabled = true WHERE id = $1', [fixture.warehouse]),
+      staff: {
+        rejectNextEnqueue: () => { failStaffEnqueue = true; },
+        count: async (order, operation) => (await pool.query(
+          `SELECT (SELECT count(*) FROM receipts WHERE order_id = $1) AS receipts,
+             (SELECT count(*) FROM client_operations WHERE operation_id = $2) AS operations,
+             (SELECT count(*) FROM staff_notifications n JOIN receipt_reviews r ON r.id = n.review_id WHERE r.order_id = $1) AS notices,
+             (SELECT count(*) FROM pgboss.job WHERE name = 'staff.notifications' AND data ? 'notificationId'
+               AND NOT EXISTS (SELECT 1 FROM staff_notifications n WHERE n.id::text = data->>'notificationId')) AS orphan_jobs`, [order, operation])).rows[0],
+        age: (id, minutes) => pool.query(
+          "UPDATE receipt_review_history SET created_at = now() - make_interval(secs => $2::double precision * 60) WHERE review_id = $1", [id, minutes],
+        ),
+        sweep: () => worker.get(StaffNotificationsService).sweep(),
+        deliver: id => worker.get(StaffNotificationsService).deliver(id),
+        isCurrent: async id => (await pool.query(
+          `SELECT staff_signal_is_current(id, tenant_id, warehouse_id, recipient_id, recipient_role) AS current
+           FROM staff_notifications WHERE id = $1`, [id])).rows[0]?.current,
+        attempts: id => pushes.get(id) ?? [],
+        failOnce: token => { failNextNoticeTo = token; },
+        expire: token => { expireNextNoticeTo = token; },
+        waitForRetry: async id => (await pool.query(
+          `UPDATE pgboss.job SET start_after = now()
+           WHERE name = 'staff.notifications' AND data->>'notificationId' = $1 AND state = 'retry'
+           RETURNING id`, [id])).rowCount === 1,
+        isDetached: async (provider, installation) => (await pool.query(
+          'SELECT target IS NULL AS detached FROM staff_push_bindings WHERE provider = $1 AND installation_id = $2',
+          [provider, installation],
+        )).rows[0]?.detached,
+        until: (check, label, timeout) => poll(check, Boolean, label, timeout),
+        socket: async token => {
+          const socket = io(await api.getUrl(), { auth: { token }, transports: ['websocket'], autoConnect: false, reconnection: false });
+          clients.push(socket);
+          const connected = new Promise((resolve, reject) => {
+            const timeout = setTimeout(() => reject(new Error('Staff socket connection timed out')), 5000);
+            socket.once('connect', () => { clearTimeout(timeout); resolve(); });
+          });
+          socket.connect();
+          await connected;
+          return socket;
+        },
+      },
       checkReleaseLedger: async (held, workerId) => {
         const result = await pool.query(
           `SELECT created_by, cartons, qty FROM stock_movements WHERE kind = 'receipt' AND ref_id = $1`, [held.id]);
@@ -559,7 +632,7 @@ async function main() {
       pauseNextDeliveryEnqueue: () => { pauseDeliveryEnqueue = true; },
       setDeliveryExtractionFailure: value => { failDeliveryExtraction = value; },
     });
-    console.log(`PASS ${profile} (${upgrade ? 'upgrade' : 'fresh'}): approval snapshots and accountability, receipt discrepancies, supplier evidence, held receiving and release, receipt reviews, private files, role and warehouse boundaries, purchase and expense imports, delivery-note extraction/retry/review/receiving, XLSX export, receipt live event, and REST catch-up`);
+    console.log(`PASS ${profile} (${upgrade ? 'upgrade' : 'fresh'}): staff inbox and simulated push, approval snapshots and accountability, receipt discrepancies, supplier evidence, held receiving and release, receipt reviews, private files, role and warehouse boundaries, purchase and expense imports, delivery-note extraction/retry/review/receiving, XLSX export, receipt live event, and REST catch-up`);
   } finally {
     clients.forEach(client => client.close());
     try {

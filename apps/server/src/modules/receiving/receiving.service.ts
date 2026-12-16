@@ -12,6 +12,7 @@ import { recordAudit } from '../../platform/audit';
 import { InventoryService } from '../inventory/inventory.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { recordWarehouseChange, WarehouseChange } from '../sync/warehouse-change';
+import { StaffNotificationsService } from '../staff-notifications/staff-notifications.service';
 import { TenancyService } from '../tenancy/tenancy.service';
 import { AuthenticatedUser, isOfficeRole, isUuid } from '../tenancy/types';
 import {
@@ -66,6 +67,7 @@ export class ReceivingService {
   constructor(
     private readonly database: DatabaseService,
     private readonly tenancy: TenancyService,
+    private readonly staff: StaffNotificationsService,
     private readonly inventory: InventoryService,
     private readonly realtime: RealtimeService,
   ) {}
@@ -181,8 +183,9 @@ export class ReceivingService {
       if (hold) {
         const review = await createReceiptReview(client, user, warehouseId, {
           id: receipt.id, orderId, workerId: user.id, arrivedAt: receipt.received_at, submittedAt: receipt.created_at,
-        }, null, { expected, actual });
+        }, null, { expected, actual }, true);
         reviewId = review.id;
+        await this.staff.record(client, review.id, review.revision, 'submitted');
       } else {
         await this.inventory.postReceiptMovements(client, {
           tenantId: user.tenantId,
