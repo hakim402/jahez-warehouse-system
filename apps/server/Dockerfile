@@ -13,9 +13,10 @@ FROM node:22-bookworm-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 ENV CHROME_EXECUTABLE=/usr/bin/chromium
+# Keep the runtime identity that owns the existing private storage volume.
+RUN groupadd -r -g 999 jahez && useradd -r -u 999 -m -d /home/jahez -g jahez jahez
 RUN apt-get update && apt-get install -y --no-install-recommends chromium fonts-noto-core fonts-noto-cjk \
   && rm -rf /var/lib/apt/lists/*
-RUN groupadd -r jahez && useradd -r -m -d /home/jahez -g jahez jahez
 COPY --from=build --chown=jahez:jahez /app/apps/server ./apps/server
 RUN mkdir -p /data/storage && chown jahez:jahez /data/storage
 USER jahez
