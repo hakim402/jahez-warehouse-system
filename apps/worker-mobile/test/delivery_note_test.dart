@@ -80,7 +80,7 @@ void main() {
       await db.close();
       final v5 = sqlite3.open(file.path);
       v5.execute(
-        'DROP TABLE delivery_notes; DROP TABLE delivery_note_bytes; PRAGMA user_version = 5;',
+        'ALTER TABLE receipt_photos DROP COLUMN review_receipt_id; DROP TABLE office_replies; DROP TABLE delivery_notes; DROP TABLE delivery_note_bytes; PRAGMA user_version = 5;',
       );
       v5.close();
 

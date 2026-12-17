@@ -11,6 +11,7 @@ import '../../api/receipt_sync.dart';
 import '../../api/receipt_evidence.dart';
 import '../../api/stock_movement.dart';
 import '../../api/worker_order.dart';
+import '../../api/worker_review.dart';
 import '../worker_config.dart';
 import 'session_store.dart';
 
@@ -310,6 +311,70 @@ class SessionController extends ChangeNotifier {
         scope,
         (token) => _api.pullReceiving(config.warehouseId, cursor, token),
       );
+
+  Future<WorkerInboxPage> fetchOfficeInbox(String scope, {String? after}) =>
+      _warehouseRequest(
+        scope,
+        (token) => _api.getOfficeInbox(token, after: after),
+        revokeWarehouse: false,
+      );
+
+  Future<WorkerInboxItem> openOfficeRequest(String scope, String id) =>
+      _warehouseRequest(
+        scope,
+        (token) => _api.openOfficeRequest(id, token),
+        revokeWarehouse: false,
+      );
+
+  Future<WorkerReview> fetchOfficeReview(String scope, String id) async {
+    final review = await _warehouseRequest(
+      scope,
+      (token) => _api.getOfficeReview(config.warehouseId, id, token),
+      revokeWarehouse: false,
+    );
+    if (receivingScope != scope ||
+        review.id != id ||
+        review.warehouseId != config.warehouseId ||
+        review.workerId != _credentials?.userId) {
+      throw const ApiFailure(404);
+    }
+    return review;
+  }
+
+  Future<void> writeOfficeReview(
+    String scope,
+    String id, {
+    required bool reply,
+    required ReviewJson command,
+  }) => _warehouseRequest(
+    scope,
+    (token) => _api.writeOfficeReview(
+      config.warehouseId,
+      id,
+      token,
+      reply: reply,
+      command: command,
+    ),
+    revokeWarehouse: false,
+  );
+
+  Future<ReceiptAcknowledgment> fetchOfficeReceipt(
+    String scope,
+    WorkerReview review,
+  ) async {
+    final receipt = await _warehouseRequest(
+      scope,
+      (token) => _api.getReceipt(review.receiptId, token),
+      revokeWarehouse: false,
+    );
+    if (receivingScope != scope ||
+        receipt.id != review.receiptId ||
+        receipt.orderId != review.orderId ||
+        receipt.warehouseId != config.warehouseId) {
+      throw const ApiFailure(404);
+    }
+    return receipt;
+  }
 
   Future<ReceiptAcknowledgment> fetchReceipt(String scope, String receiptId) =>
       _warehouseRequest(

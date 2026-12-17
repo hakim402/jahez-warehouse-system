@@ -69,6 +69,7 @@ class ReceiptPhotos extends Table {
   TextColumn get kind => text()();
   DateTimeColumn get capturedAt => dateTime()();
   TextColumn get entityId => text().nullable()();
+  TextColumn get reviewReceiptId => text().nullable()();
   TextColumn get fileId => text().nullable()();
   IntColumn get failureStatus => integer().nullable()();
   BoolColumn get retryable => boolean().withDefault(const Constant(true))();
@@ -125,6 +126,20 @@ class DeliveryNoteBytes extends Table {
   Set<Column> get primaryKey => {noteId};
 }
 
+@DataClassName('OfficeReplyRow')
+class OfficeReplies extends Table {
+  TextColumn get ownerScope => text()();
+  TextColumn get reviewId => text()();
+  TextColumn get issueId => text()();
+  IntColumn get revision => integer()();
+  TextColumn get draft => text()();
+  TextColumn get outgoing => text().nullable()();
+  BoolColumn get needsRebase => boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column> get primaryKey => {ownerScope, reviewId, issueId};
+}
+
 @DriftDatabase(
   tables: [
     CachedOrders,
@@ -138,13 +153,14 @@ class DeliveryNoteBytes extends Table {
     DispatchDrafts,
     DeliveryNotes,
     DeliveryNoteBytes,
+    OfficeReplies,
   ],
 )
 class WorkerDatabase extends _$WorkerDatabase {
   WorkerDatabase(super.executor);
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -170,6 +186,15 @@ class WorkerDatabase extends _$WorkerDatabase {
       if (from < 5) {
         await migrator.createTable(dispatchStocks);
         await migrator.createTable(dispatchDrafts);
+      }
+      if (from < 7) {
+        await migrator.createTable(officeReplies);
+        if (from >= 4) {
+          await migrator.addColumn(
+            receiptPhotos,
+            receiptPhotos.reviewReceiptId,
+          );
+        }
       }
       if (from < 6) {
         await migrator.createTable(deliveryNotes);

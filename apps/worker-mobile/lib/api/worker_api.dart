@@ -12,6 +12,7 @@ import 'receipt_evidence.dart';
 import 'receipt_sync.dart';
 import 'stock_movement.dart';
 import 'worker_order.dart';
+import 'worker_review.dart';
 
 class ApiFailure implements Exception {
   const ApiFailure([this.status, this.code]);
@@ -268,6 +269,72 @@ class WorkerApi {
     ),
     cursor,
   );
+
+  Future<WorkerInboxPage> getOfficeInbox(String token, {String? after}) async =>
+      WorkerInboxPage(
+        await _request<ReviewJson>(
+          'GET',
+          '/staff/inbox',
+          accessToken: token,
+          query: {'after': ?after},
+        ),
+      );
+
+  Future<WorkerInboxItem> openOfficeRequest(String id, String token) async =>
+      WorkerInboxItem(
+        await _request<ReviewJson>(
+          'PATCH',
+          '/staff/inbox/${Uri.encodeComponent(id)}/open',
+          accessToken: token,
+        ),
+      );
+
+  String _reviewPath(String warehouse, String id) =>
+      '/warehouses/${Uri.encodeComponent(warehouse)}/receipt-reviews/${Uri.encodeComponent(id)}';
+
+  Future<WorkerReview> getOfficeReview(
+    String warehouse,
+    String id,
+    String token,
+  ) async => WorkerReview(
+    await _request<ReviewJson>(
+      'GET',
+      _reviewPath(warehouse, id),
+      accessToken: token,
+    ),
+  );
+
+  Future<void> writeOfficeReview(
+    String warehouse,
+    String id,
+    String token, {
+    required bool reply,
+    required ReviewJson command,
+  }) async {
+    final action = reply ? 'reply' : 'view';
+    final result = await _request<ReviewJson>(
+      'POST',
+      '${_reviewPath(warehouse, id)}/$action',
+      accessToken: token,
+      body: command,
+      decodeFailure: (status, body) {
+        if (status != 409) return null;
+        try {
+          final code = (jsonDecode(body) as Map)['code'];
+          return ApiFailure(status, code is String ? code : null);
+        } on FormatException {
+          return const ApiFailure(409);
+        } on TypeError {
+          return const ApiFailure(409);
+        }
+      },
+    );
+    if (result['id'] != id ||
+        result['revision'] is! int ||
+        result['status'] is! String) {
+      throw const FormatException('Invalid review acknowledgment');
+    }
+  }
 
   Future<ReceiptAcknowledgment> getReceipt(
     String receiptId,

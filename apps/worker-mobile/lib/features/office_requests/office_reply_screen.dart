@@ -1,0 +1,611 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+
+import '../../api/receipt_evidence.dart';
+import '../../api/receipt_sync.dart';
+import '../../api/worker_api.dart';
+import '../../api/worker_review.dart';
+import '../../app/worker_theme.dart';
+import '../../l10n/generated/worker_strings.dart';
+import '../../offline/office_reply_store.dart';
+import '../photos/photo_capture.dart';
+import '../photos/receipt_photo_controller.dart';
+import 'office_request_labels.dart';
+import 'office_request_screen.dart';
+import 'office_requests.dart';
+
+class OfficeReplyScreen extends StatefulWidget {
+  const OfficeReplyScreen({
+    super.key,
+    required this.requests,
+    required this.review,
+    required this.receipt,
+    required this.issueId,
+    this.photos,
+  });
+
+  final OfficeRequests requests;
+  final WorkerReview review;
+  final ReceiptAcknowledgment receipt;
+  final String issueId;
+  final ReceiptPhotoController? photos;
+
+  @override
+  State<OfficeReplyScreen> createState() => _OfficeReplyScreenState();
+}
+
+class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
+  late WorkerReview _review = widget.review;
+  late ReceiptAcknowledgment _receipt = widget.receipt;
+  late int _base = _review.revision;
+  late final _key = widget.requests.key(_review.id, widget.issueId);
+  final _note = TextEditingController();
+  final _edits = <String, Map<String, String>>{};
+  String? _command;
+  bool _loading = true;
+  bool _saving = false;
+  bool _capturing = false;
+  bool _stale = false;
+  bool _refreshFailed = false;
+  String? _error;
+  int _fieldGeneration = 0;
+  Future<void> _writes = Future.value();
+
+  OfficeReplyStore get store => widget.requests.drafts;
+  bool get _active => widget.requests.active;
+  ReviewJson? get _issue => _review.issue(widget.issueId);
+  bool get _returned => _issue?['status'] == 'returned';
+  bool get _needsRebase => _stale || _base != _review.revision;
+  bool get _editable =>
+      !_loading &&
+      !_saving &&
+      _command == null &&
+      _returned &&
+      !_needsRebase &&
+      _active;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_restore());
+  }
+
+  Future<void> _restore() async {
+    try {
+      final saved = await store.read(_key);
+      if (!mounted || !_active) return;
+      if (saved != null) {
+        final data = jsonDecode(saved.draft) as ReviewJson;
+        _note.text = data['note'] as String;
+        for (final entry in (data['edits'] as Map).entries) {
+          _edits[entry.key as String] = Map<String, String>.from(
+            entry.value as Map,
+          );
+        }
+        _base = saved.revision;
+        _command = saved.outgoing;
+        _stale = saved.needsRebase;
+      }
+      setState(() => _loading = false);
+      if (_needsRebase && _command == null) await _reload();
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = 'storage';
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _saveDraft({bool rebase = false}) {
+    final revision = rebase ? _review.revision : _base;
+    final draft = <String, Object?>{
+      'note': _note.text,
+      'edits': _edits.map(
+        (id, values) => MapEntry(id, Map<String, String>.of(values)),
+      ),
+    };
+    final write = _writes.then((_) async {
+      if (_active) await store.save(_key, revision, draft, rebase: rebase);
+    });
+    _writes = write.then<void>(
+      (_) {},
+      onError: (Object _) {
+        if (mounted) setState(() => _error = 'storage');
+      },
+    );
+    return write;
+  }
+
+  void _persistEdit() {
+    // _writes handles the storage failure and keeps the queue usable.
+    unawaited(_saveDraft().then<void>((_) {}, onError: (Object _) {}));
+  }
+
+  Future<void> _reload() async {
+    try {
+      final (review, receipt) = await widget.requests.detail(_review.id);
+      if (!mounted || !_active) return;
+      setState(() {
+        _review = review;
+        _receipt = receipt;
+        _refreshFailed = false;
+        _fieldGeneration++;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _refreshFailed = true);
+    }
+  }
+
+  Iterable<String> get _unavailableEdits {
+    final current = _review
+        .relevantLines(_review.latestLines, _issue)
+        .map((line) => line['receiptLineId'])
+        .toSet();
+    return _edits.keys.where((id) => !current.contains(id));
+  }
+
+  Future<void> _rebase() async {
+    if (_refreshFailed || _unavailableEdits.isNotEmpty) return;
+    setState(() => _saving = true);
+    try {
+      await _saveDraft(rebase: true);
+      if (!mounted || !_active) return;
+      setState(() {
+        _base = _review.revision;
+        _stale = false;
+        _saving = false;
+        _error = null;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  void _edit(ReviewJson line, String field, String value) {
+    final id = line['receiptLineId'] as String;
+    final next = _edits.putIfAbsent(id, () => {});
+    if (value == (line[field]?.toString() ?? '')) {
+      next.remove(field);
+    } else {
+      next[field] = value;
+    }
+    if (next.isEmpty) _edits.remove(id);
+    setState(() => _error = null);
+    _persistEdit();
+  }
+
+  List<ReviewJson> _corrections() => [
+    for (final entry in _edits.entries)
+      {
+        'receiptLineId': entry.key,
+        for (final field in entry.value.entries)
+          field.key: officeCorrectionValue(field.key, field.value),
+      },
+  ];
+
+  Future<void> _send() async {
+    if (_saving || !_active || (_command == null && !_editable)) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      var command = _command;
+      if (command == null) {
+        final note = _note.text.trim();
+        if (note.isEmpty ||
+            note.length > 2000 ||
+            _unavailableEdits.isNotEmpty) {
+          throw const FormatException();
+        }
+        final corrections = _corrections();
+        await _saveDraft();
+        if (!_active) return;
+        command = await store.freeze(_key, _base, note, corrections);
+        _command = command;
+      }
+      await widget.requests.send(_key, command);
+      if (mounted && _active) Navigator.pop(context);
+    } on FormatException {
+      if (mounted) {
+        setState(() => _error = _command == null ? 'invalid' : 'send');
+      }
+    } on ApiFailure catch (error) {
+      if (!mounted || !_active) return;
+      if (error.code == 'STALE_REVIEW') {
+        setState(() {
+          _command = null;
+          _stale = true;
+        });
+        await _reload();
+      } else {
+        final saved = await store.read(_key);
+        if (mounted && _active) {
+          setState(() {
+            _command = saved?.outgoing;
+            _error = 'send';
+          });
+        }
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = _command == null ? 'storage' : 'send');
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  String _value(ReviewJson line, String field) =>
+      _edits[line['receiptLineId']]?[field] ?? line[field]?.toString() ?? '';
+
+  Widget _field(WorkerStrings s, ReviewJson line, String field) {
+    final number = field != 'modelNo' && field != 'observation';
+    return TextFormField(
+      key: ValueKey((line['receiptLineId'], field, _fieldGeneration)),
+      enabled: _editable,
+      initialValue: _value(line, field),
+      keyboardType: number
+          ? const TextInputType.numberWithOptions(decimal: true)
+          : TextInputType.text,
+      decoration: InputDecoration(labelText: reviewField(s, field)),
+      onChanged: (value) => _edit(line, field, value),
+    );
+  }
+
+  Future<void> _capture(ReceiptEvidenceRequest request) async {
+    final photos = widget.photos;
+    if (photos == null || _capturing || !_active) return;
+    setState(() => _capturing = true);
+    try {
+      final source = await choosePhotoSource(context);
+      if (source == null || !mounted || !_active) return;
+      await photos.captureReviewEvidence(
+        scope: widget.requests.scope,
+        source: source,
+        receipt: _receipt,
+        request: request,
+      );
+    } catch (_) {
+      if (mounted) setState(() => _error = 'photo');
+    } finally {
+      if (mounted) setState(() => _capturing = false);
+    }
+  }
+
+  Widget _evidence(WorkerStrings s) {
+    final photos = widget.photos;
+    final issue = _issue;
+    if (photos == null || issue == null) return const SizedBox.shrink();
+    final requests = readEvidenceRequests(
+      {
+        'id': _review.id,
+        'warehouseId': _review.warehouseId,
+        'receiptId': _review.receiptId,
+        'issues': [issue],
+      },
+      reviewId: _review.id,
+      warehouseId: _review.warehouseId,
+      receiptId: _receipt.id,
+    );
+    if (requests.isEmpty) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: photos,
+      builder: (context, _) => FutureBuilder(
+        future: photos.list(),
+        builder: (context, snapshot) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              s.officeEvidence,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            for (final req in requests) ...[
+              const SizedBox(height: 8),
+              Text(officeEvidenceLabel(s, req.kind.purpose)),
+              for (final photo in snapshot.data ?? const [])
+                if (ReceiptPhotoKind.values.byName(photo.kind).purpose ==
+                        req.kind.purpose &&
+                    photo.entityId == (req.receiptLineId ?? _receipt.id))
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          photo.fileId != null
+                              ? s.officePhotoSent
+                              : photo.failureStatus != null
+                              ? s.officePhotoFailed
+                              : s.officePhotoQueued,
+                        ),
+                      ),
+                      if (photo.id == photos.uploadingId)
+                        const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      else if (photo.fileId == null &&
+                          photo.failureStatus != null &&
+                          photo.retryable)
+                        TextButton(
+                          onPressed: photos.kick,
+                          child: Text(s.retry),
+                        ),
+                    ],
+                  ),
+              if (_returned)
+                OutlinedButton.icon(
+                  onPressed: _capturing ? null : () => _capture(req),
+                  icon: const Icon(Icons.photo_camera_outlined),
+                  label: Text(s.officeAddPhoto),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = WorkerStrings.of(context);
+    final t = Theme.of(context).textTheme;
+    final packs = _review.relevantLines(_review.latestLines, _issue);
+    final notice = switch (_error) {
+      'storage' => s.officeSaveFailed,
+      'invalid' => s.officeInvalid,
+      'send' => s.officeReplyFailed,
+      'photo' => s.officePhotoFailed,
+      _ => null,
+    };
+    return Scaffold(
+      appBar: AppBar(),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : SafeArea(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                children: [
+                  Text(s.officeReply, style: t.headlineMedium),
+                  Text(
+                    _receipt.number,
+                    style: const TextStyle(color: JahezColors.muted),
+                  ),
+                  if (notice != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Text(notice),
+                    ),
+                  if (_command != null) ...[
+                    const SizedBox(height: 12),
+                    Text(s.officeReplay),
+                  ] else if (_needsRebase) ...[
+                    const SizedBox(height: 12),
+                    Text(s.officeStale),
+                    if (_refreshFailed)
+                      TextButton(onPressed: _reload, child: Text(s.retry))
+                    else ...[
+                      OfficeComparison(
+                        review: _review,
+                        issue: _issue,
+                        lines: _review.latestLines,
+                      ),
+                      if (_unavailableEdits.isNotEmpty) ...[
+                        Text(s.officeLineUnavailable),
+                        TextButton(
+                          onPressed: () {
+                            for (final id in _unavailableEdits.toList()) {
+                              _edits.remove(id);
+                            }
+                            setState(() => _fieldGeneration++);
+                            _persistEdit();
+                          },
+                          child: Text(s.officeClearEdits),
+                        ),
+                      ],
+                      if (_returned)
+                        OutlinedButton(
+                          onPressed: _saving || _unavailableEdits.isNotEmpty
+                              ? null
+                              : _rebase,
+                          child: Text(s.officeRebase),
+                        ),
+                    ],
+                  ],
+                  if (!_returned && _command == null) ...[
+                    const SizedBox(height: 12),
+                    Text(s.officeReplyClosed),
+                  ],
+                  for (final (index, line) in packs.indexed) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                      packs.length > 1
+                          ? s.officePack(index + 1)
+                          : s.officePacking,
+                      style: t.titleLarge,
+                    ),
+                    if (line['modelNo'] case final String model)
+                      Text(
+                        model,
+                        style: const TextStyle(color: JahezColors.muted),
+                      ),
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: JahezColors.border),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Column(
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(child: _field(s, line, 'cartons')),
+                              const Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 7),
+                                child: Text('×'),
+                              ),
+                              Expanded(
+                                child: _field(s, line, 'unitsPerCarton'),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(child: Text(s.officePieces)),
+                              Text(
+                                _previewTotal(line),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      title: Text(s.officeOtherFields),
+                      children: [
+                        for (final field in [
+                          'totalUnits',
+                          'modelNo',
+                          'lengthCm',
+                          'widthCm',
+                          'heightCm',
+                          'weightKg',
+                          'observation',
+                        ])
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 9),
+                            child: _field(s, line, field),
+                          ),
+                        DropdownButtonFormField<String>(
+                          key: ValueKey((
+                            line['receiptLineId'],
+                            _fieldGeneration,
+                          )),
+                          initialValue: _value(line, 'condition'),
+                          decoration: InputDecoration(
+                            labelText: s.officeCondition,
+                          ),
+                          items: [
+                            DropdownMenuItem(
+                              value: 'ok',
+                              child: Text(s.officeGood),
+                            ),
+                            DropdownMenuItem(
+                              value: 'damaged',
+                              child: Text(s.officeDamaged),
+                            ),
+                          ],
+                          onChanged: _editable
+                              ? (value) => _edit(line, 'condition', value!)
+                              : null,
+                        ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _note,
+                    enabled: _editable,
+                    maxLines: 3,
+                    maxLength: 2000,
+                    decoration: InputDecoration(
+                      labelText: s.officeNote,
+                      alignLabelWithHint: true,
+                    ),
+                    onChanged: (_) => _persistEdit(),
+                  ),
+                  const SizedBox(height: 12),
+                  _evidence(s),
+                ],
+              ),
+            ),
+      bottomNavigationBar: _loading
+          ? null
+          : SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
+                child: FilledButton(
+                  onPressed: _saving || (!_editable && _command == null)
+                      ? null
+                      : _send,
+                  child: _saving
+                      ? const SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(
+                          _command == null ? s.officeSend : s.officeRetryReply,
+                        ),
+                ),
+              ),
+            ),
+    );
+  }
+
+  String _previewTotal(ReviewJson line) {
+    final values = _edits[line['receiptLineId']];
+    if (values == null ||
+        (!values.containsKey('cartons') &&
+            !values.containsKey('unitsPerCarton'))) {
+      return _value(line, 'totalUnits');
+    }
+    final cartons = int.tryParse(_value(line, 'cartons'));
+    final units = int.tryParse(_value(line, 'unitsPerCarton'));
+    final explicit = values['totalUnits'];
+    if (explicit != null && explicit.isNotEmpty) return explicit;
+    return cartons != null && units != null ? (cartons * units).toString() : '';
+  }
+}
+
+Object? officeCorrectionValue(String field, String input) {
+  final value = input.trim();
+  switch (field) {
+    case 'cartons':
+    case 'unitsPerCarton':
+    case 'totalUnits':
+      if (value.isEmpty && field != 'cartons') return null;
+      final count = int.tryParse(value);
+      if (count == null || count <= 0 || count > 2147483647) {
+        throw const FormatException();
+      }
+      return count;
+    case 'lengthCm':
+    case 'widthCm':
+    case 'heightCm':
+    case 'weightKg':
+      if (value.isEmpty) return null;
+      final measurement = double.tryParse(value.replaceAll(',', '.'));
+      final max = field == 'weightKg' ? 1000000000 : 100000000;
+      if (measurement == null ||
+          !measurement.isFinite ||
+          measurement < 0 ||
+          measurement >= max) {
+        throw const FormatException();
+      }
+      return measurement;
+    case 'condition':
+      if (value != 'ok' && value != 'damaged') throw const FormatException();
+      return value;
+    case 'modelNo':
+    case 'observation':
+      if (value.length > 2000) throw const FormatException();
+      return value.isEmpty ? null : value;
+    default:
+      throw const FormatException();
+  }
+}

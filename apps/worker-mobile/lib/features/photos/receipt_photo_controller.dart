@@ -118,6 +118,43 @@ class ReceiptPhotoController extends ChangeNotifier {
     }
   }
 
+  Future<void> captureReviewEvidence({
+    required String scope,
+    required ImageSource source,
+    required ReceiptAcknowledgment receipt,
+    required ReceiptEvidenceRequest request,
+  }) async {
+    final owner = _session.receivingOwnerScope;
+    bool active() => !_disposed && _session.receivingScope == scope;
+    if (owner == null ||
+        !active() ||
+        receipt.warehouseId != _session.config.warehouseId) {
+      return;
+    }
+    final lineId = request.receiptLineId;
+    final line = receipt.lines
+        .where((line) => line['id'] == lineId)
+        .firstOrNull;
+    if (lineId != null && (line == null || request.kind.receiptLevel)) {
+      throw const ApiFailure(422);
+    }
+    final jpeg = await captureWorkerPhoto(_picker, source, active);
+    if (jpeg == null) return;
+    await _store.addReviewEvidence(
+      owner: owner,
+      receiptId: receipt.id,
+      entityId: lineId ?? receipt.id,
+      orderLineId: line?['orderLineId'] as String?,
+      kind: request.kind,
+      jpeg: jpeg,
+      active: active,
+    );
+    if (active()) {
+      notifyListeners();
+      kick();
+    }
+  }
+
   Future<void> removeDraft(String id) async {
     final scope = _session.receivingScope;
     final owner = _session.receivingOwnerScope;
@@ -149,7 +186,9 @@ class ReceiptPhotoController extends ChangeNotifier {
       for (final photo in photos) {
         if (!active()) break;
         final receipt = receipts[photo.operationId];
-        if (receipt == null || photo.fileId != null || !photo.retryable) {
+        if ((receipt == null && photo.reviewReceiptId == null) ||
+            photo.fileId != null ||
+            !photo.retryable) {
           continue;
         }
         uploadingId = photo.id;
@@ -159,7 +198,7 @@ class ReceiptPhotoController extends ChangeNotifier {
           if (!active()) break;
           if (jpeg == null) throw const ApiFailure(422);
           final entityId =
-              photo.entityId ?? await _resolve(scope, photo, receipt);
+              photo.entityId ?? await _resolve(scope, photo, receipt!);
           if (!active()) break;
           await _store.reserveTarget(owner, photo.id, entityId, active);
           if (!active()) break;

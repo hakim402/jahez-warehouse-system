@@ -2007,6 +2007,17 @@ class $ReceiptPhotosTable extends ReceiptPhotos
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _reviewReceiptIdMeta = const VerificationMeta(
+    'reviewReceiptId',
+  );
+  @override
+  late final GeneratedColumn<String> reviewReceiptId = GeneratedColumn<String>(
+    'review_receipt_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _fileIdMeta = const VerificationMeta('fileId');
   @override
   late final GeneratedColumn<String> fileId = GeneratedColumn<String>(
@@ -2051,6 +2062,7 @@ class $ReceiptPhotosTable extends ReceiptPhotos
     kind,
     capturedAt,
     entityId,
+    reviewReceiptId,
     fileId,
     failureStatus,
     retryable,
@@ -2122,6 +2134,15 @@ class $ReceiptPhotosTable extends ReceiptPhotos
         entityId.isAcceptableOrUnknown(data['entity_id']!, _entityIdMeta),
       );
     }
+    if (data.containsKey('review_receipt_id')) {
+      context.handle(
+        _reviewReceiptIdMeta,
+        reviewReceiptId.isAcceptableOrUnknown(
+          data['review_receipt_id']!,
+          _reviewReceiptIdMeta,
+        ),
+      );
+    }
     if (data.containsKey('file_id')) {
       context.handle(
         _fileIdMeta,
@@ -2180,6 +2201,10 @@ class $ReceiptPhotosTable extends ReceiptPhotos
         DriftSqlType.string,
         data['${effectivePrefix}entity_id'],
       ),
+      reviewReceiptId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}review_receipt_id'],
+      ),
       fileId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}file_id'],
@@ -2209,6 +2234,7 @@ class ReceiptPhoto extends DataClass implements Insertable<ReceiptPhoto> {
   final String kind;
   final DateTime capturedAt;
   final String? entityId;
+  final String? reviewReceiptId;
   final String? fileId;
   final int? failureStatus;
   final bool retryable;
@@ -2220,6 +2246,7 @@ class ReceiptPhoto extends DataClass implements Insertable<ReceiptPhoto> {
     required this.kind,
     required this.capturedAt,
     this.entityId,
+    this.reviewReceiptId,
     this.fileId,
     this.failureStatus,
     required this.retryable,
@@ -2237,6 +2264,9 @@ class ReceiptPhoto extends DataClass implements Insertable<ReceiptPhoto> {
     map['captured_at'] = Variable<DateTime>(capturedAt);
     if (!nullToAbsent || entityId != null) {
       map['entity_id'] = Variable<String>(entityId);
+    }
+    if (!nullToAbsent || reviewReceiptId != null) {
+      map['review_receipt_id'] = Variable<String>(reviewReceiptId);
     }
     if (!nullToAbsent || fileId != null) {
       map['file_id'] = Variable<String>(fileId);
@@ -2261,6 +2291,9 @@ class ReceiptPhoto extends DataClass implements Insertable<ReceiptPhoto> {
       entityId: entityId == null && nullToAbsent
           ? const Value.absent()
           : Value(entityId),
+      reviewReceiptId: reviewReceiptId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(reviewReceiptId),
       fileId: fileId == null && nullToAbsent
           ? const Value.absent()
           : Value(fileId),
@@ -2284,6 +2317,7 @@ class ReceiptPhoto extends DataClass implements Insertable<ReceiptPhoto> {
       kind: serializer.fromJson<String>(json['kind']),
       capturedAt: serializer.fromJson<DateTime>(json['capturedAt']),
       entityId: serializer.fromJson<String?>(json['entityId']),
+      reviewReceiptId: serializer.fromJson<String?>(json['reviewReceiptId']),
       fileId: serializer.fromJson<String?>(json['fileId']),
       failureStatus: serializer.fromJson<int?>(json['failureStatus']),
       retryable: serializer.fromJson<bool>(json['retryable']),
@@ -2300,6 +2334,7 @@ class ReceiptPhoto extends DataClass implements Insertable<ReceiptPhoto> {
       'kind': serializer.toJson<String>(kind),
       'capturedAt': serializer.toJson<DateTime>(capturedAt),
       'entityId': serializer.toJson<String?>(entityId),
+      'reviewReceiptId': serializer.toJson<String?>(reviewReceiptId),
       'fileId': serializer.toJson<String?>(fileId),
       'failureStatus': serializer.toJson<int?>(failureStatus),
       'retryable': serializer.toJson<bool>(retryable),
@@ -2314,6 +2349,7 @@ class ReceiptPhoto extends DataClass implements Insertable<ReceiptPhoto> {
     String? kind,
     DateTime? capturedAt,
     Value<String?> entityId = const Value.absent(),
+    Value<String?> reviewReceiptId = const Value.absent(),
     Value<String?> fileId = const Value.absent(),
     Value<int?> failureStatus = const Value.absent(),
     bool? retryable,
@@ -2325,6 +2361,9 @@ class ReceiptPhoto extends DataClass implements Insertable<ReceiptPhoto> {
     kind: kind ?? this.kind,
     capturedAt: capturedAt ?? this.capturedAt,
     entityId: entityId.present ? entityId.value : this.entityId,
+    reviewReceiptId: reviewReceiptId.present
+        ? reviewReceiptId.value
+        : this.reviewReceiptId,
     fileId: fileId.present ? fileId.value : this.fileId,
     failureStatus: failureStatus.present
         ? failureStatus.value
@@ -2348,6 +2387,9 @@ class ReceiptPhoto extends DataClass implements Insertable<ReceiptPhoto> {
           ? data.capturedAt.value
           : this.capturedAt,
       entityId: data.entityId.present ? data.entityId.value : this.entityId,
+      reviewReceiptId: data.reviewReceiptId.present
+          ? data.reviewReceiptId.value
+          : this.reviewReceiptId,
       fileId: data.fileId.present ? data.fileId.value : this.fileId,
       failureStatus: data.failureStatus.present
           ? data.failureStatus.value
@@ -2366,6 +2408,7 @@ class ReceiptPhoto extends DataClass implements Insertable<ReceiptPhoto> {
           ..write('kind: $kind, ')
           ..write('capturedAt: $capturedAt, ')
           ..write('entityId: $entityId, ')
+          ..write('reviewReceiptId: $reviewReceiptId, ')
           ..write('fileId: $fileId, ')
           ..write('failureStatus: $failureStatus, ')
           ..write('retryable: $retryable')
@@ -2382,6 +2425,7 @@ class ReceiptPhoto extends DataClass implements Insertable<ReceiptPhoto> {
     kind,
     capturedAt,
     entityId,
+    reviewReceiptId,
     fileId,
     failureStatus,
     retryable,
@@ -2397,6 +2441,7 @@ class ReceiptPhoto extends DataClass implements Insertable<ReceiptPhoto> {
           other.kind == this.kind &&
           other.capturedAt == this.capturedAt &&
           other.entityId == this.entityId &&
+          other.reviewReceiptId == this.reviewReceiptId &&
           other.fileId == this.fileId &&
           other.failureStatus == this.failureStatus &&
           other.retryable == this.retryable);
@@ -2410,6 +2455,7 @@ class ReceiptPhotosCompanion extends UpdateCompanion<ReceiptPhoto> {
   final Value<String> kind;
   final Value<DateTime> capturedAt;
   final Value<String?> entityId;
+  final Value<String?> reviewReceiptId;
   final Value<String?> fileId;
   final Value<int?> failureStatus;
   final Value<bool> retryable;
@@ -2422,6 +2468,7 @@ class ReceiptPhotosCompanion extends UpdateCompanion<ReceiptPhoto> {
     this.kind = const Value.absent(),
     this.capturedAt = const Value.absent(),
     this.entityId = const Value.absent(),
+    this.reviewReceiptId = const Value.absent(),
     this.fileId = const Value.absent(),
     this.failureStatus = const Value.absent(),
     this.retryable = const Value.absent(),
@@ -2435,6 +2482,7 @@ class ReceiptPhotosCompanion extends UpdateCompanion<ReceiptPhoto> {
     required String kind,
     required DateTime capturedAt,
     this.entityId = const Value.absent(),
+    this.reviewReceiptId = const Value.absent(),
     this.fileId = const Value.absent(),
     this.failureStatus = const Value.absent(),
     this.retryable = const Value.absent(),
@@ -2452,6 +2500,7 @@ class ReceiptPhotosCompanion extends UpdateCompanion<ReceiptPhoto> {
     Expression<String>? kind,
     Expression<DateTime>? capturedAt,
     Expression<String>? entityId,
+    Expression<String>? reviewReceiptId,
     Expression<String>? fileId,
     Expression<int>? failureStatus,
     Expression<bool>? retryable,
@@ -2465,6 +2514,7 @@ class ReceiptPhotosCompanion extends UpdateCompanion<ReceiptPhoto> {
       if (kind != null) 'kind': kind,
       if (capturedAt != null) 'captured_at': capturedAt,
       if (entityId != null) 'entity_id': entityId,
+      if (reviewReceiptId != null) 'review_receipt_id': reviewReceiptId,
       if (fileId != null) 'file_id': fileId,
       if (failureStatus != null) 'failure_status': failureStatus,
       if (retryable != null) 'retryable': retryable,
@@ -2480,6 +2530,7 @@ class ReceiptPhotosCompanion extends UpdateCompanion<ReceiptPhoto> {
     Value<String>? kind,
     Value<DateTime>? capturedAt,
     Value<String?>? entityId,
+    Value<String?>? reviewReceiptId,
     Value<String?>? fileId,
     Value<int?>? failureStatus,
     Value<bool>? retryable,
@@ -2493,6 +2544,7 @@ class ReceiptPhotosCompanion extends UpdateCompanion<ReceiptPhoto> {
       kind: kind ?? this.kind,
       capturedAt: capturedAt ?? this.capturedAt,
       entityId: entityId ?? this.entityId,
+      reviewReceiptId: reviewReceiptId ?? this.reviewReceiptId,
       fileId: fileId ?? this.fileId,
       failureStatus: failureStatus ?? this.failureStatus,
       retryable: retryable ?? this.retryable,
@@ -2524,6 +2576,9 @@ class ReceiptPhotosCompanion extends UpdateCompanion<ReceiptPhoto> {
     if (entityId.present) {
       map['entity_id'] = Variable<String>(entityId.value);
     }
+    if (reviewReceiptId.present) {
+      map['review_receipt_id'] = Variable<String>(reviewReceiptId.value);
+    }
     if (fileId.present) {
       map['file_id'] = Variable<String>(fileId.value);
     }
@@ -2549,6 +2604,7 @@ class ReceiptPhotosCompanion extends UpdateCompanion<ReceiptPhoto> {
           ..write('kind: $kind, ')
           ..write('capturedAt: $capturedAt, ')
           ..write('entityId: $entityId, ')
+          ..write('reviewReceiptId: $reviewReceiptId, ')
           ..write('fileId: $fileId, ')
           ..write('failureStatus: $failureStatus, ')
           ..write('retryable: $retryable, ')
@@ -4007,6 +4063,482 @@ class DeliveryNoteBytesCompanion extends UpdateCompanion<DeliveryNoteByte> {
   }
 }
 
+class $OfficeRepliesTable extends OfficeReplies
+    with TableInfo<$OfficeRepliesTable, OfficeReplyRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $OfficeRepliesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _ownerScopeMeta = const VerificationMeta(
+    'ownerScope',
+  );
+  @override
+  late final GeneratedColumn<String> ownerScope = GeneratedColumn<String>(
+    'owner_scope',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _reviewIdMeta = const VerificationMeta(
+    'reviewId',
+  );
+  @override
+  late final GeneratedColumn<String> reviewId = GeneratedColumn<String>(
+    'review_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _issueIdMeta = const VerificationMeta(
+    'issueId',
+  );
+  @override
+  late final GeneratedColumn<String> issueId = GeneratedColumn<String>(
+    'issue_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _revisionMeta = const VerificationMeta(
+    'revision',
+  );
+  @override
+  late final GeneratedColumn<int> revision = GeneratedColumn<int>(
+    'revision',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _draftMeta = const VerificationMeta('draft');
+  @override
+  late final GeneratedColumn<String> draft = GeneratedColumn<String>(
+    'draft',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _outgoingMeta = const VerificationMeta(
+    'outgoing',
+  );
+  @override
+  late final GeneratedColumn<String> outgoing = GeneratedColumn<String>(
+    'outgoing',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _needsRebaseMeta = const VerificationMeta(
+    'needsRebase',
+  );
+  @override
+  late final GeneratedColumn<bool> needsRebase = GeneratedColumn<bool>(
+    'needs_rebase',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("needs_rebase" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    ownerScope,
+    reviewId,
+    issueId,
+    revision,
+    draft,
+    outgoing,
+    needsRebase,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'office_replies';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<OfficeReplyRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('owner_scope')) {
+      context.handle(
+        _ownerScopeMeta,
+        ownerScope.isAcceptableOrUnknown(data['owner_scope']!, _ownerScopeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_ownerScopeMeta);
+    }
+    if (data.containsKey('review_id')) {
+      context.handle(
+        _reviewIdMeta,
+        reviewId.isAcceptableOrUnknown(data['review_id']!, _reviewIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_reviewIdMeta);
+    }
+    if (data.containsKey('issue_id')) {
+      context.handle(
+        _issueIdMeta,
+        issueId.isAcceptableOrUnknown(data['issue_id']!, _issueIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_issueIdMeta);
+    }
+    if (data.containsKey('revision')) {
+      context.handle(
+        _revisionMeta,
+        revision.isAcceptableOrUnknown(data['revision']!, _revisionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_revisionMeta);
+    }
+    if (data.containsKey('draft')) {
+      context.handle(
+        _draftMeta,
+        draft.isAcceptableOrUnknown(data['draft']!, _draftMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_draftMeta);
+    }
+    if (data.containsKey('outgoing')) {
+      context.handle(
+        _outgoingMeta,
+        outgoing.isAcceptableOrUnknown(data['outgoing']!, _outgoingMeta),
+      );
+    }
+    if (data.containsKey('needs_rebase')) {
+      context.handle(
+        _needsRebaseMeta,
+        needsRebase.isAcceptableOrUnknown(
+          data['needs_rebase']!,
+          _needsRebaseMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {ownerScope, reviewId, issueId};
+  @override
+  OfficeReplyRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return OfficeReplyRow(
+      ownerScope: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_scope'],
+      )!,
+      reviewId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}review_id'],
+      )!,
+      issueId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}issue_id'],
+      )!,
+      revision: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}revision'],
+      )!,
+      draft: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}draft'],
+      )!,
+      outgoing: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}outgoing'],
+      ),
+      needsRebase: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}needs_rebase'],
+      )!,
+    );
+  }
+
+  @override
+  $OfficeRepliesTable createAlias(String alias) {
+    return $OfficeRepliesTable(attachedDatabase, alias);
+  }
+}
+
+class OfficeReplyRow extends DataClass implements Insertable<OfficeReplyRow> {
+  final String ownerScope;
+  final String reviewId;
+  final String issueId;
+  final int revision;
+  final String draft;
+  final String? outgoing;
+  final bool needsRebase;
+  const OfficeReplyRow({
+    required this.ownerScope,
+    required this.reviewId,
+    required this.issueId,
+    required this.revision,
+    required this.draft,
+    this.outgoing,
+    required this.needsRebase,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['owner_scope'] = Variable<String>(ownerScope);
+    map['review_id'] = Variable<String>(reviewId);
+    map['issue_id'] = Variable<String>(issueId);
+    map['revision'] = Variable<int>(revision);
+    map['draft'] = Variable<String>(draft);
+    if (!nullToAbsent || outgoing != null) {
+      map['outgoing'] = Variable<String>(outgoing);
+    }
+    map['needs_rebase'] = Variable<bool>(needsRebase);
+    return map;
+  }
+
+  OfficeRepliesCompanion toCompanion(bool nullToAbsent) {
+    return OfficeRepliesCompanion(
+      ownerScope: Value(ownerScope),
+      reviewId: Value(reviewId),
+      issueId: Value(issueId),
+      revision: Value(revision),
+      draft: Value(draft),
+      outgoing: outgoing == null && nullToAbsent
+          ? const Value.absent()
+          : Value(outgoing),
+      needsRebase: Value(needsRebase),
+    );
+  }
+
+  factory OfficeReplyRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return OfficeReplyRow(
+      ownerScope: serializer.fromJson<String>(json['ownerScope']),
+      reviewId: serializer.fromJson<String>(json['reviewId']),
+      issueId: serializer.fromJson<String>(json['issueId']),
+      revision: serializer.fromJson<int>(json['revision']),
+      draft: serializer.fromJson<String>(json['draft']),
+      outgoing: serializer.fromJson<String?>(json['outgoing']),
+      needsRebase: serializer.fromJson<bool>(json['needsRebase']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'ownerScope': serializer.toJson<String>(ownerScope),
+      'reviewId': serializer.toJson<String>(reviewId),
+      'issueId': serializer.toJson<String>(issueId),
+      'revision': serializer.toJson<int>(revision),
+      'draft': serializer.toJson<String>(draft),
+      'outgoing': serializer.toJson<String?>(outgoing),
+      'needsRebase': serializer.toJson<bool>(needsRebase),
+    };
+  }
+
+  OfficeReplyRow copyWith({
+    String? ownerScope,
+    String? reviewId,
+    String? issueId,
+    int? revision,
+    String? draft,
+    Value<String?> outgoing = const Value.absent(),
+    bool? needsRebase,
+  }) => OfficeReplyRow(
+    ownerScope: ownerScope ?? this.ownerScope,
+    reviewId: reviewId ?? this.reviewId,
+    issueId: issueId ?? this.issueId,
+    revision: revision ?? this.revision,
+    draft: draft ?? this.draft,
+    outgoing: outgoing.present ? outgoing.value : this.outgoing,
+    needsRebase: needsRebase ?? this.needsRebase,
+  );
+  OfficeReplyRow copyWithCompanion(OfficeRepliesCompanion data) {
+    return OfficeReplyRow(
+      ownerScope: data.ownerScope.present
+          ? data.ownerScope.value
+          : this.ownerScope,
+      reviewId: data.reviewId.present ? data.reviewId.value : this.reviewId,
+      issueId: data.issueId.present ? data.issueId.value : this.issueId,
+      revision: data.revision.present ? data.revision.value : this.revision,
+      draft: data.draft.present ? data.draft.value : this.draft,
+      outgoing: data.outgoing.present ? data.outgoing.value : this.outgoing,
+      needsRebase: data.needsRebase.present
+          ? data.needsRebase.value
+          : this.needsRebase,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OfficeReplyRow(')
+          ..write('ownerScope: $ownerScope, ')
+          ..write('reviewId: $reviewId, ')
+          ..write('issueId: $issueId, ')
+          ..write('revision: $revision, ')
+          ..write('draft: $draft, ')
+          ..write('outgoing: $outgoing, ')
+          ..write('needsRebase: $needsRebase')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    ownerScope,
+    reviewId,
+    issueId,
+    revision,
+    draft,
+    outgoing,
+    needsRebase,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is OfficeReplyRow &&
+          other.ownerScope == this.ownerScope &&
+          other.reviewId == this.reviewId &&
+          other.issueId == this.issueId &&
+          other.revision == this.revision &&
+          other.draft == this.draft &&
+          other.outgoing == this.outgoing &&
+          other.needsRebase == this.needsRebase);
+}
+
+class OfficeRepliesCompanion extends UpdateCompanion<OfficeReplyRow> {
+  final Value<String> ownerScope;
+  final Value<String> reviewId;
+  final Value<String> issueId;
+  final Value<int> revision;
+  final Value<String> draft;
+  final Value<String?> outgoing;
+  final Value<bool> needsRebase;
+  final Value<int> rowid;
+  const OfficeRepliesCompanion({
+    this.ownerScope = const Value.absent(),
+    this.reviewId = const Value.absent(),
+    this.issueId = const Value.absent(),
+    this.revision = const Value.absent(),
+    this.draft = const Value.absent(),
+    this.outgoing = const Value.absent(),
+    this.needsRebase = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  OfficeRepliesCompanion.insert({
+    required String ownerScope,
+    required String reviewId,
+    required String issueId,
+    required int revision,
+    required String draft,
+    this.outgoing = const Value.absent(),
+    this.needsRebase = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : ownerScope = Value(ownerScope),
+       reviewId = Value(reviewId),
+       issueId = Value(issueId),
+       revision = Value(revision),
+       draft = Value(draft);
+  static Insertable<OfficeReplyRow> custom({
+    Expression<String>? ownerScope,
+    Expression<String>? reviewId,
+    Expression<String>? issueId,
+    Expression<int>? revision,
+    Expression<String>? draft,
+    Expression<String>? outgoing,
+    Expression<bool>? needsRebase,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (ownerScope != null) 'owner_scope': ownerScope,
+      if (reviewId != null) 'review_id': reviewId,
+      if (issueId != null) 'issue_id': issueId,
+      if (revision != null) 'revision': revision,
+      if (draft != null) 'draft': draft,
+      if (outgoing != null) 'outgoing': outgoing,
+      if (needsRebase != null) 'needs_rebase': needsRebase,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  OfficeRepliesCompanion copyWith({
+    Value<String>? ownerScope,
+    Value<String>? reviewId,
+    Value<String>? issueId,
+    Value<int>? revision,
+    Value<String>? draft,
+    Value<String?>? outgoing,
+    Value<bool>? needsRebase,
+    Value<int>? rowid,
+  }) {
+    return OfficeRepliesCompanion(
+      ownerScope: ownerScope ?? this.ownerScope,
+      reviewId: reviewId ?? this.reviewId,
+      issueId: issueId ?? this.issueId,
+      revision: revision ?? this.revision,
+      draft: draft ?? this.draft,
+      outgoing: outgoing ?? this.outgoing,
+      needsRebase: needsRebase ?? this.needsRebase,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (ownerScope.present) {
+      map['owner_scope'] = Variable<String>(ownerScope.value);
+    }
+    if (reviewId.present) {
+      map['review_id'] = Variable<String>(reviewId.value);
+    }
+    if (issueId.present) {
+      map['issue_id'] = Variable<String>(issueId.value);
+    }
+    if (revision.present) {
+      map['revision'] = Variable<int>(revision.value);
+    }
+    if (draft.present) {
+      map['draft'] = Variable<String>(draft.value);
+    }
+    if (outgoing.present) {
+      map['outgoing'] = Variable<String>(outgoing.value);
+    }
+    if (needsRebase.present) {
+      map['needs_rebase'] = Variable<bool>(needsRebase.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OfficeRepliesCompanion(')
+          ..write('ownerScope: $ownerScope, ')
+          ..write('reviewId: $reviewId, ')
+          ..write('issueId: $issueId, ')
+          ..write('revision: $revision, ')
+          ..write('draft: $draft, ')
+          ..write('outgoing: $outgoing, ')
+          ..write('needsRebase: $needsRebase, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$WorkerDatabase extends GeneratedDatabase {
   _$WorkerDatabase(QueryExecutor e) : super(e);
   $WorkerDatabaseManager get managers => $WorkerDatabaseManager(this);
@@ -4025,6 +4557,7 @@ abstract class _$WorkerDatabase extends GeneratedDatabase {
   late final $DeliveryNotesTable deliveryNotes = $DeliveryNotesTable(this);
   late final $DeliveryNoteBytesTable deliveryNoteBytes =
       $DeliveryNoteBytesTable(this);
+  late final $OfficeRepliesTable officeReplies = $OfficeRepliesTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -4041,6 +4574,7 @@ abstract class _$WorkerDatabase extends GeneratedDatabase {
     dispatchDrafts,
     deliveryNotes,
     deliveryNoteBytes,
+    officeReplies,
   ];
 }
 
@@ -5167,6 +5701,7 @@ typedef $$ReceiptPhotosTableCreateCompanionBuilder =
       required String kind,
       required DateTime capturedAt,
       Value<String?> entityId,
+      Value<String?> reviewReceiptId,
       Value<String?> fileId,
       Value<int?> failureStatus,
       Value<bool> retryable,
@@ -5181,6 +5716,7 @@ typedef $$ReceiptPhotosTableUpdateCompanionBuilder =
       Value<String> kind,
       Value<DateTime> capturedAt,
       Value<String?> entityId,
+      Value<String?> reviewReceiptId,
       Value<String?> fileId,
       Value<int?> failureStatus,
       Value<bool> retryable,
@@ -5228,6 +5764,11 @@ class $$ReceiptPhotosTableFilterComposer
 
   ColumnFilters<String> get entityId => $composableBuilder(
     column: $table.entityId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get reviewReceiptId => $composableBuilder(
+    column: $table.reviewReceiptId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5291,6 +5832,11 @@ class $$ReceiptPhotosTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get reviewReceiptId => $composableBuilder(
+    column: $table.reviewReceiptId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get fileId => $composableBuilder(
     column: $table.fileId,
     builder: (column) => ColumnOrderings(column),
@@ -5345,6 +5891,11 @@ class $$ReceiptPhotosTableAnnotationComposer
   GeneratedColumn<String> get entityId =>
       $composableBuilder(column: $table.entityId, builder: (column) => column);
 
+  GeneratedColumn<String> get reviewReceiptId => $composableBuilder(
+    column: $table.reviewReceiptId,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get fileId =>
       $composableBuilder(column: $table.fileId, builder: (column) => column);
 
@@ -5397,6 +5948,7 @@ class $$ReceiptPhotosTableTableManager
                 Value<String> kind = const Value.absent(),
                 Value<DateTime> capturedAt = const Value.absent(),
                 Value<String?> entityId = const Value.absent(),
+                Value<String?> reviewReceiptId = const Value.absent(),
                 Value<String?> fileId = const Value.absent(),
                 Value<int?> failureStatus = const Value.absent(),
                 Value<bool> retryable = const Value.absent(),
@@ -5409,6 +5961,7 @@ class $$ReceiptPhotosTableTableManager
                 kind: kind,
                 capturedAt: capturedAt,
                 entityId: entityId,
+                reviewReceiptId: reviewReceiptId,
                 fileId: fileId,
                 failureStatus: failureStatus,
                 retryable: retryable,
@@ -5423,6 +5976,7 @@ class $$ReceiptPhotosTableTableManager
                 required String kind,
                 required DateTime capturedAt,
                 Value<String?> entityId = const Value.absent(),
+                Value<String?> reviewReceiptId = const Value.absent(),
                 Value<String?> fileId = const Value.absent(),
                 Value<int?> failureStatus = const Value.absent(),
                 Value<bool> retryable = const Value.absent(),
@@ -5435,6 +5989,7 @@ class $$ReceiptPhotosTableTableManager
                 kind: kind,
                 capturedAt: capturedAt,
                 entityId: entityId,
+                reviewReceiptId: reviewReceiptId,
                 fileId: fileId,
                 failureStatus: failureStatus,
                 retryable: retryable,
@@ -6423,6 +6978,263 @@ typedef $$DeliveryNoteBytesTableProcessedTableManager =
       DeliveryNoteByte,
       PrefetchHooks Function()
     >;
+typedef $$OfficeRepliesTableCreateCompanionBuilder =
+    OfficeRepliesCompanion Function({
+      required String ownerScope,
+      required String reviewId,
+      required String issueId,
+      required int revision,
+      required String draft,
+      Value<String?> outgoing,
+      Value<bool> needsRebase,
+      Value<int> rowid,
+    });
+typedef $$OfficeRepliesTableUpdateCompanionBuilder =
+    OfficeRepliesCompanion Function({
+      Value<String> ownerScope,
+      Value<String> reviewId,
+      Value<String> issueId,
+      Value<int> revision,
+      Value<String> draft,
+      Value<String?> outgoing,
+      Value<bool> needsRebase,
+      Value<int> rowid,
+    });
+
+class $$OfficeRepliesTableFilterComposer
+    extends Composer<_$WorkerDatabase, $OfficeRepliesTable> {
+  $$OfficeRepliesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get ownerScope => $composableBuilder(
+    column: $table.ownerScope,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get reviewId => $composableBuilder(
+    column: $table.reviewId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get issueId => $composableBuilder(
+    column: $table.issueId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get revision => $composableBuilder(
+    column: $table.revision,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get draft => $composableBuilder(
+    column: $table.draft,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get outgoing => $composableBuilder(
+    column: $table.outgoing,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get needsRebase => $composableBuilder(
+    column: $table.needsRebase,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$OfficeRepliesTableOrderingComposer
+    extends Composer<_$WorkerDatabase, $OfficeRepliesTable> {
+  $$OfficeRepliesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get ownerScope => $composableBuilder(
+    column: $table.ownerScope,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get reviewId => $composableBuilder(
+    column: $table.reviewId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get issueId => $composableBuilder(
+    column: $table.issueId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get revision => $composableBuilder(
+    column: $table.revision,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get draft => $composableBuilder(
+    column: $table.draft,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get outgoing => $composableBuilder(
+    column: $table.outgoing,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get needsRebase => $composableBuilder(
+    column: $table.needsRebase,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$OfficeRepliesTableAnnotationComposer
+    extends Composer<_$WorkerDatabase, $OfficeRepliesTable> {
+  $$OfficeRepliesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get ownerScope => $composableBuilder(
+    column: $table.ownerScope,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get reviewId =>
+      $composableBuilder(column: $table.reviewId, builder: (column) => column);
+
+  GeneratedColumn<String> get issueId =>
+      $composableBuilder(column: $table.issueId, builder: (column) => column);
+
+  GeneratedColumn<int> get revision =>
+      $composableBuilder(column: $table.revision, builder: (column) => column);
+
+  GeneratedColumn<String> get draft =>
+      $composableBuilder(column: $table.draft, builder: (column) => column);
+
+  GeneratedColumn<String> get outgoing =>
+      $composableBuilder(column: $table.outgoing, builder: (column) => column);
+
+  GeneratedColumn<bool> get needsRebase => $composableBuilder(
+    column: $table.needsRebase,
+    builder: (column) => column,
+  );
+}
+
+class $$OfficeRepliesTableTableManager
+    extends
+        RootTableManager<
+          _$WorkerDatabase,
+          $OfficeRepliesTable,
+          OfficeReplyRow,
+          $$OfficeRepliesTableFilterComposer,
+          $$OfficeRepliesTableOrderingComposer,
+          $$OfficeRepliesTableAnnotationComposer,
+          $$OfficeRepliesTableCreateCompanionBuilder,
+          $$OfficeRepliesTableUpdateCompanionBuilder,
+          (
+            OfficeReplyRow,
+            BaseReferences<
+              _$WorkerDatabase,
+              $OfficeRepliesTable,
+              OfficeReplyRow
+            >,
+          ),
+          OfficeReplyRow,
+          PrefetchHooks Function()
+        > {
+  $$OfficeRepliesTableTableManager(
+    _$WorkerDatabase db,
+    $OfficeRepliesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$OfficeRepliesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$OfficeRepliesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$OfficeRepliesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> ownerScope = const Value.absent(),
+                Value<String> reviewId = const Value.absent(),
+                Value<String> issueId = const Value.absent(),
+                Value<int> revision = const Value.absent(),
+                Value<String> draft = const Value.absent(),
+                Value<String?> outgoing = const Value.absent(),
+                Value<bool> needsRebase = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => OfficeRepliesCompanion(
+                ownerScope: ownerScope,
+                reviewId: reviewId,
+                issueId: issueId,
+                revision: revision,
+                draft: draft,
+                outgoing: outgoing,
+                needsRebase: needsRebase,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String ownerScope,
+                required String reviewId,
+                required String issueId,
+                required int revision,
+                required String draft,
+                Value<String?> outgoing = const Value.absent(),
+                Value<bool> needsRebase = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => OfficeRepliesCompanion.insert(
+                ownerScope: ownerScope,
+                reviewId: reviewId,
+                issueId: issueId,
+                revision: revision,
+                draft: draft,
+                outgoing: outgoing,
+                needsRebase: needsRebase,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$OfficeRepliesTable, OfficeReplyRow>(table),
+                  BaseReferences<
+                    _$WorkerDatabase,
+                    $OfficeRepliesTable,
+                    OfficeReplyRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$OfficeRepliesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$WorkerDatabase,
+      $OfficeRepliesTable,
+      OfficeReplyRow,
+      $$OfficeRepliesTableFilterComposer,
+      $$OfficeRepliesTableOrderingComposer,
+      $$OfficeRepliesTableAnnotationComposer,
+      $$OfficeRepliesTableCreateCompanionBuilder,
+      $$OfficeRepliesTableUpdateCompanionBuilder,
+      (
+        OfficeReplyRow,
+        BaseReferences<_$WorkerDatabase, $OfficeRepliesTable, OfficeReplyRow>,
+      ),
+      OfficeReplyRow,
+      PrefetchHooks Function()
+    >;
 
 class $WorkerDatabaseManager {
   final _$WorkerDatabase _db;
@@ -6449,4 +7261,6 @@ class $WorkerDatabaseManager {
       $$DeliveryNotesTableTableManager(_db, _db.deliveryNotes);
   $$DeliveryNoteBytesTableTableManager get deliveryNoteBytes =>
       $$DeliveryNoteBytesTableTableManager(_db, _db.deliveryNoteBytes);
+  $$OfficeRepliesTableTableManager get officeReplies =>
+      $$OfficeRepliesTableTableManager(_db, _db.officeReplies);
 }

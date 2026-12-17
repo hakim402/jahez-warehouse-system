@@ -18,6 +18,7 @@ class HomeScreen extends StatelessWidget {
     required this.onSync,
     this.photos,
     this.notes,
+    this.officeEntry,
     this.onDispatch,
     this.onCaptureNote,
   });
@@ -26,6 +27,7 @@ class HomeScreen extends StatelessWidget {
   final ReceivingRepository receiving;
   final ReceiptPhotoController? photos;
   final DeliveryNoteController? notes;
+  final Widget? officeEntry;
   final VoidCallback onReceiving;
   final VoidCallback onSync;
   final VoidCallback? onDispatch;
@@ -96,6 +98,10 @@ class HomeScreen extends StatelessWidget {
                 onReceiving: onReceiving,
                 onDispatch: onDispatch,
               ),
+              if (officeEntry != null) ...[
+                const SizedBox(height: 14),
+                officeEntry!,
+              ],
               const SizedBox(height: 24),
               _SyncSummary(
                 receipts: counts?.receipts,

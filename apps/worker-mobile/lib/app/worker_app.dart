@@ -9,6 +9,7 @@ import '../features/photos/receipt_photo_controller.dart';
 import '../l10n/generated/worker_strings.dart';
 import '../offline/open_worker_database.dart';
 import '../offline/dispatch_store.dart';
+import '../offline/office_reply_store.dart';
 import '../offline/delivery_note_store.dart';
 import '../offline/receipt_sync_controller.dart';
 import '../offline/receipt_photo_store.dart';
@@ -48,6 +49,9 @@ class _WorkerAppState extends State<WorkerApp> with WidgetsBindingObserver {
   late final DispatchStore? _dispatch = widget.receivingStore == null
       ? DispatchStore(_database)
       : null;
+  late final OfficeReplyStore? _officeReplies = widget.receivingStore == null
+      ? OfficeReplyStore(_database)
+      : null;
   late final SessionController _session = SessionController(
     config: widget.config,
     api: _api,
@@ -55,6 +59,7 @@ class _WorkerAppState extends State<WorkerApp> with WidgetsBindingObserver {
     purgePrivateData: () async {
       await _receiving.purge();
       await _dispatch?.purge();
+      await _officeReplies?.purgeEditable();
     },
   );
   late final ReceiptSyncController _sync = ReceiptSyncController(
@@ -185,6 +190,8 @@ class _WorkerAppState extends State<WorkerApp> with WidgetsBindingObserver {
             onLocaleChanged: _changeLanguage,
           ),
           SessionPhase.ready => WorkerShell(
+            key: ValueKey(_session.receivingScope),
+            officeReplyStore: _officeReplies,
             session: _session,
             receivingStore: _receiving,
             sync: _sync,

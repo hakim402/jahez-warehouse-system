@@ -147,6 +147,36 @@ class ReceiptPhotoStore {
         .insert(ReceiptPhotoBytesCompanion.insert(photoId: id, jpeg: jpeg));
   });
 
+  Future<void> addReviewEvidence({
+    required String owner,
+    required String receiptId,
+    required String entityId,
+    required String? orderLineId,
+    required ReceiptPhotoKind kind,
+    required Uint8List jpeg,
+    required bool Function() active,
+  }) => _database.transaction(() async {
+    if (!active()) return;
+    final id = const Uuid().v4();
+    await _database
+        .into(_database.receiptPhotos)
+        .insert(
+          ReceiptPhotosCompanion.insert(
+            id: id,
+            ownerScope: owner,
+            operationId: id,
+            reviewReceiptId: Value(receiptId),
+            entityId: Value(entityId),
+            orderLineId: Value(orderLineId),
+            kind: kind.name,
+            capturedAt: DateTime.now().toUtc(),
+          ),
+        );
+    await _database
+        .into(_database.receiptPhotoBytes)
+        .insert(ReceiptPhotoBytesCompanion.insert(photoId: id, jpeg: jpeg));
+  });
+
   Future<void> removeDraft(
     String owner,
     String scope,

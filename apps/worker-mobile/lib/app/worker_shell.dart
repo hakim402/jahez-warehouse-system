@@ -7,6 +7,8 @@ import '../features/delivery_notes/delivery_note_screen.dart';
 import '../features/dispatch/dispatch_repository.dart';
 import '../features/dispatch/dispatch_screen.dart';
 import '../features/home/home_screen.dart';
+import '../features/office_requests/office_inbox_screen.dart';
+import '../features/office_requests/office_requests.dart';
 import '../features/photos/receipt_photo_controller.dart';
 import '../features/receiving/receiving_repository.dart';
 import '../features/receiving/screens/receipt_sync_screen.dart';
@@ -15,9 +17,11 @@ import '../features/settings/settings_screen.dart';
 import '../features/stock/stock_screen.dart';
 import '../l10n/generated/worker_strings.dart';
 import '../offline/dispatch_store.dart';
+import '../offline/office_reply_store.dart';
 import '../offline/receiving_store.dart';
 import '../offline/receipt_sync_controller.dart';
 import 'session/session_controller.dart';
+import 'worker_theme.dart';
 
 class WorkerShell extends StatefulWidget {
   const WorkerShell({
@@ -28,6 +32,7 @@ class WorkerShell extends StatefulWidget {
     this.photos,
     this.notes,
     this.dispatchStore,
+    this.officeReplyStore,
     required this.locale,
     required this.onLocaleChanged,
   });
@@ -38,6 +43,7 @@ class WorkerShell extends StatefulWidget {
   final ReceiptPhotoController? photos;
   final DeliveryNoteController? notes;
   final DispatchStore? dispatchStore;
+  final OfficeReplyStore? officeReplyStore;
   final Locale locale;
   final ValueChanged<Locale> onLocaleChanged;
 
@@ -45,7 +51,84 @@ class WorkerShell extends StatefulWidget {
   State<WorkerShell> createState() => _WorkerShellState();
 }
 
-class _WorkerShellState extends State<WorkerShell> {
+class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
+  OfficeRequests? _requests;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final drafts = widget.officeReplyStore;
+    if (drafts != null) {
+      _requests = OfficeRequests(widget.session, drafts);
+      _requests!.load();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _requests?.load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _requests?.dispose();
+    super.dispose();
+  }
+
+  void _openOfficeInbox() {
+    final requests = _requests;
+    if (requests == null || !requests.active) return;
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) =>
+            OfficeInboxScreen(requests: requests, photos: widget.photos),
+      ),
+    );
+  }
+
+  Widget? _officeEntry(WorkerStrings strings) {
+    final requests = _requests;
+    if (requests == null) return null;
+    return ListenableBuilder(
+      listenable: requests,
+      builder: (context, _) {
+        final count = requests.items.values
+            .where((item) => !item.opened)
+            .length;
+        return Card.outlined(
+          color: Colors.white,
+          margin: EdgeInsets.zero,
+          child: ListTile(
+            onTap: _openOfficeInbox,
+            leading: const Icon(
+              Icons.chat_bubble_outline,
+              color: JahezColors.deep,
+            ),
+            title: Text(
+              strings.officeRequests,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (count > 0)
+                  Badge(
+                    label: Text(requests.cursor == null ? '$count' : '$count+'),
+                    backgroundColor: JahezColors.lavender,
+                    textColor: JahezColors.deep,
+                  ),
+                const SizedBox(width: 8),
+                const Icon(Icons.chevron_right),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   var _section = 0;
 
   DispatchRepository? get _dispatch {
@@ -160,6 +243,7 @@ class _WorkerShellState extends State<WorkerShell> {
                           HomeScreen(
                             key: ValueKey(session.receivingScope),
                             warehouseName: warehouse.name,
+                            officeEntry: _officeEntry(strings),
                             receiving: receiving,
                             photos: widget.photos,
                             notes: widget.notes,
