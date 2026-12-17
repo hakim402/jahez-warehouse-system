@@ -321,5 +321,11 @@
   "extraCartonCount": "多收箱数 · {n}",
   "fewerCartonCount": "少收箱数 · {n}",
   "extraPackPieces": "每箱多出件数 · {n}",
-  "fewerPackPieces": "每箱少收件数 · {n}"
+  "fewerPackPieces": "每箱少收件数 · {n}",
+  "supplierReceiptPhoto": "供应商收据",
+  "supplierInvoicePhoto": "供应商发票",
+  "evidenceRequested": "办公室要求",
+  "evidenceUploadUnconfirmed": "此设备未确认上传",
+  "evidenceRequestsUnavailable": "无法刷新凭证请求。",
+  "refreshEvidenceRequests": "刷新凭证请求"
 }

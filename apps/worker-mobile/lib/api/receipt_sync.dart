@@ -6,6 +6,7 @@ class ReceiptAcknowledgment {
       warehouseId = _text(json['warehouseId']),
       orderStatus = _text(json['orderStatus']),
       stockState = json['stockState'] as String?,
+      reviewId = json['reviewId'] as String?,
       releasedCartons = (json['stockMovements'] as List? ?? []).fold<int>(
         0,
         (sum, m) => sum + (m['cartons'] as int),
@@ -41,6 +42,7 @@ class ReceiptAcknowledgment {
   final String warehouseId;
   final String orderStatus;
   final String? stockState;
+  final String? reviewId;
   final int releasedCartons;
   final int findings;
   final List<Map<String, Object?>> lines;
@@ -52,6 +54,7 @@ class ReceiptAcknowledgment {
     'warehouseId': warehouseId,
     'orderStatus': orderStatus,
     if (stockState != null) 'stockState': stockState,
+    if (reviewId != null) 'reviewId': reviewId,
     if (releasedCartons != 0)
       'stockMovements': [
         {'cartons': releasedCartons},

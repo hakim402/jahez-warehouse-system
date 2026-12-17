@@ -87,7 +87,9 @@ class _DeliveryNoteScreenState extends State<DeliveryNoteScreen> {
   Future<bool> _openOrder(String id) async {
     final repository = widget.receiving;
     final order = await repository.readyOrder(id);
-    if (order == null || !mounted || !repository.active) return false;
+    if (order == null || order.id != id || !mounted || !repository.active) {
+      return false;
+    }
     final data = await repository.read();
     if (!mounted || !repository.active) return false;
     await Navigator.of(context).push<void>(

@@ -62,9 +62,22 @@ class ReceiptPhotoController extends ChangeNotifier {
     return _session.receivingScope == scope ? bytes : null;
   }
 
+  Future<List<ReceiptEvidenceRequest>> requests(
+    ReceiptAcknowledgment receipt,
+  ) async {
+    final scope = _session.receivingScope;
+    if (scope == null) return [];
+    final requests = await _session.fetchReceiptEvidenceRequests(
+      scope,
+      receipt,
+    );
+    return _session.receivingScope == scope ? requests : [];
+  }
+
   Future<Uint8List?> preview(ReceiptPhoto photo) async {
     final fileId = photo.fileId;
     if (fileId == null) return bytes(photo.id);
+    if (ReceiptPhotoKind.values.byName(photo.kind).isPaperwork) return null;
     final scope = _session.receivingScope;
     if (scope == null || _session.receivingOwnerScope != photo.ownerScope) {
       return null;
@@ -79,6 +92,7 @@ class ReceiptPhotoController extends ChangeNotifier {
     required ReceiptPhotoKind kind,
     String? operationId,
     String? orderLineId,
+    String? receiptLineId,
   }) async {
     final scope = _session.receivingScope;
     final owner = _session.receivingOwnerScope;
@@ -96,6 +110,7 @@ class ReceiptPhotoController extends ChangeNotifier {
       active: active,
       operationId: operationId,
       orderLineId: orderLineId,
+      receiptLineId: receiptLineId,
     );
     if (!_disposed) {
       notifyListeners();
@@ -154,6 +169,7 @@ class ReceiptPhotoController extends ChangeNotifier {
               id: photo.id,
               kind: ReceiptPhotoKind.values.byName(photo.kind),
               entityId: entityId,
+              receiptLevel: photo.orderLineId == null,
               takenAt: photo.capturedAt,
               jpeg: jpeg,
             ),
@@ -163,7 +179,6 @@ class ReceiptPhotoController extends ChangeNotifier {
           final status = error is ApiFailure ? error.status : null;
           final retryable = status == null || status >= 500 || status == 429;
           await _store.fail(owner, photo.id, status ?? 0, retryable, active);
-          if (retryable) break;
         }
       }
     } catch (_) {

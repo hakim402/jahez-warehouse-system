@@ -53,7 +53,12 @@ class _ReceiptItemPhotoState extends State<ReceiptItemPhoto> {
     }
   }
 
-  void _refresh() => setState(() => _local = _readLocal());
+  void _refresh() {
+    final local = _readLocal();
+    setState(() {
+      _local = local;
+    });
+  }
 
   Future<Uint8List?> _readLocal() async {
     final controller = widget.photos;

@@ -13,6 +13,54 @@ import 'package:worker_mobile/offline/worker_database.dart';
 import 'fixtures/receiving_order.dart';
 
 void main() {
+  for (final language in ['en', 'ar', 'zh']) {
+    testWidgets(
+      'supplier paperwork reuses the photo rows and picker in $language',
+      (tester) async {
+        final photos = _ReviewPhotos()..entries.clear();
+        addTearDown(photos.dispose);
+        tester.view.physicalSize = const Size(360, 780);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: Locale(language),
+            localizationsDelegates: WorkerStrings.localizationsDelegates,
+            supportedLocales: WorkerStrings.supportedLocales,
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: ReceiptPhotoEvidence(
+                  controller: photos,
+                  order: fixtureOrder(),
+                  compact: true,
+                  kinds: const [
+                    ReceiptPhotoKind.receipt,
+                    ReceiptPhotoKind.supplierReceipt,
+                    ReceiptPhotoKind.supplierInvoice,
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final context = tester.element(find.byType(ReceiptPhotoEvidence));
+        final strings = WorkerStrings.of(context);
+        expect(find.text(strings.supplierReceiptPhoto), findsOneWidget);
+        expect(find.text(strings.supplierInvoicePhoto), findsOneWidget);
+        expect(
+          Directionality.of(context),
+          language == 'ar' ? TextDirection.rtl : TextDirection.ltr,
+        );
+        await tester.tap(find.text(strings.supplierInvoicePhoto));
+        await tester.pumpAndSettle();
+        expect(find.text(strings.photoLibrary), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets('expanded product groups evidence under its capture action', (
     tester,
   ) async {

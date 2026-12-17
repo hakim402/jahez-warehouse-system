@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:worker_mobile/api/receipt_sync.dart';
+import 'package:worker_mobile/api/receipt_evidence.dart';
 import 'package:worker_mobile/app/worker_theme.dart';
 import 'package:worker_mobile/features/delivery_notes/delivery_note_controller.dart';
 import 'package:worker_mobile/features/delivery_notes/delivery_note_screen.dart';
@@ -134,6 +135,40 @@ void main() {
     expect(find.text('Released to stock'), findsOneWidget);
     expect(find.text('3 cartons'), findsOneWidget);
     expect(original.stockState, 'held');
+  });
+
+  testWidgets('shows an office paperwork request and limited upload success', (
+    tester,
+  ) async {
+    final sync = _Sync();
+    final receipt = sync.entries.last;
+    final photos = _Photos()
+      ..evidenceRequests = [
+        (kind: ReceiptPhotoKind.supplierInvoice, receiptLineId: null),
+      ];
+    await showScreen(tester, sync, photos: photos);
+    await tapVisible(tester, find.text(receipt.reference));
+    final requested = find.text('Requested by office · Supplier invoice');
+    await tester.scrollUntilVisible(requested, 140);
+    expect(requested, findsOneWidget);
+    expect(find.text('Upload unconfirmed on this device'), findsOneWidget);
+    photos.entries.add(
+      ReceiptPhoto(
+        id: 'private-invoice',
+        ownerScope: 'worker',
+        operationId: receipt.operationId,
+        kind: 'supplierInvoice',
+        capturedAt: DateTime.utc(2026),
+        retryable: true,
+        fileId: 'limited-ack',
+        entityId: receipt.acknowledgment!.id,
+      ),
+    );
+    photos.refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('Upload unconfirmed on this device'), findsNothing);
+    expect(find.text('Uploaded'), findsWidgets);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('opens receipt details and distinguishes review from failure', (
@@ -348,6 +383,11 @@ class _Sync extends ChangeNotifier implements ReceiptSyncController {
 }
 
 class _Photos extends ChangeNotifier implements ReceiptPhotoController {
+  List<ReceiptEvidenceRequest> evidenceRequests = [];
+  @override
+  Future<List<ReceiptEvidenceRequest>> requests(
+    ReceiptAcknowledgment receipt,
+  ) async => evidenceRequests;
   var retries = 0;
   String? activeUpload;
   var entries = [
@@ -380,7 +420,9 @@ class _Photos extends ChangeNotifier implements ReceiptPhotoController {
   Future<List<ReceiptPhoto>> list({
     String? operationId,
     String? orderId,
-  }) async => operationId == null ? entries : [];
+  }) async => operationId == null
+      ? entries
+      : entries.where((photo) => photo.operationId == operationId).toList();
 
   @override
   void kick() => retries++;

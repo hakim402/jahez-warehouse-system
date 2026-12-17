@@ -1,0 +1,207 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:worker_mobile/api/receipt_evidence.dart';
+import 'package:worker_mobile/api/receipt_sync.dart';
+import 'package:worker_mobile/api/worker_api.dart';
+import 'package:worker_mobile/app/session/session_controller.dart';
+import 'package:worker_mobile/features/photos/receipt_photo_controller.dart';
+import 'package:worker_mobile/offline/receipt_photo_store.dart';
+import 'package:worker_mobile/offline/receipt_sync_controller.dart';
+import 'package:worker_mobile/offline/receiving_store.dart';
+import 'package:worker_mobile/offline/worker_database.dart';
+
+import 'fixtures/receiving_order.dart';
+
+void main() {
+  test(
+    'reopens both paperwork types, isolates owners, and retries the lost upload alone',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('paperwork');
+      addTearDown(() => directory.delete(recursive: true));
+      final database = File.fromUri(directory.uri.resolve('worker.db'));
+      final order = fixtureOrder();
+      final takenAt = DateTime.utc(2026, 12, 18);
+      final originals = {
+        ReceiptPhotoKind.supplierReceipt: Uint8List.fromList([
+          255,
+          216,
+          10,
+          255,
+          217,
+        ]),
+        ReceiptPhotoKind.supplierInvoice: Uint8List.fromList([
+          255,
+          216,
+          20,
+          255,
+          217,
+        ]),
+      };
+      var db = WorkerDatabase(NativeDatabase(database));
+      var store = ReceiptPhotoStore(db);
+      for (final capture in originals.entries) {
+        await store.add(
+          scope: 'session-a',
+          owner: 'worker-a',
+          order: order,
+          kind: capture.key,
+          jpeg: capture.value,
+          capturedAt: takenAt,
+          active: () => true,
+        );
+      }
+      final local = (await ReceivingStore(
+        db,
+      ).confirm('session-a', 'worker-a', 'yiwu', order, () => true))!;
+      final before = await store.list('worker-a');
+      expect(before.map((p) => p.operationId), everyElement(local.operationId));
+      expect(before.map((p) => p.entityId), everyElement(isNull));
+      await db.close();
+
+      final session = _Session();
+      final sync = _History();
+      addTearDown(session.dispose);
+      addTearDown(sync.dispose);
+
+      Future<void> pass(ReceiptPhotoController controller) async {
+        final done = Completer<void>();
+        void watch() {
+          if (controller.uploadingId == null && !done.isCompleted) {
+            done.complete();
+          }
+        }
+
+        controller.addListener(watch);
+        controller.kick();
+        await done.future.timeout(const Duration(seconds: 5));
+        controller.removeListener(watch);
+      }
+
+      db = WorkerDatabase(NativeDatabase(database));
+      store = ReceiptPhotoStore(db);
+      var photos = ReceiptPhotoController(session, store, sync);
+      await pass(photos);
+      expect(session.sent, isEmpty);
+      final ack = ReceiptAcknowledgment.fromJson({
+        'id': 'receipt-ack',
+        'orderId': order.id,
+        'receiptNo': 'GR-01',
+        'warehouseId': 'yiwu',
+        'orderStatus': 'partly_received',
+        'reviewId': 'review-1',
+        'stockState': 'held',
+        'lines': local.payload['lines'],
+        'findings': [],
+      });
+      await ReceivingStore(db).acceptReceipt(
+        'session-a',
+        'worker-a',
+        local.operationId,
+        ack,
+        () => true,
+      );
+      sync.entries = await ReceivingStore(db).receiptHistory('worker-a');
+      expect(sync.entries.single.acknowledgment?.reviewId, 'review-1');
+
+      session.owner = 'worker-b';
+      expect(await photos.list(), isEmpty);
+      expect(await photos.bytes(before.first.id), isNull);
+      await expectLater(
+        store.add(
+          scope: 'session-b',
+          owner: 'worker-b',
+          order: order,
+          kind: ReceiptPhotoKind.supplierInvoice,
+          jpeg: originals.values.last,
+          capturedAt: takenAt,
+          active: () => true,
+          operationId: local.operationId,
+        ),
+        throwsStateError,
+      );
+      await pass(photos);
+      expect(session.sent, isEmpty);
+      session.owner = 'worker-a';
+      await pass(photos);
+      expect(
+        session.sent.map((event) => event.kind).toSet(),
+        originals.keys.toSet(),
+      );
+      final first = await store.list('worker-a');
+      final receipt = first.singleWhere((p) => p.kind == 'supplierReceipt');
+      final invoice = first.singleWhere((p) => p.kind == 'supplierInvoice');
+      expect(invoice.fileId, 'supplier_invoice-file');
+      expect(receipt.failureStatus, 0);
+      expect(receipt.entityId, 'receipt-ack');
+      expect(await photos.bytes(receipt.id), originals.values.first);
+      photos.dispose();
+      await db.close();
+
+      db = WorkerDatabase(NativeDatabase(database));
+      addTearDown(db.close);
+      store = ReceiptPhotoStore(db);
+      photos = ReceiptPhotoController(session, store, sync);
+      addTearDown(photos.dispose);
+      await pass(photos);
+      expect(session.sent, hasLength(3));
+      final original = session.sent.firstWhere(
+        (event) => event.kind == ReceiptPhotoKind.supplierReceipt,
+      );
+      final replay = session.sent.last;
+      expect(replay.id, original.id);
+      expect(replay.kind, original.kind);
+      expect(replay.entityType, 'receipt');
+      expect(replay.entityId, original.entityId);
+      expect(replay.jpeg, original.jpeg);
+      expect(replay.takenAt, original.takenAt);
+      expect(
+        (await store.list('worker-a')).map((photo) => photo.fileId).toSet(),
+        {'supplier_receipt-file', 'supplier_invoice-file'},
+      );
+      expect(await photos.bytes(receipt.id), isNull);
+      expect(
+        await photos.preview(
+          (await store.list(
+            'worker-a',
+          )).singleWhere((photo) => photo.id == receipt.id),
+        ),
+        isNull,
+      );
+    },
+  );
+}
+
+class _History extends ChangeNotifier implements ReceiptSyncController {
+  List<LocalReceipt> entries = [];
+  @override
+  Future<List<LocalReceipt>> history() async => entries;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Session extends ChangeNotifier implements SessionController {
+  String owner = 'worker-a';
+  @override
+  String get receivingScope => 'session-$owner';
+  @override
+  String get receivingOwnerScope => owner;
+  final sent = <EvidenceUpload>[];
+  bool lost = false;
+  @override
+  Future<String> uploadReceiptPhoto(String scope, EvidenceUpload upload) async {
+    expect(scope, 'session-worker-a');
+    sent.add(upload);
+    if (!lost && upload.kind == ReceiptPhotoKind.supplierReceipt) {
+      lost = true;
+      throw const ApiFailure();
+    }
+    return '${upload.kind.purpose}-file';
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}

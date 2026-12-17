@@ -6,6 +6,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as image;
 import 'package:image_picker/image_picker.dart';
 import 'package:worker_mobile/api/delivery_note_status.dart';
+import 'package:worker_mobile/api/worker_order.dart';
+import 'package:worker_mobile/offline/receiving_store.dart';
+import 'package:worker_mobile/offline/receipt_sync_controller.dart';
+import 'package:worker_mobile/features/receiving/screens/receipt/receipt_order_editor.dart';
+import 'fixtures/receiving_order.dart';
 import 'package:worker_mobile/app/worker_theme.dart';
 import 'package:worker_mobile/features/delivery_notes/delivery_note_controller.dart';
 import 'package:worker_mobile/features/delivery_notes/delivery_note_review.dart';
@@ -93,6 +98,70 @@ void main() {
     expect(retakes, 1);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets(
+    'opens the receipt editor only for the confirmed order linked to the uploaded note',
+    (tester) async {
+      var stage = 'waiting_for_review';
+      final controller = _CaptureController()
+        ..notes = [
+          DeliveryNote(
+            id: _savedNoteId,
+            ownerScope: 'worker',
+            capturedAt: DateTime.utc(2026),
+            retryable: true,
+            fileId: 'uploaded-note',
+          ),
+        ]
+        ..noteStatus = (note) => DeliveryNoteStatus.fromJson(
+          {
+            'fileId': note.fileId,
+            'warehouseId': 'yiwu',
+            'status': stage,
+            'order': stage == 'order_ready'
+                ? {'id': 'linked-order', 'orderNo': 'PO-EXACT'}
+                : null,
+          },
+          fileId: note.fileId!,
+          warehouseId: 'yiwu',
+        );
+      final receiving = _HandoffRepository();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: WorkerStrings.localizationsDelegates,
+          supportedLocales: WorkerStrings.supportedLocales,
+          home: DeliveryNoteScreen(
+            controller: controller,
+            receiving: receiving,
+            initialNoteId: _savedNoteId,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Waiting for review'), findsOneWidget);
+      expect(find.text('Open order'), findsNothing);
+      expect(receiving.lookups, isEmpty);
+      stage = 'order_ready';
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      await _tapVisible(tester, find.text('Open order'));
+      expect(receiving.lookups, ['linked-order']);
+      expect(find.byType(ReceiptOrderEditor), findsNothing);
+      receiving.order = fixtureOrder('linked-order');
+      await _tapVisible(tester, find.text('Open order'));
+      expect(
+        tester
+            .widget<ReceiptOrderEditor>(find.byType(ReceiptOrderEditor))
+            .order
+            .id,
+        'linked-order',
+      );
+      expect(receiving.lookups, ['linked-order', 'linked-order']);
+      await tester.pumpWidget(const SizedBox());
+      receiving.controller.dispose();
+    },
+  );
 
   testWidgets('empty capture explains the photo requirement and gates saving', (
     tester,
@@ -659,6 +728,13 @@ class _CaptureController extends ChangeNotifier
   Future<Uint8List?> Function(ImageSource)? onCapture;
   Future<String?> Function()? onSave;
   List<DeliveryNote> notes = [];
+  DeliveryNoteStatus Function(DeliveryNote)? noteStatus;
+
+  @override
+  Future<DeliveryNoteStatus?> status(
+    DeliveryNote note, {
+    bool extract = false,
+  }) async => noteStatus?.call(note);
   int listCalls = 0;
 
   @override
@@ -696,4 +772,26 @@ class _UnusedReceivingRepository implements ReceivingRepository {
   dynamic noSuchMethod(Invocation invocation) => throw UnsupportedError(
     'Unexpected receiving call: ${invocation.memberName}',
   );
+}
+
+class _HandoffRepository extends _UnusedReceivingRepository {
+  WorkerOrder order = fixtureOrder('unrelated-order');
+  final lookups = <String>[];
+  final controller = _HandoffSync();
+  @override
+  bool get active => true;
+  @override
+  ReceiptSyncController get sync => controller;
+  @override
+  Future<CachedReceiving> read() async => const CachedReceiving([], {});
+  @override
+  Future<WorkerOrder?> readyOrder(String id) async {
+    lookups.add(id);
+    return order;
+  }
+}
+
+class _HandoffSync extends ChangeNotifier implements ReceiptSyncController {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

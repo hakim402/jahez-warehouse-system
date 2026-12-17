@@ -249,7 +249,12 @@ class ReceiptStatusPanel extends StatelessWidget {
                   controller: controller,
                   order: receipt.order,
                   operationId: receipt.operationId,
-                  kinds: const [ReceiptPhotoKind.receipt],
+                  kinds: const [
+                    ReceiptPhotoKind.receipt,
+                    ReceiptPhotoKind.supplierReceipt,
+                    ReceiptPhotoKind.supplierInvoice,
+                  ],
+                  acknowledgment: acknowledgment,
                   compact: true,
                 ),
               ],

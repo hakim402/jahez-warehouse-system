@@ -200,11 +200,7 @@ class WorkerApi {
       'GET',
       '/stock/movements',
       accessToken: accessToken,
-      query: {
-        'warehouseId': warehouseId,
-        'limit': '$limit',
-        'cursor': ?cursor,
-      },
+      query: {'warehouseId': warehouseId, 'limit': '$limit', 'cursor': ?cursor},
     );
     if (response['warehouseId'] != warehouseId) {
       throw const FormatException('Unexpected stock movement warehouse');
@@ -292,6 +288,48 @@ class WorkerApi {
         binary: true,
       );
 
+  Future<List<ReceiptEvidenceRequest>> getReceiptEvidenceRequests(
+    ReceiptAcknowledgment receipt,
+    String accessToken,
+  ) async {
+    final collection = '/warehouses/${receipt.warehouseId}/receipt-reviews';
+    var reviewId = receipt.reviewId;
+    if (reviewId == null) {
+      // Older archives did not retain reviewId. The worker list only includes their own reviews.
+      String? cursor;
+      final seen = <String>{};
+      do {
+        final page = await _request<Map<String, Object?>>(
+          'GET',
+          collection,
+          accessToken: accessToken,
+          query: cursor == null ? null : {'after': cursor},
+        );
+        for (final row
+            in (page['reviews'] as List).cast<Map<String, Object?>>()) {
+          if (row['receiptId'] == receipt.id &&
+              row['warehouseId'] == receipt.warehouseId) {
+            reviewId = row['id'] as String;
+            break;
+          }
+        }
+        cursor = page['nextCursor'] as String?;
+      } while (reviewId == null && cursor != null && seen.add(cursor));
+    }
+    if (reviewId == null) return [];
+    final review = await _request<Map<String, Object?>>(
+      'GET',
+      '$collection/$reviewId',
+      accessToken: accessToken,
+    );
+    return readEvidenceRequests(
+      review,
+      reviewId: reviewId,
+      warehouseId: receipt.warehouseId,
+      receiptId: receipt.id,
+    );
+  }
+
   Future<String> uploadReceiptPhoto(
     String warehouseId,
     EvidenceUpload photo,
@@ -304,6 +342,7 @@ class WorkerApi {
     jpeg: photo.jpeg,
     takenAt: photo.takenAt,
     filename: 'evidence.jpg',
+    allowLimitedAck: photo.kind.isPaperwork,
     entityType: photo.entityType,
     entityId: photo.entityId,
   );
@@ -334,6 +373,7 @@ class WorkerApi {
     required String filename,
     String? entityType,
     String? entityId,
+    bool allowLimitedAck = false,
   }) async {
     final base = _baseUrl;
     if (base == null) throw StateError('Missing API configuration');
@@ -368,7 +408,11 @@ class WorkerApi {
         response['purpose'] != purpose ||
         response['entityType'] != entityType ||
         response['entityId'] != entityId ||
-        response['sizeBytes'] != jpeg.length) {
+        (allowLimitedAck
+            ? response['contentType'] != 'image/jpeg' ||
+                  (response.containsKey('sizeBytes') &&
+                      response['sizeBytes'] != jpeg.length)
+            : response['sizeBytes'] != jpeg.length)) {
       throw const ApiFailure(409);
     }
     return id;

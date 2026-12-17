@@ -325,6 +325,18 @@ class SessionController extends ChangeNotifier {
         revokeWarehouse: false,
       );
 
+  Future<List<ReceiptEvidenceRequest>> fetchReceiptEvidenceRequests(
+    String scope,
+    ReceiptAcknowledgment receipt,
+  ) {
+    if (receipt.warehouseId != config.warehouseId) throw const ApiFailure(403);
+    return _warehouseRequest(
+      scope,
+      (token) => _api.getReceiptEvidenceRequests(receipt, token),
+      revokeWarehouse: false,
+    );
+  }
+
   Future<String> uploadReceiptPhoto(String scope, EvidenceUpload photo) =>
       _warehouseRequest(
         scope,

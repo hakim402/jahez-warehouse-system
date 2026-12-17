@@ -586,7 +586,11 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
         ReceiptPhotoEvidence(
           controller: photos,
           order: widget.order,
-          kinds: const [ReceiptPhotoKind.receipt],
+          kinds: const [
+            ReceiptPhotoKind.receipt,
+            ReceiptPhotoKind.supplierReceipt,
+            ReceiptPhotoKind.supplierInvoice,
+          ],
           compact: true,
         ),
         if (damaged.isNotEmpty)

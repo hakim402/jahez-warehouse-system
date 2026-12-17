@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../../api/receipt_evidence.dart';
+import '../../api/receipt_sync.dart';
 import '../../api/worker_order.dart';
 import '../../app/worker_theme.dart';
 import '../../l10n/generated/worker_strings.dart';
@@ -21,6 +22,7 @@ class ReceiptPhotoEvidence extends StatefulWidget {
     this.damageNeeded = false,
     this.compact = false,
     this.damageReport = false,
+    this.acknowledgment,
   });
 
   final ReceiptPhotoController controller;
@@ -31,6 +33,7 @@ class ReceiptPhotoEvidence extends StatefulWidget {
   final bool damageNeeded;
   final bool compact;
   final bool damageReport;
+  final ReceiptAcknowledgment? acknowledgment;
 
   @override
   State<ReceiptPhotoEvidence> createState() => _ReceiptPhotoEvidenceState();
@@ -38,6 +41,28 @@ class ReceiptPhotoEvidence extends StatefulWidget {
 
 class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
   bool _busy = false;
+  Future<List<ReceiptEvidenceRequest>>? _requests;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRequests();
+  }
+
+  @override
+  void didUpdateWidget(ReceiptPhotoEvidence oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller ||
+        oldWidget.acknowledgment?.id != widget.acknowledgment?.id ||
+        oldWidget.acknowledgment?.reviewId != widget.acknowledgment?.reviewId) {
+      _loadRequests();
+    }
+  }
+
+  void _loadRequests() {
+    final receipt = widget.acknowledgment;
+    _requests = receipt == null ? null : widget.controller.requests(receipt);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -51,6 +76,7 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
           orderId: widget.operationId == null ? widget.order.id : null,
         ),
         builder: (context, snapshot) {
+          final snapshotPhotos = snapshot.data ?? const <ReceiptPhoto>[];
           final photos =
               snapshot.data
                   ?.where(
@@ -120,7 +146,17 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 if (snapshot.hasError) Text(strings.photoUnavailable),
-                if (photos.isNotEmpty) _gallery(photos),
+                if (photos.any(
+                  (photo) => photo.kind == ReceiptPhotoKind.receipt.name,
+                ))
+                  _gallery(
+                    photos
+                        .where(
+                          (photo) =>
+                              photo.kind == ReceiptPhotoKind.receipt.name,
+                        )
+                        .toList(),
+                  ),
                 if (_busy) const LinearProgressIndicator(),
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
@@ -132,6 +168,41 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
                   icon: const Icon(Icons.photo_camera_outlined),
                   label: Text(strings.addReceiptPhoto),
                 ),
+                if (_requests case final requests?)
+                  FutureBuilder(
+                    future: requests,
+                    builder: (context, snapshot) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (snapshot.hasError)
+                            Text(strings.evidenceRequestsUnavailable),
+                          for (final request
+                              in snapshot.data ??
+                                  const <ReceiptEvidenceRequest>[])
+                            _requestRow(strings, request, snapshotPhotos),
+                          TextButton.icon(
+                            onPressed:
+                                snapshot.connectionState ==
+                                    ConnectionState.waiting
+                                ? null
+                                : () => setState(_loadRequests),
+                            icon: const Icon(Icons.refresh),
+                            label: Text(strings.refreshEvidenceRequests),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                for (final kind in widget.kinds.where(
+                  (kind) => kind.isPaperwork,
+                ))
+                  _itemPhotoSection(
+                    strings,
+                    kind,
+                    photos.where((photo) => photo.kind == kind.name).toList(),
+                    snapshot.hasData,
+                  ),
               ],
             );
           }
@@ -206,6 +277,77 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
     );
   }
 
+  Widget _requestRow(
+    WorkerStrings strings,
+    ReceiptEvidenceRequest request,
+    List<ReceiptPhoto> photos,
+  ) {
+    final ack = widget.acknowledgment!;
+    final orderLineId =
+        ack.lines
+                .where((line) => line['id'] == request.receiptLineId)
+                .firstOrNull?['orderLineId']
+            as String?;
+    final matching = photos.where(
+      (photo) =>
+          photo.kind == request.kind.name &&
+          (request.receiptLineId == null ||
+              photo.entityId == request.receiptLineId ||
+              (photo.entityId == ack.id && photo.orderLineId == null)),
+    );
+    final confirmed = matching.any((photo) => photo.fileId != null);
+    final pending = matching
+        .where((photo) => photo.fileId == null && photo.retryable)
+        .lastOrNull;
+    final failed = matching
+        .where((photo) => photo.fileId == null && !photo.retryable)
+        .lastOrNull;
+    final isRetryableFailure = pending?.failureStatus != null;
+    final latest = pending ?? failed;
+    final canCapture =
+        !confirmed &&
+        pending == null &&
+        (request.receiptLineId == null || orderLineId != null);
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(
+        confirmed ? Icons.check_circle_outline : Icons.assignment_outlined,
+        color: JahezColors.deep,
+      ),
+      title: Text(
+        '${strings.evidenceRequested} · ${photoKindLabel(strings, request.kind.name)}',
+      ),
+      subtitle: Text(
+        confirmed
+            ? strings.photoUploaded
+            : latest != null
+            ? _status(strings, latest)
+            : strings.evidenceUploadUnconfirmed,
+      ),
+      trailing: !confirmed && isRetryableFailure
+          ? IconButton(
+              onPressed: widget.controller.uploadingId == null
+                  ? widget.controller.kick
+                  : null,
+              icon: const Icon(Icons.refresh),
+              tooltip: strings.retry,
+            )
+          : canCapture
+          ? IconButton(
+              onPressed: _busy
+                  ? null
+                  : () => _capture(
+                      request.kind,
+                      receiptLineId: request.receiptLineId,
+                      orderLineId: orderLineId,
+                    ),
+              icon: const Icon(Icons.add_a_photo_outlined),
+              tooltip: _addLabel(strings, request.kind),
+            )
+          : null,
+    );
+  }
+
   Widget _itemPhotoSection(
     WorkerStrings strings,
     ReceiptPhotoKind kind,
@@ -217,7 +359,9 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
       ReceiptPhotoKind.line => Icons.inventory_2_outlined,
       ReceiptPhotoKind.piece => Icons.category_outlined,
       ReceiptPhotoKind.damage => Icons.warning_amber_rounded,
-      ReceiptPhotoKind.receipt => Icons.receipt_long_outlined,
+      ReceiptPhotoKind.receipt ||
+      ReceiptPhotoKind.supplierReceipt ||
+      ReceiptPhotoKind.supplierInvoice => Icons.receipt_long_outlined,
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -243,7 +387,9 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
             photoKindLabel(strings, kind.name),
             style: Theme.of(context).textTheme.titleSmall,
           ),
-          subtitle: damage && widget.damageNeeded && loaded && photos.isEmpty
+          subtitle: kind.isPaperwork && photos.isNotEmpty
+              ? Text(_status(strings, photos.last))
+              : damage && widget.damageNeeded && loaded && photos.isEmpty
               ? Text(strings.damagePhotoMissing)
               : null,
           trailing: Tooltip(
@@ -257,13 +403,43 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
           enabled: !_busy,
           onTap: _busy ? null : () => _capture(kind),
         ),
-        if (photos.isNotEmpty)
+        if (kind.isPaperwork &&
+            photos.any(
+              (photo) => photo.retryable && photo.failureStatus != null,
+            ))
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: widget.controller.uploadingId == null
+                  ? widget.controller.kick
+                  : null,
+              icon: const Icon(Icons.refresh),
+              label: Text(strings.retry),
+            ),
+          ),
+        if (photos.any((photo) => !kind.isPaperwork || photo.fileId == null))
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: _gallery(photos),
+            child: _gallery(
+              photos
+                  .where((photo) => !kind.isPaperwork || photo.fileId == null)
+                  .toList(),
+            ),
           ),
       ],
     );
+  }
+
+  String _status(WorkerStrings strings, ReceiptPhoto photo) {
+    if (photo.fileId != null) return strings.photoUploaded;
+    if (widget.controller.uploadingId == photo.id) {
+      return strings.photoUploading;
+    }
+    if (!photo.retryable) return strings.photoNeedsReview;
+    if (photo.failureStatus != null) return strings.syncUploadFailed;
+    return widget.acknowledgment != null
+        ? strings.photoWaitingUpload
+        : strings.photoWaitingReceipt;
   }
 
   Widget _gallery(List<ReceiptPhoto> photos) => LayoutBuilder(
@@ -405,7 +581,11 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
     }
   }
 
-  Future<void> _capture(ReceiptPhotoKind kind) async {
+  Future<void> _capture(
+    ReceiptPhotoKind kind, {
+    String? receiptLineId,
+    String? orderLineId,
+  }) async {
     final source = await choosePhotoSource(context);
     if (source == null || !mounted) return;
     setState(() => _busy = true);
@@ -414,7 +594,8 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
         source: source,
         order: widget.order,
         kind: kind,
-        orderLineId: widget.orderLineId,
+        orderLineId: orderLineId ?? widget.orderLineId,
+        receiptLineId: receiptLineId,
         operationId: widget.operationId,
       );
     } catch (_) {
@@ -465,9 +646,12 @@ class _PhotoPreviewState extends State<_PhotoPreview> {
             child: IconButton(
               tooltip: strings.photoUnavailable,
               icon: const Icon(Icons.refresh),
-              onPressed: () => setState(
-                () => _bytes = widget.controller.preview(widget.photo),
-              ),
+              onPressed: () {
+                final bytes = widget.controller.preview(widget.photo);
+                setState(() {
+                  _bytes = bytes;
+                });
+              },
             ),
           );
         }
@@ -502,6 +686,8 @@ String _addLabel(WorkerStrings strings, ReceiptPhotoKind kind) =>
       ReceiptPhotoKind.line => strings.addLinePhoto,
       ReceiptPhotoKind.piece => strings.addPiecePhoto,
       ReceiptPhotoKind.damage => strings.addDamagePhoto,
+      ReceiptPhotoKind.supplierReceipt => strings.supplierReceiptPhoto,
+      ReceiptPhotoKind.supplierInvoice => strings.supplierInvoicePhoto,
     };
 
 String photoKindLabel(WorkerStrings strings, String kind) =>
@@ -510,4 +696,6 @@ String photoKindLabel(WorkerStrings strings, String kind) =>
       ReceiptPhotoKind.line => strings.linePhotos,
       ReceiptPhotoKind.piece => strings.piecePhoto,
       ReceiptPhotoKind.damage => strings.damagePhoto,
+      ReceiptPhotoKind.supplierReceipt => strings.supplierReceiptPhoto,
+      ReceiptPhotoKind.supplierInvoice => strings.supplierInvoicePhoto,
     };

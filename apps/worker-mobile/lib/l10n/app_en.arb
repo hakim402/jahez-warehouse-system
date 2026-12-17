@@ -437,5 +437,11 @@
         "format": "decimalPattern"
       }
     }
-  }
+  },
+  "supplierReceiptPhoto": "Supplier receipt",
+  "supplierInvoicePhoto": "Supplier invoice",
+  "evidenceRequested": "Requested by office",
+  "evidenceUploadUnconfirmed": "Upload unconfirmed on this device",
+  "evidenceRequestsUnavailable": "Couldn’t refresh evidence requests.",
+  "refreshEvidenceRequests": "Refresh evidence requests"
 }

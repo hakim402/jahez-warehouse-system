@@ -53,9 +53,16 @@ class ReceiptPhotoStore {
     required bool Function() active,
     String? operationId,
     String? orderLineId,
+    String? receiptLineId,
   }) => _database.transaction(() async {
     if (!active()) return;
-    if ((kind == ReceiptPhotoKind.receipt) != (orderLineId == null) ||
+    final receiptLevelRequest =
+        operationId != null &&
+        (kind == ReceiptPhotoKind.piece || kind == ReceiptPhotoKind.damage);
+    if ((kind.receiptLevel && (orderLineId != null || receiptLineId != null)) ||
+        (!kind.receiptLevel && orderLineId == null && !receiptLevelRequest) ||
+        (receiptLineId != null &&
+            (orderLineId == null || operationId == null)) ||
         (orderLineId != null &&
             !order.lines.any((line) => line.id == orderLineId))) {
       throw ArgumentError('Invalid photo target');
@@ -106,6 +113,19 @@ class ReceiptPhotoStore {
               (jsonDecode(synced.payload) as Map)['orderId'] != order.id)) {
         throw StateError('Receipt is unavailable');
       }
+      if (receiptLineId != null) {
+        final ack = synced == null
+            ? null
+            : jsonDecode(synced.acknowledgment) as Map;
+        if (ack == null ||
+            !(ack['lines'] as List).any(
+              (line) =>
+                  line['id'] == receiptLineId &&
+                  line['orderLineId'] == orderLineId,
+            )) {
+          throw StateError('Requested evidence line is unavailable');
+        }
+      }
     }
     if (!active()) return;
     final id = const Uuid().v4();
@@ -117,6 +137,7 @@ class ReceiptPhotoStore {
             ownerScope: owner,
             operationId: operationId!,
             orderLineId: Value(orderLineId),
+            entityId: Value(receiptLineId),
             kind: kind.name,
             capturedAt: capturedAt,
           ),

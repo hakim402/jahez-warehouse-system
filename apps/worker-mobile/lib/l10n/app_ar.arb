@@ -321,5 +321,11 @@
   "extraCartonCount": "كراتين إضافية · {n}",
   "fewerCartonCount": "كراتين ناقصة · {n}",
   "extraPackPieces": "قطع إضافية في الكرتون · {n}",
-  "fewerPackPieces": "قطع أقل في الكرتون · {n}"
+  "fewerPackPieces": "قطع أقل في الكرتون · {n}",
+  "supplierReceiptPhoto": "إيصال المورد",
+  "supplierInvoicePhoto": "فاتورة المورد",
+  "evidenceRequested": "مطلوب من المكتب",
+  "evidenceUploadUnconfirmed": "لم يؤكد هذا الجهاز الرفع",
+  "evidenceRequestsUnavailable": "تعذر تحديث طلبات الصور.",
+  "refreshEvidenceRequests": "تحديث طلبات الصور"
 }
