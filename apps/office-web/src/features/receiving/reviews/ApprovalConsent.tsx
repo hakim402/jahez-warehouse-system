@@ -4,7 +4,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { LabeledField } from '../../../shared/ui/LabeledField';
 import { OfficeDialog } from '../../../shared/ui/OfficeDialog';
-import { getApprovalConsent, internationalNumber, saveApprovalConsent, type Consent } from './approval-api';
+import { documentedReference, getApprovalConsent, internationalNumber, saveApprovalConsent, type Consent } from './approval-api';
 import type { ReceiptReview } from './review-api';
 import styles from './ReceiptApproval.module.css';
 
@@ -47,7 +47,7 @@ export function ApprovalConsent({ review, number, customer, active, canRecord, o
   </section>;
 }
 
-function ConsentDialog({ review, number, customer, close, saved }: {
+export function ConsentDialog({ review, number, customer, close, saved }: {
   review: ReceiptReview; number: string; customer: string; close: () => void; saved: (consent: Consent) => void;
 }) {
   const { t } = useTranslation();
@@ -55,7 +55,7 @@ function ConsentDialog({ review, number, customer, close, saved }: {
   const [reference, setReference] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const evidence = reference.trim();
-  const valid = /^[a-zA-Z0-9_.:/-]{1,120}$/.test(evidence) && !/^\+?[\d-]{7,}$/.test(evidence);
+  const valid = documentedReference(evidence);
   const save = useMutation({
     mutationFn: () => saveApprovalConsent(review, number, decision === 'in', evidence),
     onSuccess: result => saved(result.consent),

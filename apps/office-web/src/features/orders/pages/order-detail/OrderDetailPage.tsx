@@ -1,4 +1,4 @@
-import { ExportLink } from '../../../reports/components/ExportLink';
+import { PurchaseOrderExcel } from '../../../reports/components/ExportDocuments';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, Ellipsis, Pencil, XCircle } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
@@ -79,15 +79,15 @@ export default function OrderDetailPage() {
       <OrderBackLink />
       <div className="workspace-heading">
         <div className="workspace-actions"><h1><bdi>{order.orderNo}</bdi></h1><OrderStatusBadge status={order.status} /></div>
-        {!readOnly && <div className="workspace-actions">
-          <ExportLink kind="purchase_order" filters={{ orderId: order.id }} />
-          {order.status === 'draft' && <>
+        <div className="workspace-actions">
+          {recordScope.warehouseId && <PurchaseOrderExcel scope={recordScope} orderId={order.id} />}
+          {!readOnly && order.status === 'draft' && <>
             <Link className="button" to={'/orders/' + id + '/edit'}><Pencil size={15} aria-hidden="true" />{t('editDraft')}</Link>
             <button type="button" className="button button-primary" onClick={() => choose('confirm')}>
               <Check size={17} aria-hidden="true" />{t('confirmOrder')}
             </button>
           </>}
-          {(order.status === 'draft' || order.status === 'ready') && <DropdownMenu.Root>
+          {!readOnly && (order.status === 'draft' || order.status === 'ready') && <DropdownMenu.Root>
             <DropdownMenu.Trigger className="button" aria-label={t('orderActions')}><Ellipsis size={18} aria-hidden="true" /></DropdownMenu.Trigger>
             <DropdownMenu.Portal>
               <DropdownMenu.Content className="menu-content" align="end" sideOffset={8}>
@@ -97,7 +97,7 @@ export default function OrderDetailPage() {
               </DropdownMenu.Content>
             </DropdownMenu.Portal>
           </DropdownMenu.Root>}
-        </div>}
+        </div>
       </div>
       <div className={styles.grid}>
         <div className={styles.main}>

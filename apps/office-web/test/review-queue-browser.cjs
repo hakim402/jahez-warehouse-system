@@ -14,7 +14,7 @@ const mimeTypes = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2',
 };
 
-async function checkReviewQueueBrowser(api, origin, fixture, pool) {
+async function checkReviewQueueBrowser(api, origin, fixture, pool, deliveryChecks) {
   const { warehouse, unassigned: second, supplier, customer, password, product } = fixture;
   const login = phone => api('/auth/login', { status: 201, json: { phone, password } });
   const [owner, trader, worker, otherTrader] = await Promise.all(['0001', '0002', '0003', '0006'].map(login));
@@ -92,7 +92,8 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool) {
         if (dashboard && account === owner) ownerReviewRequests += 1;
         if (dashboard && delayDashboard) await delay(650);
         const body = request.hasPostData() ? await request.fetchPostData() : undefined;
-        if (body && /\/receipt-reviews\/[^/]+\/(return|resolve|approve)$/.test(url.pathname)) {
+        if (body && (/\/receipt-reviews\/[^/]+\/(return|resolve|approve)$/.test(url.pathname) ||
+          deliveryChecks && url.pathname === '/api/v1/exports')) {
           requests.commands.push({ path: url.pathname.replace('/api/v1', ''), body: JSON.parse(body) });
         }
         if (requests.before && url.pathname === '/api/v1' + requests.before.path) {
@@ -133,11 +134,12 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool) {
   const path = (page, value) => page.goto(browserOrigin + value, { waitUntil: 'domcontentloaded' });
   const present = (page, text, selector = 'main') => page.waitForFunction(
     (value, scope) => document.querySelector(scope)?.textContent.includes(value), { timeout: 12_000 }, text, selector,
-  );
+  ).catch(cause => { throw new Error('Could not find "' + text + '" in ' + selector, { cause }); });
   const click = async (page, label, selector = 'button') => {
     const match = await page.waitForFunction((value, scope) =>
       [...document.querySelectorAll(scope)].find(item => item.textContent.trim() === value && !item.disabled),
-    { timeout: 12_000 }, label, selector);
+    { timeout: 12_000 }, label, selector)
+      .catch(cause => { throw new Error('Could not activate "' + label + '"', { cause }); });
     await match.asElement().click();
     await match.dispose();
   };
@@ -161,6 +163,11 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool) {
   let stage = 'owner overview, sidebar and review loading';
   const page = await pageFor(owner);
   try {
+    if (deliveryChecks) {
+      stage = 'approved delivery documents and WhatsApp';
+      await deliveryChecks({ owner, trader, worker, otherTrader }, { page, pageFor, path, present, click, capture, requests });
+      return;
+    }
     await path(page, '/?tab=reviews');
     await present(page, 'Cartons in stock');
     assert.equal(ownerReviewRequests, 0);

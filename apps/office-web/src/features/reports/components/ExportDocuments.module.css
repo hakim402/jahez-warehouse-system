@@ -1,0 +1,14 @@
+.document { padding-block: .65rem; min-inline-size: 0; }
+.document + .document { border-block-start: 1px solid var(--jahez-border); }
+.heading, .actions, .identity { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; }
+.heading { justify-content: space-between; }
+.document .actions { margin-block-start: .55rem; }
+.compact { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
+.compact .heading:empty, .compact .identity:has(> div:empty) { display: none; }
+.identity .reference { display: block; }
+.icon { display: grid; place-items: center; flex: none; inline-size: 2rem; block-size: 2rem; border-radius: .5rem; background: var(--jahez-lavender); color: var(--jahez-brand-deep); }
+.badge { border-radius: 10rem; padding: .2rem .55rem; background: #eeebf3; color: #4f465f; font-size: .8rem; font-weight: 640; }
+.badge[data-status="processing"] { background: var(--jahez-lavender); color: var(--jahez-brand-deep); }
+.badge[data-status="completed"] { background: #e4f5ec; color: #125a43; }
+.badge[data-status="failed"] { background: #fae4e8; color: #8a2139; }
+.pdf { inline-size: 100%; min-block-size: 15rem; block-size: min(58dvh, 40rem); border: 1px solid var(--jahez-border); border-radius: .55rem; background: #f1edf7; }

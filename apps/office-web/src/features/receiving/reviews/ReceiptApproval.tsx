@@ -111,7 +111,7 @@ function ApprovalWorkspace({
     ? { rate: pricing.currency + ' ' + pricing.rate, estimate: pricing.currency + ' ' + format.amount(estimatedTotal) } : undefined;
 
   if (!attempt && (acknowledged || review.stockState === 'released')) {
-    return <ApprovedDelivery review={review} scope={scope} remaining={remaining} canRecord={canEdit} active={active} />;
+    return <ApprovedDelivery review={review} scope={scope} remaining={remaining} active={active} />;
   }
   if (!canEdit) return <RecordState state="empty" message={t('approvalAssignedOnly')} />;
 

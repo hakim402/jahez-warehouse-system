@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../../api/client';
@@ -5,33 +6,36 @@ import type { WarehouseScope } from '../../../app/use-warehouse-scope';
 import { useRecordFormat } from '../../../shared/format-record';
 import { RecordState } from '../../../shared/ui/RecordState';
 import { useApprovalDocuments, useApprovalSnapshot } from './approval-api';
-import { ApprovalConsent } from './ApprovalConsent';
+import { useExportHistory } from '../../reports/exports-api';
+import { ExportDocument } from '../../reports/components/ExportDocuments';
+import { WhatsAppDelivery } from './WhatsAppDelivery';
 import type { ReceiptReview } from './review-api';
 import styles from './ReceiptApproval.module.css';
 
-export function ApprovedDelivery({ review, scope, remaining, canRecord, active }: {
-  review: ReceiptReview; scope: WarehouseScope; remaining: number | null; canRecord: boolean; active: boolean;
+export function ApprovedDelivery({ review, scope, remaining, active }: {
+  review: ReceiptReview; scope: WarehouseScope; remaining: number | null; active: boolean;
 }) {
   const { t } = useTranslation();
   const format = useRecordFormat();
+  const cache = useQueryClient();
   const snapshot = useApprovalSnapshot(scope, review, active);
   const { voucher, delivery } = useApprovalDocuments(scope, review, active);
+  const exports = useExportHistory(scope, active);
   if (snapshot.isError) return <RecordState state="error" action={() => { void snapshot.refetch(); }} />;
   if (!snapshot.data) return <RecordState state="loading" />;
 
   const approved = snapshot.data;
   const approver = review.history.filter(row => row.action === 'approved' && row.actorId === approved.approvedBy).at(-1);
-  const message = delivery.data;
-  const deliveryState = message?.hold ? 'held' : message?.status ?? (delivery.isError ? 'unavailable' : 'loading');
-  const reason = message?.hold ?? (message?.status === 'queued' && !message.sendingEnabled ? 'sending_disabled' : undefined);
-  const voucherState = voucher.data?.status ?? (voucher.error instanceof ApiError && voucher.error.status === 404
-    ? 'unavailable' : voucher.isError ? 'unavailable' : 'loading');
+  const workbook = exports.isError ? undefined : exports.data?.exports.find(job =>
+    job.kind === 'approved_receipt' && job.filters.receiptId === review.receiptId);
+  const denied = (error: unknown) => error instanceof ApiError && [401, 403].includes(error.status);
+  const voucherMissing = voucher.error instanceof ApiError && voucher.error.status === 404;
   const amount = approved.pricing;
   return <div className={styles.stack}>
     <div className={styles.success} role="status"><CheckCircle2 size={19} aria-hidden="true" /><div>
       <strong>{t('approvalReleased')}</strong><p>{t('approvalCartonsReleased', { cartons: format.quantity(approved.totals.cartons), warehouse: scope.active.warehouse?.name })}</p>
     </div></div>
-    <div className={styles.columns}>
+    <div className={styles.columns + ' ' + styles.approvedColumns}>
       <div className={styles.stack}>
         <section className={'surface workspace-panel ' + styles.panel}>
           <div className={styles.heading}><h2>{t('approvalApprovedDelivery')}</h2>{remaining !== null && remaining > 0 && <span className={styles.pill}>{t('approvalPartial')}</span>}</div>
@@ -53,18 +57,18 @@ export function ApprovedDelivery({ review, scope, remaining, canRecord, active }
       </div>
       <div className={styles.stack}>
         <section className={'surface workspace-panel ' + styles.panel}>
-          <h2>{t('approvalVoucherDelivery')}</h2>
-          <div className={styles.details}>
-            <div className={styles.heading}><strong>{t('approvalVoucher')}</strong><span className={styles.pill}>{t('approvalVoucher_' + voucherState)}</span></div>
-            <span className="secondary-line"><bdi>{approved.receiptNo}</bdi></span>
-          </div>
-          <div className={styles.details}>
-            <div className={styles.heading}><strong>WhatsApp</strong><span data-kind={deliveryState} className={styles.pill}>{t('approvalDelivery_' + deliveryState)}</span></div>
-            {reason && <p className="secondary-line">{t('approvalReason_' + reason, { defaultValue: t('approvalDelivery_held') })}</p>}
-          </div>
+          <h2>{t('documentApprovedReceipt')}</h2>
+          <ExportDocument scope={scope} kind="receipt_voucher" recordId={review.receiptId} title={t('approvalVoucher')}
+            reference={approved.receiptNo} job={voucher.isError ? undefined : voucher.data} loading={voucher.isPending}
+            unavailable={voucher.isError && !voucherMissing}
+            reload={voucher.isError && !voucherMissing && !denied(voucher.error) ? () => { void voucher.refetch(); } : undefined} />
+          <ExportDocument scope={scope} kind="approved_receipt" recordId={review.receiptId} title={t('reportApprovedExcel')}
+            job={workbook} loading={exports.isPending} unavailable={exports.isError}
+            reload={exports.isError && !denied(exports.error) ? () => { void exports.refetch(); } : undefined} />
         </section>
-        {canRecord && <ApprovalConsent review={review} number={approved.whatsAppNumber} customer={approved.customerName}
-          active={active} canRecord onSaved={() => { void delivery.refetch(); }} />}
+        {active && <WhatsAppDelivery review={review} customer={approved.customerName} number={approved.whatsAppNumber}
+          receiptNo={approved.receiptNo} query={delivery}
+          update={status => cache.setQueryData(scope.queryKey('receipt-approval-delivery', review.receiptId), status)} />}
       </div>
     </div>
   </div>;

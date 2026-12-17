@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '../../../api/client';
 import { authenticatedJson } from '../../../app/session';
 import type { WarehouseScope } from '../../../app/use-warehouse-scope';
-import type { ExportStatus } from '../../reports/report-types';
+import type { ExportJob, ExportStatus } from '../../reports/report-types';
 import { useRefreshReviews, type ActualReviewLine, type ReceiptReview, type ReviewStatus } from './review-api';
 
 export const internationalNumber = /^\+[1-9]\d{6,14}$/;
@@ -23,9 +23,9 @@ type ApprovalSnapshot = Omit<VoucherContact, 'customerNotes'> & {
   pricing: { decision: 'unpriced' | 'priced'; currency: string | null; ratePerCbm: string | null; totalCost: string | null };
 };
 export type Consent = 'opted_in' | 'consent_missing' | 'consent_withdrawn';
-type DeliveryStatus = {
+export type DeliveryStatus = {
   status: 'queued' | 'held' | 'accepted' | 'delivered' | 'failed' | 'uncertain';
-  hold: string | null; consent: Consent; sendingEnabled: boolean;
+  hold: string | null; reason: string | null; consent: Consent; sendingEnabled: boolean; voucherStatus: ExportStatus;
 };
 
 type ReviewIdentity = Pick<ReceiptReview, 'warehouseId' | 'id' | 'receiptId'>;
@@ -63,18 +63,33 @@ export function useApprovalDocuments(scope: WarehouseScope, review: ReviewIdenti
   const voucher = useQuery({
     queryKey: scope.queryKey('receipt-approval-voucher', review.receiptId),
     enabled,
-    queryFn: ({ signal }) => authenticatedJson<{ status: ExportStatus }>(
+    queryFn: ({ signal }) => authenticatedJson<ExportJob>(
       '/exports/receipt-voucher/' + receiptId + '?' + new URLSearchParams({ warehouseId: review.warehouseId }), { signal }),
-    refetchInterval: query => query.state.data?.status === 'completed' || query.state.data?.status === 'failed' ? false : 5_000,
+    refetchInterval: ({ state }) => isUnavailable(state.error) || state.data?.status === 'completed' || state.data?.status === 'failed' ? false : 3_000,
   });
   const delivery = useQuery({
     queryKey: scope.queryKey('receipt-approval-delivery', review.receiptId),
     enabled,
     queryFn: ({ signal }) => authenticatedJson<DeliveryStatus>(
       warehousePath(review.warehouseId) + '/receipts/' + receiptId + '/whatsapp', { signal }),
-    refetchInterval: query => query.state.error instanceof ApiError && query.state.error.status === 404 ? false : 10_000,
+    refetchInterval: ({ state }) => isUnavailable(state.error) || state.data?.status === 'delivered' ? false : 5_000,
   });
   return { voucher, delivery };
+}
+
+function isUnavailable(error: unknown) {
+  return error instanceof ApiError && [401, 403, 404].includes(error.status);
+}
+
+export function recoverWhatsApp(review: ReviewIdentity, command: { action: 'retry' } | { action: 'reconcile_not_accepted'; evidenceRef: string }) {
+  return authenticatedJson<DeliveryStatus>(
+    warehousePath(review.warehouseId) + '/receipts/' + encodeURIComponent(review.receiptId) + '/whatsapp/recover',
+    { method: 'POST', json: command },
+  );
+}
+
+export function documentedReference(value: string) {
+  return /^[a-zA-Z0-9_.:/-]{1,120}$/.test(value) && !/^\+?[\d-]{7,}$/.test(value);
 }
 
 export function useRefreshAfterApproval(scope: WarehouseScope, review: ReviewIdentity & { orderId: string }) {

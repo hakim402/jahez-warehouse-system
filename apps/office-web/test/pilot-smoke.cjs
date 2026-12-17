@@ -395,6 +395,7 @@ async function main() {
   }[process.argv[3]];
   const upgrade = Boolean(previousVersion);
   const reviewsBrowser = process.argv[3] === '--review-queue-browser';
+  const deliveryBrowser = process.argv[3] === '--delivery-documents-browser';
   const staffBrowser = process.argv[3] === '--staff-inbox-browser';
   const admin = new URL(process.env.TEST_ADMIN_DATABASE_URL ?? '');
   assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(admin.hostname), 'This smoke runner requires local PostgreSQL');
@@ -444,7 +445,7 @@ async function main() {
       GRANT UPDATE ON users, parties, orders, order_lines, auth_sessions, findings TO "${role}";
       GRANT DELETE ON order_lines TO "${role}";
       GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO "${role}"`);
-    const fixture = await seed(pool, reviewsBrowser || staffBrowser ? '11111111-1111-4111-8111-111111111111' : undefined);
+    const fixture = await seed(pool, reviewsBrowser || staffBrowser || deliveryBrowser ? '11111111-1111-4111-8111-111111111111' : undefined);
     if (upgrade) {
       await seedHistoricalReceipt(pool, fixture, !previousVersion.startsWith('0013'), previousVersion === documentMigration);
       const before = await historicalRecords(pool);
@@ -591,21 +592,13 @@ async function main() {
       await checkStaffInboxBrowser(makeApi(origin), origin, fixture, pool);
       return;
     }
-    if (reviewsBrowser) {
-      const { checkReviewQueueBrowser } = require('./review-queue-browser.cjs');
-      const origin = await api.getUrl();
-      await checkReviewQueueBrowser(makeApi(origin), origin, fixture, pool);
-      return;
-    }
-    await runWorkflows(await api.getUrl(), fixture, clients, {
-
+    const hooks = {
       enableReceiptReview: () => pool.query('UPDATE warehouses SET receipt_review_enabled = true WHERE id = $1', [fixture.warehouse]),
       whatsapp: {
         files: waFiles,
         responses: waResponses,
-        enable: () => {
-          const sender = () => ({ provider: 'meta', senderId: '123456' });
-          api.get(WhatsAppProvider).sender = waWorker.sender = sender;
+        enable: (enabled = true) => {
+          api.get(WhatsAppProvider).sender = waWorker.sender = () => enabled ? { provider: 'meta', senderId: '123456' } : undefined;
         },
         beforeUpload: (reference, callback) => waBeforeUpload.set('goods-receipt-' + reference + '.pdf', callback),
         sends: reference => waMessages.filter(value => value.reference === reference),
@@ -763,7 +756,19 @@ async function main() {
       failNextStorageWrite: () => { failWrite = true; },
       pauseNextDeliveryEnqueue: () => { pauseDeliveryEnqueue = true; },
       setDeliveryExtractionFailure: value => { failDeliveryExtraction = value; },
-    });
+    };
+    if (reviewsBrowser || deliveryBrowser) {
+      const { checkReviewQueueBrowser } = require('./review-queue-browser.cjs');
+      const origin = await api.getUrl();
+      const request = makeApi(origin);
+      const testDelivery = deliveryBrowser ? (accounts, browser) =>
+        require('./receipt-documents-browser.cjs').checkReceiptDocumentsBrowser(
+          request, fixture, accounts, browser, Workbook, hooks.whatsapp,
+        ) : undefined;
+      await checkReviewQueueBrowser(request, origin, fixture, pool, testDelivery);
+      return;
+    }
+    await runWorkflows(await api.getUrl(), fixture, clients, hooks);
     console.log(`PASS ${profile} (${upgrade ? 'upgrade' : 'fresh'}): simulated WhatsApp, customer vouchers and receipt workbooks, staff inbox and simulated push, approval snapshots and accountability, receipt discrepancies, supplier evidence, held receiving and release, receipt reviews, private files, role and warehouse boundaries, purchase and expense imports, delivery-note extraction/retry/review/receiving, XLSX export, receipt live event, and REST catch-up`);
   } finally {
     clients.forEach(client => client.close());

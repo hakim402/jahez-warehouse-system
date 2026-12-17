@@ -1,7 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '../../../api/client';
 import { officeLanguage } from '../../../app/i18n';
 import type { WarehouseScope } from '../../../app/use-warehouse-scope';
@@ -10,8 +9,9 @@ import { LabeledField } from '../../../shared/ui/LabeledField';
 import { QueryState } from '../../../shared/ui/QueryState';
 import { partyName, useParties } from '../../catalog/catalog-api';
 import { useOrders } from '../../orders/order-api';
-import { createExport } from '../exports-api';
-import { reportDefinitions, reportFilters, reportKinds, type ExportJob, type ReportFilters, type ReportKind } from '../report-types';
+import { useApprovedReceiptOptions } from '../receipt-options';
+import { useEnqueueExport } from '../exports-api';
+import { reportDefinitions, reportFilters, builderReportKinds, type ReportFilters, type ReportKind } from '../report-types';
 import styles from '../pages/ReportsPage.module.css';
 
 export function ReportBuilder({ scope, initialKind, initialFilters }: {
@@ -20,7 +20,7 @@ export function ReportBuilder({ scope, initialKind, initialFilters }: {
   initialFilters: ReportFilters;
 }) {
   const { t, i18n } = useTranslation();
-  const cache = useQueryClient();
+  const writer = useEnqueueExport(scope);
   const [kind, setKind] = useState(initialKind);
   const [draft, setDraft] = useState(initialFilters);
   const [error, setError] = useState<string>();
@@ -31,6 +31,8 @@ export function ReportBuilder({ scope, initialKind, initialFilters }: {
   const filters = reportFilters(kind, draft);
   const parties = useParties();
   const orders = useOrders(scope, fields.includes('orderId'));
+  const receipts = useApprovedReceiptOptions(scope, fields.includes('receiptId'), initialFilters.receiptId);
+  const validReceipt = receipts.options.some(receipt => receipt.id === filters.receiptId);
   const invalidDate = Boolean(filters.from && filters.to && filters.from > filters.to);
   const validOrder = Boolean(orders.data?.some(order => order.id === filters.orderId));
   const language = officeLanguage(i18n.resolvedLanguage);
@@ -48,22 +50,20 @@ export function ReportBuilder({ scope, initialKind, initialFilters }: {
       setError('reportChooseOrder');
       return;
     }
+    if (fields.includes('receiptId') && !validReceipt) {
+      setError('reportChooseReceipt');
+      return;
+    }
     submitting.current = true;
     setBusy(true);
     setSubmitted(false);
     setError(undefined);
-    const key = scope.queryKey('exports');
     try {
-      const job = await createExport(scope.warehouseId, kind, filters);
-      cache.setQueryData<{ exports: ExportJob[] }>(key, previous => previous && ({
-        ...previous,
-        exports: [job, ...previous.exports.filter(item => item.id !== job.id)].slice(0, 100),
-      }));
+      await writer.mutateAsync({ kind, filters });
       setSubmitted(true);
     } catch (failure) {
       setError(failure instanceof ApiError && failure.status === 403 ? 'restricted' : 'reportSubmitError');
     } finally {
-      await cache.invalidateQueries({ queryKey: key });
       submitting.current = false;
       setBusy(false);
     }
@@ -76,13 +76,13 @@ export function ReportBuilder({ scope, initialKind, initialFilters }: {
         <div className="field">
           <span className={styles.label}>{t('reportType')}</span>
           <FilterSelect label={t('reportType')} value={kind} onChange={value => {
-            if (!reportKinds.includes(value as ReportKind)) return;
+            if (!builderReportKinds.some(kind => kind === value)) return;
             const next = value as ReportKind;
             setKind(next);
             setDraft(current => reportFilters(next, current));
             setError(undefined);
             setSubmitted(false);
-          }} options={reportKinds.map(value => ({ value, label: t(reportDefinitions[value].label) }))} />
+          }} options={builderReportKinds.map(value => ({ value, label: t(reportDefinitions[value].label) }))} />
         </div>
         {(['from', 'to'] as const).filter(field => fields.includes(field)).map(field =>
           <LabeledField key={field} label={t(field === 'from' ? 'fromDate' : 'toDate')}
@@ -113,13 +113,29 @@ export function ReportBuilder({ scope, initialKind, initialFilters }: {
             {orders.data?.map(order => <option key={order.id} value={order.id}>{order.orderNo}</option>)}
           </select>}
         </LabeledField>}
-        <button className="button button-primary" disabled={busy || invalidDate || Boolean((kind === 'purchase_order' || filters.orderId) && !validOrder)}>
+        {fields.includes('receiptId') && <LabeledField label={t('reportReceipt')}>
+          {props => <select {...props} required value={validReceipt ? draft.receiptId : ''}
+            onChange={event => change('receiptId', event.target.value)}>
+            <option value="">{t('reportChooseReceipt')}</option>
+            {receipts.options.map(receipt => <option key={receipt.id} value={receipt.id}>{receipt.label}</option>)}
+          </select>}
+        </LabeledField>}
+        <button className="button button-primary" disabled={busy || invalidDate || Boolean((kind === 'purchase_order' || filters.orderId) && !validOrder)
+          || fields.includes('receiptId') && !validReceipt}>
           <Plus size={16} aria-hidden="true" />{t(busy ? 'reportSubmitting' : 'reportGenerate')}
         </button>
       </fieldset>
       {fields.some(field => field === 'customerId' || field === 'supplierId') && parties.isError &&
         <QueryState query={parties}>{null}</QueryState>}
       {fields.includes('orderId') && <QueryState query={orders}>{null}</QueryState>}
+      {fields.includes('receiptId') && <>
+        {receipts.loading && <p role="status">{t('loadingRecords')}</p>}
+        {receipts.error && <button type="button" className="button" onClick={() => void receipts.retry()}>{t('retry')}</button>}
+        {receipts.next && <button type="button" className="button" disabled={receipts.loadingMore} onClick={() => void receipts.loadMore()}>
+          {t('reportOlderReceipts')}
+        </button>}
+        {!receipts.loading && !receipts.error && !receipts.next && receipts.options.length === 0 && <p>{t('reportNoApprovedReceipts')}</p>}
+      </>}
       <p className="muted-text">{t('reportScopeNote')}</p>
       {error && <p className="field-error" role="alert">{t(error)}</p>}
       {submitted && <p role="status">{t('reportSubmitted')}</p>}

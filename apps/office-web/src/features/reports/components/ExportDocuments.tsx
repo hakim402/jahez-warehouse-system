@@ -1,0 +1,108 @@
+import { useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Download, Eye, FileSpreadsheet, FileText, RefreshCw } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { ApiError } from '../../../api/client';
+import type { WarehouseScope } from '../../../app/use-warehouse-scope';
+import { OfficeDialog } from '../../../shared/ui/OfficeDialog';
+import { QueryState } from '../../../shared/ui/QueryState';
+import { useBlobUrl } from '../../files/use-blob-url';
+import { downloadExport, exportFileName, getExportFile, useEnqueueExport, useExportHistory } from '../exports-api';
+import type { ExportJob, ReportKind } from '../report-types';
+import styles from './ExportDocuments.module.css';
+
+export function useDownloadExport() {
+  const [downloading, setDownloading] = useState<string>();
+  const [error, setError] = useState(false);
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
+  async function download(job: ExportJob) {
+    if (active.current) return;
+    const abort = new AbortController();
+    active.current = abort;
+    setDownloading(job.id);
+    setError(false);
+    try { await downloadExport(job, abort.signal); }
+    catch { if (!abort.signal.aborted) setError(true); }
+    finally {
+      active.current = null;
+      if (!abort.signal.aborted) setDownloading(undefined);
+    }
+  }
+  return { downloading, error, download };
+}
+
+export function VoucherFileDialog({ scope, job, reference, close }: {
+  scope: WarehouseScope; job: ExportJob; reference: string; close: () => void;
+}) {
+  const { t } = useTranslation();
+  const title = t('approvalVoucher') + ' · ' + reference;
+  const query = useQuery({
+    queryKey: scope.queryKey('export-pdf-preview', job.id), gcTime: 0, staleTime: 0,
+    queryFn: ({ signal }) => getExportFile(job, signal),
+  });
+  const url = useBlobUrl(query.isError ? undefined : query.data);
+  return <OfficeDialog title={title} onClose={close} wide>
+    <div className="office-dialog-body"><QueryState query={query}>
+      {url && query.data?.type === 'application/pdf' && <iframe className={styles.pdf} src={url} title={title} />}
+    </QueryState></div>
+    <div className="office-dialog-actions">
+      {url && <a className="button button-primary" href={url} download={exportFileName(job)}>
+        <Download size={16} aria-hidden="true" />{t('documentDownloadPdf')}
+      </a>}
+    </div>
+  </OfficeDialog>;
+}
+
+export function ExportDocument({ scope, kind, recordId, title, reference, job, loading, unavailable, reload, compact }: {
+  scope: WarehouseScope; kind: Extract<ReportKind, 'approved_receipt' | 'purchase_order' | 'receipt_voucher'>;
+  recordId: string; title: string; reference?: string; job?: ExportJob; loading?: boolean;
+  unavailable?: boolean; reload?: () => void; compact?: boolean;
+}) {
+  const { t } = useTranslation();
+  const pdf = kind === 'receipt_voucher';
+  const writer = useEnqueueExport(scope);
+  const download = useDownloadExport();
+  const [preview, setPreview] = useState(false);
+  const status = unavailable ? undefined : job?.status;
+  const Icon = pdf ? FileText : FileSpreadsheet;
+  const enqueue = () => writer.mutate({
+    kind, filters: kind === 'purchase_order' ? { orderId: recordId } : { receiptId: recordId },
+  });
+  return <div className={compact ? styles.compact : styles.document}>
+    <div className={styles.heading}><div className={styles.identity}>
+      {!compact && <span className={styles.icon}><Icon size={18} aria-hidden="true" /></span>}
+      <div>{(!compact || status) && <strong>{title}</strong>}
+        {reference && <span className={'secondary-line ' + styles.reference}><bdi>{reference}</bdi></span>}
+      </div>
+    </div>{status && <span className={styles.badge} data-status={status} role="status">{t('exportStatus.' + status)}</span>}</div>
+    <div className={styles.actions}>
+      {status === 'completed' && job && <>
+        {pdf && <button type="button" className="button" onClick={() => setPreview(true)}><Eye size={16} aria-hidden="true" />{t('documentPreviewPdf')}</button>}
+        <button type="button" className="button" disabled={Boolean(download.downloading)} onClick={() => void download.download(job)}>
+          <Download size={16} aria-hidden="true" />{t(download.downloading ? 'reportDownloading' : pdf ? 'documentDownloadPdf' : 'documentDownloadExcel')}
+        </button>
+      </>}
+      {reload && <button type="button" className="button" onClick={reload}>{t('reportRefresh')}</button>}
+      {!unavailable && (status === 'failed' || !job && !loading) && <button type="button" className="button" onClick={enqueue} disabled={writer.isPending}>
+        <RefreshCw size={16} aria-hidden="true" />{t(writer.isPending ? 'reportSubmitting' : status === 'failed'
+          ? pdf ? 'documentRetryVoucher' : 'documentRetryExport' : pdf ? 'documentGenerateVoucher' : compact ? 'reportOrderExcel' : 'reportGenerate')}
+      </button>}
+      {loading && !job && <span className="secondary-line" role="status">{t('loadingRecords')}</span>}
+    </div>
+    {status === 'failed' && <p className="secondary-line">{t(pdf ? 'documentVoucherFailed' : 'reportJobFailed')}</p>}
+    {(writer.isError || download.error || unavailable) && <p className="field-error" role="alert">{t(unavailable
+      ? 'loadFailed' : download.error ? 'documentDownloadError' : 'reportSubmitError')}</p>}
+    {preview && pdf && job && status === 'completed' && <VoucherFileDialog scope={scope} job={job}
+      reference={reference ?? job.fileName ?? title} close={() => setPreview(false)} />}
+  </div>;
+}
+
+export function PurchaseOrderExcel({ scope, orderId }: { scope: WarehouseScope; orderId: string }) {
+  const { t } = useTranslation();
+  const jobs = useExportHistory(scope);
+  const job = jobs.isError ? undefined : jobs.data?.exports.find(item => item.kind === 'purchase_order' && item.filters.orderId === orderId);
+  const denied = jobs.error instanceof ApiError && [401, 403, 404].includes(jobs.error.status);
+  return <ExportDocument scope={scope} kind="purchase_order" recordId={orderId} title={t('reportOrderExcel')} job={job}
+    loading={jobs.isPending} unavailable={jobs.isError} reload={jobs.isError && !denied ? () => { void jobs.refetch(); } : undefined} compact />;
+}
