@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useWarehouseScope } from '../../../app/use-warehouse-scope';
 import { useSession } from '../../../app/session';
 import { FilterSelect } from '../../../shared/ui/FilterSelect';
+import { WarehouseGate } from '../../../shared/ui/WarehouseGate';
 import { QueryState } from '../../../shared/ui/QueryState';
 import { ReviewTable } from './ReviewTable';
 import { useDashboardReviews, useOwnerReviewWarehouses, useWarehouseReviews, type ReviewFilter, type WarehouseReview } from './review-api';
 import styles from './Reviews.module.css';
 
 const queueFilters = ['all', 'new', 'unread', 'returned', 'approved'] as const;
-const dashboardFilters = ['open', 'new', 'unread', 'returned', 'overdue', 'unassigned'] as const;
+const ownerFilters = ['open', 'new', 'unread', 'returned', 'overdue', 'unassigned'] as const;
 const moreStatuses = ['all', 'under_review', 'resolved', 'approved'] as const;
 
 function Filters({ value, values, onChange }: { value: ReviewFilter; values: readonly ReviewFilter[];
@@ -20,30 +22,33 @@ function Filters({ value, values, onChange }: { value: ReviewFilter; values: rea
   </div>;
 }
 
-export function WarehouseReviewQueue({ warehouseId }: { warehouseId: string }) {
+export default function ReviewQueuePage() {
+  const { t } = useTranslation();
   const { session } = useSession();
-  const [filter, setFilter] = useState<ReviewFilter>('all');
+  const scope = useWarehouseScope();
   return <>
-    <div className="table-toolbar"><Filters value={filter} values={queueFilters} onChange={setFilter} /></div>
-    {session?.user.role === 'owner' ? <ScopedOwnerQueue warehouseId={warehouseId} filter={filter} clear={() => setFilter('all')} />
-      : <TraderQueue warehouseId={warehouseId} filter={filter} clear={() => setFilter('all')} />}
+    <div className="workspace-heading"><h1>{t('reviewQueue')}</h1></div>
+    <section className="surface workspace-panel">
+      {session?.user.role === 'owner' ? <OwnerQueue /> : <WarehouseGate scope={scope}>
+        {scope.warehouseId && <TraderQueue key={scope.warehouseId} warehouseId={scope.warehouseId} />}
+      </WarehouseGate>}
+    </section>
   </>;
 }
 
-function ScopedOwnerQueue({ warehouseId, filter, clear }: { warehouseId: string; filter: ReviewFilter; clear: () => void }) {
-  const list = useDashboardReviews(warehouseId, filter);
-  return <ReviewTable key={warehouseId + filter} list={list} mode="queue" onClear={filter !== 'all' ? clear : undefined} />;
-}
-
-function TraderQueue({ warehouseId, filter, clear }: { warehouseId: string; filter: ReviewFilter; clear: () => void }) {
+function TraderQueue({ warehouseId }: { warehouseId: string }) {
+  const [filter, setFilter] = useState<ReviewFilter>('all');
   const list = useWarehouseReviews(warehouseId);
   const includes = (row: WarehouseReview) => filter === 'all' || filter === row.status ||
     filter === 'unread' && !row.viewedAt && row.status !== 'approved';
-  return <ReviewTable key={warehouseId + filter} list={list} mode="queue" include={includes}
-    onClear={filter !== 'all' ? clear : undefined} />;
+  return <>
+    <div className="table-toolbar"><Filters value={filter} values={queueFilters} onChange={setFilter} /></div>
+    <ReviewTable key={filter} list={list} mode="queue" include={includes}
+      onClear={filter !== 'all' ? () => setFilter('all') : undefined} />
+  </>;
 }
 
-export function DashboardReviewQueue() {
+function OwnerQueue() {
   const { t } = useTranslation();
   const { assigned, warehouses, options } = useOwnerReviewWarehouses();
   const [warehouse, setWarehouse] = useState('');
@@ -51,23 +56,23 @@ export function DashboardReviewQueue() {
   const effectiveWarehouse = options.some(item => item.id === warehouse) ? warehouse : '';
   const list = useDashboardReviews(effectiveWarehouse, filter);
 
-  return <section className="surface workspace-panel">
+  return <>
     <div className={styles.scope}>
-      <h2>{t('reviewOwnerTab')}</h2>
+      <span>{t('reviewWarehouse')}</span>
       <QueryState query={assigned}><QueryState query={warehouses}>
         <FilterSelect label={t('reviewWarehouse')} value={effectiveWarehouse} onChange={setWarehouse}
           options={[{ value: '', label: t('reviewAllWarehouses') }, ...options.map(item => ({ value: item.id, label: item.name }))]} />
       </QueryState></QueryState>
     </div>
     <div className={'table-toolbar ' + styles.filters}>
-      <Filters value={filter} values={dashboardFilters} onChange={setFilter} />
+      <Filters value={filter} values={ownerFilters} onChange={setFilter} />
       <FilterSelect label={t('reviewMoreStatuses')} value={moreStatuses.find(item => item === filter) ?? ''}
         onChange={value => setFilter(moreStatuses.find(item => item === value) ?? 'open')}
         options={[{ value: '', label: t('reviewMoreStatuses') }, ...moreStatuses.map(item => ({ value: item, label: t('reviewFilter_' + item) }))]} />
     </div>
     <ReviewTable key={effectiveWarehouse + filter} list={list} mode="owner"
       onClear={filter !== 'open' || Boolean(effectiveWarehouse) ? () => { setFilter('open'); setWarehouse(''); } : undefined} />
-  </section>;
+  </>;
 }
 
 export function HeldReceipts({ warehouseId }: { warehouseId: string }) {

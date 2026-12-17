@@ -65,6 +65,7 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool) {
   });
   const assets = resolve(process.env.OFFICE_BROWSER_DIST ?? join(__dirname, '../dist'));
   let dashboardCursors = 0;
+  let ownerReviewRequests = 0;
   let delayDashboard = false;
   let unauthorizedDashboard = false;
   async function pageFor(account, language = 'en', narrow = false) {
@@ -85,6 +86,7 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool) {
         const dashboard = url.pathname.endsWith('/receipt-reviews/dashboard');
         if (dashboard && url.searchParams.has('after')) dashboardCursors += 1;
         if (dashboard && account === trader) unauthorizedDashboard = true;
+        if (dashboard && account === owner) ownerReviewRequests += 1;
         if (dashboard && delayDashboard) await delay(650);
         const response = await fetch(origin + url.pathname + url.search, {
           method: request.method(), body: request.hasPostData() ? await request.fetchPostData() : undefined,
@@ -123,11 +125,32 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool) {
   };
   const contents = (page, selector = 'main') => page.$eval(selector, element => element.textContent);
 
-  let stage = 'owner dashboard and loading';
+  const reviewRoute = '/receiving/reviews';
+  const reviewLink = 'nav a[href="/receiving/reviews"]';
+  const receivingLink = 'nav a[href="/receiving"]';
+  const assertActiveReviewLink = async page => {
+    await page.waitForSelector(reviewLink + '[aria-current="page"]');
+    assert.equal(new URL(page.url()).pathname, reviewRoute);
+    assert.equal(await page.$eval(receivingLink, node => node.getAttribute('aria-current')), null);
+  };
+  const quantities = (page, receiptNo) => page.$$eval('tbody tr', (rows, ref) => {
+    const row = rows.find(item => item.textContent.includes(ref));
+    if (!row) return;
+    const headings = [...row.closest('table').querySelectorAll('th')].map(item => item.textContent.trim());
+    return ['Held cartons', 'Released cartons'].map(heading => row.cells[headings.indexOf(heading)].textContent.trim());
+  }, receiptNo);
+
+  let stage = 'owner overview, sidebar and review loading';
   const page = await pageFor(owner);
   try {
-    delayDashboard = true;
     await path(page, '/?tab=reviews');
+    await present(page, 'Cartons in stock');
+    assert.equal(ownerReviewRequests, 0);
+    assert.doesNotMatch(await contents(page), /Review queue|Receiving reviews/);
+    assert.equal(await page.$eval(reviewLink, el => el.textContent.trim()), 'Review queue');
+    delayDashboard = true;
+    await page.click(reviewLink);
+    await assertActiveReviewLink(page);
     await page.waitForSelector('.record-skeleton', { timeout: 8_000 });
     delayDashboard = false;
     await present(page, lost.receipt.receiptNo);
@@ -139,7 +162,7 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool) {
     assert.equal(secondaryLink, '/receipts/' + lost.receipt.id + '?warehouseId=' + second);
     await path(page, secondaryLink);
     await present(page, lost.receipt.receiptNo, 'h1');
-    await path(page, '/?tab=reviews');
+    await path(page, reviewRoute);
 
     stage = 'owner unread filter';
     await api(held.path + '/view', { token: owner.accessToken, json: { expectedRevision: 1, clientOperationId: randomUUID() } });
@@ -202,17 +225,16 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool) {
     await path(traderPage, '/?tab=reviews');
     await present(traderPage, 'Cartons in stock');
     assert.equal(unauthorizedDashboard, false);
-    await path(traderPage, '/receiving?tab=reviews');
+    await path(traderPage, '/receiving');
+    await present(traderPage, 'Expected deliveries');
+    assert.doesNotMatch(await contents(traderPage), /Review queue/);
+    await traderPage.click(reviewLink);
+    await assertActiveReviewLink(traderPage);
     await present(traderPage, held.receipt.receiptNo);
+    assert.equal(unauthorizedDashboard, false);
     await present(traderPage, released.receipt.receiptNo);
     assert.doesNotMatch(await contents(traderPage), /Ningbo Warehouse|Reassign/);
     await capture(traderPage, 'review-queue');
-    async function quantities(page, receiptNo) {
-      return page.$$eval('tbody tr', (rows, ref) => {
-        const row = rows.find(item => item.textContent.includes(ref));
-        return row && [...row.querySelectorAll('td')].slice(-2).map(cell => cell.textContent.trim());
-      }, receiptNo);
-    }
     assert.deepEqual(await quantities(traderPage, held.receipt.receiptNo), ['16', '0']);
     assert.deepEqual(await quantities(traderPage, released.receipt.receiptNo), ['0', '24']);
     await click(traderPage, 'Returned');
@@ -231,26 +253,28 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool) {
     ]) {
       const localized = await pageFor(trader, language, true);
       await path(localized, '/receiving?tab=reviews');
-      await present(localized, heading);
+      await present(localized, heading, 'h1');
       await present(localized, held.receipt.receiptNo);
+      assert.equal(new URL(localized.url()).pathname, reviewRoute);
       const layout = await localized.evaluate(() => [document.documentElement.dir,
         document.documentElement.scrollWidth <= window.innerWidth]);
       assert.deepEqual(layout, [direction, true]);
     }
-    await path(page, '/?tab=reviews');
-    await present(page, 'Receiving reviews');
-    stage = 'empty owner filter';
+    await path(page, reviewRoute);
+    await present(page, 'Review queue', 'h1');
+    stage = 'owner released quantity and empty filter';
     await click(page, 'More statuses', 'button');
     await click(page, 'Approved', '[role=option]');
     await present(page, released.receipt.receiptNo, 'tbody');
     assert.equal((await page.$$('tbody tr')).length, 1);
+    assert.deepEqual(await quantities(page, released.receipt.receiptNo), ['0', '24']);
     await page.waitForSelector('[aria-label="Warehouse"]');
 
     await page.click('[aria-label="Warehouse"]');
     await click(page, 'Ningbo Warehouse', '[role=option]');
     await present(page, 'No matching records.', '.record-state');
     assert.equal((await page.$$('tbody tr')).length, 0);
-    console.log('PASS review-queue browser: owner and trader scope, quantities, unavailable assignee, stale recovery, cursor pagination, loading and empty states, Arabic RTL and Simplified Chinese.');
+    console.log('PASS review-queue browser: overview, sidebar, shared route, owner and trader scope, quantities, unavailable assignee, stale recovery, cursor pagination, loading and empty states, Arabic RTL and Simplified Chinese.');
   } catch (error) {
     if (process.env.OFFICE_BROWSER_ARTIFACTS) await capture(page, 'browser-failure');
     throw new Error(stage + ': ' + error.message, { cause: error });

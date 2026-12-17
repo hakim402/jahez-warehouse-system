@@ -35,17 +35,8 @@
   inline-size: auto;
   min-inline-size: min(100%, 220px);
 }
-.scope h2 {
-  font-size: 20px;
-  margin: 0;
-}
-.dashboardTabs {
-  margin-block-end: var(--space-5);
-  width: fit-content;
-  max-inline-size: 100%;
-}
-.dashboardTabs :global(.list-tabs) {
-  border-block-end: 0;
+.scope > span {
+  font-weight: 650;
 }
 .status, .quantity {
   display: inline-block;

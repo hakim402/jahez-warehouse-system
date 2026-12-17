@@ -1,6 +1,7 @@
 import {
   Boxes,
   ClipboardList,
+  ClipboardCheck,
   FileUp,
   LayoutDashboard,
   Package,
@@ -16,12 +17,13 @@ import { NavLink } from "react-router";
 import icon from "../assets/jahez-icon.png";
 import styles from "./OfficeShell.module.css";
 
-type NavigationItem = { label: string; icon: LucideIcon; to?: string };
+type NavigationItem = { label: string; icon: LucideIcon; to: string; child?: NavigationItem };
 const navigationGroups: NavigationItem[][] = [
   [
     { label: "dashboard", icon: LayoutDashboard, to: "/" },
     { label: "purchaseOrders", icon: ClipboardList, to: "/orders" },
-    { label: "receiving", icon: PackageCheck, to: "/receiving" },
+    { label: "receiving", icon: PackageCheck, to: "/receiving",
+      child: { label: "reviewQueue", icon: ClipboardCheck, to: "/receiving/reviews" } },
     { label: "inventory", icon: Boxes, to: "/inventory" },
     { label: "dispatch", icon: Truck, to: "/dispatch" },
   ],
@@ -46,29 +48,23 @@ export function OfficeNavigation({ onNavigate }: { onNavigate?: () => void }) {
       <nav className={styles.navigation} aria-label={t("navigation")}>
         {navigationGroups.map((group) => (
           <div className={styles.navGroup} key={group[0].label}>
-            {group.map(({ label, icon: Icon, to }) =>
-              to ? (
+            {group.map(({ label, icon: Icon, to, child }) => (
+              <div className={child ? styles.navBranch : undefined} key={label}>
                 <NavLink
-                  key={label}
                   to={to}
-                  end={to === "/"}
+                  end={to === "/" || Boolean(child)}
                   className={styles.navItem}
                   onClick={onNavigate}
                 >
                   <Icon size={17} aria-hidden="true" />
                   {t(label)}
                 </NavLink>
-              ) : (
-                <span
-                  key={label}
-                  className={styles.navItem}
-                  aria-disabled="true"
-                >
-                  <Icon size={17} aria-hidden="true" />
-                  {t(label)}
-                </span>
-              ),
-            )}
+                {child && <NavLink to={child.to} className={styles.navItem + " " + styles.navChild} onClick={onNavigate}>
+                  <child.icon size={15} aria-hidden="true" />
+                  {t(child.label)}
+                </NavLink>}
+              </div>
+            ))}
           </div>
         ))}
         <NavLink to="/settings" onClick={onNavigate}

@@ -32,7 +32,7 @@ export function ReviewTable<T extends WarehouseReview | DashboardReview>({ list,
   const current = Math.min(page, Math.max(0, Math.ceil(records.length / rowsPerPage) - 1));
   const start = current * rowsPerPage;
   const visible = records.slice(start, start + rowsPerPage);
-  const query = useReviewRows(visible, mode !== 'owner');
+  const query = useReviewRows(visible, mode !== 'held');
   const dashboardRows = new Map<string, DashboardReview>();
   for (const row of visible) {
     if (isDashboardReview(row)) dashboardRows.set(row.id, row);
@@ -40,7 +40,7 @@ export function ReviewTable<T extends WarehouseReview | DashboardReview>({ list,
   const tableRows = query.data?.map(row => ({ ...row, dashboard: dashboardRows.get(row.id) ?? null })) ?? [];
   const inaccessible = [list.error, query.error].some(error => error instanceof ApiError && [401, 403, 404].includes(error.status));
   const activeUserId = session?.user.id;
-  const label = t(mode === 'held' ? 'reviewHeldReceipts' : mode === 'owner' ? 'reviewOwnerTab' : 'reviewQueue');
+  const label = t(mode === 'held' ? 'reviewHeldReceipts' : 'reviewQueue');
 
   const references: RecordColumn<ReviewRow> = { id: 'reference', header: t('reviewReferences'), cell: ({ row }) => {
     const { detail, receiptNo, orderNo } = row.original;
@@ -96,7 +96,7 @@ export function ReviewTable<T extends WarehouseReview | DashboardReview>({ list,
     status, quantity('held'),
   ] : mode === 'owner' ? [references,
     { id: 'warehouse', header: t('reviewWarehouse'), cell: ({ row }) => <bdi>{row.original.dashboard?.warehouseName}</bdi> },
-    status, assignee, nextActor, activity,
+    status, assignee, nextActor, activity, quantity('held'), quantity('released'),
     { id: 'actions', header: t('actions'), cell: ({ row }) => {
       const { dashboard, detail } = row.original;
       return dashboard && detail.status !== 'approved' && <button type="button" className="button"

@@ -1,5 +1,5 @@
 import { ExportLink } from '../../reports/components/ExportLink';
-import { useSearchParams } from 'react-router';
+import { Navigate, useSearchParams } from 'react-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ClearFilters, ListTabs, SearchField } from '../../../shared/ui/ListControls';
@@ -8,7 +8,6 @@ import { useFindings } from '../receiving-api';
 import { useWarehouseData } from '../../stock/warehouse-api';
 import { WarehouseGate } from '../../../shared/ui/WarehouseGate';
 import { QueryState } from '../../../shared/ui/QueryState';
-import { WarehouseReviewQueue } from '../reviews/ReviewQueues';
 import { QueueTable, FindingsTable } from '../components/ReceivingTables';
 
 export default function ReceivingPage() {
@@ -16,7 +15,7 @@ export default function ReceivingPage() {
   const data = useWarehouseData(['queue', 'findings']);
   const [params, setParams] = useSearchParams();
   const requestedTab = params.get('tab');
-  const tab = requestedTab === 'findings' || requestedTab === 'reviews' ? requestedTab : 'queue';
+  const tab = requestedTab === 'findings' ? 'findings' : 'queue';
   const setTab = (value: string) => setParams(value === 'queue' ? {} : { tab: value });
   const [queueSearch, setQueueSearch] = useState('');
   const [findingSearch, setFindingSearch] = useState('');
@@ -38,14 +37,15 @@ export default function ReceivingPage() {
     [order.orderNo, order.supplier.name, order.customer.name, order.customer.shippingMark].some((value) => value?.toLocaleLowerCase().includes(queueNeedle)));
   const findingRows = findings.filter((finding) => !needle || [finding.type, t(finding.type), finding.receiptId, finding.id, finding.note]
     .some((value) => value?.toLocaleLowerCase().includes(needle)));
+  if (requestedTab === 'reviews') return <Navigate to="/receiving/reviews" replace />;
+
   return <><div className="workspace-heading"><h1>{t('receiving')}</h1>{data.scope.warehouseId && <ExportLink kind="goods_received" />}</div>
     <section className="surface workspace-panel"><WarehouseGate scope={data.scope}>
       <ListTabs label={t('receiving')} selected={tab} onChange={setTab} items={[
         { id: 'queue', name: t('expectedDeliveries'), count: data.queue.data?.length },
-        { id: 'reviews', name: t('reviewQueue') },
         { id: 'findings', name: t('discrepancies'), count: data.findings.data?.length },
       ]} />
-      {tab === 'reviews' ? (data.scope.warehouseId && <WarehouseReviewQueue key={data.scope.warehouseId} warehouseId={data.scope.warehouseId} />) : tab === 'queue' ? <><div className="table-toolbar">
+      {tab === 'queue' ? <><div className="table-toolbar">
         <SearchField label={t('searchOrders')} value={queueSearch} onChange={setQueueSearch} />
         <div className="workspace-actions"><FilterSelect label={t('status')} value={queueStatus} onChange={setQueueStatus}
           options={[{ value: '', label: t('allOrders') }, { value: 'ready', label: t('ready') },

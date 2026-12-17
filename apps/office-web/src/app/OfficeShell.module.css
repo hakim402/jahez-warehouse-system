@@ -92,8 +92,15 @@
   font-weight: 700;
 }
 
-.navItem[aria-disabled="true"] {
-  color: var(--jahez-muted);
+.navBranch {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.navChild {
+  margin-inline-start: var(--space-5);
+  min-block-size: 38px;
+  font-size: 13px;
 }
 .settings {
   margin-block-start: auto;

@@ -19,6 +19,9 @@ const SettingsPage = lazy(() => import('../features/settings/pages/SettingsPage'
 const ReceivingPage = lazy(
   () => import("../features/receiving/pages/ReceivingPage"),
 );
+const ReviewQueuePage = lazy(
+  () => import("../features/receiving/reviews/ReviewQueues"),
+);
 const ReceiptDetailPage = lazy(
   () => import("../features/receiving/pages/receipt-detail/ReceiptDetailPage"),
 );
@@ -83,6 +86,7 @@ export function App() {
                   element={<OrderEditorPage />}
                 />
                 <Route path="receiving" element={<ReceivingPage />} />
+                <Route path="receiving/reviews" element={<ReviewQueuePage />} />
                 <Route path="receipts/:receiptId" element={<ReceiptDetailPage />} />
                 <Route path="inventory" element={<InventoryPage />} />
                 <Route path="dispatch" element={<DispatchHistoryPage />} />

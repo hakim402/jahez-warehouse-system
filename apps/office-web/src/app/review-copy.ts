@@ -1,7 +1,5 @@
 const terms = {
   reviewQueue: ['Review queue', 'قائمة المراجعة', '待审核收货'],
-  reviewOverview: ['Overview', 'نظرة عامة', '概览'],
-  reviewOwnerTab: ['Receiving reviews', 'مراجعات الاستلام', '收货审核'],
   reviewReferences: ['Receipt / order', 'إيصال الاستلام / الطلب', '收货单 / 采购单'],
   reviewStatus: ['Review status', 'حالة المراجعة', '审核状态'],
   reviewAssignee: ['Assignee', 'المكلّف بالمراجعة', '负责人'],
