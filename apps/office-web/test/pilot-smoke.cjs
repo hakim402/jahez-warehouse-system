@@ -1,6 +1,6 @@
 // Local integration smoke. Each run owns a fresh database, role, and private storage directory.
 const assert = require('node:assert/strict');
-const { randomBytes, randomUUID } = require('node:crypto');
+const { createHmac, randomBytes, randomUUID } = require('node:crypto');
 const { copyFile, mkdir, mkdtemp, readdir, readFile, rm } = require('node:fs/promises');
 const { createRequire } = require('node:module');
 const { tmpdir } = require('node:os');
@@ -19,6 +19,7 @@ const { checkReceivingDiscrepancies } = require('../../server/test/receiving-dis
 const { approvalDetails } = require('../../server/test/receipt-approval-fixture.cjs');
 const { checkApprovalAccountability } = require('../../server/test/receipt-approval-accountability.cjs');
 const { checkStaffNotifications } = require('../../server/test/staff-notification-workflow.cjs');
+const { checkWhatsApp } = require('../../server/test/whatsapp-workflow.cjs');
 const { checkReceiptDocuments } = require('../../server/test/receipt-documents.cjs');
 const { checkReview } = require('../../server/test/receipt-review-workflow.cjs');
 const { hashPassword } = server('./dist/modules/auth/password');
@@ -330,6 +331,7 @@ async function runWorkflows(origin, fixture, clients, hooks) {
     ...fixture, owner, trader, worker, other, reviewOwnerId: (await auth('0001')).user.id,
   }, hooks.staff);
   await checkReceiptDocuments(api, { ...fixture, owner, trader, worker, other, otherTrader }, Workbook, hooks.documents);
+  await checkWhatsApp(api, { ...fixture, owner, trader, worker, other, otherTrader }, hooks.whatsapp);
   const receivedSheet = await workbook('goods_received', { from: '2026-12-04', to: '2026-12-04' });
   const receiptRow = receivedSheet.getRows(2, receivedSheet.rowCount - 1)
     .find(row => row.getCell(1).value === evidence.receiptNo);
@@ -338,7 +340,7 @@ async function runWorkflows(origin, fixture, clients, hooks) {
 
 }
 
-async function seedHistoricalReceipt(pool, fixture, withReview) {
+async function seedHistoricalReceipt(pool, fixture, withReview, withApproval) {
   const tenant = (await pool.query('SELECT tenant_id FROM warehouses WHERE id = $1', [fixture.unassigned])).rows[0].tenant_id;
   const owner = (await pool.query("SELECT id FROM users WHERE tenant_id = $1 AND phone = '0006'", [tenant])).rows[0].id;
   const orderId = randomUUID(), orderLineId = randomUUID(), receiptId = randomUUID(), receiptLineId = randomUUID();
@@ -356,9 +358,19 @@ async function seedHistoricalReceipt(pool, fixture, withReview) {
     VALUES ($1, $2, $3, $4, 'receipt.confirm', $5, 'historical-ack', $6)`,
     [tenant, randomUUID(), owner, fixture.unassigned, receiptId, JSON.stringify({ id: receiptId, status: 'confirmed' })]);
   if (withReview) {
-    await pool.query(`INSERT INTO receipt_reviews
+    const { rows: [review] } = await pool.query(`INSERT INTO receipt_reviews
       (tenant_id, warehouse_id, receipt_id, order_id, worker_id, arrived_at, submitted_at, expected_lines)
-      VALUES ($1, $2, $3, $4, $5, now(), now(), '[]')`, [tenant, fixture.unassigned, receiptId, orderId, owner]);
+      VALUES ($1, $2, $3, $4, $5, now(), now(), '[]') RETURNING id`, [tenant, fixture.unassigned, receiptId, orderId, owner]);
+    if (withApproval) {
+      await pool.query(`INSERT INTO receipt_review_revisions (review_id,revision,actor_id,actual_lines)
+        VALUES ($1,1,$2,'[]')`, [review.id, owner]);
+      await pool.query("UPDATE receipt_reviews SET status='approved',approved_at=now(),approved_by=$2 WHERE id=$1", [review.id, owner]);
+      await pool.query("UPDATE receipts SET released_at=(SELECT approved_at FROM receipt_reviews WHERE id=$2),released_actual_revision=1 WHERE id=$1",
+        [receiptId, review.id]);
+      await pool.query(`INSERT INTO receipt_approvals (receipt_id,review_id,actual_revision,approver_id,approved_at,snapshot)
+        SELECT receipt_id,id,1,approved_by,approved_at,'{"whatsAppNumber":"+12025550199","receiptNo":"LEGACY-RCPT"}'
+        FROM receipt_reviews WHERE id=$1`, [review.id]);
+    }
   }
 }
 
@@ -377,6 +389,7 @@ async function main() {
     '--upgrade-release': '0014_receipt_reviews',
     '--upgrade-evidence': '0015_held_receipt_stock_release',
     '--upgrade-approval': '0016_receiving_discrepancies_supplier_evidence',
+    '--upgrade-whatsapp': '0019_customer_receipt_documents',
     '--upgrade-documents': '0018_staff_notifications',
     '--upgrade-staff': '0017_receipt_approval_accountability',
   }[process.argv[3]];
@@ -401,6 +414,7 @@ async function main() {
 
     const staffMigration = '0018_staff_notifications';
     const documentMigration = '0019_customer_receipt_documents';
+    const whatsappMigration = '0020_receipt_whatsapp_delivery';
     if (upgrade) {
       const staged = join(storage, 'previous');
       const migrations = join(staged, 'db/migrations');
@@ -417,7 +431,7 @@ async function main() {
       const applied = await require(join(platform, 'migrator.js')).runMigrations(pool, role);
       assert.equal(applied.at(-1), previousVersion);
     } else {
-      assert.ok((await runMigrations(pool, role)).includes(documentMigration));
+      assert.ok((await runMigrations(pool, role)).includes(whatsappMigration));
     }
     await pool.query(`GRANT USAGE ON SCHEMA public TO "${role}";
       GRANT SELECT ON ALL TABLES IN SCHEMA public TO "${role}";
@@ -430,17 +444,21 @@ async function main() {
       GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO "${role}"`);
     const fixture = await seed(pool);
     if (upgrade) {
-      await seedHistoricalReceipt(pool, fixture, !previousVersion.startsWith('0013'));
+      await seedHistoricalReceipt(pool, fixture, !previousVersion.startsWith('0013'), previousVersion === documentMigration);
       const before = await historicalRecords(pool);
       const applied = await runMigrations(pool, role);
       const expected = [
         '0014_receipt_reviews', '0015_held_receipt_stock_release',
-        '0016_receiving_discrepancies_supplier_evidence', '0017_receipt_approval_accountability', staffMigration, documentMigration,
+        '0016_receiving_discrepancies_supplier_evidence', '0017_receipt_approval_accountability', staffMigration, documentMigration, whatsappMigration,
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);
     }
     assert.deepEqual(await runMigrations(pool, role), []);
+    assert.equal((await pool.query('SELECT count(*) FROM receipt_whatsapp_deliveries')).rows[0].count, '0');
+    if (previousVersion === documentMigration) {
+      assert.equal((await pool.query('SELECT count(*) FROM receipt_approvals')).rows[0].count, '1');
+    }
     assert.equal((await pool.query('SELECT count(*) FROM warehouses WHERE receipt_review_enabled')).rows[0].count, '0');
 
     dbUrl.username = role; dbUrl.password = secret;
@@ -450,6 +468,11 @@ async function main() {
       DEPLOYMENT_PROFILE: profile, INVOICE_AI_PROVIDER: 'sample',
       STORAGE_DRIVER: 'local', STORAGE_LOCAL_DIR: storage,
     });
+    const waSecret = 'synthetic-whatsapp-signing-key';
+    Object.assign(process.env, { WHATSAPP_ENABLED: 'false', WHATSAPP_APP_SECRET: waSecret,
+      WHATSAPP_VERIFY_TOKEN: 'synthetic-verify', WHATSAPP_PHONE_NUMBER_ID: '123456', WHATSAPP_BUSINESS_ACCOUNT_ID: '123999' });
+    const { WhatsAppProvider } = server('./dist/modules/customer-whatsapp/whatsapp-provider');
+    const { WhatsAppDeliveryService } = server('./dist/modules/customer-whatsapp/whatsapp-delivery.service');
     const { StorageService } = server('./dist/platform/storage.service');
     const { AppModule } = server('./dist/app.module');
     const { StaffPushProviders } = server('./dist/modules/staff-notifications/staff-push.providers');
@@ -457,7 +480,7 @@ async function main() {
     const { RealtimeService } = server('./dist/modules/realtime/realtime.service');
     const { JobsService } = server('./dist/modules/jobs/jobs.service');
     const { ExtractionService } = server('./dist/modules/invoice-ingestion/extraction.service');
-    api = await NestFactory.create(AppModule, { logger: ["error"], abortOnError: false });
+    api = await NestFactory.create(AppModule, { logger: ["error"], abortOnError: false, rawBody: true });
     api.setGlobalPrefix('api/v1');
     api.get(RealtimeService).attach(api.getHttpServer());
     await api.listen(0, '127.0.0.1');
@@ -534,10 +557,69 @@ async function main() {
       if (failDeliveryExtraction && args[3] === 'delivery_note') throw new Error('Synthetic extractor outage');
       return originalExtract(...args);
     };
+    const waFiles = new Map(), waResponses = new Map(), waBeforeUpload = new Map(), waMessages = [];
+    const waWorker = worker.get(WhatsAppProvider);
+    const waApi = api.get(WhatsAppDeliveryService);
+    const recordWhatsAppApproval = waApi.recordApproval.bind(waApi);
+    let failWhatsAppFor;
+    waApi.recordApproval = async (...args) => {
+      await recordWhatsAppApproval(...args);
+      if (args[3] === failWhatsAppFor) {
+        failWhatsAppFor = undefined;
+        throw new Error('Synthetic failure after writing the WhatsApp approval intent');
+      }
+    };
+    const webhooks = (await api.getUrl()) + '/api/v1/webhooks/whatsapp';
+    waWorker.upload = async (bytes, name) => {
+      waFiles.set(name, bytes);
+      const before = waBeforeUpload.get(name);
+      waBeforeUpload.delete(name);
+      if (before) await before();
+      return { mediaId: '456789' };
+    };
+    waWorker.send = async payload => {
+      waMessages.push(payload);
+      return waResponses.get(payload.reference)?.shift() ?? { status: 'accepted', messageId: 'wamid.' + payload.attemptId };
+    };
     await worker.get(JobsService).startConsuming();
     await runWorkflows(await api.getUrl(), fixture, clients, {
 
       enableReceiptReview: () => pool.query('UPDATE warehouses SET receipt_review_enabled = true WHERE id = $1', [fixture.warehouse]),
+      whatsapp: {
+        files: waFiles,
+        responses: waResponses,
+        enable: () => {
+          const sender = () => ({ provider: 'meta', senderId: '123456' });
+          api.get(WhatsAppProvider).sender = waWorker.sender = sender;
+        },
+        beforeUpload: (reference, callback) => waBeforeUpload.set('goods-receipt-' + reference + '.pdf', callback),
+        sends: reference => waMessages.filter(value => value.reference === reference),
+        failApprovalIntent: id => { failWhatsAppFor = id; },
+        failVoucher: id => { failVoucherFor = id; },
+        sweep: () => worker.get(WhatsAppDeliveryService).sweep(),
+        process: id => worker.get(WhatsAppDeliveryService).process(id),
+        dueNow: id => pool.query('UPDATE receipt_whatsapp_deliveries SET due_at=now() WHERE receipt_id=$1', [id]),
+        counts: async id => (await pool.query(`SELECT
+          (SELECT count(*)::int FROM receipt_whatsapp_deliveries WHERE receipt_id=$1) AS intents,
+          (SELECT count(*)::int FROM receipt_approvals WHERE receipt_id=$1) AS approvals,
+          (SELECT count(*)::int FROM stock_movements WHERE ref_id=$1 AND kind='receipt') AS posts`, [id])).rows[0],
+        callbacks: async id => (await pool.query('SELECT count(*)::int AS count FROM receipt_whatsapp_callbacks WHERE attempt_id=$1', [id])).rows[0].count,
+        challenge: async () => {
+          const path = webhooks + '?hub.mode=subscribe&hub.challenge=1234&hub.verify_token=';
+          assert.equal((await fetch(path + 'invalid')).status, 403);
+          assert.equal(await (await fetch(path + 'synthetic-verify')).text(), '1234');
+        },
+        callback: async (status, options = {}) => {
+          const body = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ id: '123999',
+            changes: [{ field: 'messages', value: { metadata: { phone_number_id: options.wrongSender ? '123777' : '123456' },
+              statuses: [status],
+            } }] }] });
+          const hmac = createHmac('sha256', options.invalid ? 'invalid' : waSecret).update(body).digest('hex');
+          const response = await fetch(webhooks, { method: 'POST', headers: { 'Content-Type': 'application/json',
+            'x-hub-signature-256': 'sha256=' + hmac }, body });
+          assert.equal(response.status, options.invalid ? 403 : 200);
+        },
+      },
       documents: {
         profile,
         failNextVoucherWrite: receiptId => { failVoucherFor = receiptId; },
@@ -667,7 +749,7 @@ async function main() {
       pauseNextDeliveryEnqueue: () => { pauseDeliveryEnqueue = true; },
       setDeliveryExtractionFailure: value => { failDeliveryExtraction = value; },
     });
-    console.log(`PASS ${profile} (${upgrade ? 'upgrade' : 'fresh'}): customer vouchers and receipt workbooks, staff inbox and simulated push, approval snapshots and accountability, receipt discrepancies, supplier evidence, held receiving and release, receipt reviews, private files, role and warehouse boundaries, purchase and expense imports, delivery-note extraction/retry/review/receiving, XLSX export, receipt live event, and REST catch-up`);
+    console.log(`PASS ${profile} (${upgrade ? 'upgrade' : 'fresh'}): simulated WhatsApp, customer vouchers and receipt workbooks, staff inbox and simulated push, approval snapshots and accountability, receipt discrepancies, supplier evidence, held receiving and release, receipt reviews, private files, role and warehouse boundaries, purchase and expense imports, delivery-note extraction/retry/review/receiving, XLSX export, receipt live event, and REST catch-up`);
   } finally {
     clients.forEach(client => client.close());
     try {

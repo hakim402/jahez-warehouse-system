@@ -4,7 +4,7 @@ import { RealtimeService } from './modules/realtime/realtime.service';
 import { SERVER_CONFIG, ServerConfig } from './platform/server-config';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   const config = app.get<ServerConfig>(SERVER_CONFIG);
   app.setGlobalPrefix('api/v1');
   app.enableShutdownHooks();
