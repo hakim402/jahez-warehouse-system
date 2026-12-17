@@ -1,7 +1,12 @@
 import { Boxes, ChevronRight, Clock3, PackageCheck, Plus, SlidersHorizontal, TriangleAlert, Truck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { lazy, Suspense } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
+import { useSession } from '../../../../app/session';
+import { useWarehouseScope } from '../../../../app/use-warehouse-scope';
+import { ListTabs } from '../../../../shared/ui/ListControls';
+import { DashboardReviewQueue } from '../../../receiving/reviews/ReviewQueues';
+import reviewStyles from '../../../receiving/reviews/Reviews.module.css';
 import { RecordState } from '../../../../shared/ui/RecordState';
 import { useRecordFormat } from '../../../../shared/format-record';
 import { OrderStatusBadge } from '../../../orders/components/OrderStatusBadge';
@@ -15,6 +20,24 @@ import styles from './DashboardPage.module.css';
 const DashboardCharts = lazy(() => import('./DashboardCharts').then((module) => ({ default: module.DashboardCharts })));
 
 export function DashboardPage() {
+  const { t } = useTranslation();
+  const { session } = useSession();
+  const { warehouseId } = useWarehouseScope();
+  const [params, setParams] = useSearchParams();
+  const owner = session?.user.role === 'owner';
+  const tab = owner && params.get('tab') === 'reviews' ? 'reviews' : 'overview';
+  return <>
+    <div className="workspace-heading"><h1>{t('dashboard')}</h1>{warehouseId &&
+      <Link className="button button-primary" to="/orders/new"><Plus size={16} aria-hidden="true" />{t('newPurchaseOrder')}</Link>}</div>
+    {owner && <div className={'surface ' + reviewStyles.dashboardTabs}>
+      <ListTabs label={t('dashboard')} selected={tab} onChange={value => setParams(value === 'reviews' ? { tab: value } : {})}
+        items={[{ id: 'overview', name: t('reviewOverview') }, { id: 'reviews', name: t('reviewOwnerTab') }]} />
+    </div>}
+    {tab === 'reviews' ? <DashboardReviewQueue /> : <DashboardOverview />}
+  </>;
+}
+
+function DashboardOverview() {
   const { t, i18n } = useTranslation();
   const format = useRecordFormat();
   const data = useWarehouseData();
@@ -32,10 +55,7 @@ export function DashboardPage() {
     (a.expectedDate || '9999').localeCompare(b.expectedDate || '9999')).slice(0, 3);
   const activity = data.movements.data?.pages[0].movements.slice(0, 3) ?? [];
   const panelLink = (to: string, label: string) => <Link className={styles.panelLink} to={to}>{t(label)}<ChevronRight size={14} className="rtl-icon" aria-hidden="true" /></Link>;
-  return <>
-    <div className="workspace-heading"><h1>{t('dashboard')}</h1>{data.scope.warehouseId &&
-      <Link className="button button-primary" to="/orders/new"><Plus size={16} aria-hidden="true" />{t('newPurchaseOrder')}</Link>}</div>
-    <WarehouseGate scope={data.scope}>
+  return <WarehouseGate scope={data.scope}>
       <div className={styles.cards}>{cards.map(({ label, value, icon: Icon, query }) => <section className={'surface workspace-panel ' + styles.card} key={label}>
         <div className={styles.cardHeading}><h2>{t(label)}</h2><Icon size={15} aria-hidden="true" /></div>
         <QueryState query={query}><strong>{count(value)}</strong><small>{t('comparisonUnavailable')}</small></QueryState>
@@ -86,6 +106,5 @@ export function DashboardPage() {
               })}</tbody></table></div> : <RecordState state="empty" />}
         </section>
       </div>
-    </WarehouseGate>
-  </>;
+  </WarehouseGate>;
 }

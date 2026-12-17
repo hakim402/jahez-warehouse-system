@@ -1,0 +1,263 @@
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const { readFile } = require('node:fs/promises');
+const { createRequire } = require('node:module');
+const { resolve, extname, join } = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
+const { approvalDetails } = require('../../server/test/receipt-approval-fixture.cjs');
+
+const fromServer = createRequire(resolve(__dirname, '../../server/package.json'));
+const browserOrigin = 'http://localhost';
+const mimeTypes = {
+  '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2',
+};
+
+async function checkReviewQueueBrowser(api, origin, fixture, pool) {
+  const { warehouse, unassigned: second, supplier, customer, password, product } = fixture;
+  const login = phone => api('/auth/login', { status: 201, json: { phone, password } });
+  const [owner, trader, worker, otherTrader] = await Promise.all(['0001', '0002', '0003', '0006'].map(login));
+  const tenant = owner.user.tenantId;
+  await pool.query("UPDATE warehouses SET name = CASE WHEN id=$1 THEN 'Yiwu Warehouse' ELSE 'Ningbo Warehouse' END, receipt_review_enabled=true WHERE id IN ($1,$2)", [warehouse, second]);
+  await pool.query('INSERT INTO memberships (tenant_id,user_id,warehouse_id) VALUES ($1,$2,$4),($1,$3,$4)',
+    [tenant, owner.user.id, worker.user.id, second]);
+  await pool.query("UPDATE users SET name = 'Zhao Wei' WHERE id = $1", [otherTrader.user.id]);
+
+  async function receive(warehouseId, brand, cartons) {
+    const order = await api('/orders', { status: 201, token: owner.accessToken, json: {
+      warehouseId, supplierId: supplier, customerId: customer, lines: [{ productId: product, brand, cartons, qtyPerCarton: 25 }],
+    } });
+    await api('/orders/' + order.id + '/confirm', { method: 'POST', token: owner.accessToken });
+    const receipt = await api('/receipts/confirm', { token: worker.accessToken, json: {
+      warehouseId, orderId: order.id, clientOperationId: randomUUID(),
+      lines: [{ orderLineId: order.lines[0].id, cartons, unitsPerCarton: 25 }],
+    } });
+    return { order, receipt, path: '/warehouses/' + warehouseId + '/receipt-reviews/' + receipt.reviewId };
+  }
+  const held = await receive(warehouse, 'BROWSER-HELD', 16);
+  const released = await receive(warehouse, 'BROWSER-RELEASED', 24);
+  await api(released.path + '/approve', { token: owner.accessToken,
+    json: { expectedRevision: 1, clientOperationId: randomUUID(), approval: approvalDetails() } });
+  const returned = await receive(warehouse, 'BROWSER-RETURNED', 8);
+  await api(returned.path + '/return', { token: owner.accessToken,
+    json: { expectedRevision: 1, clientOperationId: randomUUID(), note: 'Please reconfirm the carton count.' } });
+  const lost = await receive(second, 'BROWSER-UNAVAILABLE', 6);
+  const reassign = (posting, assigneeId, expectedRevision) => api(posting.path + '/reassign', { token: owner.accessToken,
+    json: { assigneeId, expectedRevision, clientOperationId: randomUUID() } });
+  await reassign(lost, otherTrader.user.id, 1);
+  await pool.query('DELETE FROM memberships WHERE user_id=$1 AND warehouse_id=$2', [otherTrader.user.id, second]);
+  await pool.query("UPDATE receipt_review_history SET created_at=now()-interval '3 hours' WHERE review_id=$1", [lost.receipt.reviewId]);
+  await pool.query("UPDATE receipt_reviews SET submitted_at=now()-interval '3 hours' WHERE id=$1", [lost.receipt.reviewId]);
+  await api('/warehouses/' + second + '/receipt-reviews', { token: trader.accessToken, status: 403 });
+  await api('/receipt-reviews/dashboard', { token: trader.accessToken, status: 403 });
+
+  // Extra review rows exercise the dashboard cursor without adding inventory.
+  await pool.query(`WITH inserted AS (
+    INSERT INTO receipts (tenant_id,warehouse_id,order_id,received_by,receipt_no,status)
+    SELECT $1,$2,$3,$4,'RCPT-BROWSER-' || n,'held' FROM generate_series(1, 51) n RETURNING id
+  ) INSERT INTO receipt_reviews (tenant_id,warehouse_id,order_id,receipt_id,worker_id,arrived_at,submitted_at,expected_lines,assignee_id)
+    SELECT $1,$2,$3,id,$4,now(),now()+interval '1 hour','[]',$5 FROM inserted`,
+    [tenant, second, lost.order.id, worker.user.id, owner.user.id]);
+
+  const { launch } = fromServer('puppeteer-core');
+  const browser = await launch({
+    executablePath: process.env.CHROME_EXECUTABLE || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    headless: true, args: ['--no-sandbox', '--disable-background-networking', '--disable-component-update'],
+  });
+  const assets = resolve(process.env.OFFICE_BROWSER_DIST ?? join(__dirname, '../dist'));
+  let dashboardCursors = 0;
+  let delayDashboard = false;
+  let unauthorizedDashboard = false;
+  async function pageFor(account, language = 'en', narrow = false) {
+    const context = await browser.createBrowserContext();
+    const page = await context.newPage();
+    await page.setViewport({ width: narrow ? 390 : 1440, height: 900 });
+    await page.evaluateOnNewDocument((auth, locale) => {
+      sessionStorage.setItem('jahez.office.session', JSON.stringify({
+        session: { ...auth, expiresAt: Date.now() + 3_600_000 }, lastActivity: Date.now(),
+      }));
+      localStorage.setItem('jahez.office.language', locale);
+    }, account, language);
+    await page.setRequestInterception(true);
+    page.on('request', async request => {
+      const url = new URL(request.url());
+      if (url.origin !== browserOrigin || url.pathname.startsWith('/socket.io/')) return request.abort();
+      if (url.pathname.startsWith('/api/v1/')) {
+        const dashboard = url.pathname.endsWith('/receipt-reviews/dashboard');
+        if (dashboard && url.searchParams.has('after')) dashboardCursors += 1;
+        if (dashboard && account === trader) unauthorizedDashboard = true;
+        if (dashboard && delayDashboard) await delay(650);
+        const response = await fetch(origin + url.pathname + url.search, {
+          method: request.method(), body: request.hasPostData() ? await request.fetchPostData() : undefined,
+          headers: { authorization: request.headers().authorization ?? '', 'content-type': 'application/json' },
+        });
+        const body = await response.text();
+        if (process.env.OFFICE_BROWSER_ARTIFACTS && url.pathname.endsWith('/reassign')) {
+          const result = JSON.parse(body);
+          console.log('Browser reassignment responded', response.status, result.code ?? result.revision ?? result.message);
+        }
+        return request.respond({ status: response.status, contentType: 'application/json', body });
+      }
+      const file = join(assets, request.isNavigationRequest() ? 'index.html' : url.pathname);
+      try {
+        return request.respond({ status: 200, contentType: mimeTypes[extname(file)] ?? 'application/octet-stream', body: await readFile(file) });
+      } catch { return request.abort(); }
+    });
+    return page;
+  }
+
+  const capture = async (page, name) => {
+    if (process.env.OFFICE_BROWSER_ARTIFACTS) {
+      await page.screenshot({ path: join(process.env.OFFICE_BROWSER_ARTIFACTS, 'verified-' + name + '.png') });
+    }
+  };
+  const path = (page, value) => page.goto(browserOrigin + value, { waitUntil: 'domcontentloaded' });
+  const present = (page, text, selector = 'main') => page.waitForFunction(
+    (value, scope) => document.querySelector(scope)?.textContent.includes(value), { timeout: 12_000 }, text, selector,
+  );
+  const click = async (page, label, selector = 'button') => {
+    const match = await page.waitForFunction((value, scope) =>
+      [...document.querySelectorAll(scope)].find(item => item.textContent.trim() === value && !item.disabled),
+    { timeout: 12_000 }, label, selector);
+    await match.asElement().click();
+    await match.dispose();
+  };
+  const contents = (page, selector = 'main') => page.$eval(selector, element => element.textContent);
+
+  let stage = 'owner dashboard and loading';
+  const page = await pageFor(owner);
+  try {
+    delayDashboard = true;
+    await path(page, '/?tab=reviews');
+    await page.waitForSelector('.record-skeleton', { timeout: 8_000 });
+    delayDashboard = false;
+    await present(page, lost.receipt.receiptNo);
+    await present(page, 'Assignee unavailable');
+    assert.match(await contents(page), /Ningbo Warehouse/);
+    assert.match(await contents(page), /Yiwu Warehouse/);
+    await capture(page, 'owner-dashboard');
+    const secondaryLink = await page.$eval(`a[href^="/receipts/${lost.receipt.id}"]`, link => link.getAttribute('href'));
+    assert.equal(secondaryLink, '/receipts/' + lost.receipt.id + '?warehouseId=' + second);
+    await path(page, secondaryLink);
+    await present(page, lost.receipt.receiptNo, 'h1');
+    await path(page, '/?tab=reviews');
+
+    stage = 'owner unread filter';
+    await api(held.path + '/view', { token: owner.accessToken, json: { expectedRevision: 1, clientOperationId: randomUUID() } });
+    await click(page, 'Unread', 'main button');
+    await page.waitForFunction((included, excluded) => {
+      const content = document.querySelector('tbody')?.textContent;
+      return content?.includes(included) && !content.includes(excluded);
+    }, { timeout: 12_000 }, returned.receipt.receiptNo, held.receipt.receiptNo);
+
+    stage = 'owner warehouse, overdue and unassigned filters';
+    await click(page, 'Overdue');
+    await present(page, 'Assignee unavailable');
+    assert.equal(await page.$$eval('tbody tr', rows => rows.length), 1);
+    await click(page, 'Unassigned');
+    await present(page, 'Assignee unavailable');
+    await page.waitForSelector('[aria-label="Warehouse"]');
+
+    await page.click('[aria-label="Warehouse"]');
+    await click(page, 'Ningbo Warehouse', '[role=option]');
+    await present(page, lost.receipt.receiptNo);
+    await page.waitForFunction(() => document.querySelectorAll('tbody tr').length === 1);
+
+    stage = 'stale reassignment';
+    await click(page, 'Reassign', 'tbody button');
+    await present(page, 'New assignee', '[role=dialog]');
+    await page.waitForSelector('[aria-label="New assignee"]');
+    await page.click('[aria-label="New assignee"]');
+    await click(page, 'owner · Owner', '[role=option]');
+    await capture(page, 'reassignment');
+    await reassign(lost, null, 2);
+    await click(page, 'Reassign', '[role=dialog] button');
+    stage = 'stale reassignment response';
+    await present(page, 'This review changed.', '[role=alert]');
+    stage = 'stale reassignment reload';
+    await click(page, 'Reload review');
+    await page.waitForFunction(() => !document.querySelector('[role=dialog] [role=alert]'));
+    await click(page, 'Reassign', '[role=dialog] button');
+    stage = 'stale reassignment submit after reload';
+    await page.waitForSelector('[role=dialog]', { hidden: true });
+    const current = await api(lost.path, { token: owner.accessToken });
+    assert.equal(current.assigneeId, owner.user.id);
+    assert.equal(current.revision, 4);
+
+    stage = 'dashboard pagination';
+    await click(page, 'Open');
+    await present(page, 'RCPT-BROWSER-', 'tbody');
+    for (let index = 1; index <= 6; index++) {
+      await click(page, 'Next page');
+      await present(page, 'Showing reviews ' + (index * 8 + 1));
+    }
+    await click(page, 'Load more');
+    await present(page, 'Showing reviews 49–52', '.table-footer');
+    assert.ok(dashboardCursors >= 1);
+    assert.equal((await page.$$('tbody tr')).length, 4);
+    await click(page, 'Previous page');
+    await present(page, 'Showing reviews 41–48', '.table-footer');
+
+    stage = 'trader warehouse scope and quantities';
+    const traderPage = await pageFor(trader);
+    await path(traderPage, '/?tab=reviews');
+    await present(traderPage, 'Cartons in stock');
+    assert.equal(unauthorizedDashboard, false);
+    await path(traderPage, '/receiving?tab=reviews');
+    await present(traderPage, held.receipt.receiptNo);
+    await present(traderPage, released.receipt.receiptNo);
+    assert.doesNotMatch(await contents(traderPage), /Ningbo Warehouse|Reassign/);
+    await capture(traderPage, 'review-queue');
+    async function quantities(page, receiptNo) {
+      return page.$$eval('tbody tr', (rows, ref) => {
+        const row = rows.find(item => item.textContent.includes(ref));
+        return row && [...row.querySelectorAll('td')].slice(-2).map(cell => cell.textContent.trim());
+      }, receiptNo);
+    }
+    assert.deepEqual(await quantities(traderPage, held.receipt.receiptNo), ['16', '0']);
+    assert.deepEqual(await quantities(traderPage, released.receipt.receiptNo), ['0', '24']);
+    await click(traderPage, 'Returned');
+    await present(traderPage, returned.receipt.receiptNo, 'tbody');
+    assert.equal((await traderPage.$$('tbody tr')).length, 1);
+    await path(traderPage, '/inventory?tab=held');
+    await present(traderPage, '24 cartons');
+    await traderPage.waitForFunction(() => ['Available to dispatch24 cartons', 'Held for review24 cartons']
+      .every(text => [...document.querySelectorAll('main section')].some(section => section.textContent.trim() === text)));
+    await present(traderPage, held.receipt.receiptNo);
+    assert.doesNotMatch(await contents(traderPage, 'tbody'), new RegExp(released.receipt.receiptNo));
+    await capture(traderPage, 'inventory');
+    stage = 'Arabic RTL and Simplified Chinese';
+    for (const [language, heading, direction] of [
+      ['ar', 'قائمة المراجعة', 'rtl'], ['zh-Hans', '待审核收货', 'ltr'],
+    ]) {
+      const localized = await pageFor(trader, language, true);
+      await path(localized, '/receiving?tab=reviews');
+      await present(localized, heading);
+      await present(localized, held.receipt.receiptNo);
+      const layout = await localized.evaluate(() => [document.documentElement.dir,
+        document.documentElement.scrollWidth <= window.innerWidth]);
+      assert.deepEqual(layout, [direction, true]);
+    }
+    await path(page, '/?tab=reviews');
+    await present(page, 'Receiving reviews');
+    stage = 'empty owner filter';
+    await click(page, 'More statuses', 'button');
+    await click(page, 'Approved', '[role=option]');
+    await present(page, released.receipt.receiptNo, 'tbody');
+    assert.equal((await page.$$('tbody tr')).length, 1);
+    await page.waitForSelector('[aria-label="Warehouse"]');
+
+    await page.click('[aria-label="Warehouse"]');
+    await click(page, 'Ningbo Warehouse', '[role=option]');
+    await present(page, 'No matching records.', '.record-state');
+    assert.equal((await page.$$('tbody tr')).length, 0);
+    console.log('PASS review-queue browser: owner and trader scope, quantities, unavailable assignee, stale recovery, cursor pagination, loading and empty states, Arabic RTL and Simplified Chinese.');
+  } catch (error) {
+    if (process.env.OFFICE_BROWSER_ARTIFACTS) await capture(page, 'browser-failure');
+    throw new Error(stage + ': ' + error.message, { cause: error });
+  } finally {
+    try { await Promise.race([browser.close(), delay(4_000, { ref: false })]); }
+    finally { browser.process()?.kill(); }
+  }
+}
+
+module.exports = { checkReviewQueueBrowser };

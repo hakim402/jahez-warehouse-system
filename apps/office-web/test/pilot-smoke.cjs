@@ -53,9 +53,9 @@ function makeApi(origin) {
   };
 }
 
-async function seed(pool) {
+async function seed(pool, browserWarehouseId) {
   const company = randomUUID(), otherCompany = randomUUID();
-  const warehouse = randomUUID(), otherWarehouse = randomUUID(), unassigned = randomUUID();
+  const warehouse = browserWarehouseId ?? randomUUID(), otherWarehouse = randomUUID(), unassigned = randomUUID();
   const supplier = randomUUID(), customer = randomUUID(), product = randomUUID();
   const password = randomBytes(20).toString('hex');
   await pool.query('INSERT INTO companies(id,name) VALUES($1,$2),($3,$4)', [company, 'Synthetic pilot', otherCompany, 'Other company']);
@@ -394,6 +394,7 @@ async function main() {
     '--upgrade-staff': '0017_receipt_approval_accountability',
   }[process.argv[3]];
   const upgrade = Boolean(previousVersion);
+  const reviewsBrowser = process.argv[3] === '--review-queue-browser';
   const admin = new URL(process.env.TEST_ADMIN_DATABASE_URL ?? '');
   assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(admin.hostname), 'This smoke runner requires local PostgreSQL');
   assert.equal(admin.search, '', 'Use a local PostgreSQL URL without connection overrides');
@@ -442,7 +443,7 @@ async function main() {
       GRANT UPDATE ON users, parties, orders, order_lines, auth_sessions TO "${role}";
       GRANT DELETE ON order_lines TO "${role}";
       GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO "${role}"`);
-    const fixture = await seed(pool);
+    const fixture = await seed(pool, reviewsBrowser ? '11111111-1111-4111-8111-111111111111' : undefined);
     if (upgrade) {
       await seedHistoricalReceipt(pool, fixture, !previousVersion.startsWith('0013'), previousVersion === documentMigration);
       const before = await historicalRecords(pool);
@@ -582,6 +583,12 @@ async function main() {
       return waResponses.get(payload.reference)?.shift() ?? { status: 'accepted', messageId: 'wamid.' + payload.attemptId };
     };
     await worker.get(JobsService).startConsuming();
+    if (reviewsBrowser) {
+      const { checkReviewQueueBrowser } = require('./review-queue-browser.cjs');
+      const origin = await api.getUrl();
+      await checkReviewQueueBrowser(makeApi(origin), origin, fixture, pool);
+      return;
+    }
     await runWorkflows(await api.getUrl(), fixture, clients, {
 
       enableReceiptReview: () => pool.query('UPDATE warehouses SET receipt_review_enabled = true WHERE id = $1', [fixture.warehouse]),

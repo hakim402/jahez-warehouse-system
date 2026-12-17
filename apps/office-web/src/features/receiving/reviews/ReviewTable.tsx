@@ -1,0 +1,129 @@
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
+import { ApiError } from '../../../api/client';
+import { useSession } from '../../../app/session';
+import { useRecordFormat } from '../../../shared/format-record';
+import { DataTable, type RecordColumn } from '../../../shared/ui/DataTable';
+import { QueryState } from '../../../shared/ui/QueryState';
+import { RecordState } from '../../../shared/ui/RecordState';
+import { ReviewReassignmentDialog } from './ReviewReassignmentDialog';
+import { isDashboardReview, useReviewRows, type DashboardReview, type ReviewRow, type WarehouseReview } from './review-api';
+import styles from './Reviews.module.css';
+
+const rowsPerPage = 8;
+export type ReviewTableMode = 'queue' | 'owner' | 'held';
+type ReviewList<T> = {
+  data: { pages: { reviews: T[] }[] } | undefined;
+  isError: boolean; error: unknown; isFetching: boolean; refetch: () => Promise<unknown>;
+  hasNextPage: boolean; isFetchingNextPage: boolean; fetchNextPage: () => Promise<unknown>;
+};
+
+export function ReviewTable<T extends WarehouseReview | DashboardReview>({ list, mode, include, onClear }: {
+  list: ReviewList<T>; mode: ReviewTableMode; include?: (row: T) => boolean; onClear?: () => void;
+}) {
+  const { t } = useTranslation();
+  const format = useRecordFormat();
+  const { session } = useSession();
+  const [page, setPage] = useState(0);
+  const [reassign, setReassign] = useState<DashboardReview | null>(null);
+  const records = Array.from(new Map(list.data?.pages.flatMap(item => item.reviews)
+    .filter(item => !include || include(item)).map(item => [item.id, item])).values());
+  const current = Math.min(page, Math.max(0, Math.ceil(records.length / rowsPerPage) - 1));
+  const start = current * rowsPerPage;
+  const visible = records.slice(start, start + rowsPerPage);
+  const query = useReviewRows(visible, mode !== 'owner');
+  const dashboardRows = new Map<string, DashboardReview>();
+  for (const row of visible) {
+    if (isDashboardReview(row)) dashboardRows.set(row.id, row);
+  }
+  const tableRows = query.data?.map(row => ({ ...row, dashboard: dashboardRows.get(row.id) ?? null })) ?? [];
+  const inaccessible = [list.error, query.error].some(error => error instanceof ApiError && [401, 403, 404].includes(error.status));
+  const activeUserId = session?.user.id;
+  const label = t(mode === 'held' ? 'reviewHeldReceipts' : mode === 'owner' ? 'reviewOwnerTab' : 'reviewQueue');
+
+  const references: RecordColumn<ReviewRow> = { id: 'reference', header: t('reviewReferences'), cell: ({ row }) => {
+    const { detail, receiptNo, orderNo } = row.original;
+    const receiptPath = '/receipts/' + detail.receiptId +
+      (mode === 'owner' ? '?' + new URLSearchParams({ warehouseId: detail.warehouseId }) : '');
+    return <><Link className="record-link" to={receiptPath}><bdi>{receiptNo}</bdi></Link>
+      <bdi className="secondary-line">{orderNo}</bdi></>;
+  } };
+  const status: RecordColumn<ReviewRow> = { id: 'status', header: t('reviewStatus'), cell: ({ row }) => {
+    const { detail, openIssues } = row.original;
+    return <><span className={styles.status} data-state={detail.status}>{t('reviewStatus_' + detail.status)}</span>
+      <span className="secondary-line">
+        {!detail.viewedAt && detail.status !== 'approved' && <><span className={styles.unread}>{t('reviewUnread')}</span> · </>}
+        {openIssues ? t('reviewIssues', { count: openIssues }) : t('reviewNoIssues')}
+      </span></>;
+  } };
+  const quantity = (state: 'held' | 'released'): RecordColumn<ReviewRow> => ({
+    id: state, header: t(state === 'held' ? 'reviewHeldCartons' : 'reviewReleasedCartons'),
+    cell: ({ row }) => {
+      const count = row.original[state];
+      return count ? <bdi className={styles.quantity} data-state={state}>{format.quantity(count)}</bdi> : format.quantity(count);
+    },
+  });
+  const assignee: RecordColumn<ReviewRow> = { id: 'assignee', header: t('reviewAssignee'), cell: ({ row }) => {
+    const { dashboard, detail } = row.original;
+    if (!detail.assigneeId) return <span className="muted-text">{t('reviewUnassigned')}</span>;
+    const assigned = dashboard?.assignee?.id === detail.assigneeId ? dashboard.assignee : null;
+    return <><bdi>{assigned?.name ?? t(detail.assigneeId === activeUserId ? 'reviewYou' : 'reviewReviewer')}</bdi>
+      {assigned?.available === false && <span data-assignee-unavailable className={'secondary-line ' + styles.alert}>{t('reviewUnavailable')}</span>}</>;
+  } };
+  const nextActor: RecordColumn<ReviewRow> = { id: 'actor', header: t('reviewNextActor'), cell: ({ row }) => {
+    const { detail, dashboard } = row.original;
+    if (detail.status === 'approved') return '—';
+    const actor = dashboard?.revision === detail.revision ? dashboard.nextActor : null;
+    const actorKind = actor?.kind ?? (detail.status === 'returned' ? 'worker' : detail.assigneeId ? 'reviewer' : 'owner');
+    return <><span>{t('reviewActor_' + actorKind)}</span>
+      {actor?.name && <bdi className="secondary-line">{actor.name}</bdi>}</>;
+  } };
+  const activity: RecordColumn<ReviewRow> = { id: 'activity', header: t('reviewAgeAndAction'), cell: ({ row }) => {
+    const { detail, dashboard } = row.original;
+    const latest = detail.history.at(-1);
+    const seconds = dashboard?.ageSeconds ?? Math.max(0, Math.floor((Date.now() - new Date(detail.submittedAt).getTime()) / 1000));
+    const minutes = Math.floor(seconds / 60);
+    const age = minutes >= 1440 ? t('reviewDays', { value: format.quantity(Math.floor(minutes / 1440)) })
+      : minutes >= 60 ? t('reviewHours', { value: format.quantity(Math.floor(minutes / 60)) })
+      : t('reviewMinutes', { value: format.quantity(minutes) });
+    return <><strong className={dashboard?.overdue ? styles.alert : undefined}>
+      {dashboard?.overdue && <>{t('reviewOverdue')} · </>}{age}</strong>
+      <span className="secondary-line">{latest ? <>{t('reviewAction_' + latest.action)} · {format.dateTime(latest.createdAt)}</> : '—'}</span></>;
+  } };
+  const columns: RecordColumn<ReviewRow>[] = mode === 'held' ? [references,
+    { id: 'arrival', header: t('reviewArrival'), cell: ({ row }) => format.dateTime(row.original.detail.arrivedAt) },
+    status, quantity('held'),
+  ] : mode === 'owner' ? [references,
+    { id: 'warehouse', header: t('reviewWarehouse'), cell: ({ row }) => <bdi>{row.original.dashboard?.warehouseName}</bdi> },
+    status, assignee, nextActor, activity,
+    { id: 'actions', header: t('actions'), cell: ({ row }) => {
+      const { dashboard, detail } = row.original;
+      return dashboard && detail.status !== 'approved' && <button type="button" className="button"
+        onClick={() => setReassign({ ...dashboard, revision: detail.revision })}>
+        {t(detail.assigneeId ? 'reviewReassignAction' : 'reviewAssignAction')}</button>;
+    } },
+  ] : [references, status, assignee, nextActor, activity, quantity('held'), quantity('released')];
+
+  const remaining = start + rowsPerPage < records.length;
+  const pager = <div className="table-footer">
+    <span aria-live="polite">{visible.length ? t('reviewShowing', {
+      first: format.quantity(start + 1), last: format.quantity(start + visible.length),
+    }) : null}</span>
+    <div className={styles.footer}>
+      {current > 0 && <button type="button" className="button" onClick={() => setPage(current - 1)}>{t('previousPage')}</button>}
+      {remaining && <button type="button" className="button" onClick={() => setPage(current + 1)}>{t('nextPage')}</button>}
+      {!remaining && list.hasNextPage && <button type="button" className="button" disabled={list.isFetching}
+        onClick={() => { void list.fetchNextPage(); }}>{list.isFetchingNextPage ? t('loadingRecords') : t('reviewLoadMore')}</button>}
+    </div>
+  </div>;
+
+  if (inaccessible) return <RecordState state="error" message={t('receiptUnavailable')} />;
+
+  return <QueryState query={list}>
+    {visible.length ? <QueryState query={query}><div className={styles.table} data-mode={mode}><DataTable records={tableRows} columns={columns} label={label} footer={pager} /></div></QueryState>
+      : <><RecordState state={onClear || list.hasNextPage ? 'noResults' : 'empty'}
+        message={list.hasNextPage ? t('reviewNoPageMatches') : undefined} action={onClear} />{list.hasNextPage && pager}</>}
+    {reassign && <ReviewReassignmentDialog key={reassign.id} review={reassign} onClose={() => setReassign(null)} />}
+  </QueryState>;
+}

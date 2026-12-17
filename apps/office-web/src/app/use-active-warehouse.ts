@@ -3,9 +3,9 @@ import { ApiError } from "../api/client";
 import { authenticatedJson, useSession } from "./session";
 
 type Warehouse = { id: string; tenantId: string; name: string; code: string };
-const warehouseId = import.meta.env.VITE_DEFAULT_WAREHOUSE_ID?.trim();
+const defaultWarehouseId = import.meta.env.VITE_DEFAULT_WAREHOUSE_ID?.trim();
 
-export function useActiveWarehouse() {
+export function useActiveWarehouse(warehouseId: string | null | undefined = defaultWarehouseId) {
   const { session } = useSession();
   const query = useQuery({
     queryKey: [

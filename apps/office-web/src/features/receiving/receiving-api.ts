@@ -7,7 +7,7 @@ import { useWarehouseScope } from '../../app/use-warehouse-scope';
 export type QueueOrder = {
   id: string; orderNo: string; status: 'ready' | 'partly_received'; expectedDate: string | null;
   supplier: { name: string; nameCn: string | null }; customer: { name: string; shippingMark: string | null };
-  expectedCartons: number; remainingCartons: number;
+  expectedCartons: number; remainingCartons: number; pendingCartons: number; approvedCartons: number;
 };
 export function useReceivingQueue(scope: ReturnType<typeof useWarehouseScope>, enabled = true) {
   return useQuery({
@@ -68,6 +68,7 @@ export type ReceiptDetail = {
   orderId: string;
   warehouseId: string;
   status: string;
+  stockState?: 'held' | 'released';
   receivedAt: string;
   receivedBy: string;
   orderStatus: string | null;

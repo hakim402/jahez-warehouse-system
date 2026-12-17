@@ -29,19 +29,25 @@ export function useWarehouseLive(warehouseId: string | undefined) {
             "findings",
             "receipt",
             "receipt-files",
+            "receipt-reviews",
+            "receipt-review-dashboard",
+            "receipt-review-rows",
             "dispatch",
             "dispatch-detail",
             "stock-lots",
             "expenses",
           ].includes(String(query.queryKey[0])) &&
           query.queryKey[1] === session.user.tenantId &&
-          query.queryKey[2] === session.user.id && query.queryKey[3] === warehouseId,
+          query.queryKey[2] === session.user.id &&
+          (query.queryKey[3] === warehouseId || query.queryKey[0] === 'receipt-review-dashboard' ||
+            query.queryKey[0] === 'receipt-review-rows'),
       });
     };
     const events = [
       "order.confirmed",
       "order.cancelled",
       "receipt.confirmed",
+      "receipt.submitted",
       "finding.resolved",
       "dispatch.confirmed",
       "adjustment.recorded",

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../../../api/client';
 import { useRecordFormat } from '../../../../shared/format-record';
@@ -10,7 +10,7 @@ import { StatusBadge } from '../../../../shared/ui/StatusBadge';
 import { partyName, productName, useCatalog } from '../../../catalog/catalog-api';
 import { WarehouseState } from '../../../../shared/ui/WarehouseState';
 import { useOrder, type OrderLine } from '../../../orders/order-api';
-import { useWarehouseScope } from '../../../../app/use-warehouse-scope';
+import { useReceiptWarehouseScope } from '../../../../app/use-warehouse-scope';
 import { formatStockCount, stockCountSign, subtractStockCounts, sumStockCounts } from '../../../stock/stock-count';
 import { FindingReviewDialog } from '../../components/FindingReviewDialog';
 import type { Finding } from '../../receiving-api';
@@ -29,7 +29,8 @@ export default function ReceiptDetailPage() {
   const { t } = useTranslation();
   const format = useRecordFormat();
   const { receiptId = '' } = useParams();
-  const scope = useWarehouseScope();
+  const scope = useReceiptWarehouseScope();
+  const [params] = useSearchParams();
   const [review, setReview] = useState<Finding | null>(null);
   const receipt = useReceipt(scope, receiptId);
   const order = useOrder(scope, receipt.data?.orderId ?? '');
@@ -91,12 +92,15 @@ export default function ReceiptDetailPage() {
   return <div className={styles.receiptDetail}>
     <Link to="/receiving" className="back-link"><ArrowLeft className="rtl-icon" size={15} aria-hidden="true" />{t('receiving')}</Link>
     <div className="workspace-heading"><div className={styles.title}>
-      <h1><bdi>{record.receiptNo}</bdi></h1><StatusBadge status={record.status} />
-      <Link className="record-link" to={'/orders/' + purchase.id}>{t('orderNo')}: <bdi>{purchase.orderNo}</bdi></Link>
+      <h1><bdi>{record.receiptNo}</bdi></h1>
+      <StatusBadge status={record.stockState === 'held' ? 'reviewHeldStock' : record.stockState === 'released' ? 'reviewStockReleased' : record.status} />
+      {params.has('warehouseId') ? <span>{t('orderNo')}: <bdi>{purchase.orderNo}</bdi></span>
+        : <Link className="record-link" to={'/orders/' + purchase.id}>{t('orderNo')}: <bdi>{purchase.orderNo}</bdi></Link>}
     </div></div>
     <div className={styles.layout}>
     <section className={'surface ' + styles.metadataPanel}><h2>{t('receiptDetails')}</h2>
     <dl className={'record-details ' + styles.metadata}>
+      <div><dt>{t('reviewWarehouse')}</dt><dd><bdi>{scope.active.warehouse?.name}</bdi></dd></div>
       <div><dt>{t('supplier')}</dt><dd>{partyName(supplier, format.language) || '—'}</dd></div>
       <div><dt>{t('customer')}</dt><dd>{partyName(customer, format.language) || '—'}</dd></div>
       <div><dt>{t('shippingMark')}</dt><dd>{customer?.shippingMark || '—'}</dd></div>

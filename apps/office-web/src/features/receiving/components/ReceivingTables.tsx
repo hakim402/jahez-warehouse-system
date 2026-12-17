@@ -24,8 +24,12 @@ export function QueueTable({ records, compact = false, onClear }: { records: Que
     { id: 'date', header: t('expectedDate'), cell: ({ row }) => format.date(row.original.expectedDate) },
     ...(!compact ? [{ id: 'progress', header: t('cartonsReceived'), cell: ({ row }: { row: { original: QueueOrder } }) => {
       const order = row.original;
-      const received = order.expectedCartons - order.remainingCartons;
-      return <div className={styles.progress}><progress max={Math.max(1, order.expectedCartons)} value={received} />{format.quantity(received)} / {format.quantity(order.expectedCartons)}</div>;
+      const posted = order.approvedCartons ?? order.expectedCartons - order.remainingCartons;
+      const held = order.pendingCartons ?? 0;
+      const received = posted + held;
+      return <><div className={styles.progress}><progress aria-label={t('cartonsReceived')} max={Math.max(1, order.expectedCartons)} value={received} />
+        {format.quantity(received)} / {format.quantity(order.expectedCartons)}</div>
+        <span className="secondary-line">{t('reviewOrderProgress', { held: format.quantity(held), posted: format.quantity(posted) })}</span></>;
     } }] : []),
     { id: 'remaining', header: t('cartonsLeft'), cell: ({ row }) => format.quantity(row.original.remainingCartons) },
     { id: 'status', header: t('status'), cell: ({ row }) => <OrderStatusBadge status={row.original.status} /> },

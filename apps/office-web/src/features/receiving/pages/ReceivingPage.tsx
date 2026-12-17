@@ -8,14 +8,16 @@ import { useFindings } from '../receiving-api';
 import { useWarehouseData } from '../../stock/warehouse-api';
 import { WarehouseGate } from '../../../shared/ui/WarehouseGate';
 import { QueryState } from '../../../shared/ui/QueryState';
+import { WarehouseReviewQueue } from '../reviews/ReviewQueues';
 import { QueueTable, FindingsTable } from '../components/ReceivingTables';
 
 export default function ReceivingPage() {
   const { t } = useTranslation();
   const data = useWarehouseData(['queue', 'findings']);
   const [params, setParams] = useSearchParams();
-  const tab = params.get('tab') === 'findings' ? 'findings' : 'queue';
-  const setTab = (value: string) => setParams(value === 'findings' ? { tab: value } : {});
+  const requestedTab = params.get('tab');
+  const tab = requestedTab === 'findings' || requestedTab === 'reviews' ? requestedTab : 'queue';
+  const setTab = (value: string) => setParams(value === 'queue' ? {} : { tab: value });
   const [queueSearch, setQueueSearch] = useState('');
   const [findingSearch, setFindingSearch] = useState('');
   const [queueStatus, setQueueStatus] = useState('');
@@ -40,9 +42,10 @@ export default function ReceivingPage() {
     <section className="surface workspace-panel"><WarehouseGate scope={data.scope}>
       <ListTabs label={t('receiving')} selected={tab} onChange={setTab} items={[
         { id: 'queue', name: t('expectedDeliveries'), count: data.queue.data?.length },
+        { id: 'reviews', name: t('reviewQueue') },
         { id: 'findings', name: t('discrepancies'), count: data.findings.data?.length },
       ]} />
-      {tab === 'queue' ? <><div className="table-toolbar">
+      {tab === 'reviews' ? (data.scope.warehouseId && <WarehouseReviewQueue key={data.scope.warehouseId} warehouseId={data.scope.warehouseId} />) : tab === 'queue' ? <><div className="table-toolbar">
         <SearchField label={t('searchOrders')} value={queueSearch} onChange={setQueueSearch} />
         <div className="workspace-actions"><FilterSelect label={t('status')} value={queueStatus} onChange={setQueueStatus}
           options={[{ value: '', label: t('allOrders') }, { value: 'ready', label: t('ready') },

@@ -24,3 +24,17 @@ Use the same release revision in both staging environments. Record the region, d
 | Visual and keyboard | Compare current screens with the approved Office Web references. Check EN, Arabic RTL and Simplified Chinese on desktop, tablet and phone. Tab through filters, dialogs and actions. Verify focus return, table scrolling and print preview. |
 
 Local profile passes validate the application workflow with local providers. Record staging results from the real regional infrastructure and configured providers.
+
+### Receiving review queue browser check
+
+With the server built, build a separate Office bundle against the synthetic warehouse used by this check. Set `CHROME_EXECUTABLE` when Chrome is outside the default macOS path.
+
+```bash
+test_dist=$(mktemp -d)
+VITE_API_BASE_URL=/api/v1 \
+  VITE_DEFAULT_WAREHOUSE_ID=11111111-1111-4111-8111-111111111111 \
+  pnpm --dir apps/office-web build --outDir "$test_dist"
+OFFICE_BROWSER_DIST="$test_dist" node apps/office-web/test/pilot-smoke.cjs international --review-queue-browser
+```
+
+This mode uses the same disposable database, restricted runtime role, API, and job worker as the pilot smoke. Chrome serves the synthetic Office bundle and forwards its REST traffic to that API. The fixture covers owner and trader scoping, held and released quantities, unavailable assignees, stale reassignment, server cursors, loading and empty states, and narrow Arabic RTL and Simplified Chinese. Set `OFFICE_BROWSER_ARTIFACTS` to an existing directory to keep local screenshots.

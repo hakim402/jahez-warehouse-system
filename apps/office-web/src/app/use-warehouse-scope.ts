@@ -1,10 +1,11 @@
-import { useOutletContext } from 'react-router';
+import { useOutletContext, useSearchParams } from 'react-router';
 import { useSession } from './session';
-import type { ActiveWarehouse } from './use-active-warehouse';
+import { useActiveWarehouse, type ActiveWarehouse } from './use-active-warehouse';
 
-export function useWarehouseScope() {
+export function useWarehouseScope(override?: ActiveWarehouse) {
   const { session } = useSession();
-  const active = useOutletContext<ActiveWarehouse>();
+  const configured = useOutletContext<ActiveWarehouse>();
+  const active = override ?? configured;
   const warehouseId = active.warehouse?.id;
   const identity = [session?.user.tenantId, session?.user.id, warehouseId ?? null] as const;
   const queryKey = (resource: string, ...parts: readonly unknown[]) => [resource, ...identity, ...parts] as const;
@@ -12,5 +13,12 @@ export function useWarehouseScope() {
     active, warehouseId, queryKey,
     canRead: !active.configuredId || Boolean(warehouseId),
   };
+}
+export function useReceiptWarehouseScope() {
+  const [params] = useSearchParams();
+  const { session } = useSession();
+  const requestedId = session?.user.role === 'owner' ? params.get('warehouseId') : null;
+  const requested = useActiveWarehouse(requestedId);
+  return useWarehouseScope(requestedId ? requested : undefined);
 }
 export type WarehouseScope = ReturnType<typeof useWarehouseScope>;
