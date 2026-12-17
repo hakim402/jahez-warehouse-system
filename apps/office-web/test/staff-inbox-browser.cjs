@@ -1,0 +1,361 @@
+const assert = require('node:assert/strict');
+const { randomUUID, randomBytes } = require('node:crypto');
+const { createServer, request } = require('node:http');
+const { readFile } = require('node:fs/promises');
+const { createRequire } = require('node:module');
+const { resolve, join, extname } = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
+
+const fromServer = createRequire(resolve(__dirname, '../../server/package.json'));
+const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2' };
+
+async function checkStaffInboxBrowser(api, upstream, fixture, pool) {
+  const { warehouse, unassigned: second, supplier, customer, product, password } = fixture;
+  const [owner, trader, worker] = await Promise.all(['0001', '0002', '0003'].map(phone =>
+    api('/auth/login', { status: 201, json: { phone, password } })));
+  const token = owner.accessToken;
+  const tenant = owner.user.tenantId;
+  await pool.query("UPDATE warehouses SET name=CASE WHEN id=$1 THEN 'Yiwu Warehouse' ELSE 'Ningbo Warehouse' END, receipt_review_enabled=true WHERE id IN ($1,$2)", [warehouse, second]);
+  await pool.query('INSERT INTO memberships (tenant_id,user_id,warehouse_id) SELECT $1,id,$2 FROM users WHERE id=ANY($3::uuid[])',
+    [tenant, second, [owner.user.id, trader.user.id, worker.user.id]]);
+  async function receive(scope, cartons = 8) {
+    const order = await api('/orders', { token, status: 201, json: {
+      warehouseId: scope, supplierId: supplier, customerId: customer, lines: [{ productId: product, cartons: 10, qtyPerCarton: 10 }],
+    } });
+    await api('/orders/' + order.id + '/confirm', { token, method: 'POST' });
+    const receipt = await api('/receipts/confirm', { token: worker.accessToken, json: {
+      warehouseId: scope, orderId: order.id, clientOperationId: randomUUID(),
+      lines: [{ orderLineId: order.lines[0].id, cartons, unitsPerCarton: 10 }],
+    } });
+    return { receipt, review: '/warehouses/' + scope + '/receipt-reviews/' + receipt.reviewId };
+  }
+  const seeded = await receive(warehouse);
+  const older = await pool.query(`INSERT INTO staff_notifications
+    (tenant_id,warehouse_id,review_id,revision,recipient_id,recipient_role,kind,created_at)
+    SELECT $1,$2,$3,sequence+10,$4,'owner','overdue', now()-interval '10 seconds'*sequence
+    FROM generate_series(1,32) sequence RETURNING id`, [tenant, warehouse, seeded.receipt.reviewId, owner.user.id]);
+  const assets = resolve(process.env.OFFICE_BROWSER_DIST ?? join(__dirname, '../dist'));
+  const requests = [];
+  const sockets = new Set();
+  let socketOffline = false;
+  const gateway = createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://localhost');
+    if (url.pathname.startsWith('/api/v1/') || url.pathname === '/socket.io/') {
+      if (url.pathname === '/socket.io/' && socketOffline) { res.writeHead(503).end(); return; }
+      requests.push([req.method, url.pathname + url.search]);
+      const proxy = request(upstream + req.url, { method: req.method, headers: req.headers }, reply => {
+        res.writeHead(reply.statusCode, reply.headers);
+        reply.pipe(res);
+      });
+      proxy.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end(); });
+      req.pipe(proxy);
+      return;
+    }
+    if (url.pathname === '/test-push-probe.txt') { res.writeHead(200, { 'Content-Type': 'text/plain' }).end('Synthetic push probe'); return; }
+    const file = join(assets, extname(url.pathname) ? url.pathname : 'index.html');
+    try {
+      const body = await readFile(file);
+      res.writeHead(200, { 'Content-Type': mime[extname(file)] ?? 'application/octet-stream' }).end(body);
+    } catch { res.writeHead(404).end(); }
+  });
+  gateway.on('upgrade', (req, downstream, buffered) => {
+    if (socketOffline || !req.url.startsWith('/socket.io/')) { downstream.destroy(); return; }
+    downstream.on('error', () => downstream.destroy());
+    const proxy = request(upstream + req.url, { method: req.method, headers: req.headers });
+    proxy.on('upgrade', (reply, socket, head) => {
+      sockets.add(socket);
+      socket.on('error', () => socket.destroy());
+      socket.once('close', () => { sockets.delete(socket); downstream.destroy(); });
+      downstream.once('close', () => socket.destroy());
+      downstream.write('HTTP/1.1 101 Switching Protocols\r\n' + Object.entries(reply.headers).map(([name,value]) => name + ': ' + value).join('\r\n') + '\r\n\r\n');
+      if (head.length) downstream.write(head);
+      if (buffered.length) socket.write(buffered);
+      downstream.pipe(socket).pipe(downstream);
+    });
+    proxy.on('error', () => downstream.destroy());
+    proxy.end();
+  });
+  await new Promise(resolve => gateway.listen(0, '127.0.0.1', resolve));
+  const origin = 'http://127.0.0.1:' + gateway.address().port;
+  const { launch } = fromServer('puppeteer-core');
+  const browser = await launch({
+    executablePath: process.env.CHROME_EXECUTABLE || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    headless: true, args: ['--no-sandbox', '--disable-background-networking', '--disable-component-update'],
+  });
+
+  const go = (page, path) => page.goto(origin + path, { waitUntil: 'domcontentloaded' });
+  const text = (page, label, selector = 'main') => page.waitForFunction(
+    (label, selector) => document.querySelector(selector)?.textContent.includes(label), {timeout: 10_000}, label, selector);
+  const click = async (page, label, selector = 'button') => {
+    const match = await page.waitForFunction((label, selector) => [...document.querySelectorAll(selector)]
+      .find(node => node.textContent.trim() === label && !node.disabled), { timeout: 10_000 }, label, selector);
+    await match.asElement().click();
+  };
+  const capture = (page, name) => process.env.OFFICE_BROWSER_ARTIFACTS
+    ? page.screenshot({path: join(process.env.OFFICE_BROWSER_ARTIFACTS, name + '.png'), fullPage: true}) : undefined;
+  async function signIn(page, phone) {
+    await page.waitForSelector('input[name=phone]');
+    await page.type('input[name=phone]', phone);
+    await page.type('input[type=password]', password);
+    await page.click('button[type=submit]');
+    await page.waitForSelector('header a[href="/inbox"]');
+  }
+  async function makePage(locale = 'en', narrow = false, permission = 'denied') {
+    const context = await browser.createBrowserContext();
+    const page = await context.newPage();
+    await page.setViewport({ width: narrow ? 390 : 1440, height: 850 });
+    await page.evaluateOnNewDocument((locale, permission) => {
+      localStorage.setItem('jahez.office.language', locale);
+      if (permission === 'denied') {
+        Object.defineProperty(Notification, 'permission', { get: () => window.testPermission ?? 'default' });
+        Notification.requestPermission = async () => (window.testPermission = 'denied');
+      }
+    }, locale, permission);
+    return { page, context };
+  }
+
+  let stage = 'owner sign-in and pagination';
+  const { page } = await makePage();
+  try {
+    await go(page, '/sign-in');
+    await signIn(page, '0001');
+    const initialSessions = await api('/auth/sessions', { token });
+    const install = await page.evaluate(() => localStorage.getItem('jahez.office.installation'));
+    assert.match(install, /^[a-f0-9-]{36}$/);
+    assert.ok(initialSessions.some(item => item.deviceId === install));
+    await page.click('header a[href="/inbox"]');
+    await text(page, 'Overdue review');
+    await click(page, 'Load older notifications');
+    await page.waitForFunction(() => document.querySelectorAll('main li').length === 33);
+    assert.equal(new Set(await page.$$eval('main li a', links => links.map(link => link.href))).size, 33);
+    assert.ok(requests.some(([,url]) => url.includes('/staff/inbox?after=')));
+    await click(page, 'Enable notifications');
+    await text(page, 'Blocked by browser');
+    assert.equal(requests.filter(([method,url]) => method === 'PUT' && url.endsWith('/staff/push')).length, 0);
+    await capture(page, 'staff-inbox-owner');
+
+    stage = 'owner settings and cross-warehouse assigned trader';
+    const settings = '/warehouses/' + second + '/staff-review-settings';
+    assert.deepEqual(await api(settings, { token }), { primaryReviewerId: null, unreadMinutes: 30, escalationMinutes: 120 });
+    await api(settings, { token: trader.accessToken, status: 403 });
+    await go(page, '/settings?tab=receiving-notifications');
+    await text(page, 'Primary reviewer');
+    await page.select('main select', second);
+    await page.waitForFunction(id => [...document.querySelectorAll('main select option')].some(option => option.value === id), {}, trader.user.id);
+    await page.evaluate(id => {
+      const select = [...document.querySelectorAll('main select')].find(select => [...select.options].some(option => option.value === id));
+      select.value = id;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    }, trader.user.id);
+    await click(page, 'Save changes');
+    await text(page, 'Receiving notification settings saved.');
+    assert.deepEqual(await api(settings, { token }), { primaryReviewerId: trader.user.id, unreadMinutes: 30, escalationMinutes: 120 });
+    await capture(page, 'staff-settings-owner');
+    const reviewerSelect = 'main form select';
+    await page.select(reviewerSelect, '');
+    const durations = await page.$$('main form input[inputmode=numeric]');
+    for (const [index, value] of ['45', '180'].entries()) {
+      await durations[index].click({clickCount:3});
+      await page.keyboard.press('Backspace');
+      await durations[index].type(value);
+    }
+    await click(page, 'Save changes');
+    await text(page, 'Receiving notification settings saved.');
+    assert.deepEqual(await api(settings, { token }), { primaryReviewerId: null, unreadMinutes: 45, escalationMinutes: 180 });
+    await api(settings, { token, method: 'PUT', json: { primaryReviewerId: trader.user.id, unreadMinutes: 30, escalationMinutes: 120 } });
+
+
+    const { page: other } = await makePage();
+    await go(other, '/sign-in');
+    await signIn(other, '0002');
+    await go(other, '/settings?tab=receiving-notifications');
+    await text(other, 'My account');
+    assert.equal(await other.$$('main select').then(result => result.length), 0);
+    await go(other, '/inbox');
+    await text(other, 'No notifications yet.');
+    await other.waitForFunction(() => document.querySelector('.live-status')?.dataset.connected === 'true');
+
+    stage = 'separate inbox open and issue view over live socket';
+    const cross = await receive(second);
+    const first = await api(cross.review, { token });
+    const issue = first.issues[0];
+    const returned = await api(cross.review + '/return', { token, json: {
+      expectedRevision: first.revision, clientOperationId: randomUUID(), issueId: issue.id, note: 'Please confirm the shortage.',
+    } });
+    await api(cross.review + '/reply', { token: worker.accessToken, json: {
+      expectedRevision: returned.revision, clientOperationId: randomUUID(), issueId: issue.id, note: 'Eight cartons confirmed.',
+    } });
+    await text(other, 'Worker replied');
+    const notices = (await api('/staff/inbox', { token: trader.accessToken })).items;
+    const reply = notices.find(item => item.kind === 'replied');
+    assert.equal(reply.warehouseId, second);
+    assert.equal(reply.issueId, issue.id);
+    assert.equal(reply.openedAt, null);
+    await api('/staff/inbox/' + reply.id, { token, status: 404 });
+    const getReview = () => api(cross.review, { token: trader.accessToken });
+    const before = await getReview();
+    assert.equal(before.viewedAt, null);
+    assert.equal(before.issues[0].viewedAt, null);
+    const signal = { id: reply.id, tenant_id: tenant, warehouse_id: second, recipient_id: trader.user.id, recipient_role: 'trader' };
+    for (let i = 0; i < 2; i++) await pool.query("SELECT pg_notify('jahez_staff_inbox', $1)", [JSON.stringify(signal)]);
+    await other.waitForSelector('a[href="/inbox?notification=' + reply.id + '"]');
+    assert.equal(await other.$$('a[href="/inbox?notification=' + reply.id + '"]').then(nodes => nodes.length), 1);
+    await other.focus('a[href="/inbox?notification=' + reply.id + '"]');
+    await other.keyboard.press('Enter');
+    await text(other, 'Eight cartons confirmed.');
+    const url = new URL(other.url());
+    assert.equal(url.searchParams.get('warehouseId'), second);
+    assert.equal(url.searchParams.get('issue'), issue.id);
+    const notice = await api('/staff/inbox/' + reply.id, { token: trader.accessToken });
+    assert.ok(notice.openedAt);
+    for (let i = 0; i < 15; i++) {
+      if ((await getReview()).issues[0].viewedAt) break;
+      await delay(150);
+    }
+    assert.ok((await getReview()).issues[0].viewedAt);
+    assert.ok(requests.some(([method, url]) => method === 'PATCH' && url.endsWith('/' + reply.id + '/open')));
+    assert.ok(requests.some(([method, url]) => method === 'POST' && url.endsWith(cross.review + '/view')));
+
+    stage = 'reconnect catch-up and stale alert fallback';
+    await go(other, '/inbox');
+    socketOffline = true;
+    for (const socket of sockets) socket.destroy();
+    await other.waitForFunction(() => document.querySelector('.live-status')?.dataset.connected === 'false');
+    const catchUp = await pool.query(`INSERT INTO staff_notifications
+      (tenant_id,warehouse_id,review_id,revision,recipient_id,recipient_role,kind)
+      VALUES ($1,$2,$3,99,$4,'trader','unread') RETURNING id`, [tenant, second, cross.receipt.reviewId, trader.user.id]);
+    socketOffline = false;
+    await text(other, 'Unread review reminder');
+    assert.ok(await other.$('a[href="/inbox?notification=' + catchUp.rows[0].id + '"]'));
+    const foreground = await pool.query(`INSERT INTO staff_notifications
+      (tenant_id,warehouse_id,review_id,revision,recipient_id,recipient_role,kind)
+      VALUES ($1,$2,$3,100,$4,'trader','overdue') RETURNING id`, [tenant, second, cross.receipt.reviewId, trader.user.id]);
+    await other.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await other.waitForSelector('a[href="/inbox?notification=' + foreground.rows[0].id + '"]');
+    await pool.query('DELETE FROM memberships WHERE warehouse_id=$1 AND user_id=$2', [second, trader.user.id]);
+    await go(other, '/inbox?notification=' + reply.id);
+    await text(other, 'This notification is unavailable for your current account.');
+    assert.equal(await other.$('a[href="/inbox?notification=' + reply.id + '"]'), null);
+
+    stage = 'narrow languages and switching account';
+    for (const [locale, title, direction] of [['en','Inbox','ltr'],['ar','صندوق الوارد','rtl'],['zh-Hans','收件箱','ltr']]) {
+      const { page: narrow, context } = await makePage(locale, true);
+      await go(narrow, '/inbox?notification=' + randomUUID());
+      await signIn(narrow, '0001');
+      await text(narrow, title, 'main h1');
+      assert.deepEqual(await narrow.evaluate(() => [document.documentElement.dir, document.documentElement.scrollWidth <= innerWidth]), [direction,true]);
+      await capture(narrow, 'staff-inbox-' + locale);
+      await context.close();
+    }
+    const accountMenu = (await page.$$('header button[aria-haspopup=menu]')).at(-1);
+    await accountMenu.click();
+    await click(page, 'Sign out', '[role=menuitem]');
+    await page.waitForFunction(() => location.pathname === '/sign-in');
+    await signIn(page, '0002');
+    assert.equal(await page.evaluate(() => localStorage.getItem('jahez.office.installation')), install);
+    await go(page, '/inbox?notification=' + older.rows[0].id);
+    await text(page, 'This notification is unavailable for your current account.');
+    await text(page, 'No notifications yet.');
+    assert.ok(await page.evaluate(() => JSON.parse(sessionStorage.getItem('jahez.office.session')).session.user.id) === trader.user.id);
+    stage = 'synthetic subscription and service worker with Office page closed';
+    const { page: pushPage, context: pushContext } = await makePage('en', false, 'native');
+    await pushContext.overridePermissions(origin, ['notifications']);
+    await pushPage.evaluateOnNewDocument((p256dh, auth) => {
+      const key = 'test.push.subscription';
+      function load() {
+        const record = JSON.parse(localStorage.getItem(key) ?? 'null');
+        return record && {
+          expirationTime: record.expires,
+          options: { applicationServerKey: new Uint8Array(record.key).buffer },
+          toJSON: () => ({ endpoint: record.endpoint, keys: { p256dh, auth } }),
+          unsubscribe: async () => { localStorage.removeItem(key); return true; },
+        };
+      }
+      PushManager.prototype.getSubscription = async () => load();
+      PushManager.prototype.subscribe = async function({ applicationServerKey }) {
+        localStorage.setItem(key, JSON.stringify({
+          endpoint: 'https://fcm.googleapis.com/fcm/send/synthetic-' + crypto.randomUUID(),
+          expires: Date.now() + 3600000, key: Array.from(new Uint8Array(applicationServerKey)),
+        }));
+        return load();
+      };
+    }, randomBytes(65).toString('base64url'), randomBytes(16).toString('base64url'));
+    await go(pushPage, '/sign-in');
+    await signIn(pushPage, '0001');
+    await pushPage.click('header a[href="/inbox"]');
+    stage = 'enabling the synthetic browser subscription';
+    await click(pushPage, 'Enable notifications');
+    await text(pushPage, 'Enabled on this browser');
+    const pushState = () => pushPage.evaluate(() => ({
+      sessionId: JSON.parse(sessionStorage.getItem('jahez.office.session')).session.sessionId,
+      installationId: localStorage.getItem('jahez.office.installation'),
+    }));
+    const bound = await pushState();
+    async function recordedBinding() {
+      const { rows } = await pool.query(`SELECT b.installation_id, b.target->>'endpoint' AS endpoint, b.expires_at
+        FROM staff_push_bindings b WHERE b.session_id=$1 AND b.target IS NOT NULL`, [bound.sessionId]);
+      return rows[0];
+    }
+    const firstBinding = await recordedBinding();
+    assert.equal(firstBinding.installation_id, bound.installationId);
+    assert.ok(firstBinding.expires_at > new Date());
+    await pushPage.evaluate(() => {
+      const key = 'test.push.subscription';
+      const expired = JSON.parse(localStorage.getItem(key));
+      expired.expires = Date.now() - 1000;
+      localStorage.setItem(key, JSON.stringify(expired));
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    let rotated;
+    for (let i=0;i<30;i++) {
+      rotated = await recordedBinding();
+      if (rotated && rotated.endpoint !== firstBinding.endpoint) break;
+      await delay(100);
+    }
+    assert.notEqual(rotated.endpoint, firstBinding.endpoint);
+    const observer = await pushContext.newPage();
+    await go(observer, '/test-push-probe.txt');
+    const devtools = await observer.createCDPSession();
+    const registration = new Promise(resolve => {
+      devtools.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => {
+        const record = registrations.find(item => item.scopeURL === origin + '/' && !item.isDeleted);
+        if (record) resolve(record.registrationId);
+      });
+    });
+    await devtools.send('ServiceWorker.enable');
+    const registrationId = await Promise.race([registration, delay(5000).then(() => { throw new Error('No service worker registration'); })]);
+    stage = 'waiting for native service worker notification from simulated push';
+    await pushPage.close();
+    const opaqueId = older.rows[0].id;
+    await devtools.send('ServiceWorker.deliverPushMessage', {
+      origin, registrationId, data: JSON.stringify({notificationId:opaqueId, title:'PRIVATE', body:'PRIVATE', recipient:'PRIVATE'}),
+    });
+    await observer.waitForFunction(async id => {
+      const notice = (await (await navigator.serviceWorker.ready).getNotifications({tag:'jahez-staff-' + id}))[0];
+      return notice?.title === 'Jahez' && notice.body === 'You have a warehouse update.' &&
+        JSON.stringify(notice.data) === JSON.stringify({notificationId:id});
+    }, {timeout:5000}, opaqueId);
+    stage = 'cleaning up synthetic browser push on account switch';
+    const switched = await pushContext.newPage();
+    await go(switched, '/sign-in');
+    await signIn(switched, '0002');
+    await observer.waitForFunction(async () => (await (await navigator.serviceWorker.ready).getNotifications()).length === 0);
+    // Signing in to another account on the same installation revokes the old binding.
+    assert.equal(await recordedBinding(), undefined);
+    await go(switched, '/inbox?notification=' + opaqueId);
+    await text(switched, 'This notification is unavailable for your current account.');
+    await pushContext.close();
+    console.log('PASS simulated Web Push: binding uses login installation UUID, expiry rotates endpoint, closed Office page receives a generic Chromium-injected alert, and account switch clears it.');
+    console.log('PASS staff inbox Chrome: permissions, paging, live and reconnect, duplicates, issue and warehouse links, independent views and opens, denied push, stale alert, switching accounts, and narrow EN/AR/ZH.');
+  } catch (error) {
+    await capture(page, 'staff-inbox-failure');
+    throw new Error(stage + ': ' + error.message, {cause:error});
+  } finally {
+    for (const socket of sockets) socket.destroy();
+    await Promise.race([browser.close(), delay(4000, {ref:false})]);
+    browser.process()?.kill();
+    gateway.closeAllConnections();
+    gateway.close();
+  }
+}
+module.exports = { checkStaffInboxBrowser };

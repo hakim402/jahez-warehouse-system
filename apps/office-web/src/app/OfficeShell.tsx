@@ -1,8 +1,10 @@
 import { Suspense, useState } from 'react';
-import { CircleUserRound, LogOut, Menu, X } from 'lucide-react';
+import { Bell, CircleUserRound, LogOut, Menu, X } from 'lucide-react';
 import { Dialog, DropdownMenu } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
-import { Outlet } from 'react-router';
+import { NavLink, Outlet } from 'react-router';
+import { inboxItems, useInbox } from '../features/notifications/inbox-api';
+import { BrowserAlertsContext, useBrowserAlerts } from '../features/notifications/use-browser-alerts';
 import { LanguageMenu } from '../shared/ui/LanguageMenu';
 import { RecordState } from '../shared/ui/RecordState';
 import { OfficeNavigation } from './OfficeNavigation';
@@ -15,6 +17,9 @@ export function OfficeShell() {
   const { t } = useTranslation();
   const { session } = useSession();
   const warehouse = useActiveWarehouse();
+  const inbox = useInbox();
+  const browserAlerts = useBrowserAlerts();
+  const unopened = inboxItems(inbox.data?.pages).some(item => !item.openedAt);
   const live = useWarehouseLive(warehouse.warehouse?.id);
   const [drawerOpen, setDrawerOpen] = useState(false);
   if (!session) return null;
@@ -22,6 +27,7 @@ export function OfficeShell() {
   const { name, role } = session.user;
 
   return (
+    <BrowserAlertsContext.Provider value={browserAlerts}>
     <div className={styles.shell + ' office-background'}>
       <a className="skip-link" href="#office-content"
         onClick={(event) => {
@@ -51,6 +57,10 @@ export function OfficeShell() {
           </div>
           <span className="live-status" data-connected={live} role="status">{t(live ? 'liveUpdates' : 'periodicUpdates')}</span>
           <div className={styles.accountControls}>
+            <NavLink to="/inbox" className={styles.inboxTrigger + ' icon-button'} aria-label={t(unopened ? 'staffInboxUnopened' : 'staffInbox')}>
+              <Bell size={21} aria-hidden="true" />
+              {unopened && <span aria-hidden="true" />}
+            </NavLink>
             <LanguageMenu />
             <DropdownMenu.Root>
               <DropdownMenu.Trigger className={styles.profileTrigger + ' icon-button'} aria-label={t('accountMenu')}>
@@ -76,5 +86,6 @@ export function OfficeShell() {
         </main>
       </div>
     </div>
+    </BrowserAlertsContext.Provider>
   );
 }

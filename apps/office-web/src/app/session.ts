@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { isOfficeRole, logIn, logOut, refreshAuth, type AuthSession } from '../api/auth';
 import { ApiError, requestBlob, requestJson, type RequestOptions } from '../api/client';
+import { claimPushSession, clearBrowserPush, pushBinding } from './browser-push';
 import { queryClient } from './query-client';
 
 const storageKey = 'jahez.office.session';
@@ -54,7 +55,11 @@ function saveActivity() {
 }
 
 function publish(session: OfficeSession | null) {
-  if (snapshot.session?.sessionId !== session?.sessionId) queryClient.clear();
+  const previous = snapshot.session;
+  if (previous?.sessionId !== session?.sessionId) {
+    queryClient.clear();
+    if (previous) void clearBrowserPush(previous.sessionId).catch(() => undefined);
+  }
   snapshot = { session, restoring: false };
   saveActivity();
   listeners.forEach((listener) => listener());
@@ -73,6 +78,10 @@ export function useSession() {
   return useSyncExternalStore(subscribe, () => snapshot);
 }
 
+export function currentSessionId() {
+  return snapshot.session?.sessionId;
+}
+
 export class OfficeAccessError extends Error {}
 
 export async function signIn(phone: string, password: string) {
@@ -82,6 +91,11 @@ export async function signIn(phone: string, password: string) {
     throw new OfficeAccessError();
   }
   lastActivity = Date.now();
+  claimPushSession(session.sessionId);
+  const binding = await pushBinding().catch(() => null);
+  if (binding && binding.sessionId !== session.sessionId) {
+    await clearBrowserPush(binding.sessionId).catch(() => undefined);
+  }
   publish(withExpiry(session));
 }
 
@@ -138,6 +152,11 @@ export async function signOut() {
     let token = session.accessToken;
     if (activeRefresh) token = (await activeRefresh.request).accessToken;
     else if (Date.now() >= session.expiresAt) token = (await refreshAuth(session.refreshToken)).accessToken;
+    try {
+      await requestJson('/staff/push/web', { method: 'DELETE', token, signal: AbortSignal.timeout(2_000) });
+    } catch {
+      // Logout revokes server delivery even if subscription cleanup fails.
+    }
     await logOut(token);
   } catch {
     // Local credentials are cleared even if session revocation cannot be reached.

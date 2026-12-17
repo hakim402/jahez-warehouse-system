@@ -199,3 +199,16 @@
     margin-inline-start: auto;
   }
 }
+
+.inboxTrigger { position: relative; color: var(--jahez-muted); }
+.inboxTrigger[aria-current="page"] { background: var(--jahez-lavender); color: var(--jahez-brand-deep); }
+.inboxTrigger span {
+  position: absolute;
+  inset-block-start: .35rem;
+  inset-inline-end: .35rem;
+  inline-size: .48rem;
+  block-size: .48rem;
+  border-radius: 100%;
+  background: var(--jahez-brand);
+  box-shadow: 0 0 0 2px var(--glass-surface);
+}

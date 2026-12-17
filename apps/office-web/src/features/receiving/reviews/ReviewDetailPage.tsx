@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ClipboardList } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router';
 import { ApiError } from '../../../api/client';
 import { useSession } from '../../../app/session';
 import { useOfficeRecordWarehouseScope, type WarehouseScope } from '../../../app/use-warehouse-scope';
@@ -40,12 +40,17 @@ function BackLink() {
 
 export default function ReviewDetailPage() {
   const { t } = useTranslation();
-  const scope = useOfficeRecordWarehouseScope();
+  const { state } = useLocation();
+  const fromInbox = state?.openedFromInbox === true;
+  const scope = useOfficeRecordWarehouseScope(fromInbox);
   const { reviewId = '' } = useParams();
   const [params] = useSearchParams();
   const requested = params.get('warehouseId');
   const query = useReceiptReview(!requested || requested === scope.warehouseId ? scope.warehouseId : undefined, reviewId);
 
+  if (fromInbox && (scope.active.message === 'warehouseDenied' || query.error instanceof ApiError && [401, 403, 404].includes(query.error.status))) {
+    return <Navigate to="/inbox?unavailable=1" replace />;
+  }
   if (!scope.canRead || !scope.warehouseId) return <><BackLink /><WarehouseState active={scope.active} /></>;
   const wrongWarehouse = requested && requested !== scope.warehouseId;
   const denied = query.error instanceof ApiError && [401, 403, 404].includes(query.error.status);
@@ -126,7 +131,7 @@ function ReviewWorkspace({ review, scope, reload }: {
         {review.stockState !== 'posted' && <StatusBadge status={review.stockState === 'held' ? 'reviewHeldStock' : 'reviewStockReleased'} />}
         <StatusBadge status={'reviewStatus_' + review.status} />
       </div>
-      <Link className="button" to={'/orders/' + order.data.id + '?' + new URLSearchParams({ warehouseId: review.warehouseId })}>
+      <Link className="button" to={'/orders/' + order.data.id + '?' + new URLSearchParams({ warehouseId: review.warehouseId })} state={{ openedFromInbox: true }}>
         <ClipboardList size={17} aria-hidden="true" />{t('reviewViewOrder')}
       </Link>
     </header>

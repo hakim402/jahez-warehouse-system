@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Navigate } from 'react-router';
+import { Navigate, useLocation } from 'react-router';
 import { ApiError } from '../../../../api/client';
 import { OfficeAccessError, signIn, useSession } from '../../../../app/session';
 import wordmark from '../../../../assets/jahez-wordmark.png';
@@ -20,8 +20,10 @@ export function SignInPage() {
   const [missing, setMissing] = useState({ phone: false, password: false });
   const [error, setError] = useState<SignInError>();
 
+  const { state } = useLocation();
   if (restoring) return <main className="session-status" role="status">{t('loadingSession')}</main>;
-  if (session) return <Navigate to="/" replace />;
+  if (session) return <Navigate to={typeof state?.inboxSearch === 'string' && /^\?notification=[0-9a-f-]+$/i.test(state.inboxSearch)
+    ? '/inbox' + state.inboxSearch : '/'} replace />;
 
   function clearFieldError(field: keyof typeof missing) {
     if (missing[field]) setMissing((current) => ({ ...current, [field]: false }));

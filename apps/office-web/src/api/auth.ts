@@ -1,3 +1,4 @@
+import { installationId } from '../app/installation-id';
 import { requestJson } from './client';
 
 export type AuthSession = {
@@ -21,7 +22,7 @@ export function logIn(phone: string, password: string) {
   const tenantId = import.meta.env.VITE_TENANT_ID?.trim() || undefined;
   return requestJson<AuthSession>('/auth/login', {
     method: 'POST',
-    json: { phone, password, tenantId, deviceId: 'Jahez Office Web' },
+    json: { phone, password, tenantId, deviceId: installationId() },
   });
 }
 

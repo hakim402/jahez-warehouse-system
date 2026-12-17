@@ -4,7 +4,7 @@ import { Check, Ellipsis, Pencil, XCircle } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import { ApiError } from '../../../../api/client';
 import { useOfficeRecordWarehouseScope } from '../../../../app/use-warehouse-scope';
 import { useRecordFormat } from '../../../../shared/format-record';
@@ -23,7 +23,8 @@ export default function OrderDetailPage() {
   const format = useRecordFormat();
   const id = useParams().orderId ?? '';
   const scope = useOrderScope();
-  const recordScope = useOfficeRecordWarehouseScope();
+  const { state } = useLocation();
+  const recordScope = useOfficeRecordWarehouseScope(state?.openedFromInbox === true);
   const [params] = useSearchParams();
   const requested = params.get('warehouseId');
   const wrongWarehouse = requested !== null && requested !== recordScope.warehouseId;

@@ -14,10 +14,10 @@ export function useWarehouseScope(override?: ActiveWarehouse) {
     canRead: !active.configuredId || Boolean(warehouseId),
   };
 }
-export function useOfficeRecordWarehouseScope() {
+export function useOfficeRecordWarehouseScope(allowAssignedTrader = false) {
   const [params] = useSearchParams();
   const { session } = useSession();
-  const requestedId = session?.user.role === 'owner' ? params.get('warehouseId') : null;
+  const requestedId = session?.user.role === 'owner' || allowAssignedTrader && session?.user.role === 'trader' ? params.get('warehouseId') : null;
   const requested = useActiveWarehouse(requestedId);
   return useWarehouseScope(requestedId ? requested : undefined);
 }

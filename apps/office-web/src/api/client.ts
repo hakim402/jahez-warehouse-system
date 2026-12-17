@@ -89,7 +89,7 @@ async function requestResponse(
 
 export async function requestJson<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const response = await requestResponse(path, options);
-  return response.json() as Promise<T>;
+  return response.status === 204 ? undefined as T : response.json() as Promise<T>;
 }
 
 export async function requestBlob(path: string, options: RequestOptions = {}): Promise<Blob> {

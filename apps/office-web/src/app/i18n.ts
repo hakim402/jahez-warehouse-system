@@ -1,3 +1,4 @@
+import { staffCopy } from "./staff-copy";
 import { approvalCopy } from "./approval-copy";
 import { reviewDetailCopy } from "./review-detail-copy";
 import { reviewCopy } from "./review-copy";
@@ -48,9 +49,9 @@ export async function initLanguage() {
     fallbackLng: "en",
     supportedLngs: Object.keys(languages),
     resources: {
-      en: { translation: { ...english, ...recordCopy(0), ...expenseSettingsCopy(0), ...accessSettingsCopy(0), ...reportCopy(0), ...importCopy(0), ...reviewCopy(0), ...reviewDetailCopy(0), ...approvalCopy(0) } },
-      ar: { translation: { ...arabic, ...recordCopy(1), ...expenseSettingsCopy(1), ...accessSettingsCopy(1), ...reportCopy(1), ...importCopy(1), ...reviewCopy(1), ...reviewDetailCopy(1), ...approvalCopy(1) } },
-      "zh-Hans": { translation: { ...chinese, ...recordCopy(2), ...expenseSettingsCopy(2), ...accessSettingsCopy(2), ...reportCopy(2), ...importCopy(2), ...reviewCopy(2), ...reviewDetailCopy(2), ...approvalCopy(2) } },
+      en: { translation: { ...english, ...recordCopy(0), ...expenseSettingsCopy(0), ...accessSettingsCopy(0), ...reportCopy(0), ...importCopy(0), ...reviewCopy(0), ...reviewDetailCopy(0), ...approvalCopy(0), ...staffCopy(0) } },
+      ar: { translation: { ...arabic, ...recordCopy(1), ...expenseSettingsCopy(1), ...accessSettingsCopy(1), ...reportCopy(1), ...importCopy(1), ...reviewCopy(1), ...reviewDetailCopy(1), ...approvalCopy(1), ...staffCopy(1) } },
+      "zh-Hans": { translation: { ...chinese, ...recordCopy(2), ...expenseSettingsCopy(2), ...accessSettingsCopy(2), ...reportCopy(2), ...importCopy(2), ...reviewCopy(2), ...reviewDetailCopy(2), ...approvalCopy(2), ...staffCopy(2) } },
     },
     interpolation: { escapeValue: false },
   });

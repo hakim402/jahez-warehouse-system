@@ -38,3 +38,13 @@ OFFICE_BROWSER_DIST="$test_dist" node apps/office-web/test/pilot-smoke.cjs inter
 ```
 
 This mode uses the same disposable database, restricted runtime role, API, and job worker as the pilot smoke. Chrome serves the synthetic Office bundle and forwards its REST traffic to that API. The fixture covers owner and trader scoping, held and released quantities, unavailable assignees, stale reassignment, server cursors, loading and empty states, and narrow Arabic RTL and Simplified Chinese. It also covers the 400-piece packing dispute, split and inferred packs, correction and stale draft recovery, exact retry, private paperwork in receipts and dispatches, legacy findings, and keyboard navigation. Approval checks cover warehouse and assignment denial, missing evidence and CBM, priced and unpriced snapshots, documented consent, customer-only preview, stale and lost-response retries, partial stock release, historical receipts, and narrow layouts in all three languages. Set `OFFICE_BROWSER_ARTIFACTS` to an existing directory to keep local screenshots.
+
+### Staff inbox and browser push checks
+
+Build the synthetic bundle using the warehouse ID above. Set `OFFICE_BROWSER_DIST` and run:
+
+```bash
+node apps/office-web/test/pilot-smoke.cjs international --staff-inbox-browser
+```
+
+The local proxy forwards browser REST and Socket.IO requests to the disposable Nest application. The test covers owner and trader access, warehouse settings, cursor pagination, foreground and reconnect catch-up, duplicate live signals, review and issue links, separate open and view writes, stale alerts, account switching, keyboard access and narrow layouts in all three languages. Browser push uses a synthetic subscription and Chrome's service-worker event injection with the Office page closed. A real provider and Yiwu network check need a configured regional service and an authorized browser.

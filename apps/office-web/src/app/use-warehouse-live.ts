@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { io } from "socket.io-client";
-import { authenticatedJson, useSession } from "./session";
+import { fetchInboxSignal, inboxKey, markInboxItem } from "../features/notifications/inbox-api";
+import { authenticatedJson, currentSessionId, useSession } from "./session";
 
 export function useWarehouseLive(warehouseId: string | undefined) {
   const { session } = useSession();
@@ -9,7 +10,7 @@ export function useWarehouseLive(warehouseId: string | undefined) {
   const [connected, setConnected] = useState(false);
   useEffect(() => {
     setConnected(false);
-    if (!session || !warehouseId) return;
+    if (!session) return;
     let disposed = false;
     const base = new URL(
       import.meta.env.VITE_API_BASE_URL || "/api/v1",
@@ -56,7 +57,15 @@ export function useWarehouseLive(warehouseId: string | undefined) {
       "expense.recorded",
     ];
     for (const event of events) socket.on(event, refresh);
+    const refreshInbox = () => void cache.invalidateQueries({ queryKey: inboxKey(session.sessionId) });
+    socket.on("staff.inbox", (payload: { notificationId?: unknown } | null) => {
+      void fetchInboxSignal(session.sessionId, payload?.notificationId).then(item => {
+        if (!disposed && item && currentSessionId() === session.sessionId && !markInboxItem(session.sessionId, item)) refreshInbox();
+      }).catch(() => { if (!disposed) refreshInbox(); });
+    });
     socket.on("connect", () => {
+      refreshInbox();
+      if (!warehouseId) return;
       socket
         .timeout(5_000)
         .emit(
@@ -86,7 +95,10 @@ export function useWarehouseLive(warehouseId: string | undefined) {
       if (!socket.connected) socket.connect();
     }, 30_000);
     const catchUp = () => {
-      if (document.visibilityState === "visible") refresh();
+      if (document.visibilityState === "visible") {
+        refreshInbox();
+        if (warehouseId) refresh();
+      }
     };
     document.addEventListener("visibilitychange", catchUp);
     return () => {
