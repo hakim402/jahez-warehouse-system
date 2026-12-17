@@ -28,6 +28,14 @@ class ReceivingOrderCard extends StatelessWidget {
     final subtitle = text.bodySmall?.copyWith(color: JahezColors.muted);
     final cartons = order.remainingCartons;
 
+    final pending = order.lines.fold<int>(
+      0,
+      (s, l) => s + (l.pendingCartons ?? 0),
+    );
+    final approved = order.lines.fold<int>(
+      0,
+      (s, l) => s + (l.approvedCartons ?? 0),
+    );
     return Material(
       color: selected ? JahezColors.lavender : Colors.white,
       shape: RoundedRectangleBorder(
@@ -88,6 +96,16 @@ class ReceivingOrderCard extends StatelessWidget {
                           ),
                         ),
                       ),
+                      if (pending > 0)
+                        Text(
+                          '${strings.heldStock} · ${strings.dispatchCartons(pending)}',
+                          style: subtitle,
+                        ),
+                      if (approved > 0)
+                        Text(
+                          '${strings.releasedStock} · ${strings.dispatchCartons(approved)}',
+                          style: subtitle,
+                        ),
                       if (localStatus case final status?)
                         Text(status, style: subtitle),
                       if (order.expectedCartons != cartons)

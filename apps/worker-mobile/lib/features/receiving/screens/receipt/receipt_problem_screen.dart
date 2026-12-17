@@ -30,6 +30,8 @@ class ReceiptProblemScreen extends StatefulWidget {
 class _ReceiptProblemScreenState extends State<ReceiptProblemScreen> {
   late bool _damaged = widget.delivery.details.damaged;
 
+  late String model = widget.delivery.details.modelNo,
+      note = widget.delivery.details.observation;
   @override
   Widget build(BuildContext context) {
     final strings = WorkerStrings.of(context);
@@ -95,6 +97,31 @@ class _ReceiptProblemScreenState extends State<ReceiptProblemScreen> {
                         value: _damaged,
                         onChanged: (value) => setState(() => _damaged = value),
                       ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        initialValue: model,
+                        maxLength: 2000,
+                        onChanged: (v) => model = v,
+                        decoration: InputDecoration(
+                          labelText: strings.observedModel,
+                          helperText:
+                              '${strings.orderModel} · ${line.modelNumber ?? strings.expectedMissing}',
+                          helperMaxLines: 3,
+                          counterText: '',
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextFormField(
+                        initialValue: note,
+                        maxLength: 2000,
+                        onChanged: (v) => note = v,
+                        minLines: 1,
+                        maxLines: 3,
+                        decoration: InputDecoration(
+                          labelText: strings.observedNote,
+                          counterText: '',
+                        ),
+                      ),
                       if (widget.photos case final photos? when _damaged) ...[
                         const SizedBox(height: 16),
                         ReceiptPhotoEvidence(
@@ -111,7 +138,15 @@ class _ReceiptProblemScreenState extends State<ReceiptProblemScreen> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
                   child: FilledButton(
-                    onPressed: () => Navigator.pop(context, _damaged),
+                    onPressed: () => Navigator.pop(
+                      context,
+                      ReceiptLineDetails(
+                        measurements: widget.delivery.details.measurements,
+                        damaged: _damaged,
+                        modelNo: model.trim(),
+                        observation: note.trim(),
+                      ),
+                    ),
                     child: Text(strings.saveProblem),
                   ),
                 ),

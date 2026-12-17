@@ -144,8 +144,20 @@ class ReceiptSummary extends StatelessWidget {
           ],
         ),
         if (line.cartons > 0) ...[
-          if (line.details.damaged) Text(strings.damagedGoods),
-          ..._measurements(context, line),
+          for (final pack in line.packs) ...[
+            if (pack.pieces != null)
+              Text(
+                '${strings.packCount(pack.cartons, pack.pieces!)} · ${strings.piecesCount(pack.units!)}',
+              )
+            else if (pack.units != null)
+              Text(strings.piecesCount(pack.units!)),
+            if (pack.actual.damaged) Text(strings.damagedGoods),
+            if (pack.actual.modelNo.isNotEmpty)
+              Text('${strings.observedModel} · ${pack.actual.modelNo}'),
+            if (pack.actual.observation.isNotEmpty)
+              Text(pack.actual.observation),
+            ..._measurements(context, pack),
+          ],
         ],
       ],
     );
@@ -168,12 +180,14 @@ class ReceiptSummary extends StatelessWidget {
   int _sum(int Function(ReceiptDeliveryLine) value) =>
       lines.fold(0, (total, line) => total + value(line));
 
-  List<Widget> _measurements(BuildContext context, ReceiptDeliveryLine line) {
+  List<Widget> _measurements(BuildContext context, ReceiptPack line) {
     final strings = WorkerStrings.of(context);
-    final measurements = line.details.measurements;
-    final cbm = measurements.cbm(line.cartons);
+    final measurements = line.actual.measurements;
+    final cbm = line.serverCbm ?? measurements.cbm(line.cartons);
     return [
-      if (cbm != null) ...[
+      if (measurements.lengthCm != null &&
+          measurements.widthCm != null &&
+          measurements.heightCm != null)
         Text(
           strings.cartonSizeValue(
             workerNumber(context, measurements.lengthCm!),
@@ -181,8 +195,7 @@ class ReceiptSummary extends StatelessWidget {
             workerNumber(context, measurements.heightCm!),
           ),
         ),
-        Text(strings.cbmValue(workerNumber(context, cbm))),
-      ],
+      if (cbm != null) Text(strings.cbmValue(workerNumber(context, cbm))),
       if (measurements.weightKg case final weight?)
         Text(strings.weightValue(workerNumber(context, weight))),
     ];

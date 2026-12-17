@@ -58,6 +58,16 @@ class WorkerOrderLine {
   WorkerOrderLine.fromJson(Map<String, Object?> json)
     : id = _requiredText(json['id']),
       remainingCartons = _cartons(json['remainingCartons']),
+      orderedCartons = json['cartons'] as int?,
+      orderedUnits = json['orderedUnits'] as int?,
+      remainingUnits = json['remainingUnits'] as int?,
+      pendingCartons = json['pendingCartons'] as int?,
+      approvedCartons = json['approvedCartons'] as int?,
+      expectedLength = json['lengthCm'] as num?,
+      expectedWidth = json['widthCm'] as num?,
+      expectedHeight = json['heightCm'] as num?,
+      expectedWeight = json['weight'] as num?,
+      expectedCbm = json['cbm'] as num?,
       piecesPerCarton = json['qtyPerCarton'] as int?,
       nameAr = (json['product'] as Map)['nameAr'] as String?,
       nameEn = (json['product'] as Map)['nameEn'] as String?,
@@ -71,6 +81,16 @@ class WorkerOrderLine {
 
   final String id;
   final int remainingCartons;
+  final int? orderedCartons;
+  final int? orderedUnits;
+  final int? remainingUnits;
+  final int? pendingCartons;
+  final int? approvedCartons;
+  final num? expectedLength;
+  final num? expectedWidth;
+  final num? expectedHeight;
+  final num? expectedWeight;
+  final num? expectedCbm;
   final int? piecesPerCarton;
   final String? nameAr;
   final String? nameEn;
@@ -98,6 +118,16 @@ class WorkerOrderLine {
   Map<String, Object?> toJson() => {
     'id': id,
     'remainingCartons': remainingCartons,
+    if (orderedCartons != null) 'cartons': orderedCartons,
+    if (orderedUnits != null) 'orderedUnits': orderedUnits,
+    if (remainingUnits != null) 'remainingUnits': remainingUnits,
+    if (pendingCartons != null) 'pendingCartons': pendingCartons,
+    if (approvedCartons != null) 'approvedCartons': approvedCartons,
+    if (expectedLength != null) 'lengthCm': expectedLength,
+    if (expectedWidth != null) 'widthCm': expectedWidth,
+    if (expectedHeight != null) 'heightCm': expectedHeight,
+    if (expectedWeight != null) 'weight': expectedWeight,
+    if (expectedCbm != null) 'cbm': expectedCbm,
     if (piecesPerCarton != null) 'qtyPerCarton': piecesPerCarton,
     'product': {
       'nameAr': nameAr,

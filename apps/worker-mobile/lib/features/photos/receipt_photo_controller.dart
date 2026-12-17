@@ -189,7 +189,11 @@ class ReceiptPhotoController extends ChangeNotifier {
     final saved = receipt.acknowledgment!;
     final lineId = photo.orderLineId;
     if (lineId == null) return saved.id;
-    final linked = receiptEvidenceLineId(saved, lineId);
+    final linked = receiptEvidenceLineId(
+      saved,
+      lineId,
+      damage: photo.kind == ReceiptPhotoKind.damage.name,
+    );
     if (linked != null) return linked;
     final latest = await _session.fetchReceipt(scope, saved.id);
     if (latest.id != saved.id ||
@@ -197,7 +201,11 @@ class ReceiptPhotoController extends ChangeNotifier {
         latest.orderId != saved.orderId) {
       throw const ApiFailure(409);
     }
-    final target = receiptEvidenceLineId(latest, lineId);
+    final target = receiptEvidenceLineId(
+      latest,
+      lineId,
+      damage: photo.kind == ReceiptPhotoKind.damage.name,
+    );
     if (target == null) throw const ApiFailure(422);
     return target;
   }
@@ -212,9 +220,16 @@ class ReceiptPhotoController extends ChangeNotifier {
 
 String? receiptEvidenceLineId(
   ReceiptAcknowledgment receipt,
-  String orderLineId,
-) =>
-    receipt.lines
-            .where((line) => line['orderLineId'] == orderLineId)
-            .singleOrNull?['id']
-        as String?;
+  String orderLineId, {
+  bool damage = false,
+}) {
+  final matches = receipt.lines.where(
+    (line) => line['orderLineId'] == orderLineId,
+  );
+  // Photos are grouped by ordered item. Reserve one stable target among its packs.
+  final damaged = matches.where((line) => line['condition'] == 'damaged');
+  final candidates = damage && damaged.isNotEmpty ? damaged : matches;
+  final ids = candidates.map((line) => line['id']).whereType<String>().toList()
+    ..sort();
+  return ids.firstOrNull;
+}

@@ -6,6 +6,7 @@ import '../../../../l10n/generated/worker_strings.dart';
 import '../../../../shared/widgets/carton_quantity_dialog.dart';
 import '../../../../offline/receiving_receipt.dart';
 import '../receiving_header.dart';
+import '../../../../api/worker_order.dart';
 import 'receipt_item_strip.dart';
 
 class ReceiptMeasurementsScreen extends StatefulWidget {
@@ -15,12 +16,14 @@ class ReceiptMeasurementsScreen extends StatefulWidget {
     required this.cartons,
     required this.initial,
     this.itemPhoto,
+    this.orderLine,
   });
 
   final String itemName;
   final int cartons;
   final ReceiptMeasurements initial;
   final Widget? itemPhoto;
+  final WorkerOrderLine? orderLine;
 
   @override
   State<ReceiptMeasurementsScreen> createState() =>
@@ -185,6 +188,46 @@ class _ReceiptMeasurementsScreenState extends State<ReceiptMeasurementsScreen> {
                             ),
                           ),
                           const SizedBox(height: 16),
+                          if (widget.orderLine case final line?)
+                            ExpansionTile(
+                              tilePadding: EdgeInsets.zero,
+                              title: Text(strings.orderMeasures),
+                              children: [
+                                for (final (label, value, unit) in [
+                                  (
+                                    strings.cartonLength,
+                                    line.expectedLength,
+                                    strings.centimeterUnit,
+                                  ),
+                                  (
+                                    strings.cartonWidth,
+                                    line.expectedWidth,
+                                    strings.centimeterUnit,
+                                  ),
+                                  (
+                                    strings.cartonHeight,
+                                    line.expectedHeight,
+                                    strings.centimeterUnit,
+                                  ),
+                                  (
+                                    strings.totalWeight,
+                                    line.expectedWeight,
+                                    strings.kilogramUnit,
+                                  ),
+                                  (
+                                    strings.calculatedVolume,
+                                    line.expectedCbm,
+                                    'm³',
+                                  ),
+                                ])
+                                  Align(
+                                    alignment: AlignmentDirectional.centerStart,
+                                    child: Text(
+                                      '$label · ${value == null ? strings.expectedMissing : '${workerNumber(context, value)} $unit'}',
+                                    ),
+                                  ),
+                              ],
+                            ),
                           Text(
                             strings.totalWeight,
                             style: theme.textTheme.titleLarge,

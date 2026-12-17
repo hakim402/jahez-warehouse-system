@@ -11,6 +11,7 @@ import 'package:worker_mobile/app/session/session_store.dart';
 import 'package:worker_mobile/app/worker_app.dart';
 import 'package:worker_mobile/app/worker_config.dart';
 import 'package:worker_mobile/offline/receiving_store.dart';
+import 'package:worker_mobile/features/settings/settings_screen.dart';
 import 'package:worker_mobile/offline/receipt_sync_controller.dart';
 import 'package:worker_mobile/offline/worker_database.dart';
 
@@ -247,9 +248,21 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('العربية'));
+        Future<void> tap(Finder target) async {
+          await Scrollable.ensureVisible(
+            tester.element(target),
+            alignment: 0.5,
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(target);
+        }
+
+        await tap(find.text('العربية'));
         await tester.pumpAndSettle();
-        expect(find.text('تسجيل الدخول'), findsNWidgets(2));
+        expect(
+          find.widgetWithText(FilledButton, 'تسجيل الدخول'),
+          findsOneWidget,
+        );
         expect(
           Directionality.of(tester.element(find.text('رقم الهاتف'))),
           TextDirection.rtl,
@@ -260,45 +273,74 @@ void main() {
         await tester.enterText(fields.at(1), 'fixture-password');
         final submit = find.widgetWithText(FilledButton, 'تسجيل الدخول');
         await tester.ensureVisible(submit);
-        await tester.tap(submit);
+        await tap(submit);
         await tester.pumpAndSettle();
         expect(find.text('Test Warehouse'), findsOneWidget);
 
-        await tester.tap(find.text('الاستلام'));
+        await tap(find.text('الاستلام'));
         await tester.pumpAndSettle();
         api.queueOffline = true;
-        await tester.tap(find.byTooltip('حاول مجددًا'));
+        await tap(find.byTooltip('حاول مجددًا'));
         await tester.pumpAndSettle();
         expect(
           find.text('تُعرض الطلبات المحفوظة على هذا الجهاز.'),
           findsOneWidget,
         );
-        await tester.tap(find.text('Synthetic Supplier'));
+        if (size.width < 700) {
+          await tester.scrollUntilVisible(
+            find.text('Synthetic Supplier'),
+            140,
+            scrollable: find
+                .descendant(
+                  of: find.byType(ListView),
+                  matching: find.byWidgetPredicate(
+                    (widget) =>
+                        widget is Scrollable &&
+                        widget.axisDirection == AxisDirection.down,
+                  ),
+                )
+                .first,
+          );
+          await tester.pumpAndSettle();
+        }
+        await tap(find.text('Synthetic Supplier'));
         await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('إضافة كرتون واحد'));
+        await tap(find.byTooltip('إضافة كرتون واحد'));
         await tester.pumpAndSettle();
         expect(receivingStore.drafts.values.single.cartons, {'line-one': 5});
         if (size.width < 700) {
-          await tester.tap(find.byType(BackButton));
+          await tap(find.byType(BackButton));
           await tester.pumpAndSettle();
         }
-        await tester.tap(find.byType(BackButton));
+        await tap(find.byType(BackButton));
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('الإعدادات'));
+        await tap(find.text('الإعدادات'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('简体中文'));
+        await tap(find.text('简体中文'));
         await tester.pumpAndSettle();
-        expect(find.text('语言'), findsOneWidget);
-        expect(
-          Directionality.of(tester.element(find.text('语言'))),
-          TextDirection.ltr,
+        final settings = tester.element(find.byType(SettingsScreen));
+        expect(Localizations.localeOf(settings).languageCode, 'zh');
+        expect(Directionality.of(settings), TextDirection.ltr);
+
+        final signOut = find.text('退出登录');
+        if (signOut.evaluate().isEmpty) {
+          await tester.scrollUntilVisible(
+            signOut,
+            130,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pumpAndSettle();
+        }
+        await tap(signOut);
+        await tester.pumpAndSettle();
+        expect(find.text('将删除 1 份草稿'), findsOneWidget);
+        await tap(
+          find.descendant(
+            of: find.byType(BottomSheet),
+            matching: find.text('退出登录'),
+          ),
         );
-
-        await tester.tap(find.widgetWithText(OutlinedButton, '退出登录'));
-        await tester.pumpAndSettle();
-        expect(find.text('退出登录会删除此设备上的 1 份草稿。'), findsOneWidget);
-        await tester.tap(find.widgetWithText(FilledButton, '退出登录'));
         await tester.pumpAndSettle();
         expect(find.byType(TextFormField), findsNWidgets(2));
         expect(api.signOutCount, 1);
@@ -323,6 +365,29 @@ class _WidgetReceivingStore implements ReceivingStore {
   final pending = <LocalReceipt>[];
   final synced = <LocalReceipt>[];
   ReceivingCursor? cursor;
+  @override
+  Future<({int orders, int receipts})> homeCounts(
+    String scope,
+    String ownerScope,
+  ) async => (orders: orders.length, receipts: pending.length);
+  @override
+  Future<ReceiptDraft?> saveNote(
+    String scope,
+    String ownerScope,
+    WorkerOrder order,
+    String note,
+    bool Function() active,
+  ) async {
+    if (!active()) return null;
+    final previous = drafts[order.id];
+    return drafts[order.id] = ReceiptDraft(
+      previous?.id ?? 'draft',
+      order,
+      previous?.cartons ?? {},
+      details: previous?.details ?? {},
+      workerNote: note,
+    );
+  }
 
   @override
   Future<List<LocalReceipt>> pendingReceipts(String ownerScope) async =>

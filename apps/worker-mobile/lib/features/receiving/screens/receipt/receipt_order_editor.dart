@@ -48,6 +48,7 @@ class ReceiptOrderEditor extends StatelessWidget {
         if (saved != null) await onChanged?.call();
         return saved;
       },
+      onSaveNote: (note) => repository.saveNote(activeOrder, note),
       onConfirm: () async {
         final receipt = await repository.confirm(activeOrder);
         if (receipt != null) await onChanged?.call();

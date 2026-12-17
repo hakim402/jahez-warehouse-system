@@ -5,6 +5,11 @@ class ReceiptAcknowledgment {
       orderId = _text(json['orderId']),
       warehouseId = _text(json['warehouseId']),
       orderStatus = _text(json['orderStatus']),
+      stockState = json['stockState'] as String?,
+      releasedCartons = (json['stockMovements'] as List? ?? []).fold<int>(
+        0,
+        (sum, m) => sum + (m['cartons'] as int),
+      ),
       findings = (json['findings'] as List).length,
       lines = List.unmodifiable(
         (json['lines'] as List).map((raw) {
@@ -17,6 +22,14 @@ class ReceiptAcknowledgment {
             'widthCm': line['widthCm'] as num?,
             'heightCm': line['heightCm'] as num?,
             'weightKg': line['weightKg'] as num?,
+            for (final key in [
+              'unitsPerCarton',
+              'totalUnits',
+              'modelNo',
+              'observation',
+              'cbm',
+            ])
+              if (line[key] != null) key: line[key],
             'condition': _text(line['condition']),
           };
         }),
@@ -27,6 +40,8 @@ class ReceiptAcknowledgment {
   final String orderId;
   final String warehouseId;
   final String orderStatus;
+  final String? stockState;
+  final int releasedCartons;
   final int findings;
   final List<Map<String, Object?>> lines;
 
@@ -36,6 +51,11 @@ class ReceiptAcknowledgment {
     'orderId': orderId,
     'warehouseId': warehouseId,
     'orderStatus': orderStatus,
+    if (stockState != null) 'stockState': stockState,
+    if (releasedCartons != 0)
+      'stockMovements': [
+        {'cartons': releasedCartons},
+      ],
     'findings': List.filled(findings, true),
     'lines': lines,
   };

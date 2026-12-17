@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../api/receipt_sync.dart';
 import '../api/worker_api.dart';
 import '../app/session/session_controller.dart';
 import 'receiving_store.dart';
@@ -31,6 +32,21 @@ class ReceiptSyncController extends ChangeNotifier {
     if (owner == null) return [];
     final receipts = await _store.receiptHistory(owner);
     return _session.receivingScope == scope ? receipts : [];
+  }
+
+  Future<ReceiptAcknowledgment?> currentReceipt(
+    ReceiptAcknowledgment ack,
+  ) async {
+    final scope = _session.receivingScope;
+    if (scope == null) return null;
+    final current = await _session.fetchReceipt(scope, ack.id);
+    if (_session.receivingScope != scope ||
+        current.id != ack.id ||
+        current.warehouseId != ack.warehouseId ||
+        current.orderId != ack.orderId) {
+      return null;
+    }
+    return current;
   }
 
   Future<DateTime?> lastChecked() async {

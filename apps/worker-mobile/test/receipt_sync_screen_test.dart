@@ -103,6 +103,39 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('loads current release separately from the held replay', (
+    tester,
+  ) async {
+    final sync = _Sync();
+    final receipt = sync.entries.last;
+    final original = ReceiptAcknowledgment.fromJson({
+      ...receipt.acknowledgment!.toJson(),
+      'stockState': 'held',
+    });
+    sync.entries[1] = LocalReceipt(
+      receipt.order,
+      receipt.payload,
+      acknowledgment: original,
+    );
+    sync.current = original;
+    await showScreen(tester, sync);
+    await tapVisible(tester, find.text(receipt.reference));
+    expect(find.text('Submitted to office'), findsOneWidget);
+    expect(find.textContaining('Held for office review'), findsOneWidget);
+    sync.current = ReceiptAcknowledgment.fromJson({
+      ...original.toJson(),
+      'stockState': 'released',
+      'stockMovements': [
+        {'cartons': 3},
+      ],
+    });
+    sync.refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('Released to stock'), findsOneWidget);
+    expect(find.text('3 cartons'), findsOneWidget);
+    expect(original.stockState, 'held');
+  });
+
   testWidgets('opens receipt details and distinguishes review from failure', (
     tester,
   ) async {
@@ -279,6 +312,11 @@ LocalReceipt _receipt(
 
 class _Sync extends ChangeNotifier implements ReceiptSyncController {
   final entries = [_receipt('pending'), _receipt('synced', synced: true)];
+  ReceiptAcknowledgment? current;
+  @override
+  Future<ReceiptAcknowledgment?> currentReceipt(
+    ReceiptAcknowledgment ack,
+  ) async => current;
   var calls = 0;
   var refreshRequested = false;
   var failRead = false;

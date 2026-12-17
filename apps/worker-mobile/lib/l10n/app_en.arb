@@ -321,5 +321,121 @@
   "deliveryNoteRetryExtraction": "Retry extraction",
   "deliveryNoteOpenOrder": "Open order",
   "deliveryNoteOrderUnavailable": "The order is unavailable. Refresh and try again.",
-  "deliveryNoteStatusUnavailable": "Couldn’t refresh the delivery-note status."
+  "deliveryNoteStatusUnavailable": "Couldn’t refresh the delivery-note status.",
+  "packingDetails": "Packing details",
+  "receivedPacking": "Received packing",
+  "packSize": "Pack size {n}",
+  "@packSize": {
+    "placeholders": {
+      "n": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "packSizes": "{n} pack sizes",
+  "@packSizes": {
+    "placeholders": {
+      "n": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "addPack": "Add another pack size",
+  "packPieces": "Pieces per carton",
+  "piecesCount": "{n} pieces",
+  "@piecesCount": {
+    "placeholders": {
+      "n": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "packCount": "{cartons} cartons × {pieces} pcs",
+  "@packCount": {
+    "placeholders": {
+      "cartons": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "pieces": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "savePacking": "Save packing",
+  "packRemove": "Remove",
+  "packingUnknown": "Packing not recorded",
+  "expectedMissing": "Not provided on order",
+  "orderedLabel": "Ordered",
+  "receivedTotal": "Received total",
+  "piecesMatch": "{n} pieces match the open balance",
+  "@piecesMatch": {
+    "placeholders": {
+      "n": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "piecesDiffer": "Open balance · {n} pieces",
+  "@piecesDiffer": {
+    "placeholders": {
+      "n": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "sizeDiffers": "Pieces per carton differ",
+  "observedModel": "Observed model",
+  "orderModel": "Ordered model",
+  "observedNote": "Line observation",
+  "deliveryNoteText": "Receipt note",
+  "heldStock": "Held for office review",
+  "releasedStock": "Released to stock",
+  "submittedOffice": "Submitted to office",
+  "releaseUnknown": "Connect to check release status",
+  "orderMeasures": "Ordered measurements",
+  "countOnly": "Enter total pieces only",
+  "countByPack": "Enter pieces per carton",
+  "extraCartonCount": "Extra cartons · {n}",
+  "@extraCartonCount": {
+    "placeholders": {
+      "n": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "fewerCartonCount": "Missing cartons · {n}",
+  "@fewerCartonCount": {
+    "placeholders": {
+      "n": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "extraPackPieces": "Extra pieces per carton · {n}",
+  "@extraPackPieces": {
+    "placeholders": {
+      "n": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "fewerPackPieces": "Fewer pieces per carton · {n}",
+  "@fewerPackPieces": {
+    "placeholders": {
+      "n": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  }
 }

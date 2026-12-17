@@ -228,17 +228,37 @@ class ReceivingStore {
     if (cartons < 0 || cartons > line.maximumReceiptCartons) {
       throw ArgumentError('Invalid carton draft update');
     }
-    return _updateDraft(
-      scope,
-      ownerScope,
-      order,
-      line,
-      active,
-      (draft) => ReceiptDraft(draft.id, draft.order, {
-        ...draft.cartons,
-        line.id: cartons,
-      }, details: draft.details),
-    );
+    return _updateDraft(scope, ownerScope, order, line, active, (draft) {
+      final previous = draft.details[line.id];
+      var details = draft.details;
+      if (previous != null && previous.packs.isNotEmpty) {
+        final pack = previous.packs.single;
+        details = {
+          ...details,
+          line.id: cartons == 0
+              ? const ReceiptLineDetails()
+              : ReceiptLineDetails(
+                  packs: [
+                    ReceiptPack(
+                      cartons,
+                      pack.pieces,
+                      pack.actual,
+                      countedUnits: pack.pieces == null
+                          ? pack.countedUnits
+                          : null,
+                    ),
+                  ],
+                ),
+        };
+      }
+      return ReceiptDraft(
+        draft.id,
+        draft.order,
+        {...draft.cartons, line.id: cartons},
+        details: details,
+        workerNote: draft.workerNote,
+      );
+    });
   }
 
   Future<ReceiptDraft?> saveDetails(
@@ -257,8 +277,34 @@ class ReceivingStore {
     (draft) => ReceiptDraft(
       draft.id,
       draft.order,
-      draft.cartons,
+      {
+        ...draft.cartons,
+        if (details.packs.isNotEmpty)
+          line.id: details.packs.fold<int>(0, (sum, p) => sum + p.cartons),
+      },
+      workerNote: draft.workerNote,
       details: {...draft.details, line.id: details},
+    ),
+  );
+
+  Future<ReceiptDraft?> saveNote(
+    String scope,
+    String ownerScope,
+    WorkerOrder order,
+    String note,
+    bool Function() active,
+  ) => _updateDraft(
+    scope,
+    ownerScope,
+    order,
+    order.lines.first,
+    active,
+    (draft) => ReceiptDraft(
+      draft.id,
+      draft.order,
+      draft.cartons,
+      details: draft.details,
+      workerNote: note.trim(),
     ),
   );
 
@@ -292,11 +338,12 @@ class ReceivingStore {
             snapshot: jsonEncode(next.order.toJson()),
             cartonEdits: jsonEncode(next.cartons),
             lineDetails: Value(
-              jsonEncode(
-                next.details.map(
+              jsonEncode({
+                if (next.workerNote.isNotEmpty) '_workerNote': next.workerNote,
+                ...next.details.map(
                   (id, details) => MapEntry(id, details.toJson()),
                 ),
-              ),
+              }),
             ),
           ),
         );
@@ -327,7 +374,8 @@ class ReceivingStore {
       'warehouseId': warehouseId,
       'orderId': order.id,
       'receivedAt': DateTime.now().toUtc().toIso8601String(),
-      'lines': delivered.map((line) => line.toJson()).toList(),
+      if (draft.workerNote.isNotEmpty) 'workerNote': draft.workerNote,
+      'lines': delivered.expand((line) => line.submissionLines).toList(),
     };
     await _database
         .into(_database.localReceipts)
@@ -395,17 +443,23 @@ class ReceivingStore {
   WorkerOrder _decodeOrder(String stored) =>
       WorkerOrder.fromJson(jsonDecode(stored) as Map<String, Object?>);
 
-  ReceiptDraft _decodeDraft(ReceiptDraftRow row) => ReceiptDraft(
-    row.draftId,
-    _decodeOrder(row.snapshot),
-    (jsonDecode(row.cartonEdits) as Map<String, Object?>).cast<String, int>(),
-    details: (jsonDecode(row.lineDetails ?? '{}') as Map<String, Object?>).map(
-      (id, data) => MapEntry(
-        id,
-        ReceiptLineDetails.fromJson(data as Map<String, Object?>),
+  ReceiptDraft _decodeDraft(ReceiptDraftRow row) {
+    final metadata =
+        jsonDecode(row.lineDetails ?? '{}') as Map<String, Object?>;
+    final note = metadata.remove('_workerNote') as String? ?? '';
+    return ReceiptDraft(
+      row.draftId,
+      _decodeOrder(row.snapshot),
+      (jsonDecode(row.cartonEdits) as Map<String, Object?>).cast<String, int>(),
+      workerNote: note,
+      details: metadata.map(
+        (id, data) => MapEntry(
+          id,
+          ReceiptLineDetails.fromJson(data as Map<String, Object?>),
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   LocalReceipt _decodeReceipt(LocalReceiptRow row) => LocalReceipt(
     _decodeOrder(row.snapshot),

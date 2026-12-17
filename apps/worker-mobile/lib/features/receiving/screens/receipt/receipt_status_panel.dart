@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../api/receipt_evidence.dart';
+import '../../../../api/receipt_sync.dart';
 import '../../../../app/worker_theme.dart';
 import '../../../../l10n/generated/worker_strings.dart';
 import '../../../../offline/receipt_sync_controller.dart';
@@ -11,6 +12,9 @@ import 'receipt_summary.dart';
 import 'receipt_item_photo.dart';
 
 String receiptStatus(WorkerStrings strings, LocalReceipt receipt) {
+  if (receipt.acknowledgment?.stockState == 'held') {
+    return strings.submittedOffice;
+  }
   if (receipt.acknowledgment != null) return strings.localReceiptSynced;
   if (receipt.needsReview) return strings.receiptReviewBeforeSync;
   if (receipt.failureStatus != null) return strings.localReceiptFailed;
@@ -40,23 +44,43 @@ class ReceiptStatusPanel extends StatelessWidget {
       builder: (context, _) => FutureBuilder(
         future: controller.history(),
         builder: (context, snapshot) {
-          final receipt = snapshot.data
-              ?.where((item) => item.operationId == initialReceipt.operationId)
-              .firstOrNull;
-          return _details(context, receipt ?? initialReceipt);
+          final receipt =
+              snapshot.data
+                  ?.where(
+                    (item) => item.operationId == initialReceipt.operationId,
+                  )
+                  .firstOrNull ??
+              initialReceipt;
+          final ack = receipt.acknowledgment;
+          if (ack == null || ack.stockState != 'held') {
+            return _details(context, receipt);
+          }
+          return FutureBuilder(
+            future: controller.currentReceipt(ack),
+            builder: (context, current) =>
+                _details(context, receipt, current: current.data),
+          );
         },
       ),
     );
   }
 
-  Widget _details(BuildContext context, LocalReceipt receipt) {
+  Widget _details(
+    BuildContext context,
+    LocalReceipt receipt, {
+    ReceiptAcknowledgment? current,
+  }) {
     final strings = WorkerStrings.of(context);
     final theme = Theme.of(context);
     final locale = Localizations.localeOf(context).languageCode;
     final acknowledgment = receipt.acknowledgment;
+    final heldSubmission = acknowledgment?.stockState == 'held';
+    final released = current?.stockState == 'released';
     final failed = receipt.failureStatus != null;
     final synced = acknowledgment != null;
-    final title = synced || failed
+    final title = released
+        ? strings.releasedStock
+        : synced || failed
         ? receiptStatus(strings, receipt)
         : strings.localReceiptSaved;
     return Column(
@@ -102,7 +126,15 @@ class ReceiptStatusPanel extends StatelessWidget {
                         Text(title, style: theme.textTheme.headlineMedium),
                         Text(
                           synced
-                              ? strings.receiptStockUpdated
+                              ? heldSubmission
+                                    ? current == null
+                                          ? strings.releaseUnknown
+                                          : released
+                                          ? strings.dispatchCartons(
+                                              current.releasedCartons,
+                                            )
+                                          : '${strings.heldStock} · ${strings.dispatchCartons(current.lines.fold<int>(0, (sum, p) => sum + (p['cartons'] as int)))}'
+                                    : strings.receiptStockUpdated
                               : receipt.needsReview
                               ? strings.receiptReviewSyncPrompt
                               : failed
@@ -161,6 +193,8 @@ class ReceiptStatusPanel extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 14),
+              if (receipt.payload['workerNote'] case final String note)
+                Text('${strings.deliveryNoteText} · $note'),
               ReceiptSummary(
                 lines: receipt.delivery,
                 afterTotals:

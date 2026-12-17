@@ -59,6 +59,9 @@ class ReceivingRepository {
     () => active,
   );
 
+  Future<ReceiptDraft?> saveNote(WorkerOrder order, String note) =>
+      _store.saveNote(_scope, _ownerScope, order, note, () => active);
+
   Future<LocalReceipt?> confirm(WorkerOrder order) async {
     final receipt = await _store.confirm(
       _scope,
