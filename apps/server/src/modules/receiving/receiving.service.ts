@@ -238,7 +238,14 @@ export class ReceivingService {
 
   async getReceipt(user: AuthenticatedUser, id: string) {
     const receiptId = requireUuid(id, 'Receipt id');
-    return this.database.withTenant(user.tenantId, user.id, (client) => this.loadReceiptResponse(client, receiptId, user));
+    return this.database.withTenant(user.tenantId, user.id, async client => {
+      const receipt = await this.loadReceiptResponse(client, receiptId, user);
+      if (!isOfficeRole(user.role)) return receipt;
+      const { rows: [review] } = await client.query<{ id: string }>(
+        'SELECT id FROM receipt_reviews WHERE receipt_id = $1', [receiptId],
+      );
+      return review ? { ...receipt, reviewId: review.id } : receipt;
+    });
   }
 
   private async loadReceiptResponse(client: PoolClient, receiptId: string, user: AuthenticatedUser) {

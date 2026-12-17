@@ -12,6 +12,7 @@ import { useWarehouseScope } from '../../../app/use-warehouse-scope';
 import { formatStockCount } from '../../stock/stock-count';
 import { resolveFinding, useReceipt, useReceiptEvidence, type Finding } from '../receiving-api';
 import { ReceiptEvidence } from './ReceiptEvidence';
+import { receiptReviewPath } from '../reviews/review-api';
 import styles from './FindingReviewDialog.module.css';
 
 export function FindingReviewDialog({ finding, scope, onClose }: {
@@ -32,6 +33,9 @@ export function FindingReviewDialog({ finding, scope, onClose }: {
   const product = catalog.data?.products.find((item) => item.id === line?.productId);
   const mutation = useMutation({
     mutationFn: () => resolveFinding(finding.id, note.trim()),
+    onError: (error) => {
+      if (error instanceof ApiError && error.details.code === 'RECEIPT_REVIEW_REQUIRED') void receipt.refetch();
+    },
     onSuccess: async () => {
       await Promise.all([
         cache.invalidateQueries({ queryKey: scope.queryKey('findings') }),
@@ -44,6 +48,7 @@ export function FindingReviewDialog({ finding, scope, onClose }: {
   });
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
+    if (!receipt.data || receipt.isError || receipt.data.reviewId) return;
     if (!note.trim()) {
       setNoteError(t('resolutionNoteRequired'));
       noteRef.current?.focus();
@@ -55,6 +60,7 @@ export function FindingReviewDialog({ finding, scope, onClose }: {
   const error = mutation.error instanceof ApiError && mutation.error.status === 409
     ? t('conflict')
     : mutation.error instanceof ApiError && mutation.error.validationMessage || t('resolveFindingFailed');
+  const reviewed = receipt.data?.reviewId;
   return <OfficeDialog title={t('reviewFinding')} onClose={onClose} busy={mutation.isPending} wide>
     <div className="office-dialog-body">
       <dl className={styles.details}>
@@ -73,7 +79,9 @@ export function FindingReviewDialog({ finding, scope, onClose }: {
           scope={scope} files={evidence.data} loading={receipt.isLoading || evidence.isLoading}
           error={evidence.isError} retry={() => { void evidence.refetch(); }} />}
       </section>
-      {finding.status === 'resolved' ? <section className={styles.section}><h3>{t('resolutionNote')}</h3><p>{finding.note || '—'}</p></section> : <form onSubmit={submit} noValidate>
+      {reviewed && scope.warehouseId && !receipt.isError ? <Link className="button button-primary"
+        to={receiptReviewPath(scope.warehouseId, reviewed, finding.id)} onClick={onClose}>{t('reviewOpenIssue')}</Link>
+        : finding.status === 'resolved' ? <section className={styles.section}><h3>{t('resolutionNote')}</h3><p>{finding.note || '—'}</p></section> : receipt.data && !receipt.isError && <form onSubmit={submit} noValidate>
         <LabeledField label={t('resolutionNote')} hint={t('required')} error={noteError}>
           {(attributes) => <textarea {...attributes} ref={noteRef} rows={4} maxLength={2000} value={note} disabled={mutation.isPending}
             onChange={(event) => { setNote(event.target.value); if (noteError) setNoteError(undefined); }} />}

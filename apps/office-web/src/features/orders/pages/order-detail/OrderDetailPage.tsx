@@ -4,8 +4,9 @@ import { Check, Ellipsis, Pencil, XCircle } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { ApiError } from '../../../../api/client';
+import { useOfficeRecordWarehouseScope } from '../../../../app/use-warehouse-scope';
 import { useRecordFormat } from '../../../../shared/format-record';
 import { OfficeDialog } from '../../../../shared/ui/OfficeDialog';
 import { RecordState } from '../../../../shared/ui/RecordState';
@@ -22,14 +23,20 @@ export default function OrderDetailPage() {
   const format = useRecordFormat();
   const id = useParams().orderId ?? '';
   const scope = useOrderScope();
-  const query = useOrder(scope, id);
+  const recordScope = useOfficeRecordWarehouseScope();
+  const [params] = useSearchParams();
+  const requested = params.get('warehouseId');
+  const wrongWarehouse = requested !== null && requested !== recordScope.warehouseId;
+  const readOnly = recordScope.warehouseId !== scope.warehouseId;
+  const query = useOrder(recordScope, wrongWarehouse ? '' : id);
   const catalog = useCatalog();
   const cache = useQueryClient();
   const [action, setAction] = useState<'confirm' | 'cancel'>();
   const [actionError, setActionError] = useState(false);
   const mutation = useMutation({ mutationFn: (value: 'confirm' | 'cancel') => changeOrderStatus(id, value) });
 
-  if (!scope.canRead) return <WarehouseState active={scope.active} />;
+  if (!recordScope.canRead) return <WarehouseState active={recordScope.active} />;
+  if (wrongWarehouse) return <><OrderBackLink /><RecordState state="error" message={t('orderUnavailable')} /></>;
   if (query.isError || catalog.isError) {
     const unavailable = query.error instanceof ApiError && [403, 404].includes(query.error.status);
     return <><OrderBackLink /><RecordState state="error" message={unavailable ? t('orderUnavailable') : undefined}
@@ -71,7 +78,7 @@ export default function OrderDetailPage() {
       <OrderBackLink />
       <div className="workspace-heading">
         <div className="workspace-actions"><h1><bdi>{order.orderNo}</bdi></h1><OrderStatusBadge status={order.status} /></div>
-        <div className="workspace-actions">
+        {!readOnly && <div className="workspace-actions">
           <ExportLink kind="purchase_order" filters={{ orderId: order.id }} />
           {order.status === 'draft' && <>
             <Link className="button" to={'/orders/' + id + '/edit'}><Pencil size={15} aria-hidden="true" />{t('editDraft')}</Link>
@@ -89,7 +96,7 @@ export default function OrderDetailPage() {
               </DropdownMenu.Content>
             </DropdownMenu.Portal>
           </DropdownMenu.Root>}
-        </div>
+        </div>}
       </div>
       <div className={styles.grid}>
         <div className={styles.main}>
@@ -121,7 +128,7 @@ export default function OrderDetailPage() {
           units={order.lines.reduce((sum, line) => sum + line.qty, 0)}
           deposit={<bdi>{format.amount(order.deposit)}</bdi>} total={order.totalAmount} currency={order.currency} />
       </div>
-      {action && <OfficeDialog title={t(action === 'confirm' ? 'confirmOrder' : 'cancelOrder')}
+      {!readOnly && action && <OfficeDialog title={t(action === 'confirm' ? 'confirmOrder' : 'cancelOrder')}
         onClose={() => setAction(undefined)} busy={mutation.isPending}>
         <div className="office-dialog-body">
           <p>{t(action === 'confirm' ? 'confirmOrderText' : 'cancelOrderText')}</p>

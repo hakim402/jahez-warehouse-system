@@ -8,7 +8,7 @@ import { DataTable, type RecordColumn } from '../../../shared/ui/DataTable';
 import { QueryState } from '../../../shared/ui/QueryState';
 import { RecordState } from '../../../shared/ui/RecordState';
 import { ReviewReassignmentDialog } from './ReviewReassignmentDialog';
-import { isDashboardReview, useReviewRows, type DashboardReview, type ReviewRow, type WarehouseReview } from './review-api';
+import { isDashboardReview, receiptReviewPath, useReviewRows, type DashboardReview, type ReviewRow, type WarehouseReview } from './review-api';
 import styles from './Reviews.module.css';
 
 const rowsPerPage = 8;
@@ -44,8 +44,7 @@ export function ReviewTable<T extends WarehouseReview | DashboardReview>({ list,
 
   const references: RecordColumn<ReviewRow> = { id: 'reference', header: t('reviewReferences'), cell: ({ row }) => {
     const { detail, receiptNo, orderNo } = row.original;
-    const receiptPath = '/receipts/' + detail.receiptId +
-      (mode === 'owner' ? '?' + new URLSearchParams({ warehouseId: detail.warehouseId }) : '');
+    const receiptPath = receiptReviewPath(detail.warehouseId, detail.id);
     return <><Link className="record-link" to={receiptPath}><bdi>{receiptNo}</bdi></Link>
       <bdi className="secondary-line">{orderNo}</bdi></>;
   } };

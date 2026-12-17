@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../../../api/client';
 import { useRecordFormat } from '../../../../shared/format-record';
@@ -10,12 +10,14 @@ import { StatusBadge } from '../../../../shared/ui/StatusBadge';
 import { partyName, productName, useCatalog } from '../../../catalog/catalog-api';
 import { WarehouseState } from '../../../../shared/ui/WarehouseState';
 import { useOrder, type OrderLine } from '../../../orders/order-api';
-import { useReceiptWarehouseScope } from '../../../../app/use-warehouse-scope';
+import { useOfficeRecordWarehouseScope } from '../../../../app/use-warehouse-scope';
 import { formatStockCount, stockCountSign, subtractStockCounts, sumStockCounts } from '../../../stock/stock-count';
 import { FindingReviewDialog } from '../../components/FindingReviewDialog';
 import type { Finding } from '../../receiving-api';
 import { ReceiptEvidence } from '../../components/ReceiptEvidence';
 import { useReceipt, useReceiptEvidence, type ReceiptLine } from '../../receiving-api';
+import { SupplierPaperwork, isSupplierPaperwork } from '../../../files/components/SupplierPaperwork';
+import { receiptReviewPath } from '../../reviews/review-api';
 import styles from './ReceiptDetailPage.module.css';
 
 type ComparisonRow = {
@@ -29,14 +31,21 @@ export default function ReceiptDetailPage() {
   const { t } = useTranslation();
   const format = useRecordFormat();
   const { receiptId = '' } = useParams();
-  const scope = useReceiptWarehouseScope();
+  const scope = useOfficeRecordWarehouseScope();
   const [params] = useSearchParams();
   const [review, setReview] = useState<Finding | null>(null);
   const receipt = useReceipt(scope, receiptId);
-  const order = useOrder(scope, receipt.data?.orderId ?? '');
-  const evidence = useReceiptEvidence(scope, receipt.data);
+  const legacyReceipt = receipt.data?.reviewId ? undefined : receipt.data;
+  const order = useOrder(scope, legacyReceipt?.orderId ?? '');
+  const evidence = useReceiptEvidence(scope, legacyReceipt);
   const catalog = useCatalog();
   if (!scope.canRead || !scope.warehouseId) return <WarehouseState active={scope.active} />;
+  if (params.has('warehouseId') && params.get('warehouseId') !== scope.warehouseId) {
+    return <RecordState state="error" message={t('receiptUnavailable')} />;
+  }
+  if (!receipt.isError && receipt.data?.reviewId) {
+    return <Navigate replace to={receiptReviewPath(scope.warehouseId, receipt.data.reviewId)} />;
+  }
   if (receipt.isError || order.isError) {
     const unavailable = [receipt.error, order.error].some((error) => error instanceof ApiError && [403, 404].includes(error.status));
     return <><Link to="/receiving" className="back-link"><ArrowLeft className="rtl-icon" size={15} aria-hidden="true" />{t('receiving')}</Link>
@@ -128,8 +137,9 @@ export default function ReceiptDetailPage() {
     </section>
     <section className={'surface ' + styles.section + ' ' + styles.evidence} aria-labelledby="receipt-evidence">
       <h2 id="receipt-evidence">{t('photoEvidence')}</h2>
-      <ReceiptEvidence scope={scope} files={evidence.data} loading={evidence.isLoading} error={evidence.isError} retry={() => { void evidence.refetch(); }} />
+      <ReceiptEvidence scope={scope} files={evidence.data?.filter(file => !isSupplierPaperwork(file))} loading={evidence.isLoading} error={evidence.isError} retry={() => { void evidence.refetch(); }} />
     </section>
+    <SupplierPaperwork scope={scope} query={evidence} />
     </div>
     {review && <FindingReviewDialog finding={review} scope={scope} onClose={() => setReview(null)} />}
   </div>;

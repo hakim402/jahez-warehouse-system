@@ -14,7 +14,7 @@ export function useWarehouseScope(override?: ActiveWarehouse) {
     canRead: !active.configuredId || Boolean(warehouseId),
   };
 }
-export function useReceiptWarehouseScope() {
+export function useOfficeRecordWarehouseScope() {
   const [params] = useSearchParams();
   const { session } = useSession();
   const requestedId = session?.user.role === 'owner' ? params.get('warehouseId') : null;

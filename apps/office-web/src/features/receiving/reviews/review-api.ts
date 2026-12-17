@@ -1,4 +1,5 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useCallback } from 'react';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { authenticatedJson, useSession } from '../../../app/session';
 import { getManagedUser, useAssignmentWarehouses } from '../../settings/settings-api';
 
@@ -21,10 +22,30 @@ export type DashboardReview = ReviewBase & {
   nextActor: { kind: 'worker' | 'reviewer' | 'owner'; name: string | null } | null;
   lastAction: { action: ReviewAction; at: string } | null;
 };
+export const evidencePurposes = ['receipt_photo', 'piece_photo', 'damage_photo', 'supplier_receipt', 'supplier_invoice'] as const;
+export type EvidencePurpose = typeof evidencePurposes[number];
+type Measurements = { lengthCm?: number | null; widthCm?: number | null; heightCm?: number | null; cbm?: number | null; weightKg?: number | null };
+type ReviewLine = Measurements & {
+  productId: string; modelNo?: string | null; cartons: number;
+  unitsPerCarton: number | null; totalUnits: number | null;
+};
+export type ExpectedReviewLine = ReviewLine & { orderLineId: string };
+export type ActualReviewLine = ReviewLine & {
+  receiptLineId: string; orderLineId: string | null; totalUnitsObserved?: boolean;
+  condition: 'ok' | 'damaged'; observation: string | null;
+};
+export type ReviewRevision = { revision: number; actorId: string | null; createdAt: string; lines: ActualReviewLine[] };
+export type ReviewIssue = {
+  id: string; orderLineId: string | null; receiptLineId: string | null; kind: string;
+  expected: number | null; actual: number | null; expectedText: string | null; actualText: string | null;
+  workerNote: string | null; createdRevision: number; viewedAt: string | null;
+  status: Exclude<ReviewStatus, 'approved'>; requiredEvidence: EvidencePurpose[];
+};
+export type ReviewHistory = {
+  id: string; actorId: string | null; actorName?: string | null; revision: number; action: ReviewAction; createdAt: string; issueId: string | null; note: string | null;
+};
 export type ReceiptReview = WarehouseReview & {
-  actualRevisions: { lines: { cartons: number }[] }[];
-  issues: { status: string }[];
-  history: { action: ReviewAction; createdAt: string }[];
+  expectedLines: ExpectedReviewLine[]; actualRevisions: ReviewRevision[]; issues: ReviewIssue[]; history: ReviewHistory[];
 };
 type ReviewPage<T> = { reviews: T[]; nextCursor: string | null };
 type ReviewReceipt = {
@@ -138,5 +159,34 @@ export function reassignReceiptReview(warehouseId: string, reviewId: string, com
 }) {
   return authenticatedJson<{ id: string; revision: number; status: ReviewStatus }>(
     endpoint(warehouseId) + '/' + encodeURIComponent(reviewId) + '/reassign', { method: 'POST', json: command },
+  );
+}
+
+export function receiptReviewPath(warehouseId: string, id: string, issueId?: string) {
+  const query = new URLSearchParams({ warehouseId });
+  if (issueId) query.set('issue', issueId);
+  return '/receiving/reviews/' + encodeURIComponent(id) + '?' + query;
+}
+
+export function useReceiptReview(warehouseId: string | undefined, id: string) {
+  return useQuery({
+    queryKey: ['receipt-review-detail', ...useReviewIdentity(), warehouseId, id],
+    enabled: Boolean(warehouseId && id), refetchInterval: 15_000,
+    queryFn: ({ signal }) => getReceiptReview(warehouseId!, id, signal),
+  });
+}
+
+export function useRefreshReviews() {
+  const [tenantId, userId] = useReviewIdentity();
+  const cache = useQueryClient();
+  return useCallback(() => Promise.all(['receipt-reviews', 'receipt-review-dashboard', 'receipt-review-rows', 'receipt-review-detail',
+    'receipt-files', 'findings', 'receiving-queue'].map(resource => cache.invalidateQueries({ queryKey: [resource, tenantId, userId] }))), [cache, tenantId, userId]);
+}
+
+export function sendReviewCommand(warehouseId: string, reviewId: string, action: 'view' | 'return' | 'resolve', command: {
+  expectedRevision: number; clientOperationId: string; issueId?: string; note?: string; requiredEvidence?: EvidencePurpose[];
+}) {
+  return authenticatedJson<{ id: string; revision: number; status: ReviewStatus }>(
+    endpoint(warehouseId) + '/' + encodeURIComponent(reviewId) + '/' + action, { method: 'POST', json: command },
   );
 }

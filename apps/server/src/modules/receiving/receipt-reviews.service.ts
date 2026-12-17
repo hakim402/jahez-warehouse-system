@@ -76,10 +76,14 @@ export class ReceiptReviewsService {
            ON v.review_id = i.review_id AND v.issue_id = i.id AND v.revision = $2 AND v.user_id = $3
          WHERE i.review_id = $1 ORDER BY i.created_revision, i.id`, [review.id, review.revision, actor.id],
       );
+      const office = isOfficeRole(actor.role);
       const history = await client.query(
-        `SELECT id::text, actor_id AS "actorId", revision, action, issue_id AS "issueId",
-                assignee_id AS "assigneeId", note, created_at AS "createdAt"
-         FROM receipt_review_history WHERE review_id = $1 ORDER BY receipt_review_history.id`, [review.id],
+        `SELECT h.id::text, h.actor_id AS "actorId", h.revision, h.action, h.issue_id AS "issueId",
+                h.assignee_id AS "assigneeId", h.note, h.created_at AS "createdAt"
+                ${office ? ', actor.name AS "actorName"' : ''}
+         FROM receipt_review_history h
+         ${office ? 'LEFT JOIN users actor ON actor.id = h.actor_id AND actor.tenant_id = app_current_tenant_id()' : ''}
+         WHERE h.review_id = $1 ORDER BY h.id`, [review.id],
       );
       return {
         ...summary({ ...review, viewed_at: view.rows[0]?.viewed_at }),

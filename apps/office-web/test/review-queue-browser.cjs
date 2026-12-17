@@ -7,6 +7,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { approvalDetails } = require('../../server/test/receipt-approval-fixture.cjs');
 
 const fromServer = createRequire(resolve(__dirname, '../../server/package.json'));
+const { checkReviewCorrectionBrowser } = require('./review-correction-browser.cjs');
 const browserOrigin = 'http://localhost';
 const mimeTypes = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2',
@@ -68,6 +69,7 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool) {
   let ownerReviewRequests = 0;
   let delayDashboard = false;
   let unauthorizedDashboard = false;
+  const requests = { dropNext: null, commands: [] };
   async function pageFor(account, language = 'en', narrow = false) {
     const context = await browser.createBrowserContext();
     const page = await context.newPage();
@@ -88,16 +90,25 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool) {
         if (dashboard && account === trader) unauthorizedDashboard = true;
         if (dashboard && account === owner) ownerReviewRequests += 1;
         if (dashboard && delayDashboard) await delay(650);
+        const body = request.hasPostData() ? await request.fetchPostData() : undefined;
+        if (body && /\/receipt-reviews\/[^/]+\/(return|resolve)$/.test(url.pathname)) {
+          requests.commands.push({ path: url.pathname.replace('/api/v1', ''), body: JSON.parse(body) });
+        }
         const response = await fetch(origin + url.pathname + url.search, {
-          method: request.method(), body: request.hasPostData() ? await request.fetchPostData() : undefined,
+          method: request.method(), body,
           headers: { authorization: request.headers().authorization ?? '', 'content-type': 'application/json' },
         });
-        const body = await response.text();
+        if (response.ok && requests.dropNext && url.pathname === '/api/v1' + requests.dropNext) {
+          requests.dropNext = null;
+          await response.arrayBuffer();
+          return request.abort();
+        }
+        const content = Buffer.from(await response.arrayBuffer());
         if (process.env.OFFICE_BROWSER_ARTIFACTS && url.pathname.endsWith('/reassign')) {
-          const result = JSON.parse(body);
+          const result = JSON.parse(content);
           console.log('Browser reassignment responded', response.status, result.code ?? result.revision ?? result.message);
         }
-        return request.respond({ status: response.status, contentType: 'application/json', body });
+        return request.respond({ status: response.status, contentType: response.headers.get('content-type') ?? 'application/json', body: content });
       }
       const file = join(assets, request.isNavigationRequest() ? 'index.html' : url.pathname);
       try {
@@ -158,8 +169,8 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool) {
     assert.match(await contents(page), /Ningbo Warehouse/);
     assert.match(await contents(page), /Yiwu Warehouse/);
     await capture(page, 'owner-dashboard');
-    const secondaryLink = await page.$eval(`a[href^="/receipts/${lost.receipt.id}"]`, link => link.getAttribute('href'));
-    assert.equal(secondaryLink, '/receipts/' + lost.receipt.id + '?warehouseId=' + second);
+    const secondaryLink = await page.$eval(`a[href^="/receiving/reviews/${lost.receipt.reviewId}"]`, link => link.getAttribute('href'));
+    assert.equal(secondaryLink, '/receiving/reviews/' + lost.receipt.reviewId + '?warehouseId=' + second);
     await path(page, secondaryLink);
     await present(page, lost.receipt.receiptNo, 'h1');
     await path(page, reviewRoute);
@@ -275,6 +286,11 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool) {
     await present(page, 'No matching records.', '.record-state');
     assert.equal((await page.$$('tbody tr')).length, 0);
     console.log('PASS review-queue browser: overview, sidebar, shared route, owner and trader scope, quantities, unavailable assignee, stale recovery, cursor pagination, loading and empty states, Arabic RTL and Simplified Chinese.');
+    stage = 'review detail and correction';
+    await checkReviewCorrectionBrowser(api, fixture, { owner, trader, worker, otherTrader }, {
+      pageFor, path, present, click, capture, requests,
+      disableReview: warehouseId => pool.query('UPDATE warehouses SET receipt_review_enabled=false WHERE id=$1', [warehouseId]),
+    });
   } catch (error) {
     if (process.env.OFFICE_BROWSER_ARTIFACTS) await capture(page, 'browser-failure');
     throw new Error(stage + ': ' + error.message, { cause: error });

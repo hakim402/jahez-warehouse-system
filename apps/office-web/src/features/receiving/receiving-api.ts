@@ -69,6 +69,8 @@ export type ReceiptDetail = {
   warehouseId: string;
   status: string;
   stockState?: 'held' | 'released';
+  reviewId?: string;
+  workerNote?: string;
   receivedAt: string;
   receivedBy: string;
   orderStatus: string | null;

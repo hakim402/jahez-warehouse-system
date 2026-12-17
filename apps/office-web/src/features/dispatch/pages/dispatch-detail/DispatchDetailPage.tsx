@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Check, Printer } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
@@ -7,6 +8,8 @@ import { RecordState } from '../../../../shared/ui/RecordState';
 import { productName } from '../../../../shared/product-name';
 import { formatStockCount, sumStockCounts } from '../../../stock/stock-count';
 import { useDispatch, useDispatchScope, type DispatchLine } from '../../dispatch-api';
+import { SupplierPaperwork } from '../../../files/components/SupplierPaperwork';
+import { listOfficeFiles } from '../../../files/files-api';
 import styles from './DispatchDetailPage.module.css';
 
 function DispatchBackLink() {
@@ -22,7 +25,11 @@ export default function DispatchDetailPage() {
   const id = useParams().dispatchId ?? '';
   const scope = useDispatchScope();
   const query = useDispatch(scope, id);
-
+  const paperwork = useQuery({
+    queryKey: scope.queryKey('dispatch-files', id),
+    enabled: Boolean(query.data && !query.isError && scope.warehouseId),
+    queryFn: async ({ signal }) => (await listOfficeFiles(scope.warehouseId!, { dispatchId: id }, signal)).files,
+  });
 
   if (!scope.canRead || !scope.warehouseId) {
     return <><DispatchBackLink /><section className="surface workspace-panel">
@@ -140,6 +147,7 @@ export default function DispatchDetailPage() {
               </div>
             ) : <RecordState state="empty" />}
           </section>
+          <SupplierPaperwork scope={scope} query={paperwork} />
         </div>
         <aside className={'surface ' + styles.totalsPanel} aria-labelledby="shipment-totals">
           <h2 id="shipment-totals">{t('shipmentTotals')}</h2>

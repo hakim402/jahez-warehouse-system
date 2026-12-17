@@ -440,7 +440,7 @@ async function main() {
         findings, stock_movements, sync_changes, files, expenses, export_jobs, invoice_imports,
         dispatches, dispatch_lines, dispatch_allocations, stock_adjustments TO "${role}";
       GRANT INSERT, UPDATE ON client_operations, document_counters TO "${role}";
-      GRANT UPDATE ON users, parties, orders, order_lines, auth_sessions TO "${role}";
+      GRANT UPDATE ON users, parties, orders, order_lines, auth_sessions, findings TO "${role}";
       GRANT DELETE ON order_lines TO "${role}";
       GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO "${role}"`);
     const fixture = await seed(pool, reviewsBrowser ? '11111111-1111-4111-8111-111111111111' : undefined);

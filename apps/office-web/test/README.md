@@ -25,7 +25,7 @@ Use the same release revision in both staging environments. Record the region, d
 
 Local profile passes validate the application workflow with local providers. Record staging results from the real regional infrastructure and configured providers.
 
-### Receiving review queue browser check
+### Receiving review queue and correction browser checks
 
 With the server built, build a separate Office bundle against the synthetic warehouse used by this check. Set `CHROME_EXECUTABLE` when Chrome is outside the default macOS path.
 
@@ -37,4 +37,4 @@ VITE_API_BASE_URL=/api/v1 \
 OFFICE_BROWSER_DIST="$test_dist" node apps/office-web/test/pilot-smoke.cjs international --review-queue-browser
 ```
 
-This mode uses the same disposable database, restricted runtime role, API, and job worker as the pilot smoke. Chrome serves the synthetic Office bundle and forwards its REST traffic to that API. The fixture covers owner and trader scoping, held and released quantities, unavailable assignees, stale reassignment, server cursors, loading and empty states, and narrow Arabic RTL and Simplified Chinese. Set `OFFICE_BROWSER_ARTIFACTS` to an existing directory to keep local screenshots.
+This mode uses the same disposable database, restricted runtime role, API, and job worker as the pilot smoke. Chrome serves the synthetic Office bundle and forwards its REST traffic to that API. The fixture covers owner and trader scoping, held and released quantities, unavailable assignees, stale reassignment, server cursors, loading and empty states, and narrow Arabic RTL and Simplified Chinese. It also covers the 400-piece packing dispute, split and inferred packs, correction and stale draft recovery, exact retry, private paperwork in receipts and dispatches, legacy findings, and keyboard navigation. Set `OFFICE_BROWSER_ARTIFACTS` to an existing directory to keep local screenshots.

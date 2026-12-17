@@ -25,6 +25,7 @@ export type FileFilters = {
   entityType?: 'receipt' | 'receipt_line';
   entityId?: string;
   purpose?: string;
+  dispatchId?: string;
 };
 
 export type FileUploadInput = {
@@ -42,6 +43,7 @@ export function listOfficeFiles(warehouseId: string, filters: FileFilters, signa
   if (filters.entityType) query.set('entityType', filters.entityType);
   if (filters.entityId) query.set('entityId', filters.entityId);
   if (filters.purpose) query.set('purpose', filters.purpose);
+  if (filters.dispatchId) query.set('dispatchId', filters.dispatchId);
   return authenticatedJson<{ warehouseId: string; files: OfficeFile[] }>('/files?' + query, { signal });
 }
 

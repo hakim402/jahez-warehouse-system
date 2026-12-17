@@ -32,8 +32,10 @@ export function useWarehouseLive(warehouseId: string | undefined) {
             "receipt-reviews",
             "receipt-review-dashboard",
             "receipt-review-rows",
+            "receipt-review-detail",
             "dispatch",
             "dispatch-detail",
+            "dispatch-files",
             "stock-lots",
             "expenses",
           ].includes(String(query.queryKey[0])) &&
