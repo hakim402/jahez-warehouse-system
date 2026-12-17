@@ -1,0 +1,53 @@
+.stack { display: grid; gap: 1rem; min-inline-size: 0; }
+.columns, .previewLayout { display: grid; gap: 1rem; align-items: start; grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr); }
+.panel { min-inline-size: 0; padding: clamp(.9rem, 2vw, 1.3rem); overflow-wrap: anywhere; }
+.panel > h2 { margin: 0 0 .85rem; }
+.panel h2 { font-size: 1.15rem; }
+.panel > p { margin-block: .45rem .8rem; }
+.heading, .consentDetails, .estimate { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .45rem .8rem; }
+.heading h2 { margin: 0; }
+.fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem 1rem; }
+.fields :global(.field) { min-inline-size: 0; }
+.fields :is(input, select, textarea) { inline-size: 100%; min-inline-size: 0; }
+.wide { grid-column: 1 / -1; }
+.checks { list-style: none; margin: .45rem 0 0; padding: 0; }
+.checks li { padding-block: .65rem; display: flex; align-items: start; gap: .5rem; }
+.checks li + li, .action, .consentDetails, .estimate, .details { border-block-start: 1px solid var(--jahez-border); }
+.checks svg { flex: none; margin-block-start: .12rem; color: #126149; }
+.checks .warning svg { color: #875013; }
+.action, .consentDetails, .estimate, .details { margin-block-start: .75rem; padding-block-start: .75rem; }
+.action button { inline-size: 100%; }
+.link { display: block; padding: .25rem 0; border: 0; background: transparent; color: var(--jahez-brand-deep); font-weight: 650; cursor: pointer; }
+.choices { padding: .45rem 0 .75rem; border: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; }
+.choices label { display: inline-flex; align-items: center; gap: .35rem; }
+.choices input { accent-color: var(--jahez-brand-deep); }
+.choices legend { font-weight: 640; }
+.totals { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; justify-content: space-between; margin-block: .5rem; }
+.totals dd { font-size: 1.2rem; font-weight: 720; margin: .25rem 0 0; }
+.details { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; }
+div.details { display: block; }
+.alert, .success { padding: .75rem 1rem; border-radius: .65rem; color: #6d420f; background: #fff0d6; overflow-wrap: anywhere; }
+.alert p, .success p { margin: .3rem 0; }
+.success { color: #125a43; background: #e4f5ec; display: flex; gap: .5rem; align-items: start; }
+.success svg { flex: none; }
+.pill { padding: .18rem .6rem; background: var(--jahez-lavender); color: var(--jahez-brand-deep); border-radius: 20rem; font-weight: 650; font-size: .8rem; }
+.pill[data-kind="consent_missing"], .pill[data-kind="consent_withdrawn"], .pill[data-kind="held"] { color: #744309; background: #ffedcf; }
+.pill[data-kind="opted_in"], .pill[data-kind="delivered"] { color: #125a43; background: #e4f5ec; }
+.paper { background: #fff; color: #241832; border-radius: .4rem; border: 1px solid var(--jahez-border); font-size: .78rem; padding: clamp(.4rem, 1vw, 1rem); margin-block-start: .75rem; }
+.paperHeader { display: grid; grid-template-columns: auto minmax(0, 1fr) clamp(2.3rem, 9vw, 4.5rem); gap: .45rem; align-items: center; border: 1px solid #825bd5; background: #f5effc; }
+.paperHeader > strong { background: #ba090a; color: white; align-self: stretch; display: grid; align-content: center; padding: .3rem; }
+.paperHeader img { inline-size: 100%; padding-inline-end: .25rem; }
+.paperTable { inline-size: 100%; border-collapse: collapse; table-layout: fixed; margin-block-start: .6rem; text-align: center; }
+.paperTable :is(th, td) { border: 1px solid #825bd5; padding: .2rem .1rem; overflow-wrap: anywhere; }
+.paperTable th { color: #502bae; background: #f4eefd; }
+.paperTable .paperText { text-align: start; }
+.paperTable .paperTotal { color: white; background: #60319d; }
+.paperCharges { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid #825bd5; border-block-start: 0; }
+.paperCharges span { padding: .2rem .3rem; }
+.paperCharges span + span { border-inline-start: 1px solid #825bd5; }
+.voucherTerms { font-size: .72rem; padding-block: .35rem; }
+.voucherTerms ul { margin: .2rem 0 0; padding-inline-start: 1rem; }
+.paperFooter { display: flex; align-items: end; justify-content: space-between; border-block-start: 1px solid #ceb9f1; padding-block-start: .35rem; }
+.paperFooter img { inline-size: 3rem; }
+@media (max-width: 1050px) { .columns, .previewLayout { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 540px) { .fields { grid-template-columns: minmax(0, 1fr); } .paper { font-size: .65rem; } }

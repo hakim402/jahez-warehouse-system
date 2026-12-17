@@ -130,6 +130,15 @@ export class WhatsAppDeliveryService implements OnModuleInit {
     return this.database.withTenant(actor.tenantId, actor.id, client => this.details(client, warehouse, receipt));
   }
 
+  async lookupConsent(actor: AuthenticatedUser, warehouse: string, review: string, number: unknown) {
+    this.requireOffice(actor, warehouse, review);
+    if (typeof number !== 'string' || !e164.test(number)) throw new BadRequestException('Provide an E.164 number');
+    return this.database.withTenant(actor.tenantId, actor.id, async client => {
+      await this.checkConsentNumber(client, warehouse, review, number);
+      return { consent: await this.consentState(client, actor.tenantId, warehouse, number) };
+    });
+  }
+
   async consent(actor: AuthenticatedUser, warehouse: string, review: string, input: Record<string, unknown>) {
     this.requireOffice(actor, warehouse, review);
     const { number, optedIn, evidenceRef } = input;
@@ -137,12 +146,7 @@ export class WhatsAppDeliveryService implements OnModuleInit {
       throw new BadRequestException('Provide an E.164 number, optedIn boolean, and consent evidence reference');
     }
     return this.database.withTenant(actor.tenantId, actor.id, async client => {
-      const { rows: [row] } = await client.query<{ number: string | null }>(
-        `SELECT a.snapshot->>'whatsAppNumber' AS number FROM receipt_reviews r
-         LEFT JOIN receipt_approvals a ON a.review_id = r.id WHERE r.id = $1 AND r.warehouse_id = $2`, [review, warehouse],
-      );
-      if (!row) throw new NotFoundException('Receipt review not found');
-      if (row.number && row.number !== number) throw new ConflictException('The number differs from the approved snapshot');
+      await this.checkConsentNumber(client, warehouse, review, number);
       const { rows: [{ key }] } = await client.query<{ key: string }>('SELECT wa_recipient_key($1) AS key', [number]);
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [actor.tenantId + key]);
       await client.query(
@@ -203,6 +207,15 @@ export class WhatsAppDeliveryService implements OnModuleInit {
     );
     const hold = row.status === 'held' ? row.reason : row.status === 'queued' && row.consent !== 'opted_in' ? row.consent : null;
     return { ...row, hold, sendingEnabled: Boolean(this.provider.sender()), attempts: attempts.rows };
+  }
+
+  private async checkConsentNumber(client: PoolClient, warehouse: string, review: string, number: string) {
+    const { rows: [row] } = await client.query<{ number: string | null }>(
+      `SELECT a.snapshot->>'whatsAppNumber' AS number FROM receipt_reviews r
+       LEFT JOIN receipt_approvals a ON a.review_id = r.id WHERE r.id = $1 AND r.warehouse_id = $2`, [review, warehouse],
+    );
+    if (!row) throw new NotFoundException('Receipt review not found');
+    if (row.number && row.number !== number) throw new ConflictException('The number differs from the approved snapshot');
   }
 
   private async consentState(client: PoolClient, tenant: string, warehouse: string, number: string) {

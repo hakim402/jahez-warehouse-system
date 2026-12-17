@@ -17,6 +17,15 @@ export class WhatsAppOfficeController {
     return this.delivery.status(req.user!, warehouse, receipt);
   }
 
+  @Post('receipt-reviews/:reviewId/whatsapp-consent/lookup')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  lookupConsent(@Req() req: AuthenticatedRequest, @Param('warehouseId') warehouse: string, @Param('reviewId') review: string,
+    @Body() input: Record<string, unknown>,
+  ) {
+    return this.delivery.lookupConsent(req.user!, warehouse, review, input?.number);
+  }
+
   @Put('receipt-reviews/:reviewId/whatsapp-consent')
   consent(@Req() req: AuthenticatedRequest, @Param('warehouseId') warehouse: string, @Param('reviewId') review: string,
     @Body() input: Record<string, unknown>,

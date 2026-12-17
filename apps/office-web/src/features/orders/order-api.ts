@@ -25,6 +25,7 @@ export type OrderLine = {
   cartons: number;
   qtyPerCarton: number;
   qty: number;
+  remainingUnits?: number;
   unitPrice: Money;
   amount: Money;
   brand: string | null;

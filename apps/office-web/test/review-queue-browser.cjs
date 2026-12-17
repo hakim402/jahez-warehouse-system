@@ -7,6 +7,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { approvalDetails } = require('../../server/test/receipt-approval-fixture.cjs');
 
 const fromServer = createRequire(resolve(__dirname, '../../server/package.json'));
+const { checkReceiptApprovalBrowser } = require('./receipt-approval-browser.cjs');
 const { checkReviewCorrectionBrowser } = require('./review-correction-browser.cjs');
 const browserOrigin = 'http://localhost';
 const mimeTypes = {
@@ -69,7 +70,7 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool) {
   let ownerReviewRequests = 0;
   let delayDashboard = false;
   let unauthorizedDashboard = false;
-  const requests = { dropNext: null, commands: [] };
+  const requests = { dropNext: null, before: null, commands: [] };
   async function pageFor(account, language = 'en', narrow = false) {
     const context = await browser.createBrowserContext();
     const page = await context.newPage();
@@ -91,8 +92,14 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool) {
         if (dashboard && account === owner) ownerReviewRequests += 1;
         if (dashboard && delayDashboard) await delay(650);
         const body = request.hasPostData() ? await request.fetchPostData() : undefined;
-        if (body && /\/receipt-reviews\/[^/]+\/(return|resolve)$/.test(url.pathname)) {
+        if (body && /\/receipt-reviews\/[^/]+\/(return|resolve|approve)$/.test(url.pathname)) {
           requests.commands.push({ path: url.pathname.replace('/api/v1', ''), body: JSON.parse(body) });
+        }
+        if (requests.before && url.pathname === '/api/v1' + requests.before.path) {
+          const before = requests.before;
+          requests.before = null;
+          try { await before.run(); }
+          catch (error) { await request.abort(); console.error(error); return; }
         }
         const response = await fetch(origin + url.pathname + url.search, {
           method: request.method(), body,
@@ -291,6 +298,11 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool) {
       pageFor, path, present, click, capture, requests,
       disableReview: warehouseId => pool.query('UPDATE warehouses SET receipt_review_enabled=false WHERE id=$1', [warehouseId]),
     });
+    stage = 'receipt approval';
+    await pool.query('UPDATE warehouses SET receipt_review_enabled=true WHERE id=$1', [warehouse]);
+    await checkReceiptApprovalBrowser(api, fixture, { owner, trader, worker }, {
+      pageFor, path, present, click, capture, requests,
+    }, pool);
   } catch (error) {
     if (process.env.OFFICE_BROWSER_ARTIFACTS) await capture(page, 'browser-failure');
     throw new Error(stage + ': ' + error.message, { cause: error });

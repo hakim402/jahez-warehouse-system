@@ -1,0 +1,96 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ApiError } from '../../../api/client';
+import { authenticatedJson } from '../../../app/session';
+import type { WarehouseScope } from '../../../app/use-warehouse-scope';
+import type { ExportStatus } from '../../reports/report-types';
+import { useRefreshReviews, type ActualReviewLine, type ReceiptReview, type ReviewStatus } from './review-api';
+
+export const internationalNumber = /^\+[1-9]\d{6,14}$/;
+export const approvalRate = /^\d{1,9}(\.\d{1,4})?$/;
+export const approvalCurrencies = Intl.supportedValuesOf('currency');
+
+export type VoucherContact = {
+  customerName: string; whatsAppNumber: string; sender: string; recipient: string;
+  receivingArea: string; shippingMark: string; customerNotes: string;
+};
+export type ApprovalInput = VoucherContact & {
+  pricing: { decision: 'unpriced' } | { decision: 'priced'; currency: string; ratePerCbm: string };
+};
+export type ApprovalCommand = { expectedRevision: number; clientOperationId: string; approval: ApprovalInput };
+type ApprovalSnapshot = Omit<VoucherContact, 'customerNotes'> & {
+  receiptNo: string; approvedBy: string; approvedAt: string; customerNotes: string | null;
+  totals: { cartons: number; units: number | null; cbm: string | null };
+  pricing: { decision: 'unpriced' | 'priced'; currency: string | null; ratePerCbm: string | null; totalCost: string | null };
+};
+export type Consent = 'opted_in' | 'consent_missing' | 'consent_withdrawn';
+type DeliveryStatus = {
+  status: 'queued' | 'held' | 'accepted' | 'delivered' | 'failed' | 'uncertain';
+  hold: string | null; consent: Consent; sendingEnabled: boolean;
+};
+
+type ReviewIdentity = Pick<ReceiptReview, 'warehouseId' | 'id' | 'receiptId'>;
+
+function warehousePath(warehouse: string) {
+  return '/warehouses/' + encodeURIComponent(warehouse);
+}
+
+function reviewPath(review: ReviewIdentity) {
+  return warehousePath(review.warehouseId) + '/receipt-reviews/' + encodeURIComponent(review.id);
+}
+
+export function approveReceipt(review: ReviewIdentity, command: ApprovalCommand) {
+  return authenticatedJson<{ id: string; revision: number; status: ReviewStatus }>(reviewPath(review) + '/approve', { method: 'POST', json: command });
+}
+
+export function getApprovalConsent(review: ReviewIdentity, number: string, signal: AbortSignal) {
+  return authenticatedJson<{ consent: Consent }>(reviewPath(review) + '/whatsapp-consent/lookup', { method: 'POST', json: { number }, signal });
+}
+
+export function saveApprovalConsent(review: ReviewIdentity, number: string, optedIn: boolean, evidenceRef: string) {
+  return authenticatedJson<{ consent: Consent }>(reviewPath(review) + '/whatsapp-consent', { method: 'PUT', json: { number, optedIn, evidenceRef } });
+}
+
+export function useApprovalSnapshot(scope: WarehouseScope, review: ReviewIdentity, enabled: boolean) {
+  return useQuery({
+    queryKey: scope.queryKey('receipt-approval', review.id),
+    enabled, staleTime: Infinity,
+    queryFn: ({ signal }) => authenticatedJson<ApprovalSnapshot>(reviewPath(review) + '/approval', { signal }),
+  });
+}
+
+export function useApprovalDocuments(scope: WarehouseScope, review: ReviewIdentity, enabled: boolean) {
+  const receiptId = encodeURIComponent(review.receiptId);
+  const voucher = useQuery({
+    queryKey: scope.queryKey('receipt-approval-voucher', review.receiptId),
+    enabled,
+    queryFn: ({ signal }) => authenticatedJson<{ status: ExportStatus }>(
+      '/exports/receipt-voucher/' + receiptId + '?' + new URLSearchParams({ warehouseId: review.warehouseId }), { signal }),
+    refetchInterval: query => query.state.data?.status === 'completed' || query.state.data?.status === 'failed' ? false : 5_000,
+  });
+  const delivery = useQuery({
+    queryKey: scope.queryKey('receipt-approval-delivery', review.receiptId),
+    enabled,
+    queryFn: ({ signal }) => authenticatedJson<DeliveryStatus>(
+      warehousePath(review.warehouseId) + '/receipts/' + receiptId + '/whatsapp', { signal }),
+    refetchInterval: query => query.state.error instanceof ApiError && query.state.error.status === 404 ? false : 10_000,
+  });
+  return { voucher, delivery };
+}
+
+export function useRefreshAfterApproval(scope: WarehouseScope, review: ReviewIdentity & { orderId: string }) {
+  const cache = useQueryClient();
+  const refreshReviews = useRefreshReviews();
+  return () => Promise.all([
+    refreshReviews(),
+    ...['orders', 'warehouse-data', 'stock-lots', 'dashboard-history', 'exports'].map(resource =>
+      cache.invalidateQueries({ queryKey: scope.queryKey(resource) })),
+    cache.invalidateQueries({ queryKey: scope.queryKey('order', review.orderId) }),
+    cache.invalidateQueries({ queryKey: scope.queryKey('receipt', review.receiptId) }),
+  ]);
+}
+
+export function deliveryTotals(lines: ActualReviewLine[]) {
+  const sumKnown = (field: 'cbm' | 'totalUnits') =>
+    lines.length && lines.every(line => line[field] != null) ? lines.reduce((sum, line) => sum + (line[field] ?? 0), 0) : null;
+  return { cartons: lines.reduce((sum, line) => sum + line.cartons, 0), units: sumKnown('totalUnits'), cbm: sumKnown('cbm') };
+}

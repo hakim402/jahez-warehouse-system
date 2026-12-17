@@ -13,6 +13,8 @@ import { SupplierPaperwork, isSupplierPaperwork } from '../../files/components/S
 import { useOrder } from '../../orders/order-api';
 import { ReceiptEvidence } from '../components/ReceiptEvidence';
 import { useReceipt, useReceiptEvidence } from '../receiving-api';
+import { ApprovalChecks, approvalChecks } from './ApprovalChecks';
+import { ReceiptApproval } from './ReceiptApproval';
 import { ReviewComparison } from './ReviewComparison';
 import { ReviewIssueDialog } from './ReviewIssueDialog';
 import { OpenReviewIssue, ReviewHistoryPanel, ReviewIssues } from './ReviewIssues';
@@ -25,6 +27,7 @@ const sections = [
   { id: 'issues', label: 'reviewDetailIssues' },
   { id: 'history', label: 'reviewDetailHistory' },
   { id: 'evidence', label: 'reviewDetailEvidence' },
+  { id: 'approval', label: 'approvalTab' },
 ] as const;
 type Section = typeof sections[number]['id'];
 
@@ -72,6 +75,7 @@ function ReviewWorkspace({ review, scope, reload }: {
   const evidence = useReceiptEvidence(scope, receipt.isError ? undefined : receipt.data);
   const refresh = useRefreshReviews();
   const [draft, setDraft] = useState<{ issue: ReviewIssue; action: 'return' | 'resolve' }>();
+  const [approvalVisited, setApprovalVisited] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   const focusBody = useRef(false);
   const userId = session?.user.id ?? '';
@@ -88,6 +92,8 @@ function ReviewWorkspace({ review, scope, reload }: {
       focusBody.current = false;
     }
   }, [ready, section, issueId]);
+
+  useEffect(() => { if (section === 'approval') setApprovalVisited(true); }, [section]);
 
   function open(section: Section, issueId?: string) {
     focusBody.current = true;
@@ -106,6 +112,11 @@ function ReviewWorkspace({ review, scope, reload }: {
       action={denied ? undefined : () => { void receipt.refetch(); void order.refetch(); }} /></>;
   }
   if (!receipt.data || !order.data) return <><BackLink /><RecordState state="loading" /></>;
+
+  const files = evidence.isError ? undefined : evidence.data;
+  const checks = approvalChecks(review, files);
+  const openIssue = (id: string) => open('issues', id);
+  const openEvidence = () => open('evidence');
 
   return <div className={styles.workspace}>
     <BackLink />
@@ -132,6 +143,10 @@ function ReviewWorkspace({ review, scope, reload }: {
       {section === 'comparison' && <div className={styles.layout}>
         <ReviewComparison review={review} note={receipt.data.workerNote ?? undefined} />
         <aside className={styles.side}>
+          {review.stockState === 'held' && canEdit && <ApprovalChecks checks={checks} revision={review.revision} openIssue={openIssue} openEvidence={openEvidence}>
+            <button type="button" className="button" disabled={!checks.evidenceReady || Boolean(checks.issues.length || checks.missing.length)}
+              onClick={() => open('approval')}>{t('approvalReview')}</button>
+          </ApprovalChecks>}
           <ReviewIssues review={review} compact open={id => open('issues', id)} />
           <SupplierPaperwork scope={scope} query={evidence} />
           <ReviewHistoryPanel review={review} userId={userId} compact onHistory={() => open('history')} />
@@ -142,6 +157,11 @@ function ReviewWorkspace({ review, scope, reload }: {
             evidence={evidence.isError ? undefined : evidence.data} act={action => setDraft({ issue, action })} back={() => open('issues')} />
         : <ReviewIssues review={review} open={id => open('issues', id)} />)}
       {section === 'history' && <ReviewHistoryPanel review={review} userId={userId} />}
+      {(section === 'approval' || approvalVisited) && <div hidden={section !== 'approval'}>
+        <ReceiptApproval review={review} scope={scope} receipt={receipt.data} order={order.data} files={files}
+          canEdit={canEdit} active={section === 'approval'} openIssue={openIssue} openEvidence={openEvidence}
+          reload={reload} refreshEvidence={() => { void evidence.refetch(); }} />
+      </div>}
       {section === 'evidence' && <div className={styles.evidence}>
         <SupplierPaperwork scope={scope} query={evidence} />
         <section className={'surface workspace-panel ' + styles.panel}>
