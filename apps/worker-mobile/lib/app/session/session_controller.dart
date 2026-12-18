@@ -46,6 +46,7 @@ class SessionController extends ChangeNotifier {
     required this._api,
     required this._store,
     this._purgePrivateData,
+    this.onSessionEnded,
     this.idleLimit = const Duration(minutes: 15),
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
@@ -53,6 +54,7 @@ class SessionController extends ChangeNotifier {
   final WorkerConfig config;
   final WorkerApi _api;
   final SessionStore _store;
+  final Future<void> Function()? onSessionEnded;
   final Duration idleLimit;
   final DateTime Function() _clock;
   final Future<void> Function()? _purgePrivateData;
@@ -60,6 +62,11 @@ class SessionController extends ChangeNotifier {
   SessionPhase _phase = SessionPhase.starting;
   SessionIssue? _issue;
   Credentials? _credentials;
+  String? _installationId;
+  String? get pushInstallationId =>
+      receivingScope == null ? null : _installationId;
+  String? get inboxSocketToken =>
+      receivingScope == null ? null : _credentials?.accessToken;
   Warehouse? _warehouse;
   DateTime? _lastActivity;
   DateTime? _lastSnapshot;
@@ -130,6 +137,7 @@ class SessionController extends ChangeNotifier {
         return;
       }
       _credentials = stored.credentials;
+      _installationId = stored.installationId;
       final warehouse = stored.warehouse;
       if (warehouse != null &&
           _matchesWarehouse(warehouse, stored.credentials)) {
@@ -161,14 +169,16 @@ class SessionController extends ChangeNotifier {
 
     _show(SessionPhase.signingIn);
     try {
+      final installationId = await _store.deviceId();
       final credentials = await _api.signIn(
         phone: phone.trim(),
         password: password,
-        deviceId: await _store.deviceId(),
+        deviceId: installationId,
         tenantId: config.tenantId,
       );
       if (_disposed) return;
       _credentials = credentials;
+      _installationId = installationId;
       if (!_allowedWorker(credentials)) {
         await _end(
           SessionPhase.signedOut,
@@ -310,6 +320,30 @@ class SessionController extends ChangeNotifier {
       _warehouseRequest(
         scope,
         (token) => _api.pullReceiving(config.warehouseId, cursor, token),
+      );
+
+  Future<bool> pushAvailable(String scope, String provider) =>
+      _warehouseRequest(
+        scope,
+        (token) => _api.pushAvailable(provider, token),
+        revokeWarehouse: false,
+      );
+
+  Future<void> updatePush(String scope, String provider, String? target) {
+    final installation = pushInstallationId;
+    if (installation == null) throw const ApiFailure(409);
+    return _warehouseRequest(
+      scope,
+      (token) => _api.updatePush(provider, installation, target, token),
+      revokeWarehouse: false,
+    );
+  }
+
+  Future<WorkerInboxItem> inboxItem(String scope, String id) =>
+      _warehouseRequest(
+        scope,
+        (token) => _api.inboxItem(id, token),
+        revokeWarehouse: false,
       );
 
   Future<WorkerInboxPage> fetchOfficeInbox(String scope, {String? after}) =>
@@ -542,6 +576,7 @@ class SessionController extends ChangeNotifier {
     final credentials = _credentials;
     final refresh = _refreshing;
     _credentials = null;
+    _installationId = null;
     _warehouse = null;
     _lastActivity = null;
     _lastSnapshot = null;
@@ -553,6 +588,11 @@ class SessionController extends ChangeNotifier {
       await _store.clear();
     } on PlatformException {
       cleanupIssue = SessionIssue.storage;
+    }
+    try {
+      await onSessionEnded?.call().timeout(const Duration(seconds: 8));
+    } catch (_) {
+      // Server session revocation still invalidates its push bindings.
     }
     if (cleanupIssue == null && !await _purgeLocalData()) {
       cleanupIssue = SessionIssue.privateData;
@@ -659,6 +699,7 @@ class SessionController extends ChangeNotifier {
         _credentials!,
         _lastActivity!,
         warehouse: _warehouse,
+        installationId: _installationId,
       ),
     );
   }

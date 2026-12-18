@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../api/worker_api.dart';
+import '../features/office_requests/worker_alerts.dart';
 import '../features/delivery_notes/delivery_note_controller.dart';
 import '../features/photos/receipt_photo_controller.dart';
 import '../l10n/generated/worker_strings.dart';
@@ -56,6 +57,7 @@ class _WorkerAppState extends State<WorkerApp> with WidgetsBindingObserver {
     config: widget.config,
     api: _api,
     store: _store,
+    onSessionEnded: WorkerAlerts.clearDevice,
     purgePrivateData: () async {
       await _receiving.purge();
       await _dispatch?.purge();

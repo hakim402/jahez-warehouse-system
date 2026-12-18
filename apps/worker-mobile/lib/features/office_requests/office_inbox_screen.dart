@@ -7,9 +7,18 @@ import '../photos/receipt_photo_controller.dart';
 import 'office_request_labels.dart';
 import 'office_request_screen.dart';
 import 'office_requests.dart';
+import 'worker_alerts.dart';
 
 class OfficeInboxScreen extends StatefulWidget {
-  const OfficeInboxScreen({super.key, required this.requests, this.photos});
+  const OfficeInboxScreen({
+    super.key,
+    required this.requests,
+    this.photos,
+    this.alerts,
+    this.notificationId,
+  });
+  final WorkerAlerts? alerts;
+  final String? notificationId;
   final OfficeRequests requests;
   final ReceiptPhotoController? photos;
 
@@ -27,8 +36,25 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) requests.load();
+      if (!mounted) return;
+      requests.load();
+      final id = widget.notificationId;
+      if (id != null) _resolve(id);
     });
+  }
+
+  Future<void> _resolve(String id) async {
+    try {
+      final item = await requests.resolveAlert(id);
+      if (mounted &&
+          requests.active &&
+          ModalRoute.of(context)?.isCurrent == true &&
+          item != null) {
+        await _open(item);
+      }
+    } catch (_) {
+      // The recipient inbox remains visible for expired or inaccessible tasks.
+    }
   }
 
   Future<void> _open(WorkerInboxItem item) async {
@@ -58,6 +84,33 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen> {
     return Scaffold(
       appBar: AppBar(
         actions: [
+          if (widget.alerts case final alerts?)
+            ListenableBuilder(
+              listenable: alerts,
+              builder: (context, _) {
+                if (alerts.permission == 'unavailable') {
+                  return const SizedBox.shrink();
+                }
+                String message() => switch (alerts.permission) {
+                  'denied' => s.pushDenied,
+                  'signin' => s.pushSignIn,
+                  'allowed' => s.pushEnabled,
+                  'pending' => s.pushPending,
+                  _ => s.pushEnable,
+                };
+                return IconButton(
+                  tooltip: message(),
+                  icon: const Icon(Icons.notifications_outlined),
+                  onPressed: () async {
+                    await alerts.refresh(ask: true);
+                    if (!context.mounted || !alerts.active) return;
+                    ScaffoldMessenger.of(
+                      context,
+                    ).showSnackBar(SnackBar(content: Text(message())));
+                  },
+                );
+              },
+            ),
           IconButton(
             tooltip: s.retry,
             onPressed: () => requests.load(),

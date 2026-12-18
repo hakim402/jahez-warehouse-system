@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../features/activity/activity_repository.dart';
@@ -9,6 +10,7 @@ import '../features/dispatch/dispatch_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/office_requests/office_inbox_screen.dart';
 import '../features/office_requests/office_requests.dart';
+import '../features/office_requests/worker_alerts.dart';
 import '../features/photos/receipt_photo_controller.dart';
 import '../features/receiving/receiving_repository.dart';
 import '../features/receiving/screens/receipt_sync_screen.dart';
@@ -21,6 +23,7 @@ import '../offline/office_reply_store.dart';
 import '../offline/receiving_store.dart';
 import '../offline/receipt_sync_controller.dart';
 import 'session/session_controller.dart';
+import 'worker_config.dart';
 import 'worker_theme.dart';
 
 class WorkerShell extends StatefulWidget {
@@ -53,6 +56,7 @@ class WorkerShell extends StatefulWidget {
 
 class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
   OfficeRequests? _requests;
+  WorkerAlerts? _alerts;
 
   @override
   void initState() {
@@ -62,13 +66,31 @@ class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
     if (drafts != null) {
       _requests = OfficeRequests(widget.session, drafts);
       _requests!.load();
+      _alerts = WorkerAlerts(
+        _requests!,
+        (id) {
+          if (mounted) _openOfficeInbox(fromAlert: true, notificationId: id);
+        },
+        provider: switch (defaultTargetPlatform) {
+          TargetPlatform.iOS => 'apns',
+          TargetPlatform.android
+              when widget.session.config.warehouseId ==
+                  WorkerConfig.yiwuWarehouseId =>
+            'xiaomi',
+          _ => null,
+        },
+      );
+      _alerts!.start();
       widget.sync.addListener(_onSync);
       _replayReplies();
     }
   }
 
   void _onSync() {
-    if (widget.sync.busy) _replayReplies();
+    if (widget.sync.busy) {
+      _replayReplies();
+      _alerts?.refresh();
+    }
   }
 
   Future<void> _replayReplies() async {
@@ -81,24 +103,35 @@ class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _requests?.load();
+    if (state == AppLifecycleState.resumed) {
+      _alerts?.foreground(true);
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _alerts?.foreground(false);
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     if (_requests != null) widget.sync.removeListener(_onSync);
+    _alerts?.dispose();
     _requests?.dispose();
     super.dispose();
   }
 
-  void _openOfficeInbox() {
+  void _openOfficeInbox({bool fromAlert = false, String? notificationId}) {
     final requests = _requests;
     if (requests == null || !requests.active) return;
+    if (fromAlert) Navigator.of(context).popUntil((route) => route.isFirst);
     Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) =>
-            OfficeInboxScreen(requests: requests, photos: widget.photos),
+        builder: (_) => OfficeInboxScreen(
+          requests: requests,
+          photos: widget.photos,
+          alerts: _alerts,
+          notificationId: notificationId,
+        ),
       ),
     );
   }

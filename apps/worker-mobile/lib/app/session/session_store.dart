@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../api/worker_api.dart';
 
@@ -13,10 +13,12 @@ class StoredSession {
     this.credentials,
     this.lastActivity, {
     this.warehouse,
+    this.installationId,
   });
 
   StoredSession.fromJson(Map<String, Object?> json)
-    : scope = json['scope'] as String,
+    : installationId = json['installationId'] as String?,
+      scope = json['scope'] as String,
       credentials = Credentials.fromJson(
         json['credentials'] as Map<String, Object?>,
       ),
@@ -28,6 +30,7 @@ class StoredSession {
         isUtc: true,
       );
 
+  final String? installationId;
   final String scope;
   final Credentials credentials;
   final DateTime lastActivity;
@@ -35,6 +38,7 @@ class StoredSession {
 
   Map<String, Object?> toJson() => {
     'scope': scope,
+    'installationId': installationId,
     'credentials': credentials.toJson(),
     'lastActivity': lastActivity.millisecondsSinceEpoch,
     'warehouse': warehouse?.toJson(),
@@ -92,11 +96,12 @@ class SessionStore {
 
   Future<String> deviceId() async {
     final existing = await _read(_deviceKey);
-    if (existing != null && existing.isNotEmpty) return existing;
-    final random = Random.secure();
-    final generated = base64UrlEncode(
-      List.generate(24, (_) => random.nextInt(256)),
-    );
+    if (existing != null &&
+        Uuid.isValidUUID(fromString: existing) &&
+        existing == existing.toLowerCase()) {
+      return existing;
+    }
+    final generated = const Uuid().v4();
     await _storageResult(_storage.write(key: _deviceKey, value: generated));
     return generated;
   }

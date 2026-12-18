@@ -270,6 +270,52 @@ class WorkerApi {
     cursor,
   );
 
+  Future<bool> pushAvailable(String provider, String token) async =>
+      (await _request<ReviewJson>(
+        'GET',
+        '/staff/push',
+        accessToken: token,
+      ))[provider] ==
+      true;
+
+  Future<void> updatePush(
+    String provider,
+    String installation,
+    String? target,
+    String token,
+  ) async {
+    if (target == null) {
+      await _request<void>(
+        'DELETE',
+        '/staff/push/$provider',
+        accessToken: token,
+      );
+      return;
+    }
+    final ack = await _request<ReviewJson>(
+      'PUT',
+      '/staff/push',
+      accessToken: token,
+      body: {
+        'provider': provider,
+        'installationId': installation,
+        'target': {'token': target},
+      },
+    );
+    if (ack['installationId'] != installation || ack['provider'] != provider) {
+      throw const FormatException('Unexpected subscription acknowledgment');
+    }
+  }
+
+  Future<WorkerInboxItem> inboxItem(String id, String token) async =>
+      WorkerInboxItem(
+        await _request<ReviewJson>(
+          'GET',
+          '/staff/inbox/${Uri.encodeComponent(id)}',
+          accessToken: token,
+        ),
+      );
+
   Future<WorkerInboxPage> getOfficeInbox(String token, {String? after}) async =>
       WorkerInboxPage(
         await _request<ReviewJson>(
@@ -552,6 +598,7 @@ class WorkerApi {
               text.contains('tenantId is required for this phone');
           throw ApiFailure(status, companyRequired ? 'companyRequired' : null);
         }
+        if (status == 204) return null as T;
         return jsonDecode(text) as T;
       })().timeout(multipart == null ? _timeout : _uploadTimeout);
     } on TimeoutException {

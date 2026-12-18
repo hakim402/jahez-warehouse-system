@@ -414,5 +414,10 @@
         "type": "int"
       }
     }
-  }
+  },
+  "pushEnable": "启用通知",
+  "pushDenied": "请在系统设置中允许通知",
+  "pushSignIn": "请重新登录以启用通知",
+  "pushEnabled": "通知已启用",
+  "pushPending": "正在等待设备注册"
 }

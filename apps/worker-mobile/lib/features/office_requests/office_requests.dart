@@ -79,6 +79,18 @@ class OfficeRequests extends ChangeNotifier {
     return (review, receipt);
   }
 
+  Future<WorkerInboxItem?> resolveAlert(String notificationId) async {
+    requireActive();
+    final item = await session.inboxItem(scope, notificationId);
+    requireActive();
+    if (item.id != notificationId || item.warehouseId != warehouseId) {
+      return null;
+    }
+    items[item.id] = item;
+    notifyListeners();
+    return item;
+  }
+
   Future<void> open(WorkerInboxItem item) async {
     requireActive();
     if (item.warehouseId != warehouseId || !items.containsKey(item.id)) {

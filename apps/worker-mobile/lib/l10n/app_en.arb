@@ -530,5 +530,10 @@
         "type": "int"
       }
     }
-  }
+  },
+  "pushEnable": "Enable notifications",
+  "pushDenied": "Allow notifications in system settings",
+  "pushSignIn": "Sign in again to enable notifications",
+  "pushEnabled": "Notifications enabled",
+  "pushPending": "Waiting for device registration"
 }

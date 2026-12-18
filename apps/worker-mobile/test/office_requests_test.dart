@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -15,6 +15,7 @@ import 'package:worker_mobile/app/session/session_controller.dart';
 import 'package:worker_mobile/app/session/session_store.dart';
 import 'package:worker_mobile/app/worker_config.dart';
 import 'package:worker_mobile/features/office_requests/office_requests.dart';
+import 'package:worker_mobile/features/office_requests/worker_alerts.dart';
 import 'package:worker_mobile/features/office_requests/office_request_screen.dart';
 import 'package:worker_mobile/l10n/generated/worker_strings.dart';
 import 'package:worker_mobile/offline/office_reply_store.dart';
@@ -294,6 +295,166 @@ void main() {
       await expectLater(requests.open(item), throwsA(isA<ApiFailure>()));
     }, _LocalHttpOverrides()),
   );
+  for (final provider in ['apns', 'xiaomi']) {
+    test(
+      '$provider rotation, denial, authenticated taps and reconnect catch-up',
+      () => HttpOverrides.runWithHttpOverrides(() async {
+        FlutterSecureStorage.setMockInitialValues({
+          'worker.device.v1': 'legacy-device',
+        });
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(() => server.close(force: true));
+        final fixture = _OfficeFixture();
+        final sockets = <WebSocket>[];
+        server.listen((request) async {
+          if (request.uri.path != '/socket.io/') return fixture.route(request);
+          final socket = await WebSocketTransformer.upgrade(request);
+          sockets.add(socket);
+          socket.add(
+            '0{"sid":"synthetic","upgrades":[],"pingInterval":30000,"pingTimeout":20000}',
+          );
+          socket.listen((packet) {
+            if (packet is String && packet.startsWith('40')) {
+              expect(jsonDecode(packet.substring(2)), {
+                'token': 'access-${fixture.user}',
+              });
+              socket.add('40{"sid":"worker"}');
+            }
+          });
+        });
+        final base = Uri.parse('http://127.0.0.1:${server.port}');
+        final api = WorkerApi(base);
+        addTearDown(api.close);
+        final session = SessionController(
+          config: _LoopbackConfig(base),
+          api: api,
+          store: SessionStore(),
+          onSessionEnded: WorkerAlerts.clearDevice,
+        );
+        addTearDown(session.dispose);
+        final db = WorkerDatabase(NativeDatabase.memory());
+        addTearDown(db.close);
+        final drafts = OfficeReplyStore(db);
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        var permission = 'unasked';
+        var token = 'token-a';
+        String? tap = _notificationId;
+        var clears = 0;
+        messenger.setMockMethodCallHandler(WorkerAlerts.channel, (call) async {
+          if (call.method == 'takeTap') {
+            final id = tap;
+            tap = null;
+            return id;
+          }
+          if (call.method == 'clear') {
+            clears++;
+            return null;
+          }
+          expect(call.method, 'register');
+          if ((call.arguments as Map)['ask'] == true &&
+              permission == 'unasked') {
+            permission = 'allowed';
+          }
+          return {
+            'permission': permission,
+            if (permission == 'allowed') 'token': token,
+          };
+        });
+        addTearDown(
+          () => messenger.setMockMethodCallHandler(WorkerAlerts.channel, null),
+        );
+        Future<void> signal(String name) async {
+          final done = Completer<void>();
+          await messenger.handlePlatformMessage(
+            WorkerAlerts.channel.name,
+            const StandardMethodCodec().encodeMethodCall(MethodCall(name)),
+            (_) => done.complete(),
+          );
+          await done.future;
+        }
+
+        await session.start();
+        await session.signIn('worker-a', 'test');
+        final installation = fixture.installations.single;
+        expect(
+          installation,
+          matches(
+            RegExp(
+              r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+            ),
+          ),
+        );
+        final requests = OfficeRequests(session, drafts);
+        addTearDown(requests.dispose);
+        final taps = <String?>[];
+        final alerts = WorkerAlerts(requests, taps.add, provider: provider);
+        alerts.start();
+        await _until(
+          () => alerts.permission == 'unasked' && fixture.inboxReads > 0,
+        );
+        expect(taps, [_notificationId]);
+        final item = await requests.resolveAlert(taps.single!);
+        expect([item?.reviewId, item?.issueId], ['review', 'issue']);
+        expect(fixture.actions, isEmpty);
+        expect(await requests.resolveAlert('another-warehouse'), isNull);
+        await expectLater(
+          requests.resolveAlert('expired'),
+          throwsA(isA<ApiFailure>()),
+        );
+        await alerts.refresh(ask: true);
+        expect(fixture.bindings.single, {
+          'provider': provider,
+          'installationId': installation,
+          'target': {'token': 'token-a'},
+        });
+        await alerts.refresh();
+        expect(fixture.bindings, hasLength(1));
+        token = 'token-b';
+        await signal('tokenChanged');
+        expect(fixture.bindings.last['target'], {'token': 'token-b'});
+        permission = 'denied';
+        await alerts.refresh();
+        expect(fixture.unbinds.last, provider);
+        final before = fixture.inboxReads;
+        sockets.last.add(
+          '42["staff.inbox",{"notificationId":"$_notificationId"}]',
+        );
+        await _until(() => fixture.inboxReads > before);
+        expect(requests.items.keys, contains('notification'));
+        final reads = fixture.inboxReads;
+        await sockets.last.close();
+        await _until(() => sockets.length == 2 && fixture.inboxReads > reads);
+        alerts.foreground(false);
+        final onResume = fixture.inboxReads;
+        alerts.foreground(true);
+        await _until(
+          () => fixture.inboxReads > onResume && sockets.length == 3,
+        );
+        tap = 'invalid';
+        await signal('tap');
+        expect(taps.last, isNull);
+        fixture.revoked = true;
+        await alerts.refresh();
+        await _until(() => session.phase == SessionPhase.expired);
+        expect(clears, 1);
+        expect(requests.active, isFalse);
+        alerts.dispose();
+        fixture.revoked = false;
+        session.dismissExpired();
+        await session.signIn('worker-b', 'test');
+        expect(fixture.installations, [installation, installation]);
+        expect(session.pushInstallationId, installation);
+        expect(
+          (await session.fetchOfficeInbox(session.receivingScope!)).items,
+          isNotEmpty,
+        );
+        await session.signOut();
+        expect(clears, 2);
+      }, _LocalHttpOverrides()),
+    );
+  }
+
   test(
     'revocation during automatic replay quarantines pending work until the same worker signs in',
     () => HttpOverrides.runWithHttpOverrides(() async {
@@ -408,6 +569,23 @@ void main() {
   );
 }
 
+const _notificationId = '2df0ec6b-a1eb-4aac-997f-07c88adc6ff1';
+
+class _LoopbackConfig extends WorkerConfig {
+  _LoopbackConfig(this.base);
+  final Uri base;
+  @override
+  Uri get apiUri => base;
+}
+
+Future<void> _until(bool Function() predicate) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 8));
+  while (!predicate()) {
+    if (DateTime.now().isAfter(deadline)) fail('Expected event did not arrive');
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+}
+
 const _config = WorkerConfig(apiBaseUrl: 'https://test.invalid');
 const _warehouse = WorkerConfig.yiwuWarehouseId;
 
@@ -418,6 +596,10 @@ class _OfficeFixture {
   var revoked = false;
   var user = 'worker-a';
   var logins = 0;
+  var inboxReads = 0;
+  final installations = <String>[];
+  final bindings = <Map>[];
+  final unbinds = <String>[];
   var revision = 4;
   var accepted = 0;
   var reviewWorker = 'worker-a';
@@ -465,6 +647,7 @@ class _OfficeFixture {
     if (path == '/auth/login') {
       final login = jsonDecode(await utf8.decoder.bind(request).join()) as Map;
       user = login['phone'] as String;
+      installations.add(login['deviceId'] as String);
       body = {
         'user': {'id': user, 'tenantId': 'tenant', 'role': 'worker'},
         'sessionId': 'session-${++logins}',
@@ -479,7 +662,25 @@ class _OfficeFixture {
       response.statusCode = 204;
     } else if (path == '/warehouses/$_warehouse') {
       body = {'id': _warehouse, 'tenantId': 'tenant', 'name': 'Yiwu Warehouse'};
+    } else if (path == '/staff/push' && request.method == 'GET') {
+      body = {'apns': true, 'xiaomi': true};
+    } else if (path == '/staff/push' && request.method == 'PUT') {
+      final binding =
+          jsonDecode(await utf8.decoder.bind(request).join()) as Map;
+      bindings.add(binding);
+      body = {
+        'provider': binding['provider'],
+        'installationId': binding['installationId'],
+      };
+    } else if (path.startsWith('/staff/push/') && request.method == 'DELETE') {
+      unbinds.add(request.uri.pathSegments.last);
+      response.statusCode = 204;
+    } else if (path == '/staff/inbox/$_notificationId') {
+      body = _item(_notificationId);
+    } else if (path == '/staff/inbox/another-warehouse') {
+      body = _item('another-warehouse', warehouse: 'another');
     } else if (path == '/staff/inbox') {
+      inboxReads++;
       await beforeInboxResponse?.call();
       body = request.uri.queryParameters['after'] == 'page-2'
           ? {
