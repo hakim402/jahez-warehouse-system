@@ -10,6 +10,7 @@ import '../../api/worker_review.dart';
 import '../../app/worker_theme.dart';
 import '../../l10n/generated/worker_strings.dart';
 import '../../offline/office_reply_store.dart';
+import '../../offline/worker_database.dart';
 import '../photos/photo_capture.dart';
 import '../photos/receipt_photo_controller.dart';
 import 'office_request_labels.dart';
@@ -52,6 +53,7 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
   String? _error;
   int _fieldGeneration = 0;
   Future<void> _writes = Future.value();
+  StreamSubscription<OfficeReplyRow?>? _pendingChanges;
 
   OfficeReplyStore get store => widget.requests.drafts;
   bool get _active => widget.requests.active;
@@ -89,6 +91,7 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
         _stale = saved.needsRebase;
       }
       setState(() => _loading = false);
+      _observePending();
       if (_needsRebase && _command == null) await _reload();
     } catch (_) {
       if (mounted) {
@@ -100,8 +103,39 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
     }
   }
 
+  void _observePending() {
+    if (_command == null || _pendingChanges != null || !_active) return;
+    _pendingChanges = store
+        .watch(_key)
+        .listen(
+          (row) {
+            if (!mounted ||
+                !_active ||
+                _saving ||
+                _command == null ||
+                row?.outgoing == _command) {
+              return;
+            }
+            if (row == null && ModalRoute.of(context)?.isCurrent == true) {
+              Navigator.pop(context);
+              return;
+            }
+            setState(() {
+              _command = row?.outgoing;
+              _stale = row?.needsRebase ?? false;
+              _error = row != null && !_stale ? 'send' : null;
+            });
+            unawaited(_reload());
+          },
+          onError: (Object _) {
+            if (mounted && _active) setState(() => _error = 'storage');
+          },
+        );
+  }
+
   @override
   void dispose() {
+    _pendingChanges?.cancel();
     _note.dispose();
     super.dispose();
   }
@@ -115,7 +149,15 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
       ),
     };
     final write = _writes.then((_) async {
-      if (_active) await store.save(_key, revision, draft, rebase: rebase);
+      if (_active) {
+        await store.save(
+          _key,
+          revision,
+          draft,
+          rebase: rebase,
+          active: () => _active,
+        );
+      }
     });
     _writes = write.then<void>(
       (_) {},
@@ -242,7 +284,10 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
         setState(() => _error = _command == null ? 'storage' : 'send');
       }
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) {
+        setState(() => _saving = false);
+        _observePending();
+      }
     }
   }
 

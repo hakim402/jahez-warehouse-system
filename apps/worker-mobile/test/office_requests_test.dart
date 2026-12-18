@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -18,6 +19,8 @@ import 'package:worker_mobile/features/office_requests/office_request_screen.dar
 import 'package:worker_mobile/l10n/generated/worker_strings.dart';
 import 'package:worker_mobile/offline/office_reply_store.dart';
 import 'package:worker_mobile/offline/receipt_photo_store.dart';
+import 'package:worker_mobile/offline/receiving_store.dart';
+import 'package:worker_mobile/offline/dispatch_store.dart';
 import 'package:worker_mobile/offline/worker_database.dart';
 
 void main() {
@@ -266,7 +269,13 @@ void main() {
         throwsA(isA<ApiFailure>()),
       );
       expect((await drafts.read(key))!.outgoing, command);
-      await requests.send(key, command);
+      await requests.replayPending(() => false);
+      expect(fixture.replies, hasLength(2));
+      await Future.wait([
+        requests.replayPending(() => true),
+        requests.send(key, command),
+      ]);
+      expect(fixture.replies, hasLength(3));
       expect(await drafts.read(key), isNull);
       expect(fixture.replies[1], fixture.replies[2]);
       expect(fixture.accepted, 1);
@@ -285,6 +294,118 @@ void main() {
       await expectLater(requests.open(item), throwsA(isA<ApiFailure>()));
     }, _LocalHttpOverrides()),
   );
+  test(
+    'revocation during automatic replay quarantines pending work until the same worker signs in',
+    () => HttpOverrides.runWithHttpOverrides(() async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final directory = await Directory.systemTemp.createTemp('reply-session');
+      addTearDown(() => directory.delete(recursive: true));
+      final file = File('${directory.path}/worker.sqlite');
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      final fixture = _OfficeFixture();
+      server.listen(fixture.route);
+      final api = WorkerApi(Uri.parse('http://127.0.0.1:${server.port}'));
+      addTearDown(api.close);
+      var db = WorkerDatabase(NativeDatabase(file));
+      var drafts = OfficeReplyStore(db);
+      SessionController controller() => SessionController(
+        config: _config,
+        api: api,
+        store: SessionStore(),
+        purgePrivateData: () async {
+          await ReceivingStore(db).purge();
+          await DispatchStore(db).purge();
+          await drafts.purgeEditable();
+        },
+      );
+      var session = controller();
+      await session.start();
+      await session.signIn('worker-a', 'test');
+      var requests = OfficeRequests(session, drafts);
+      final key = requests.key('review', 'issue');
+      final editable = requests.key('review', 'editable');
+      final photoStore = ReceiptPhotoStore(db);
+      await photoStore.addReviewEvidence(
+        owner: key.owner,
+        receiptId: 'receipt',
+        entityId: 'pack-b',
+        orderLineId: 'line',
+        kind: ReceiptPhotoKind.damage,
+        jpeg: Uint8List.fromList([1, 2, 3]),
+        active: () => true,
+      );
+      final photoId = (await photoStore.list(key.owner)).single.id;
+      const draft = <String, Object?>{'note': 'counted', 'edits': {}};
+      await drafts.save(editable, 5, draft);
+      await drafts.save(key, 5, draft);
+      final command = await drafts.freeze(key, 5, 'counted', []);
+      expect(await drafts.countEditable(key.owner), 1);
+      await requests.replayPending(() => true);
+      expect((await drafts.read(key))?.outgoing, command);
+      expect(fixture.accepted, 1);
+
+      requests.dispose();
+      session.dispose();
+      await db.close();
+      db = WorkerDatabase(NativeDatabase(file));
+      addTearDown(db.close);
+      drafts = OfficeReplyStore(db);
+      session = controller();
+      addTearDown(session.dispose);
+      await session.start();
+      requests = OfficeRequests(session, drafts);
+      addTearDown(requests.dispose);
+      expect(requests.owner, key.owner);
+      expect((await drafts.read(editable))?.draft, jsonEncode(draft));
+      fixture.revoked = true;
+      await requests.replayPending(() => true);
+      expect(session.phase, SessionPhase.expired);
+      expect(await drafts.read(editable), isNull);
+      expect((await drafts.read(key))?.outgoing, command);
+      fixture.revoked = false;
+      session.dismissExpired();
+      await session.signIn('worker-b', 'test');
+      final peer = OfficeRequests(session, drafts);
+      addTearDown(peer.dispose);
+      expect(await drafts.pending(peer.owner), isEmpty);
+      final photos = ReceiptPhotoStore(db);
+      expect(await photos.list(peer.owner), isEmpty);
+      expect(await photos.bytes(peer.owner, photoId), isNull);
+      await peer.replayPending(() => true);
+      await expectLater(peer.send(key, command), throwsA(isA<ApiFailure>()));
+      expect(fixture.replies, hasLength(1));
+      await session.signOut();
+      await session.signIn('worker-a', 'test');
+      final original = OfficeRequests(session, drafts);
+      addTearDown(original.dispose);
+      await original.replayPending(() => true);
+      expect(fixture.replies, [command, command]);
+      expect(fixture.accepted, 1);
+      expect(await drafts.read(key), isNull);
+      expect(await photos.bytes(original.owner, photoId), [1, 2, 3]);
+      final pendingEvidence = (await photos.list(original.owner)).single;
+      expect(pendingEvidence.entityId, 'pack-b');
+      expect(pendingEvidence.reviewReceiptId, 'receipt');
+
+      final oldScope = session.receivingScope!;
+      final started = Completer<void>();
+      final resume = Completer<void>();
+      fixture.beforeInboxResponse = () async {
+        started.complete();
+        await resume.future;
+      };
+      final lateResponse = session.fetchOfficeInbox(oldScope);
+      await started.future;
+      await session.signOut();
+      await session.signIn('worker-b', 'test');
+      final denied = expectLater(lateResponse, throwsA(isA<ApiFailure>()));
+      resume.complete();
+      await denied;
+      expect(session.phase, SessionPhase.ready);
+      expect(session.receivingOwnerScope, peer.owner);
+    }, _LocalHttpOverrides()),
+  );
 }
 
 const _config = WorkerConfig(apiBaseUrl: 'https://test.invalid');
@@ -293,6 +414,10 @@ const _warehouse = WorkerConfig.yiwuWarehouseId;
 class _OfficeFixture {
   final actions = <String>[];
   final replies = <String>[];
+  Future<void> Function()? beforeInboxResponse;
+  var revoked = false;
+  var user = 'worker-a';
+  var logins = 0;
   var revision = 4;
   var accepted = 0;
   var reviewWorker = 'worker-a';
@@ -333,24 +458,29 @@ class _OfficeFixture {
     final path = request.uri.path;
     final response = request.response;
     response.headers.contentType = ContentType.json;
-    if (path != '/auth/login') {
-      expect(request.headers.value('authorization'), 'Bearer access');
+    if (path != '/auth/login' && path != '/auth/refresh') {
+      expect(request.headers.value('authorization'), 'Bearer access-$user');
     }
     Object? body;
     if (path == '/auth/login') {
-      await request.drain<void>();
+      final login = jsonDecode(await utf8.decoder.bind(request).join()) as Map;
+      user = login['phone'] as String;
       body = {
-        'user': {'id': 'worker-a', 'tenantId': 'tenant', 'role': 'worker'},
-        'sessionId': 'session',
-        'accessToken': 'access',
+        'user': {'id': user, 'tenantId': 'tenant', 'role': 'worker'},
+        'sessionId': 'session-${++logins}',
+        'accessToken': 'access-$user',
         'refreshToken': 'refresh',
       };
+    } else if (revoked) {
+      await request.drain<void>();
+      response.statusCode = 401;
     } else if (path == '/auth/logout') {
       await request.drain<void>();
       response.statusCode = 204;
     } else if (path == '/warehouses/$_warehouse') {
       body = {'id': _warehouse, 'tenantId': 'tenant', 'name': 'Yiwu Warehouse'};
     } else if (path == '/staff/inbox') {
+      await beforeInboxResponse?.call();
       body = request.uri.queryParameters['after'] == 'page-2'
           ? {
               'items': [_item('notification'), _item('older')],

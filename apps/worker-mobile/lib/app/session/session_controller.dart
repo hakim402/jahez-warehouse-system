@@ -451,7 +451,10 @@ class SessionController extends ChangeNotifier {
       throw const ApiFailure(401);
     }
     try {
-      return await _authorized(credentials, fetch);
+      final result = await _authorized(credentials, fetch);
+      // The device may have switched accounts while a response was in flight.
+      if (receivingScope != scope) throw const ApiFailure(401);
+      return result;
     } on ApiFailure catch (failure) {
       if (_isCurrent(credentials.sessionId)) {
         if (failure.status == 401) {

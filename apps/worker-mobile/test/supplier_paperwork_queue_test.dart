@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqlite3/sqlite3.dart';
 import 'package:worker_mobile/api/receipt_evidence.dart';
 import 'package:worker_mobile/api/receipt_sync.dart';
 import 'package:worker_mobile/api/worker_api.dart';
@@ -62,6 +63,14 @@ void main() {
       expect(before.map((p) => p.entityId), everyElement(isNull));
       await db.close();
 
+      // Reconstruct the previous release's on-disk layout with the real
+      // confirmed receipt and its two pending JPEGs still in the tables.
+      final v6 = sqlite3.open(database.path);
+      v6.execute('DROP TABLE office_replies');
+      v6.execute('ALTER TABLE receipt_photos DROP COLUMN review_receipt_id');
+      v6.execute('PRAGMA user_version = 6');
+      v6.close();
+
       final session = _Session();
       final sync = _History();
       addTearDown(session.dispose);
@@ -83,6 +92,22 @@ void main() {
 
       db = WorkerDatabase(NativeDatabase(database));
       store = ReceiptPhotoStore(db);
+      final upgraded = (await ReceivingStore(
+        db,
+      ).pendingReceipts('worker-a')).single;
+      expect(upgraded.payload, local.payload);
+      expect(await ReceivingStore(db).pendingReceipts('worker-b'), isEmpty);
+      for (final photo in before) {
+        final migrated = (await store.list(
+          'worker-a',
+        )).singleWhere((p) => p.id == photo.id);
+        expect(migrated.operationId, local.operationId);
+        expect(migrated.entityId, isNull);
+        expect(
+          await store.bytes('worker-a', photo.id),
+          originals[ReceiptPhotoKind.values.byName(photo.kind)],
+        );
+      }
       var photos = ReceiptPhotoController(session, store, sync);
       await pass(photos);
       expect(session.sent, isEmpty);
@@ -144,6 +169,7 @@ void main() {
       db = WorkerDatabase(NativeDatabase(database));
       addTearDown(db.close);
       store = ReceiptPhotoStore(db);
+      sync.unavailable = true;
       photos = ReceiptPhotoController(session, store, sync);
       addTearDown(photos.dispose);
       await pass(photos);
@@ -177,8 +203,13 @@ void main() {
 
 class _History extends ChangeNotifier implements ReceiptSyncController {
   List<LocalReceipt> entries = [];
+  bool unavailable = false;
   @override
-  Future<List<LocalReceipt>> history() async => entries;
+  Future<List<LocalReceipt>> history() async {
+    if (unavailable) throw StateError('Receipt history unavailable');
+    return entries;
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

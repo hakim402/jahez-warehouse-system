@@ -23,6 +23,11 @@ class ReceiptSyncController extends ChangeNotifier {
   var _queueNeedsRefresh = true;
   bool? _lastCheckSucceeded;
 
+  bool get canReplay =>
+      !_disposed &&
+      _foreground &&
+      _scope != null &&
+      _scope == _session.receivingScope;
   bool get busy => _running != null;
   bool? get lastCheckSucceeded => _lastCheckSucceeded;
 

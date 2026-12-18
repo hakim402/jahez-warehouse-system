@@ -62,6 +62,20 @@ class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
     if (drafts != null) {
       _requests = OfficeRequests(widget.session, drafts);
       _requests!.load();
+      widget.sync.addListener(_onSync);
+      _replayReplies();
+    }
+  }
+
+  void _onSync() {
+    if (widget.sync.busy) _replayReplies();
+  }
+
+  Future<void> _replayReplies() async {
+    try {
+      await _requests?.replayPending(() => widget.sync.canReplay);
+    } catch (_) {
+      // A failed database read will be retried on the next foreground sync.
     }
   }
 
@@ -73,6 +87,7 @@ class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    if (_requests != null) widget.sync.removeListener(_onSync);
     _requests?.dispose();
     super.dispose();
   }
@@ -291,7 +306,15 @@ class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
                             final receiving = await widget.receivingStore
                                 .countDrafts(scope);
                             final saved = await dispatch?.draft();
-                            return receiving +
+                            final owner = session.receivingOwnerScope;
+                            final corrections = owner == null
+                                ? 0
+                                : await widget.officeReplyStore?.countEditable(
+                                        owner,
+                                      ) ??
+                                      0;
+                            return corrections +
+                                receiving +
                                 (saved != null && saved.operation == null
                                     ? 1
                                     : 0);

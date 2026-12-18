@@ -22,14 +22,35 @@ class OfficeReplyStore {
     _database.officeReplies,
   )..where((row) => _matches(row, key))).getSingleOrNull();
 
+  Future<List<OfficeReplyRow>> pending(String owner) =>
+      (_database.select(_database.officeReplies)..where(
+            (row) => row.ownerScope.equals(owner) & row.outgoing.isNotNull(),
+          ))
+          .get();
+
+  Future<int> countEditable(String owner) {
+    final table = _database.officeReplies;
+    final count = table.issueId.count();
+    return (_database.selectOnly(table)
+          ..addColumns([count])
+          ..where(table.ownerScope.equals(owner) & table.outgoing.isNull()))
+        .map((row) => row.read(count) ?? 0)
+        .getSingle();
+  }
+
+  Stream<OfficeReplyRow?> watch(OfficeReplyKey key) => (_database.select(
+    _database.officeReplies,
+  )..where((row) => _matches(row, key))).watchSingleOrNull();
+
   Future<void> save(
     OfficeReplyKey key,
     int revision,
     ReviewJson draft, {
     bool rebase = false,
+    bool Function()? active,
   }) => _database.transaction(() async {
     final previous = await read(key);
-    if (previous?.outgoing != null) return;
+    if (previous?.outgoing != null || active?.call() == false) return;
     await _database
         .into(_database.officeReplies)
         .insertOnConflictUpdate(

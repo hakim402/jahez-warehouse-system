@@ -26,6 +26,9 @@ class OfficeRequests extends ChangeNotifier {
   bool failed = false;
   bool _disposed = false;
   bool _refreshQueued = false;
+  bool _draining = false;
+  final _inFlight = <(OfficeReplyKey, String), Future<void>>{};
+
   bool get active => !_disposed && scope == session.receivingScope;
 
   void requireActive() {
@@ -113,9 +116,60 @@ class OfficeRequests extends ChangeNotifier {
   OfficeReplyKey key(String reviewId, String issueId) =>
       (owner: owner, review: reviewId, issue: issueId);
 
-  Future<void> send(OfficeReplyKey key, String command) async {
+  /// Each saved operation keeps its original issue, revision and payload.
+  /// A failure on one issue must not block unrelated replies or evidence.
+  Future<void> replayPending(bool Function() foreground) async {
+    if (_draining || !active || !foreground()) return;
+    _draining = true;
+    try {
+      for (final row in await drafts.pending(owner)) {
+        if (!active || !foreground()) break;
+        try {
+          await send(
+            key(row.reviewId, row.issueId),
+            row.outgoing!,
+            foreground: foreground,
+          );
+        } catch (_) {
+          // send settles definitive responses. Uncertain writes stay frozen.
+        }
+      }
+    } finally {
+      _draining = false;
+    }
+  }
+
+  Future<void> send(
+    OfficeReplyKey key,
+    String command, {
+    bool Function()? foreground,
+  }) async {
     requireActive();
     if (key.owner != owner) throw const ApiFailure(403);
+    final attempt = (key, command);
+    final existing = _inFlight[attempt];
+    if (existing != null) return existing;
+    final delivery = _deliver(key, command, foreground);
+    _inFlight[attempt] = delivery;
+    try {
+      await delivery;
+    } finally {
+      _inFlight.remove(attempt);
+    }
+  }
+
+  Future<void> _deliver(
+    OfficeReplyKey key,
+    String command,
+    bool Function()? foreground,
+  ) async {
+    final row = await drafts.read(key);
+    requireActive();
+    if (row == null) return; // Already acknowledged by a concurrent replay.
+    if (foreground?.call() == false) throw const ApiFailure();
+    if (row.outgoing != command) {
+      throw const ApiFailure(409, 'STALE_REVIEW');
+    }
     try {
       await session.writeOfficeReview(
         scope,
@@ -126,10 +180,7 @@ class OfficeRequests extends ChangeNotifier {
     } on ApiFailure catch (error) {
       // An unknown outcome preserves the frozen command, even if the issue
       // has already advanced on the server.
-      if (error.code == 'STALE_REVIEW' ||
-          error.status == 400 ||
-          error.status == 422 ||
-          error.code == 'REVIEW_OPERATION_REUSED') {
+      if (active && const {400, 403, 404, 409, 422}.contains(error.status)) {
         await drafts.finish(
           key,
           command,
@@ -139,6 +190,7 @@ class OfficeRequests extends ChangeNotifier {
       }
       rethrow;
     }
+    requireActive();
     await drafts.finish(key, command, success: true);
   }
 

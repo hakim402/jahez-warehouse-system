@@ -179,27 +179,29 @@ class ReceiptPhotoController extends ChangeNotifier {
     bool active() => _active(scope);
     try {
       final photos = await _store.list(owner);
-      final receipts = {
-        for (final receipt in await _receiptSync.history())
-          if (receipt.acknowledgment != null) receipt.operationId: receipt,
-      };
+      // Already linked evidence can retry even if receipt history is unavailable.
+      Map<String, LocalReceipt>? receipts;
       for (final photo in photos) {
         if (!active()) break;
-        final receipt = receipts[photo.operationId];
-        if ((receipt == null && photo.reviewReceiptId == null) ||
-            photo.fileId != null ||
-            !photo.retryable) {
-          continue;
-        }
-        uploadingId = photo.id;
-        notifyListeners();
+        if (photo.fileId != null || !photo.retryable) continue;
         try {
+          var entityId = photo.entityId;
+          if (entityId == null) {
+            receipts ??= {
+              for (final receipt in await _receiptSync.history())
+                if (receipt.acknowledgment != null)
+                  receipt.operationId: receipt,
+            };
+            final receipt = receipts[photo.operationId];
+            if (receipt == null) continue;
+            entityId = await _resolve(scope, photo, receipt);
+          }
+          if (!active()) break;
+          uploadingId = photo.id;
+          notifyListeners();
           final jpeg = await _store.bytes(owner, photo.id);
           if (!active()) break;
           if (jpeg == null) throw const ApiFailure(422);
-          final entityId =
-              photo.entityId ?? await _resolve(scope, photo, receipt!);
-          if (!active()) break;
           await _store.reserveTarget(owner, photo.id, entityId, active);
           if (!active()) break;
           final fileId = await _session.uploadReceiptPhoto(

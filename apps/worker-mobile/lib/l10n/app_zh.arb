@@ -373,7 +373,7 @@
   "officeSaveFailed": "无法在此设备保存回复。",
   "officeViewFailed": "无法记录查看状态，请刷新后重试。",
   "officeReplyFailed": "无法发送回复。",
-  "officeReplay": "回复等待确认，请重试已保存的回复。",
+  "officeReplay": "回复已保存在此设备上，连接恢复后会自动重试。",
   "officeRetryReply": "重试已保存的回复",
   "officeStale": "办公室更新了此请求。请比较最新数值与已保存的修改。",
   "officeRebase": "使用最新修订",

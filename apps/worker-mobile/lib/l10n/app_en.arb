@@ -489,7 +489,7 @@
   "officeSaveFailed": "Could not save your reply on this device.",
   "officeViewFailed": "The view could not be recorded. Refresh and try again.",
   "officeReplyFailed": "Could not send the reply.",
-  "officeReplay": "Reply awaiting confirmation. Retry the saved reply.",
+  "officeReplay": "Reply saved on this device. It will retry when connected.",
   "officeRetryReply": "Retry saved reply",
   "officeStale": "Office updated this request. Compare the latest values with your saved edits.",
   "officeRebase": "Use latest revision",
