@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Upload } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { Trash2, Upload, X } from 'lucide-react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { photoSource } from '../../../../shared/photo-source';
 import { ApiError } from '../../../../api/client';
@@ -30,6 +30,7 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<string>();
   const [failureDetails, setFailureDetails] = useState<string[]>([]);
+  const photoInput = useRef<HTMLInputElement>(null);
   const [photo, setPhoto] = useState<File>();
   const [photoUrl, setPhotoUrl] = useState(editor.kind === 'product' ? editor.record?.photoUrl ?? '' : '');
   const [draggingPhoto, setDraggingPhoto] = useState(false);
@@ -101,6 +102,7 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
     ['phone', editor.record?.phone], ['address', editor.record?.address],
   ];
   const title = t(catalogAction[editor.kind][editor.record ? 'edit' : 'add']);
+  const removePhotoLabel = t(errors.photo ? 'clearProductPhotoSelection' : 'removeProductPhoto');
 
   return (
     <OfficeDialog title={title} onClose={onClose} busy={mutation.isPending}>
@@ -115,7 +117,7 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
           {editor.kind === 'product' && <div className={styles.fullField + ' ' + styles.photoFields}>
             <LabeledField label={t('productPhoto')} error={errors.photo && t(errors.photo)}>
               {(props) => <div>
-                <input {...props} className={uploadStyles.fileInput} type="file" accept={photoTypes.join(',')}
+                <input {...props} ref={photoInput} className={uploadStyles.fileInput} type="file" accept={photoTypes.join(',')}
                   onChange={event => { selectPhoto(event.currentTarget.files?.[0]); event.currentTarget.value = ''; }} />
                 <label htmlFor={props.id} className={uploadStyles.dropzone} data-drag={draggingPhoto || undefined}
                   onDragOver={event => { event.preventDefault(); if (!mutation.isPending) setDraggingPhoto(true); }}
@@ -133,13 +135,17 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
             {(photo || savedPhotoUrl || errors.photo) && <div className={styles.photoSelection}>
               {(photo || savedPhotoUrl) && <ProductPhoto photoUrl={savedPhotoUrl} file={photo} />}
               {photo && <bdi>{photo.name}</bdi>}
-              <button type="button" className="button" onClick={() => {
-                if (!errors.photo) {
-                  if (photo) setPhoto(undefined);
-                  else setPhotoUrl('');
-                }
-                setErrors(previous => ({ ...previous, photo: '', photoUrl: '' }));
-              }}>{t(errors.photo ? 'clearProductPhotoSelection' : 'removeProductPhoto')}</button>
+              <button type="button" className={'icon-button ' + styles.removePhoto}
+                aria-label={removePhotoLabel} title={removePhotoLabel} onClick={() => {
+                  if (!errors.photo) {
+                    if (photo) setPhoto(undefined);
+                    else setPhotoUrl('');
+                  }
+                  setErrors(previous => ({ ...previous, photo: '', photoUrl: '' }));
+                  photoInput.current?.focus();
+                }}>
+                {errors.photo ? <X size={18} aria-hidden="true" /> : <Trash2 size={18} aria-hidden="true" />}
+              </button>
             </div>}
             {!photo && !uploaded && <LabeledField label={t('photoUrl')} error={errors.photoUrl && t(errors.photoUrl)}>
               {(props) => <input {...props} type="text" dir="ltr" autoComplete="off" value={photoUrl}

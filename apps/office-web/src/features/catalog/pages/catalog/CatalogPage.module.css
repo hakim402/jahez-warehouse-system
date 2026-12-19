@@ -12,4 +12,23 @@
 
 .photoFields { display: grid; min-inline-size: 0; gap: var(--space-3); }
 .photoFields input[type="file"] { min-block-size: 0; }
-.photoSelection { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); overflow-wrap: anywhere; }
+.photoSelection {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2);
+  border: 1px solid var(--jahez-border);
+  border-radius: var(--radius-control);
+  background: var(--glass-input);
+}
+.photoSelection bdi { min-inline-size: 0; font-size: 13px; overflow-wrap: anywhere; }
+button.removePhoto {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--jahez-danger);
+  background: color-mix(in srgb, var(--jahez-danger) 7%, transparent);
+}
+button.removePhoto:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--jahez-danger) 14%, transparent);
+}
+button.removePhoto:focus-visible { outline: 2px solid var(--jahez-danger); outline-offset: 2px; }
