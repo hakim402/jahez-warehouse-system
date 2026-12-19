@@ -3,6 +3,7 @@ import { DatabaseError } from 'pg';
 import { DatabaseService } from '../../platform/database.service';
 import { recordAudit } from '../../platform/audit';
 import { catalogPhotoPath, readProductPhoto, saveProductPhoto, validateProductPhoto } from './product-photo';
+import { lockCatalog, moveToTrash } from '../trash/trash-store';
 import { AuthenticatedUser, isUuid } from '../tenancy/types';
 
 interface PartyRow {
@@ -155,6 +156,7 @@ export class CatalogService {
     const link = externalPhotoUrl(input.photoUrl);
 
     return this.database.withTenant(user.tenantId, user.id, async (client) => {
+      await lockCatalog(client, user.tenantId);
       const photoUrl = photo ? await saveProductPhoto(client, user.tenantId, photo) : link;
       const inserted = await client.query<ProductRow>(
         `INSERT INTO products (tenant_id, name_ar, name_en, name_cn, model_no, photo_url, created_by)
@@ -203,11 +205,15 @@ export class CatalogService {
     if (!isUuid(id)) throw new BadRequestException('Malformed catalog record ID');
     try {
       await this.database.withTenant(user.tenantId, user.id, async client => {
+        await lockCatalog(client, user.tenantId);
         const table = entity === 'product' ? 'products' : 'parties';
-        const { rows: [before] } = await client.query(`DELETE FROM ${table} WHERE id = $1 RETURNING *`, [id]);
+        const { rows: [before] } = await client.query(`DELETE FROM ${table} WHERE id = $1 AND tenant_id = $2 RETURNING *`, [id, user.tenantId]);
         if (!before) throw new NotFoundException('Catalog record not found');
+        const kind = entity === 'product' ? 'product' : before.type as PartyRow['type'];
+        const name = entity === 'product' ? productLabel(before as ProductRow) : before.name;
+        await moveToTrash(client, user, kind, id, name, before);
         await recordAudit(client, {
-          tenantId: user.tenantId, userId: user.id, entity, entityId: id, action: entity + '.delete', before,
+          tenantId: user.tenantId, userId: user.id, entity, entityId: id, action: entity + '.delete',
         });
       });
     } catch (error) {
@@ -222,6 +228,7 @@ export class CatalogService {
     if (!isUuid(id)) throw new BadRequestException('Malformed product id');
     const photo = file ? await validateProductPhoto(file.buffer) : undefined;
     return this.database.withTenant(user.tenantId, user.id, async (client) => {
+      await lockCatalog(client, user.tenantId);
       const existing = await client.query<ProductRow>('SELECT * FROM products WHERE id = $1 FOR UPDATE', [id]);
       const before = existing.rows[0];
       if (!before) throw new NotFoundException('Product not found');
@@ -237,6 +244,10 @@ export class CatalogService {
       if (photo) photoUrl = await saveProductPhoto(client, user.tenantId, photo);
       else if (input.photoUrl !== undefined && input.photoUrl !== before.photo_url) {
         photoUrl = externalPhotoUrl(input.photoUrl);
+      }
+
+      if (before.photo_url && photoUrl !== before.photo_url) {
+        await moveToTrash(client, user, 'product_photo', id, productLabel(before), { photo_url: before.photo_url });
       }
 
       const updated = await client.query<ProductRow>(
@@ -257,6 +268,10 @@ export class CatalogService {
       return toProduct(after);
     });
   }
+}
+
+function productLabel(product: ProductRow) {
+  return product.name_en || product.name_ar || product.name_cn || product.model_no || product.id;
 }
 
 function externalPhotoUrl(value: unknown) {

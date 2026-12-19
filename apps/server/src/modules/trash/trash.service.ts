@@ -1,0 +1,90 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
+import { DatabaseError } from 'pg';
+import { recordAudit } from '../../platform/audit';
+import { DatabaseService } from '../../platform/database.service';
+import { JobsService } from '../jobs/jobs.service';
+import { AuthenticatedUser, isUuid } from '../tenancy/types';
+import { lockCatalog, TrashKind } from './trash-store';
+
+const queue = 'trash.expire';
+const pageSize = 8;
+
+interface TrashRow {
+  id: string;
+  kind: TrashKind;
+  name: string;
+  deletedAt: string;
+  expiresAt: string;
+}
+
+@Injectable()
+export class TrashService implements OnModuleInit {
+  constructor(private readonly database: DatabaseService, private readonly jobs: JobsService) {}
+
+  onModuleInit() {
+    this.jobs.register(queue, async () => {
+      const result = await this.database.query<{ purged: number }>('SELECT purge_expired_trash() AS purged');
+      // Continue bounded batches when the queue recovers from downtime.
+      if (result.rows[0].purged === 100) await this.jobs.send(queue, {});
+    });
+    this.jobs.registerSchedule(queue, '* * * * *', {});
+  }
+
+  list(user: AuthenticatedUser, page: string | undefined) {
+    const offset = page === undefined ? 0 : (Number(page) - 1) * pageSize;
+    if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000) {
+      throw new BadRequestException('Invalid Trash page');
+    }
+    return this.database.withTenant(user.tenantId, user.id, async client => {
+      const { rows } = await client.query<TrashRow>(
+        `SELECT id, kind, name, deleted_at AS "deletedAt", expires_at AS "expiresAt" FROM system_trash
+         WHERE expires_at > statement_timestamp() ORDER BY deleted_at DESC, id DESC LIMIT $1 OFFSET $2`,
+        [pageSize + 1, offset],
+      );
+      return { items: rows.slice(0, pageSize), hasMore: rows.length > pageSize };
+    });
+  }
+
+  async restore(user: AuthenticatedUser, id: string) {
+    if (!isUuid(id)) throw new BadRequestException('Malformed Trash ID');
+    try {
+      return await this.database.withTenant(user.tenantId, user.id, async client => {
+        await lockCatalog(client, user.tenantId);
+        const { rows: [item] } = await client.query<{kind: TrashKind; record_id: string; record_data: Record<string, unknown>}>(
+          'DELETE FROM system_trash WHERE id = $1 AND expires_at > statement_timestamp() RETURNING kind, record_id, record_data', [id],
+        );
+        if (!item) throw new NotFoundException('Trash entry is unavailable or has expired');
+        const { kind, record_id: recordId, record_data: snapshot } = item;
+        if (kind === 'product') {
+          await client.query(
+            `INSERT INTO products (id, tenant_id, name_ar, name_en, name_cn, model_no, photo_url, created_at, created_by, version)
+             SELECT id, tenant_id, name_ar, name_en, name_cn, model_no, photo_url, created_at, created_by, version
+             FROM jsonb_populate_record(NULL::products, $1::jsonb)`, [snapshot],
+          );
+        } else if (kind === 'product_photo') {
+          const updated = await client.query(
+            'UPDATE products SET photo_url = $1 WHERE id = $2 AND photo_url IS NULL',
+            [snapshot.photo_url, recordId],
+          );
+          if (updated.rowCount !== 1) throw new ConflictException('Restore the product first and clear its current photo');
+        } else {
+          await client.query(
+            `INSERT INTO parties (id, tenant_id, name, name_cn, type, shipping_mark, phone, address, created_at, created_by, version)
+             SELECT id, tenant_id, name, name_cn, type, shipping_mark, phone, address, created_at, created_by, version
+             FROM jsonb_populate_record(NULL::parties, $1::jsonb)`, [snapshot],
+          );
+        }
+        await recordAudit(client, {
+          tenantId: user.tenantId, userId: user.id, entity: kind === 'product' || kind === 'product_photo' ? 'product' : 'party',
+          entityId: recordId, action: kind + '.restore',
+        });
+        return { id, kind, recordId };
+      });
+    } catch (error) {
+      if (error instanceof DatabaseError && error.code === '23505') {
+        throw new ConflictException('A catalog record with this identity already exists');
+      }
+      throw error;
+    }
+  }
+}

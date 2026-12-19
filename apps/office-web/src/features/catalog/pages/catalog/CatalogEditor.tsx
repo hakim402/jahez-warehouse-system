@@ -41,6 +41,7 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
     mutationFn: (record: Parameters<typeof saveCatalogRecord>[0]) => saveCatalogRecord(record, editor.record?.id, photo?.upload),
     onSuccess: () => {
       void cache.invalidateQueries({ queryKey });
+      if (editor.kind === 'product') void cache.invalidateQueries({ queryKey: ['trash'] });
       onClose();
     },
   });

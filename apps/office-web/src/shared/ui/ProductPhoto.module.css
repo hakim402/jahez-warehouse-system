@@ -1,0 +1,13 @@
+button.thumbnail {
+  padding: 0;
+  cursor: zoom-in;
+}
+button.thumbnail:hover { border-color: var(--jahez-brand); }
+button.thumbnail:focus-visible { outline: 2px solid var(--jahez-brand-deep); outline-offset: 2px; }
+.previewImage {
+  display: block;
+  inline-size: 100%;
+  max-block-size: 68dvh;
+  object-fit: contain;
+  border-radius: var(--radius-control);
+}

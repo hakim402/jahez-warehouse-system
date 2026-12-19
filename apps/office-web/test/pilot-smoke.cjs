@@ -139,6 +139,52 @@ async function checkCatalogPhotos(api, { owner, trader, worker, other }) {
   }
 }
 
+async function checkTrash(api, { owner, trader, other, trash }) {
+  const source = await catalogPhoto('png', 39, 29);
+  const create = name => {
+    const form = new FormData();
+    form.set('nameEn', name);
+    form.set('photo', new Blob([source], { type: 'image/png' }), 'trash.png');
+    return api('/products', { token: owner, form, status: 201 });
+  };
+  const records = async token => (await api('/trash', { token })).items;
+  const restore = (id, token, status = 201) => api('/trash/' + id + '/restore', { token, method: 'POST', status });
+  const photoRecord = await create('Trash photo fixture');
+  const otherRecord = await create('Second product using the same photo');
+  const url = '/products/' + photoRecord.id;
+  const image = photoRecord.photoUrl.slice('/api/v1'.length);
+  await api('/trash', { token: trader, status: 403 });
+  await api(url, { token: trader, method: 'PATCH', json: { photoUrl: null } });
+  const photoItem = (await records(owner)).find(row => row.kind === 'product_photo' && row.name === photoRecord.nameEn);
+  assert.ok(photoItem);
+  assert.equal(Date.parse(photoItem.expiresAt) - Date.parse(photoItem.deletedAt), 30 * 24 * 60 * 60 * 1000);
+  assert.equal((await records(other)).length, 0);
+  await restore(photoItem.id, other, 404);
+  await restore(photoItem.id, trader, 403);
+  await restore(photoItem.id, owner);
+  assert.equal((await api(url, { token: owner })).photoUrl, photoRecord.photoUrl);
+  await api(url, { token: owner, method: 'DELETE', status: 204 });
+  await api(url, { token: owner, status: 404 });
+  let item = (await records(owner)).find(row => row.kind === 'product' && row.name === photoRecord.nameEn);
+  await restore(item.id, owner);
+  assert.deepEqual(await api(image, { token: owner, binary: true }), source);
+  assert.equal((await api(url, { token: owner })).id, photoRecord.id);
+  await api(url, { token: owner, method: 'DELETE', status: 204 });
+  item = (await records(owner)).find(row => row.kind === 'product' && row.name === photoRecord.nameEn);
+  await trash.expire(item.id);
+  await restore(item.id, owner, 404);
+  await trash.purge();
+  assert.equal((await records(owner)).some(row => row.id === item.id), false);
+  await trash.assertPurged(item.id, photoRecord.id, photoRecord.tenantId);
+  // The active product still owns this exact image. After its own retention period the blob can go.
+  assert.deepEqual(await api(image, { token: owner, binary: true }), source);
+  await api('/products/' + otherRecord.id, { token: owner, method: 'DELETE', status: 204 });
+  const last = (await records(owner)).find(row => row.kind === 'product' && row.name === otherRecord.nameEn);
+  await trash.expire(last.id);
+  await trash.purge();
+  await api(image, { token: owner, status: 404 });
+}
+
 async function runWorkflows(origin, fixture, clients, hooks) {
   const api = makeApi(origin);
   const { warehouse, unassigned, supplier, customer, product, password } = fixture;
@@ -147,6 +193,7 @@ async function runWorkflows(origin, fixture, clients, hooks) {
   const [owner, trader, worker, other] = await Promise.all(['0001', '0002', '0003', '0004'].map(login));
   const scope = '?warehouseId=' + warehouse;
   await checkCatalogPhotos(api, { owner, trader, worker, other });
+  await checkTrash(api, { owner, trader, other, trash: hooks.trash });
 
   assert.equal((await api('/health/ready')).database, 'up');
   await api('/settings/receiving-tolerances', { token: owner });
@@ -401,7 +448,15 @@ async function runWorkflows(origin, fixture, clients, hooks) {
   await checkStaffNotifications(api, {
     ...fixture, owner, trader, worker, other, reviewOwnerId: (await auth('0001')).user.id,
   }, hooks.staff);
+  const approvalPhoto = await catalogPhoto('png', 41, 31);
+  const approvalUpload = new FormData();
+  approvalUpload.set('photo', new Blob([approvalPhoto], { type: 'image/png' }), 'approval.png');
+  const approvalProduct = await api('/products/' + product, { token: owner, method: 'PATCH', form: approvalUpload });
   await checkReceiptDocuments(api, { ...fixture, owner, trader, worker, other, otherTrader }, Workbook, hooks.documents);
+  await api('/products/' + product, { token: owner, method: 'PATCH', json: { photoUrl: fixture.productPhoto } });
+  await hooks.trash.expirePhoto(approvalProduct.tenantId, approvalProduct.photoUrl);
+  await hooks.trash.purge();
+  assert.deepEqual(await api(approvalProduct.photoUrl.slice('/api/v1'.length), { token: owner, binary: true }), approvalPhoto);
   await checkWhatsApp(api, { ...fixture, owner, trader, worker, other, otherTrader }, hooks.whatsapp);
   const receivedSheet = await workbook('goods_received', { from: '2026-12-04', to: '2026-12-04' });
   const receiptRow = receivedSheet.getRows(2, receivedSheet.rowCount - 1)
@@ -460,6 +515,7 @@ async function main() {
     '--upgrade-release': '0014_receipt_reviews',
     '--upgrade-evidence': '0015_held_receipt_stock_release',
     '--upgrade-approval': '0016_receiving_discrepancies_supplier_evidence',
+    '--upgrade-trash': '0022_catalog_owner_delete',
     '--upgrade-catalog-delete': '0021_catalog_product_photos',
     '--upgrade-catalog': '0020_receipt_whatsapp_delivery',
     '--upgrade-whatsapp': '0019_customer_receipt_documents',
@@ -488,6 +544,7 @@ async function main() {
     const dbUrl = new URL(admin); dbUrl.pathname = '/' + name;
     pool = new Pool({ connectionString: dbUrl.href });
 
+    const trashMigration = '0023_system_trash';
     const deleteMigration = '0022_catalog_owner_delete';
     const catalogMigration = '0021_catalog_product_photos';
     const staffMigration = '0018_staff_notifications';
@@ -509,7 +566,7 @@ async function main() {
       const applied = await require(join(platform, 'migrator.js')).runMigrations(pool, role);
       assert.equal(applied.at(-1), previousVersion);
     } else {
-      assert.ok((await runMigrations(pool, role)).includes(deleteMigration));
+      assert.ok((await runMigrations(pool, role)).includes(trashMigration));
     }
     await pool.query(`GRANT USAGE ON SCHEMA public TO "${role}";
       GRANT SELECT ON ALL TABLES IN SCHEMA public TO "${role}";
@@ -527,7 +584,7 @@ async function main() {
       const applied = await runMigrations(pool, role);
       const expected = [
         '0014_receipt_reviews', '0015_held_receipt_stock_release',
-        '0016_receiving_discrepancies_supplier_evidence', '0017_receipt_approval_accountability', staffMigration, documentMigration, whatsappMigration, catalogMigration, deleteMigration,
+        '0016_receiving_discrepancies_supplier_evidence', '0017_receipt_approval_accountability', staffMigration, documentMigration, whatsappMigration, catalogMigration, deleteMigration, trashMigration,
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);
@@ -556,6 +613,7 @@ async function main() {
     const { StaffPushProviders } = server('./dist/modules/staff-notifications/staff-push.providers');
     const { StaffNotificationsService } = server('./dist/modules/staff-notifications/staff-notifications.service');
     const { RealtimeService } = server('./dist/modules/realtime/realtime.service');
+    const { DatabaseService } = server('./dist/platform/database.service');
     const { JobsService } = server('./dist/modules/jobs/jobs.service');
     const { ExtractionService } = server('./dist/modules/invoice-ingestion/extraction.service');
     api = await NestFactory.create(AppModule, { logger: ["error"], abortOnError: false, rawBody: true });
@@ -827,6 +885,18 @@ async function main() {
           await client.query('ROLLBACK');
           client.release();
         }
+      },
+      trash: {
+        expire: id => pool.query("UPDATE system_trash SET expires_at = now() - interval '1 second' WHERE id = $1", [id]),
+        expirePhoto: (tenant, url) => pool.query(
+          "UPDATE system_trash SET expires_at = now() - interval '1 second' WHERE tenant_id = $1 AND kind = 'product_photo' AND record_data->>'photo_url' = $2",
+          [tenant, url]),
+        purge: () => worker.get(DatabaseService).query('SELECT purge_expired_trash()'),
+        assertPurged: async (id, record, tenant) => {
+          assert.equal((await pool.query('SELECT id FROM system_trash WHERE id = $1', [id])).rowCount, 0);
+          const old = await pool.query("SELECT count(*) FROM audit_events WHERE tenant_id = $1 AND entity_id = $2 AND entity = 'product' AND (before IS NOT NULL OR after IS NOT NULL)", [tenant, record]);
+          assert.equal(old.rows[0].count, '0');
+        },
       },
       failNextStorageWrite: () => { failWrite = true; },
       pauseNextDeliveryEnqueue: () => { pauseDeliveryEnqueue = true; },

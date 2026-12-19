@@ -10,6 +10,7 @@ import { OfficeShell } from "./OfficeShell";
 import { queryClient } from "./query-client";
 import { useSession, watchIdleSession } from "./session";
 
+const TrashPage = lazy(() => import('../features/trash/TrashPage'));
 const InboxPage = lazy(() => import('../features/notifications/InboxPage'));
 const ImportsPage = lazy(() => import('../features/imports/pages/ImportsPage'));
 const ImportDetailPage = lazy(() => import('../features/imports/pages/ImportDetailPage'));
@@ -97,6 +98,7 @@ export function App() {
                 <Route path="inventory" element={<InventoryPage />} />
                 <Route path="dispatch" element={<DispatchHistoryPage />} />
                 <Route path="dispatch/:dispatchId" element={<DispatchDetailPage />} />
+                <Route path="trash" element={session?.user.role === 'owner' ? <TrashPage /> : <Navigate to="/" replace />} />
                 <Route path="catalog" element={<CatalogPage />} />
                 <Route path="imports" element={<ImportsPage />} />
                 <Route path="imports/:importId" element={<ImportDetailPage />} />

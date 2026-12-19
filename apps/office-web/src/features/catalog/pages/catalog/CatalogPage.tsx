@@ -50,7 +50,7 @@ export default function CatalogPage() {
   const columns: RecordColumn<CatalogRow>[] = kind === 'product' ? [
     { id: 'name', header: t('product'), cell: ({ row: { original: record } }) => {
       if ('type' in record) return null;
-      return <ProductIdentity product={record} showModel={false} />;
+      return <ProductIdentity product={record} showModel={false} previewPhoto />;
     } },
     { id: 'model', header: t('modelNo'), cell: ({ row }) => (
       <bdi>{'modelNo' in row.original ? row.original.modelNo || '—' : '—'}</bdi>

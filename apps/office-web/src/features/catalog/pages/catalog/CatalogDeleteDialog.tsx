@@ -17,7 +17,7 @@ export function CatalogDeleteDialog({ record, queryKey, onClose }: {
   const mutation = useMutation({
     mutationFn: () => deleteCatalogRecord(record),
     onSuccess: async () => {
-      await cache.invalidateQueries({ queryKey });
+      await Promise.all([cache.invalidateQueries({ queryKey }), cache.invalidateQueries({ queryKey: ['trash'] })]);
       onClose();
     },
   });
@@ -31,7 +31,7 @@ export function CatalogDeleteDialog({ record, queryKey, onClose }: {
     <div className="office-dialog-actions">
       <button type="button" className="button" disabled={mutation.isPending} onClick={onClose}>{t('cancel')}</button>
       <button type="button" className="button button-danger" disabled={mutation.isPending} onClick={() => mutation.mutate()}>
-        {t(mutation.isPending ? 'deletingCatalogRecord' : 'deleteCatalogRecord')}
+        {t(mutation.isPending ? 'deletingCatalogRecord' : 'moveToTrash')}
       </button>
     </div>
   </OfficeDialog>;

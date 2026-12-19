@@ -14,11 +14,12 @@ import { OrdersModule } from './modules/orders/orders.module';
 import { RealtimeModule } from './modules/realtime/realtime.module';
 import { ReceivingModule } from './modules/receiving/receiving.module';
 import { SyncModule } from './modules/sync/sync.module';
+import { TrashModule } from './modules/trash/trash.module';
 import { TenancyModule } from './modules/tenancy/tenancy.module';
 import { PlatformModule } from './platform/platform.module';
 
 @Module({
-  imports: [SettingsModule, PlatformModule, TenancyModule, AuthModule, CatalogModule, DispatchModule, ExpensesModule, ExportsModule, FilesModule, InventoryModule, InvoiceIngestionModule, JobsModule, OrdersModule, ReceivingModule, SyncModule, RealtimeModule],
+  imports: [SettingsModule, PlatformModule, TenancyModule, AuthModule, CatalogModule, DispatchModule, ExpensesModule, ExportsModule, FilesModule, InventoryModule, InvoiceIngestionModule, JobsModule, OrdersModule, ReceivingModule, SyncModule, RealtimeModule, TrashModule],
   controllers: [HealthController],
 })
 export class AppModule {}

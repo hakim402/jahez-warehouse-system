@@ -1,3 +1,4 @@
+import { lockCatalog } from '../trash/trash-store';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { PoolClient } from 'pg';
@@ -266,6 +267,7 @@ export class ReceiptReviewsService {
     );
     const next = updated.rows[0];
     if (released && change.approval) {
+      await lockCatalog(client, actor.tenantId);
       const snapshot = await recordReceiptApproval(client, next, released, change.approval, actor.id);
       const voucher = await this.exports.queueReceiptDocument(client, actor, review.warehouse_id, review.receipt_id, 'receipt_voucher');
       await this.whatsapp.recordApproval(client, actor, review.warehouse_id, review.receipt_id, voucher.id, snapshot.whatsAppNumber);
