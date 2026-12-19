@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, HttpCode, ForbiddenException, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '../tenancy/auth.guard';
 import { AuthenticatedRequest, isOfficeRole } from '../tenancy/types';
 import { CatalogService } from './catalog.service';
@@ -24,6 +24,12 @@ export class PartiesController {
   get(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
     this.assertOffice(request);
     return this.catalog.getParty(request.user!, id);
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  remove(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
+    return this.catalog.deleteRecord(request.user!, id, 'party');
   }
 
   @Patch(':id')

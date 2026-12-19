@@ -77,3 +77,9 @@ export function saveCatalogRecord(record: CatalogRecord, id?: string, photo?: Fi
   }
   return authenticatedJson<Party | Product>(path, { method, json: record });
 }
+
+
+export function deleteCatalogRecord(record: Product | Party) {
+  const collection = 'type' in record ? '/parties' : '/products';
+  return authenticatedJson<void>(collection + '/' + encodeURIComponent(record.id), { method: 'DELETE' });
+}

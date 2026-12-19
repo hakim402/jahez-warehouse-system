@@ -9,9 +9,8 @@ import { isUploadedProductPhoto, ProductPhoto } from '../../../../shared/ui/Prod
 import uploadStyles from '../../../files/components/InvoiceField.module.css';
 import { OfficeDialog } from '../../../../shared/ui/OfficeDialog';
 import { saveCatalogRecord, type Party, type PartyKind, type Product } from '../../catalog-api';
+import { canUploadCatalogPhoto, catalogPhotoAccept, optimizeCatalogPhoto } from '../../catalog-photo';
 import styles from './CatalogPage.module.css';
-
-const photoTypes = ['image/jpeg', 'image/png'];
 
 export type CatalogEditorState = { kind: 'product'; record?: Product } | { kind: PartyKind; record?: Party };
 export const catalogAction = {
@@ -31,29 +30,38 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
   const [failure, setFailure] = useState<string>();
   const [failureDetails, setFailureDetails] = useState<string[]>([]);
   const photoInput = useRef<HTMLInputElement>(null);
-  const [photo, setPhoto] = useState<File>();
+  const photoSelection = useRef(0);
+  const [preparingPhoto, setPreparingPhoto] = useState(false);
+  const [photo, setPhoto] = useState<{ original: File; upload: File }>();
   const [photoUrl, setPhotoUrl] = useState(editor.kind === 'product' ? editor.record?.photoUrl ?? '' : '');
   const [draggingPhoto, setDraggingPhoto] = useState(false);
   const uploaded = isUploadedProductPhoto(photoUrl);
   const savedPhotoUrl = editor.kind === 'product' && photoUrl === editor.record?.photoUrl ? photoUrl : null;
   const mutation = useMutation({
-    mutationFn: (record: Parameters<typeof saveCatalogRecord>[0]) => saveCatalogRecord(record, editor.record?.id, photo),
+    mutationFn: (record: Parameters<typeof saveCatalogRecord>[0]) => saveCatalogRecord(record, editor.record?.id, photo?.upload),
     onSuccess: () => {
       void cache.invalidateQueries({ queryKey });
       onClose();
     },
   });
 
-  function selectPhoto(file: File | undefined) {
+  async function selectPhoto(file: File | undefined) {
     if (!file) return;
-    const error = file.size === 0 || file.size > 5 * 1024 * 1024 || !photoTypes.includes(file.type);
-    setErrors(previous => ({ ...previous, photo: error ? 'productPhotoInvalid' : '' }));
-    if (!error) setPhoto(file);
+    const selection = ++photoSelection.current;
+    const valid = canUploadCatalogPhoto(file);
+    setPreparingPhoto(valid);
+    setErrors(previous => ({ ...previous, photo: valid ? '' : 'productPhotoInvalid' }));
+    if (!valid) return;
+
+    const upload = await optimizeCatalogPhoto(file);
+    if (selection !== photoSelection.current) return;
+    setPhoto({ original: file, upload });
+    setPreparingPhoto(false);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (mutation.isPending) return;
+    if (mutation.isPending || preparingPhoto) return;
     const form = event.currentTarget;
     const fields = new FormData(form);
     const value = (key: string) => String(fields.get(key) ?? '').trim() || null;
@@ -117,7 +125,7 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
           {editor.kind === 'product' && <div className={styles.fullField + ' ' + styles.photoFields}>
             <LabeledField label={t('productPhoto')} error={errors.photo && t(errors.photo)}>
               {(props) => <div>
-                <input {...props} ref={photoInput} className={uploadStyles.fileInput} type="file" accept={photoTypes.join(',')}
+                <input {...props} ref={photoInput} className={uploadStyles.fileInput} type="file" accept={catalogPhotoAccept}
                   onChange={event => { selectPhoto(event.currentTarget.files?.[0]); event.currentTarget.value = ''; }} />
                 <label htmlFor={props.id} className={uploadStyles.dropzone} data-drag={draggingPhoto || undefined}
                   onDragOver={event => { event.preventDefault(); if (!mutation.isPending) setDraggingPhoto(true); }}
@@ -132,11 +140,14 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
                 </label>
               </div>}
             </LabeledField>
+            {preparingPhoto && <small role="status">{t('preparingProductPhoto')}</small>}
             {(photo || savedPhotoUrl || errors.photo) && <div className={styles.photoSelection}>
-              {(photo || savedPhotoUrl) && <ProductPhoto photoUrl={savedPhotoUrl} file={photo} />}
-              {photo && <bdi>{photo.name}</bdi>}
+              {(photo || savedPhotoUrl) && <ProductPhoto photoUrl={savedPhotoUrl} file={photo?.upload} />}
+              {photo && <bdi>{photo.original.name}</bdi>}
               <button type="button" className={'icon-button ' + styles.removePhoto}
                 aria-label={removePhotoLabel} title={removePhotoLabel} onClick={() => {
+                  ++photoSelection.current;
+                  setPreparingPhoto(false);
                   if (!errors.photo) {
                     if (photo) setPhoto(undefined);
                     else setPhotoUrl('');
@@ -150,6 +161,8 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
             {!photo && !uploaded && <LabeledField label={t('photoUrl')} error={errors.photoUrl && t(errors.photoUrl)}>
               {(props) => <input {...props} type="text" dir="ltr" autoComplete="off" value={photoUrl}
                 onChange={event => {
+                  ++photoSelection.current;
+                  setPreparingPhoto(false);
                   setPhotoUrl(event.currentTarget.value);
                   setErrors(previous => ({ ...previous, photo: '' }));
                 }} />}
@@ -160,7 +173,7 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
         </fieldset>
         <div className="office-dialog-actions">
           <button type="button" className="button" disabled={mutation.isPending} onClick={onClose}>{t('cancel')}</button>
-          <button type="submit" className="button button-primary" disabled={mutation.isPending}>
+          <button type="submit" className="button button-primary" disabled={mutation.isPending || preparingPhoto}>
             {t(mutation.isPending ? 'saving' : 'save')}
           </button>
         </div>

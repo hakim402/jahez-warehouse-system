@@ -11,6 +11,7 @@ const server = createRequire(join(__dirname, '../../server/package.json'));
 server('reflect-metadata');
 const { Client, Pool } = server('pg');
 const { Workbook } = server('exceljs');
+const sharp = server('sharp');
 const { io } = server('socket.io-client');
 const { NestFactory } = server('@nestjs/core');
 const { runMigrations } = server('./dist/platform/migrator');
@@ -79,7 +80,12 @@ async function seed(pool, browserWarehouseId) {
   return { warehouse, unassigned, supplier, customer, product, password, productPhoto };
 }
 
+function catalogPhoto(format = 'png', width = 32, height = 24) {
+  return sharp({ create: { width, height, channels: 3, background: '#7b57fc' } }).toFormat(format).toBuffer();
+}
+
 async function checkCatalogPhotos(api, { owner, trader, worker, other }) {
+  const source = await catalogPhoto();
   function photoForm(bytes, name = 'Upload sample') {
     const form = new FormData();
     form.set('nameEn', name);
@@ -108,6 +114,29 @@ async function checkCatalogPhotos(api, { owner, trader, worker, other }) {
   assert.equal((await api(path, { token: owner })).photoUrl, created.photoUrl);
   assert.equal((await api(path, { token: owner, method: 'PATCH', json: { photoUrl: null } })).photoUrl, null);
   assert.deepEqual(await api(image, { token: owner, binary: true }), source);
+
+  for (const format of ['jpeg', 'webp', 'gif', 'avif', 'tiff']) {
+    const bytes = await catalogPhoto(format, 2400, 1800);
+    const saved = await api(path, { token: owner, method: 'PATCH', form: photoForm(bytes) });
+    const optimized = await api(saved.photoUrl.slice('/api/v1'.length), { token: owner, binary: true });
+    const meta = await sharp(optimized).metadata();
+    assert.ok(['jpeg', 'png'].includes(meta.format));
+    assert.deepEqual([meta.width, meta.height], [1600, 1200]);
+  }
+  await api(path, { token: trader, method: 'DELETE', status: 403 });
+  await api(path, { token: other, method: 'DELETE', status: 404 });
+  await api(path, { token: owner, method: 'DELETE', status: 204 });
+  await api(path, { token: owner, status: 404 });
+  assert.deepEqual(await api(image, { token: owner, binary: true }), source);
+
+  for (const type of ['supplier', 'customer']) {
+    const record = await api('/parties', { token: owner, json: { type, name: 'Catalog delete sample' }, status: 201 });
+    const party = '/parties/' + record.id;
+    await api(party, { token: trader, method: 'DELETE', status: 403 });
+    await api(party, { token: other, method: 'DELETE', status: 404 });
+    await api(party, { token: owner, method: 'DELETE', status: 204 });
+    await api(party, { token: owner, status: 404 });
+  }
 }
 
 async function runWorkflows(origin, fixture, clients, hooks) {
@@ -196,11 +225,15 @@ async function runWorkflows(origin, fixture, clients, hooks) {
   }
 
   const photo = new FormData();
-  photo.set('photo', new Blob([source], { type: 'image/png' }), 'product.png');
+  const catalogImage = await catalogPhoto();
+  photo.set('photo', new Blob([catalogImage], { type: 'image/png' }), 'product.png');
   await api('/products/' + product, { token: trader, method: 'PATCH', form: photo });
+  await api('/products/' + product, { token: owner, method: 'DELETE', status: 409 });
+  await api('/parties/' + supplier, { token: owner, method: 'DELETE', status: 409 });
+  await api('/parties/' + customer, { token: owner, method: 'DELETE', status: 409 });
   const orderSheet = await workbook('purchase_order', { orderId });
   assert.ok(orderSheet.getImages().some(({ imageId }) =>
-    Buffer.from(orderSheet.workbook.getImage(imageId).buffer ?? []).equals(source)));
+    Buffer.from(orderSheet.workbook.getImage(imageId).buffer ?? []).equals(catalogImage)));
   await api('/products/' + product, { token: trader, method: 'PATCH', json: { photoUrl: fixture.productPhoto } });
   for (const name of ['Synthetic item', 'منتج تجريبي', '测试商品']) {
     assert.ok(orderSheet.getRow(10).values.includes(name));
@@ -427,6 +460,7 @@ async function main() {
     '--upgrade-release': '0014_receipt_reviews',
     '--upgrade-evidence': '0015_held_receipt_stock_release',
     '--upgrade-approval': '0016_receiving_discrepancies_supplier_evidence',
+    '--upgrade-catalog-delete': '0021_catalog_product_photos',
     '--upgrade-catalog': '0020_receipt_whatsapp_delivery',
     '--upgrade-whatsapp': '0019_customer_receipt_documents',
     '--upgrade-documents': '0018_staff_notifications',
@@ -454,6 +488,7 @@ async function main() {
     const dbUrl = new URL(admin); dbUrl.pathname = '/' + name;
     pool = new Pool({ connectionString: dbUrl.href });
 
+    const deleteMigration = '0022_catalog_owner_delete';
     const catalogMigration = '0021_catalog_product_photos';
     const staffMigration = '0018_staff_notifications';
     const documentMigration = '0019_customer_receipt_documents';
@@ -474,11 +509,11 @@ async function main() {
       const applied = await require(join(platform, 'migrator.js')).runMigrations(pool, role);
       assert.equal(applied.at(-1), previousVersion);
     } else {
-      assert.ok((await runMigrations(pool, role)).includes(catalogMigration));
+      assert.ok((await runMigrations(pool, role)).includes(deleteMigration));
     }
     await pool.query(`GRANT USAGE ON SCHEMA public TO "${role}";
       GRANT SELECT ON ALL TABLES IN SCHEMA public TO "${role}";
-      GRANT INSERT ON auth_sessions, audit_events, products, orders, order_lines, receipts, receipt_lines,
+      GRANT INSERT ON auth_sessions, audit_events, parties, products, orders, order_lines, receipts, receipt_lines,
         findings, stock_movements, sync_changes, files, expenses, export_jobs, invoice_imports,
         dispatches, dispatch_lines, dispatch_allocations, stock_adjustments TO "${role}";
       GRANT INSERT, UPDATE ON client_operations, document_counters TO "${role}";
@@ -492,7 +527,7 @@ async function main() {
       const applied = await runMigrations(pool, role);
       const expected = [
         '0014_receipt_reviews', '0015_held_receipt_stock_release',
-        '0016_receiving_discrepancies_supplier_evidence', '0017_receipt_approval_accountability', staffMigration, documentMigration, whatsappMigration, catalogMigration,
+        '0016_receiving_discrepancies_supplier_evidence', '0017_receipt_approval_accountability', staffMigration, documentMigration, whatsappMigration, catalogMigration, deleteMigration,
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);

@@ -1,4 +1,4 @@
-import { Body, type CanActivate, Controller, type ExecutionContext, ForbiddenException, Get, Param, Patch, Post, Req, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Body, type CanActivate, Controller, Delete, HttpCode, type ExecutionContext, ForbiddenException, Get, Param, Patch, Post, Req, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { memoryStorage } from 'multer';
@@ -49,6 +49,12 @@ export class ProductsController {
       'Cache-Control': 'private, no-store',
       'X-Content-Type-Options': 'nosniff',
     }).send(photo.buffer);
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  remove(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
+    return this.catalog.deleteRecord(request.user!, id, 'product');
   }
 
   @Patch(':id')

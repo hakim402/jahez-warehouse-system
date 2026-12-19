@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseError } from 'pg';
 import { DatabaseService } from '../../platform/database.service';
 import { recordAudit } from '../../platform/audit';
@@ -151,7 +151,7 @@ export class CatalogService {
       throw new BadRequestException('At least one product name is required');
     }
     const modelNo = optionalText(input.modelNo) ?? null;
-    const photo = file ? validateProductPhoto(file.buffer) : undefined;
+    const photo = file ? await validateProductPhoto(file.buffer) : undefined;
     const link = externalPhotoUrl(input.photoUrl);
 
     return this.database.withTenant(user.tenantId, user.id, async (client) => {
@@ -198,9 +198,29 @@ export class CatalogService {
     });
   }
 
+  async deleteRecord(user: AuthenticatedUser, id: string, entity: 'product' | 'party') {
+    if (user.role !== 'owner') throw new ForbiddenException('Only owners can delete catalog records');
+    if (!isUuid(id)) throw new BadRequestException('Malformed catalog record ID');
+    try {
+      await this.database.withTenant(user.tenantId, user.id, async client => {
+        const table = entity === 'product' ? 'products' : 'parties';
+        const { rows: [before] } = await client.query(`DELETE FROM ${table} WHERE id = $1 RETURNING *`, [id]);
+        if (!before) throw new NotFoundException('Catalog record not found');
+        await recordAudit(client, {
+          tenantId: user.tenantId, userId: user.id, entity, entityId: id, action: entity + '.delete', before,
+        });
+      });
+    } catch (error) {
+      if (error instanceof DatabaseError && error.code === '23503') {
+        throw new ConflictException('This catalog record is used by another record');
+      }
+      throw error;
+    }
+  }
+
   async updateProduct(user: AuthenticatedUser, id: string, input: Record<string, unknown>, file?: Express.Multer.File) {
     if (!isUuid(id)) throw new BadRequestException('Malformed product id');
-    const photo = file ? validateProductPhoto(file.buffer) : undefined;
+    const photo = file ? await validateProductPhoto(file.buffer) : undefined;
     return this.database.withTenant(user.tenantId, user.id, async (client) => {
       const existing = await client.query<ProductRow>('SELECT * FROM products WHERE id = $1 FOR UPDATE', [id]);
       const before = existing.rows[0];

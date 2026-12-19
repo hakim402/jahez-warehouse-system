@@ -1,6 +1,7 @@
-import { Pencil, Plus } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSession } from '../../../../app/session';
 import { languages, type Language } from '../../../../app/i18n';
 import { useRecordFormat } from '../../../../shared/format-record';
 import { DataTable, type RecordColumn } from '../../../../shared/ui/DataTable';
@@ -8,7 +9,8 @@ import { ListTabs, SearchField } from '../../../../shared/ui/ListControls';
 import { FilterSelect } from '../../../../shared/ui/FilterSelect';
 import { ProductIdentity } from '../../../../shared/ui/ProductIdentity';
 import { RecordState } from '../../../../shared/ui/RecordState';
-import { partyName, productNameFields, useCatalog, type Party, type Product } from '../../catalog-api';
+import { partyName, productName, productNameFields, useCatalog, type Party, type Product } from '../../catalog-api';
+import { CatalogDeleteDialog } from './CatalogDeleteDialog';
 import { CatalogEditor, catalogAction, type CatalogEditorState } from './CatalogEditor';
 import styles from './CatalogPage.module.css';
 
@@ -22,10 +24,12 @@ export default function CatalogPage() {
   const { t } = useTranslation();
   const format = useRecordFormat();
   const catalog = useCatalog();
+  const { session } = useSession();
   const [kind, setKind] = useState<Kind>('product');
   const [search, setSearch] = useState('');
   const [nameLanguage, setNameLanguage] = useState<Language | ''>('');
   const [photoStatus, setPhotoStatus] = useState('');
+  const [deleting, setDeleting] = useState<CatalogRow>();
   const [editor, setEditor] = useState<CatalogEditorState>();
   const records = useMemo(() => {
     if (!catalog.data) return empty;
@@ -67,12 +71,21 @@ export default function CatalogPage() {
     { id: 'address', header: t('address'), cell: ({ row }) =>
       <bdi>{'address' in row.original ? row.original.address || '—' : '—'}</bdi> },
   ];
-  columns.push({ id: 'edit', header: () => <span className="sr-only">{t('edit')}</span>, cell: ({ row: { original: record } }) => (
-    <button type="button" className={styles.edit} onClick={() => setEditor('type' in record
-      ? { kind: record.type, record } : { kind: 'product', record })}>
-      <Pencil size={14} aria-hidden="true" />{t('edit')}
-    </button>
-  ) });
+  columns.push({ id: 'actions', header: () => <span className="sr-only">{t('edit')}</span>, cell: ({ row: { original: record } }) => {
+    const label = 'type' in record ? partyName(record, format.language) :
+      productName(record, format.language) || record.modelNo;
+    return <div className={styles.rowActions}>
+      <button type="button" className={styles.edit} onClick={() => setEditor('type' in record
+        ? { kind: record.type, record } : { kind: 'product', record })}>
+        <Pencil size={14} aria-hidden="true" />{t('edit')}
+      </button>
+      {session?.user.role === 'owner' && <button type="button" className={'icon-button ' + styles.deleteRecord}
+        title={t('deleteCatalogRecord')} aria-label={[t('deleteCatalogRecord'), label].filter(Boolean).join(' ')}
+        onClick={() => setDeleting(record)}>
+        <Trash2 size={16} aria-hidden="true" />
+      </button>}
+    </div>;
+  } });
   const items = (Object.keys(kindLabels) as Kind[]).map((item) => ({
     id: item, name: t(kindLabels[item]),
     count: item === 'product' ? catalog.data?.products.length ?? 0 :
@@ -110,6 +123,7 @@ export default function CatalogPage() {
             filtered.length ? <DataTable key={kind} records={filtered} columns={columns} label={t(kindLabels[kind])} /> :
               records.length ? <RecordState state="noResults" action={clear} /> : <RecordState state="empty" />}
       </section>
+      {deleting && <CatalogDeleteDialog record={deleting} queryKey={catalog.queryKey} onClose={() => setDeleting(undefined)} />}
       {editor && <CatalogEditor editor={editor} queryKey={catalog.queryKey} onClose={() => setEditor(undefined)} />}
     </>
   );
