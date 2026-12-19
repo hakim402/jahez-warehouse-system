@@ -79,6 +79,37 @@ async function seed(pool, browserWarehouseId) {
   return { warehouse, unassigned, supplier, customer, product, password, productPhoto };
 }
 
+async function checkCatalogPhotos(api, { owner, trader, worker, other }) {
+  function photoForm(bytes, name = 'Upload sample') {
+    const form = new FormData();
+    form.set('nameEn', name);
+    form.set('modelNo', 'UPLOAD-01');
+    form.set('photo', new Blob([bytes], { type: 'image/png' }), 'product.png');
+    return form;
+  }
+  await api('/products', { token: worker, form: photoForm(source), status: 403 });
+  await api('/products', { token: owner, form: photoForm(Buffer.from('invalid')), status: 400 });
+  const created = await api('/products', { token: trader, form: photoForm(source), status: 201 });
+  assert.equal(created.modelNo, 'UPLOAD-01');
+  assert.match(created.photoUrl, /^\/api\/v1\/products\/photos\/[0-9a-f]{64}$/);
+  const image = created.photoUrl.slice('/api/v1'.length);
+  assert.deepEqual(await api(image, { token: owner, binary: true }), source);
+  await api(image, { status: 401 });
+  await api(image, { token: worker, status: 403 });
+  await api(image, { token: other, status: 404 });
+  const path = '/products/' + created.id;
+  const link = 'https://catalog.example.invalid/replacement.png';
+  const linked = await api(path, { token: owner, method: 'PATCH', json: { photoUrl: link } });
+  assert.equal(linked.photoUrl, link);
+  const restored = await api(path, { token: owner, method: 'PATCH', form: photoForm(source, 'Upload edited') });
+  assert.equal(restored.photoUrl, created.photoUrl);
+  assert.equal(restored.nameEn, 'Upload edited');
+  await api(path, { token: owner, method: 'PATCH', form: photoForm(Buffer.from('invalid')), status: 400 });
+  assert.equal((await api(path, { token: owner })).photoUrl, created.photoUrl);
+  assert.equal((await api(path, { token: owner, method: 'PATCH', json: { photoUrl: null } })).photoUrl, null);
+  assert.deepEqual(await api(image, { token: owner, binary: true }), source);
+}
+
 async function runWorkflows(origin, fixture, clients, hooks) {
   const api = makeApi(origin);
   const { warehouse, unassigned, supplier, customer, product, password } = fixture;
@@ -86,6 +117,7 @@ async function runWorkflows(origin, fixture, clients, hooks) {
   const login = async phone => (await auth(phone)).accessToken;
   const [owner, trader, worker, other] = await Promise.all(['0001', '0002', '0003', '0004'].map(login));
   const scope = '?warehouseId=' + warehouse;
+  await checkCatalogPhotos(api, { owner, trader, worker, other });
 
   assert.equal((await api('/health/ready')).database, 'up');
   await api('/settings/receiving-tolerances', { token: owner });
@@ -163,7 +195,13 @@ async function runWorkflows(origin, fixture, clients, hooks) {
     return book.getWorksheet(1);
   }
 
+  const photo = new FormData();
+  photo.set('photo', new Blob([source], { type: 'image/png' }), 'product.png');
+  await api('/products/' + product, { token: trader, method: 'PATCH', form: photo });
   const orderSheet = await workbook('purchase_order', { orderId });
+  assert.ok(orderSheet.getImages().some(({ imageId }) =>
+    Buffer.from(orderSheet.workbook.getImage(imageId).buffer ?? []).equals(source)));
+  await api('/products/' + product, { token: trader, method: 'PATCH', json: { photoUrl: fixture.productPhoto } });
   for (const name of ['Synthetic item', 'منتج تجريبي', '测试商品']) {
     assert.ok(orderSheet.getRow(10).values.includes(name));
   }
@@ -389,6 +427,7 @@ async function main() {
     '--upgrade-release': '0014_receipt_reviews',
     '--upgrade-evidence': '0015_held_receipt_stock_release',
     '--upgrade-approval': '0016_receiving_discrepancies_supplier_evidence',
+    '--upgrade-catalog': '0020_receipt_whatsapp_delivery',
     '--upgrade-whatsapp': '0019_customer_receipt_documents',
     '--upgrade-documents': '0018_staff_notifications',
     '--upgrade-staff': '0017_receipt_approval_accountability',
@@ -415,6 +454,7 @@ async function main() {
     const dbUrl = new URL(admin); dbUrl.pathname = '/' + name;
     pool = new Pool({ connectionString: dbUrl.href });
 
+    const catalogMigration = '0021_catalog_product_photos';
     const staffMigration = '0018_staff_notifications';
     const documentMigration = '0019_customer_receipt_documents';
     const whatsappMigration = '0020_receipt_whatsapp_delivery';
@@ -434,15 +474,15 @@ async function main() {
       const applied = await require(join(platform, 'migrator.js')).runMigrations(pool, role);
       assert.equal(applied.at(-1), previousVersion);
     } else {
-      assert.ok((await runMigrations(pool, role)).includes(whatsappMigration));
+      assert.ok((await runMigrations(pool, role)).includes(catalogMigration));
     }
     await pool.query(`GRANT USAGE ON SCHEMA public TO "${role}";
       GRANT SELECT ON ALL TABLES IN SCHEMA public TO "${role}";
-      GRANT INSERT ON auth_sessions, audit_events, orders, order_lines, receipts, receipt_lines,
+      GRANT INSERT ON auth_sessions, audit_events, products, orders, order_lines, receipts, receipt_lines,
         findings, stock_movements, sync_changes, files, expenses, export_jobs, invoice_imports,
         dispatches, dispatch_lines, dispatch_allocations, stock_adjustments TO "${role}";
       GRANT INSERT, UPDATE ON client_operations, document_counters TO "${role}";
-      GRANT UPDATE ON users, parties, orders, order_lines, auth_sessions, findings TO "${role}";
+      GRANT UPDATE ON users, parties, products, orders, order_lines, auth_sessions, findings TO "${role}";
       GRANT DELETE ON order_lines TO "${role}";
       GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO "${role}"`);
     const fixture = await seed(pool, reviewsBrowser || staffBrowser || deliveryBrowser ? '11111111-1111-4111-8111-111111111111' : undefined);
@@ -452,7 +492,7 @@ async function main() {
       const applied = await runMigrations(pool, role);
       const expected = [
         '0014_receipt_reviews', '0015_held_receipt_stock_release',
-        '0016_receiving_discrepancies_supplier_evidence', '0017_receipt_approval_accountability', staffMigration, documentMigration, whatsappMigration,
+        '0016_receiving_discrepancies_supplier_evidence', '0017_receipt_approval_accountability', staffMigration, documentMigration, whatsappMigration, catalogMigration,
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);

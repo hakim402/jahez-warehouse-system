@@ -1,12 +1,17 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Upload } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { photoSource } from '../../../../shared/photo-source';
 import { ApiError } from '../../../../api/client';
 import { LabeledField } from '../../../../shared/ui/LabeledField';
+import { isUploadedProductPhoto, ProductPhoto } from '../../../../shared/ui/ProductPhoto';
+import uploadStyles from '../../../files/components/InvoiceField.module.css';
 import { OfficeDialog } from '../../../../shared/ui/OfficeDialog';
 import { saveCatalogRecord, type Party, type PartyKind, type Product } from '../../catalog-api';
 import styles from './CatalogPage.module.css';
+
+const photoTypes = ['image/jpeg', 'image/png'];
 
 export type CatalogEditorState = { kind: 'product'; record?: Product } | { kind: PartyKind; record?: Party };
 export const catalogAction = {
@@ -25,13 +30,25 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<string>();
   const [failureDetails, setFailureDetails] = useState<string[]>([]);
+  const [photo, setPhoto] = useState<File>();
+  const [photoUrl, setPhotoUrl] = useState(editor.kind === 'product' ? editor.record?.photoUrl ?? '' : '');
+  const [draggingPhoto, setDraggingPhoto] = useState(false);
+  const uploaded = isUploadedProductPhoto(photoUrl);
+  const savedPhotoUrl = editor.kind === 'product' && photoUrl === editor.record?.photoUrl ? photoUrl : null;
   const mutation = useMutation({
-    mutationFn: (record: Parameters<typeof saveCatalogRecord>[0]) => saveCatalogRecord(record, editor.record?.id),
+    mutationFn: (record: Parameters<typeof saveCatalogRecord>[0]) => saveCatalogRecord(record, editor.record?.id, photo),
     onSuccess: () => {
       void cache.invalidateQueries({ queryKey });
       onClose();
     },
   });
+
+  function selectPhoto(file: File | undefined) {
+    if (!file) return;
+    const error = file.size === 0 || file.size > 5 * 1024 * 1024 || !photoTypes.includes(file.type);
+    setErrors(previous => ({ ...previous, photo: error ? 'productPhotoInvalid' : '' }));
+    if (!error) setPhoto(file);
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -42,7 +59,7 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
     const formErrors: Record<string, string> = {};
     const record = editor.kind === 'product' ? {
       nameEn: value('nameEn'), nameAr: value('nameAr'), nameCn: value('nameCn'),
-      modelNo: value('modelNo'), photoUrl: value('photoUrl'),
+      modelNo: value('modelNo'), photoUrl: photo ? null : photoUrl.trim() || null,
     } : {
       type: editor.kind,
       name: value('name') ?? '', nameCn: value('nameCn'), shippingMark: value('shippingMark'),
@@ -51,6 +68,7 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
     if ('type' in record) {
       if (!record.name) formErrors.name = 'nameRequired';
     } else {
+      if (errors.photo) formErrors.photo = errors.photo;
       if (!record.nameEn && !record.nameAr && !record.nameCn) formErrors.nameEn = 'productNameRequired';
       if (record.photoUrl && !photoSource(record.photoUrl) &&
         (editor.kind !== 'product' || editor.record?.photoUrl !== record.photoUrl)) {
@@ -67,7 +85,8 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
     try {
       await mutation.mutateAsync(record);
     } catch (error) {
-      setFailure(error instanceof ApiError && error.status === 403 ? 'restricted' :
+      setFailure(error instanceof ApiError && error.status === 413 && photo ? 'productPhotoInvalid' :
+        error instanceof ApiError && error.status === 403 ? 'restricted' :
         error instanceof ApiError && error.status === 409 ? 'conflict' :
           error instanceof ApiError && error.status === 400 ? 'validationFailed' : 'saveFailed');
       if (error instanceof ApiError && [400, 409].includes(error.status)) setFailureDetails(error.validationMessages);
@@ -76,7 +95,7 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
 
   const fields = editor.kind === 'product' ? [
     ['nameEn', editor.record?.nameEn], ['nameAr', editor.record?.nameAr], ['nameCn', editor.record?.nameCn],
-    ['modelNo', editor.record?.modelNo], ['photoUrl', editor.record?.photoUrl],
+    ['modelNo', editor.record?.modelNo],
   ] : [
     ['name', editor.record?.name], ['nameCn', editor.record?.nameCn], ['shippingMark', editor.record?.shippingMark],
     ['phone', editor.record?.phone], ['address', editor.record?.address],
@@ -90,9 +109,46 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
           {fields.map(([field, initial]) => field && (
             <LabeledField key={field} label={t(field)} error={errors[field] && t(errors[field])}>
               {(props) => <input {...props} name={field} type={field === 'phone' ? 'tel' : 'text'}
-                autoComplete="off" dir={field === 'photoUrl' ? 'ltr' : 'auto'} defaultValue={initial ?? ''} />}
+                autoComplete="off" dir="auto" defaultValue={initial ?? ''} />}
             </LabeledField>
           ))}
+          {editor.kind === 'product' && <div className={styles.fullField + ' ' + styles.photoFields}>
+            <LabeledField label={t('productPhoto')} error={errors.photo && t(errors.photo)}>
+              {(props) => <div>
+                <input {...props} className={uploadStyles.fileInput} type="file" accept={photoTypes.join(',')}
+                  onChange={event => { selectPhoto(event.currentTarget.files?.[0]); event.currentTarget.value = ''; }} />
+                <label htmlFor={props.id} className={uploadStyles.dropzone} data-drag={draggingPhoto || undefined}
+                  onDragOver={event => { event.preventDefault(); if (!mutation.isPending) setDraggingPhoto(true); }}
+                  onDragLeave={() => setDraggingPhoto(false)}
+                  onDrop={event => {
+                    event.preventDefault();
+                    setDraggingPhoto(false);
+                    if (!mutation.isPending) selectPhoto(event.dataTransfer.files[0]);
+                  }}>
+                  <Upload size={18} aria-hidden="true" /><strong>{t('uploadProductPhoto')}</strong>
+                  <span>{t('productPhotoFormats')}</span>
+                </label>
+              </div>}
+            </LabeledField>
+            {(photo || savedPhotoUrl || errors.photo) && <div className={styles.photoSelection}>
+              {(photo || savedPhotoUrl) && <ProductPhoto photoUrl={savedPhotoUrl} file={photo} />}
+              {photo && <bdi>{photo.name}</bdi>}
+              <button type="button" className="button" onClick={() => {
+                if (!errors.photo) {
+                  if (photo) setPhoto(undefined);
+                  else setPhotoUrl('');
+                }
+                setErrors(previous => ({ ...previous, photo: '', photoUrl: '' }));
+              }}>{t(errors.photo ? 'clearProductPhotoSelection' : 'removeProductPhoto')}</button>
+            </div>}
+            {!photo && !uploaded && <LabeledField label={t('photoUrl')} error={errors.photoUrl && t(errors.photoUrl)}>
+              {(props) => <input {...props} type="text" dir="ltr" autoComplete="off" value={photoUrl}
+                onChange={event => {
+                  setPhotoUrl(event.currentTarget.value);
+                  setErrors(previous => ({ ...previous, photo: '' }));
+                }} />}
+            </LabeledField>}
+          </div>}
           {failure && <p className={'field-error ' + styles.fullField} role="alert">{t(failure)}</p>}
           {failureDetails.length > 0 && <p className={'field-error ' + styles.fullField}>{failureDetails.join(' ')}</p>}
         </fieldset>

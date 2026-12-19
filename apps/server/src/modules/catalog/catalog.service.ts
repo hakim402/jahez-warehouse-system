@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { DatabaseError } from 'pg';
 import { DatabaseService } from '../../platform/database.service';
 import { recordAudit } from '../../platform/audit';
+import { catalogPhotoPath, readProductPhoto, saveProductPhoto, validateProductPhoto } from './product-photo';
 import { AuthenticatedUser, isUuid } from '../tenancy/types';
 
 interface PartyRow {
@@ -142,7 +143,7 @@ export class CatalogService {
     });
   }
 
-  async createProduct(user: AuthenticatedUser, input: Record<string, unknown>) {
+  async createProduct(user: AuthenticatedUser, input: Record<string, unknown>, file?: Express.Multer.File) {
     const nameAr = optionalText(input.nameAr) ?? null;
     const nameEn = optionalText(input.nameEn) ?? null;
     const nameCn = optionalText(input.nameCn) ?? null;
@@ -150,9 +151,11 @@ export class CatalogService {
       throw new BadRequestException('At least one product name is required');
     }
     const modelNo = optionalText(input.modelNo) ?? null;
-    const photoUrl = optionalText(input.photoUrl) ?? null;
+    const photo = file ? validateProductPhoto(file.buffer) : undefined;
+    const link = externalPhotoUrl(input.photoUrl);
 
     return this.database.withTenant(user.tenantId, user.id, async (client) => {
+      const photoUrl = photo ? await saveProductPhoto(client, user.tenantId, photo) : link;
       const inserted = await client.query<ProductRow>(
         `INSERT INTO products (tenant_id, name_ar, name_en, name_cn, model_no, photo_url, created_by)
          VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -172,6 +175,12 @@ export class CatalogService {
     });
   }
 
+  async getProductPhoto(user: AuthenticatedUser, digest: string) {
+    const photo = await this.database.withTenant(user.tenantId, user.id, client => readProductPhoto(client, digest));
+    if (!photo) throw new NotFoundException('Product photo not found');
+    return photo;
+  }
+
   async listProducts(user: AuthenticatedUser) {
     return this.database.withTenant(user.tenantId, user.id, async (client) => {
       const result = await client.query<ProductRow>('SELECT * FROM products ORDER BY created_at');
@@ -189,8 +198,9 @@ export class CatalogService {
     });
   }
 
-  async updateProduct(user: AuthenticatedUser, id: string, input: Record<string, unknown>) {
+  async updateProduct(user: AuthenticatedUser, id: string, input: Record<string, unknown>, file?: Express.Multer.File) {
     if (!isUuid(id)) throw new BadRequestException('Malformed product id');
+    const photo = file ? validateProductPhoto(file.buffer) : undefined;
     return this.database.withTenant(user.tenantId, user.id, async (client) => {
       const existing = await client.query<ProductRow>('SELECT * FROM products WHERE id = $1 FOR UPDATE', [id]);
       const before = existing.rows[0];
@@ -203,7 +213,11 @@ export class CatalogService {
         throw new BadRequestException('At least one product name is required');
       }
       const modelNo = input.modelNo === undefined ? before.model_no : optionalText(input.modelNo);
-      const photoUrl = input.photoUrl === undefined ? before.photo_url : optionalText(input.photoUrl);
+      let photoUrl = before.photo_url;
+      if (photo) photoUrl = await saveProductPhoto(client, user.tenantId, photo);
+      else if (input.photoUrl !== undefined && input.photoUrl !== before.photo_url) {
+        photoUrl = externalPhotoUrl(input.photoUrl);
+      }
 
       const updated = await client.query<ProductRow>(
         `UPDATE products SET name_ar = $1, name_en = $2, name_cn = $3, model_no = $4, photo_url = $5
@@ -223,6 +237,12 @@ export class CatalogService {
       return toProduct(after);
     });
   }
+}
+
+function externalPhotoUrl(value: unknown) {
+  const url = optionalText(value) ?? null;
+  if (url?.startsWith(catalogPhotoPath)) throw new BadRequestException('Upload a file to set a catalog photo');
+  return url;
 }
 
 function toParty(row: PartyRow) {

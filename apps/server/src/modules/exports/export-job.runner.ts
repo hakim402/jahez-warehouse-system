@@ -67,7 +67,7 @@ export class ExportJobRunner implements OnModuleInit {
         } else {
           const definition = REPORTS[job.kind as ReportKind];
           const sheet = await definition.build(client, job.warehouse_id, job.filters ?? {});
-          buffer = await buildWorkbook(sheet);
+          buffer = await buildWorkbook(sheet, client);
           fileName = `${definition.label.toLowerCase().replace(/\s+/g, '-')}-${exportJobId.slice(0, 8)}.xlsx`;
         }
 

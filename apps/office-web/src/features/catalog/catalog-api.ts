@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { authenticatedJson, useSession } from '../../app/session';
+import { authenticatedForm, authenticatedJson, useSession } from '../../app/session';
 import type { Language } from '../../app/i18n';
 
 export type PartyKind = 'supplier' | 'customer';
@@ -65,9 +65,15 @@ export function useCatalog() {
 
 type CatalogRecord = Omit<Product, 'id'> | Omit<Party, 'id'>;
 
-export function saveCatalogRecord(record: CatalogRecord, id?: string) {
+export function saveCatalogRecord(record: CatalogRecord, id?: string, photo?: File) {
   const collection = 'type' in record ? '/parties' : '/products';
-  return authenticatedJson<Party | Product>(collection + (id ? '/' + encodeURIComponent(id) : ''), {
-    method: id ? 'PATCH' : 'POST', json: record,
-  });
+  const path = collection + (id ? '/' + encodeURIComponent(id) : '');
+  const method = id ? 'PATCH' : 'POST';
+  if (photo) {
+    const form = new FormData();
+    for (const [key, value] of Object.entries(record)) form.set(key, value ?? '');
+    form.set('photo', photo);
+    return authenticatedForm<Product>(path, form, { method });
+  }
+  return authenticatedJson<Party | Product>(path, { method, json: record });
 }

@@ -1,3 +1,6 @@
+import { catalogPhotoPath, readProductPhoto } from '../../catalog/product-photo';
+import { loadCatalogPhoto } from './catalog-photo';
+import type { PoolClient } from 'pg';
 import { Row, Workbook } from 'exceljs';
 import { JahezWorksheet, renderJahezWorksheet } from './jahez-workbook';
 
@@ -21,8 +24,11 @@ export interface ReportSheet {
  * downloads are byte-identical. Number formats come from the column definitions, keeping the
  * builders free of styling concerns.
  */
-export async function buildWorkbook(sheet: ReportSheet | JahezWorksheet): Promise<Buffer> {
-  if ('type' in sheet) return renderJahezWorksheet(sheet);
+export async function buildWorkbook(sheet: ReportSheet | JahezWorksheet, client?: PoolClient): Promise<Buffer> {
+  if ('type' in sheet) return renderJahezWorksheet(sheet, (source, signal) =>
+    client && source.startsWith(catalogPhotoPath)
+      ? readProductPhoto(client, source.slice(catalogPhotoPath.length))
+      : loadCatalogPhoto(source, signal));
   const workbook = new Workbook();
   const worksheet = workbook.addWorksheet('Report', { views: [{ state: 'frozen', ySplit: 1 }] });
 
