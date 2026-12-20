@@ -4,7 +4,8 @@ import { useMutation } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { LabeledField } from '../../../shared/ui/LabeledField';
 import { OfficeDialog } from '../../../shared/ui/OfficeDialog';
-import { documentedReference, getApprovalConsent, internationalNumber, saveApprovalConsent, type Consent } from './approval-api';
+import { internationalNumber } from '../../../shared/phone-number';
+import { documentedReference, getApprovalConsent, saveApprovalConsent, type Consent } from './approval-api';
 import type { ReceiptReview } from './review-api';
 import styles from './ReceiptApproval.module.css';
 

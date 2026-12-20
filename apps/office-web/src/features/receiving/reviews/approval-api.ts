@@ -5,7 +5,6 @@ import type { WarehouseScope } from '../../../app/use-warehouse-scope';
 import type { ExportJob, ExportStatus } from '../../reports/report-types';
 import { useRefreshReviews, type ActualReviewLine, type ReceiptReview, type ReviewStatus } from './review-api';
 
-export const internationalNumber = /^\+[1-9]\d{6,14}$/;
 export const approvalRate = /^\d{1,9}(\.\d{1,4})?$/;
 export const approvalCurrencies = Intl.supportedValuesOf('currency');
 

@@ -15,6 +15,9 @@ interface PartyRow {
   shipping_mark: string | null;
   phone: string | null;
   address: string | null;
+  default_whatsapp_number: string | null;
+  contact_person: string | null;
+  wechat_id: string | null;
 }
 
 interface ProductRow {
@@ -25,6 +28,7 @@ interface ProductRow {
   name_cn: string | null;
   model_no: string | null;
   photo_url: string | null;
+  sku: string | null;
 }
 
 function optionalText(value: unknown): string | null | undefined {
@@ -41,6 +45,37 @@ function requiredText(value: unknown, label: string): string {
   return value.trim();
 }
 
+function partyContacts(type: PartyRow['type'], input: Record<string, unknown>, before?: PartyRow) {
+  const defaults = before?.type === type ? before : undefined;
+  const number = optionalText(input.defaultWhatsAppNumber);
+  const contact = optionalText(input.contactPerson);
+  const wechat = optionalText(input.wechatId);
+  if (number && (type !== 'customer' || !/^\+[1-9]\d{6,14}$/.test(number))) {
+    throw new BadRequestException('The customer default WhatsApp number must use international E.164 format');
+  }
+  if (type !== 'supplier' && (contact || wechat)) {
+    throw new BadRequestException('Contact person and WeChat ID are only available for suppliers');
+  }
+  return [
+    number === undefined ? defaults?.default_whatsapp_number ?? null : number || null,
+    contact === undefined ? defaults?.contact_person ?? null : contact || null,
+    wechat === undefined ? defaults?.wechat_id ?? null : wechat || null,
+  ];
+}
+
+function productSku(value: unknown) {
+  const sku = optionalText(value) || null;
+  if (sku && sku.length > 128) throw new BadRequestException('SKU must be 128 characters or fewer');
+  return sku;
+}
+
+function productWriteError(error: unknown): never {
+  if (error instanceof DatabaseError && error.code === '23505' && error.constraint === 'products_tenant_sku_unique') {
+    throw new ConflictException({ code: 'PRODUCT_SKU_EXISTS', message: 'This SKU is already in use' });
+  }
+  throw error;
+}
+
 @Injectable()
 export class CatalogService {
   constructor(private readonly database: DatabaseService) {}
@@ -54,13 +89,15 @@ export class CatalogService {
     const shippingMark = optionalText(input.shippingMark) ?? null;
     const phone = optionalText(input.phone) ?? null;
     const address = optionalText(input.address) ?? null;
+    const contacts = partyContacts(input.type, input);
 
     return this.database.withTenant(user.tenantId, user.id, async (client) => {
       const inserted = await client.query<PartyRow>(
-        `INSERT INTO parties (tenant_id, name, name_cn, type, shipping_mark, phone, address, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        `INSERT INTO parties (tenant_id, name, name_cn, type, shipping_mark, phone, address,
+                              default_whatsapp_number, contact_person, wechat_id, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
          RETURNING *`,
-        [user.tenantId, name, nameCn, input.type, shippingMark, phone, address, user.id],
+        [user.tenantId, name, nameCn, input.type, shippingMark, phone, address, ...contacts, user.id],
       );
       const party = inserted.rows[0];
       await recordAudit(client, {
@@ -113,13 +150,15 @@ export class CatalogService {
       const shippingMark = input.shippingMark === undefined ? before.shipping_mark : optionalText(input.shippingMark);
       const phone = input.phone === undefined ? before.phone : optionalText(input.phone);
       const address = input.address === undefined ? before.address : optionalText(input.address);
+      const contacts = partyContacts(type, input, before);
 
       let after: PartyRow;
       try {
         const updated = await client.query<PartyRow>(
-          `UPDATE parties SET name = $1, name_cn = $2, type = $3, shipping_mark = $4, phone = $5, address = $6
-           WHERE id = $7 RETURNING *`,
-          [name, nameCn, type, shippingMark, phone, address, id],
+          `UPDATE parties SET name = $1, name_cn = $2, type = $3, shipping_mark = $4, phone = $5, address = $6,
+                              default_whatsapp_number = $7, contact_person = $8, wechat_id = $9
+           WHERE id = $10 RETURNING *`,
+          [name, nameCn, type, shippingMark, phone, address, ...contacts, id],
         );
         after = updated.rows[0];
       } catch (error) {
@@ -152,6 +191,7 @@ export class CatalogService {
       throw new BadRequestException('At least one product name is required');
     }
     const modelNo = optionalText(input.modelNo) ?? null;
+    const sku = productSku(input.sku);
     const photo = file ? await validateProductPhoto(file.buffer) : undefined;
     const link = externalPhotoUrl(input.photoUrl);
 
@@ -159,10 +199,10 @@ export class CatalogService {
       await lockCatalog(client, user.tenantId);
       const photoUrl = photo ? await saveProductPhoto(client, user.tenantId, photo) : link;
       const inserted = await client.query<ProductRow>(
-        `INSERT INTO products (tenant_id, name_ar, name_en, name_cn, model_no, photo_url, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+        `INSERT INTO products (tenant_id, name_ar, name_en, name_cn, model_no, photo_url, sku, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          RETURNING *`,
-        [user.tenantId, nameAr, nameEn, nameCn, modelNo, photoUrl, user.id],
+        [user.tenantId, nameAr, nameEn, nameCn, modelNo, photoUrl, sku, user.id],
       );
       const product = inserted.rows[0];
       await recordAudit(client, {
@@ -174,7 +214,7 @@ export class CatalogService {
         after: product,
       });
       return toProduct(product);
-    });
+    }).catch(productWriteError);
   }
 
   async getProductPhoto(user: AuthenticatedUser, digest: string) {
@@ -240,6 +280,7 @@ export class CatalogService {
         throw new BadRequestException('At least one product name is required');
       }
       const modelNo = input.modelNo === undefined ? before.model_no : optionalText(input.modelNo);
+      const sku = input.sku === undefined ? before.sku : productSku(input.sku);
       let photoUrl = before.photo_url;
       if (photo) photoUrl = await saveProductPhoto(client, user.tenantId, photo);
       else if (input.photoUrl !== undefined && input.photoUrl !== before.photo_url) {
@@ -251,9 +292,9 @@ export class CatalogService {
       }
 
       const updated = await client.query<ProductRow>(
-        `UPDATE products SET name_ar = $1, name_en = $2, name_cn = $3, model_no = $4, photo_url = $5
-         WHERE id = $6 RETURNING *`,
-        [nameAr, nameEn, nameCn, modelNo, photoUrl, id],
+        `UPDATE products SET name_ar = $1, name_en = $2, name_cn = $3, model_no = $4, photo_url = $5, sku = $6
+         WHERE id = $7 RETURNING *`,
+        [nameAr, nameEn, nameCn, modelNo, photoUrl, sku, id],
       );
       const after = updated.rows[0];
       await recordAudit(client, {
@@ -266,7 +307,7 @@ export class CatalogService {
         after,
       });
       return toProduct(after);
-    });
+    }).catch(productWriteError);
   }
 }
 
@@ -290,6 +331,9 @@ function toParty(row: PartyRow) {
     shippingMark: row.shipping_mark,
     phone: row.phone,
     address: row.address,
+    defaultWhatsAppNumber: row.default_whatsapp_number,
+    contactPerson: row.contact_person,
+    wechatId: row.wechat_id,
   };
 }
 
@@ -302,5 +346,6 @@ function toProduct(row: ProductRow) {
     nameCn: row.name_cn,
     modelNo: row.model_no,
     photoUrl: row.photo_url,
+    sku: row.sku,
   };
 }

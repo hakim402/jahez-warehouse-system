@@ -39,7 +39,7 @@ export default function CatalogPage() {
     const needle = search.trim().toLocaleLowerCase(format.language);
     return records.filter((record) => {
       const terms = 'type' in record ? [record.name, record.nameCn, record.shippingMark] :
-        [record.nameEn, record.nameAr, record.nameCn, record.modelNo];
+        [record.nameEn, record.nameAr, record.nameCn, record.modelNo, record.sku];
       if (needle && !terms.some((term) => term?.toLocaleLowerCase(format.language).includes(needle))) return false;
       if ('type' in record) return true;
       if (nameLanguage && !record[productNameFields[nameLanguage]]) return false;
@@ -52,9 +52,9 @@ export default function CatalogPage() {
       if ('type' in record) return null;
       return <ProductIdentity product={record} showModel={false} previewPhoto />;
     } },
-    { id: 'model', header: t('modelNo'), cell: ({ row }) => (
-      <bdi>{'modelNo' in row.original ? row.original.modelNo || '—' : '—'}</bdi>
-    ) },
+    { id: 'model', header: t('modelNo'), cell: ({ row: { original: record } }) => 'type' in record ? null :
+      <div><bdi>{record.modelNo || '—'}</bdi>
+        {record.sku && <span className="secondary-line">{t('sku')} <bdi>{record.sku}</bdi></span>}</div> },
     { id: 'languages', header: t('namesAvailable'), cell: ({ row: { original: record } }) =>
       'type' in record ? null : <div className={styles.languageTags}>{catalogLanguages
         .filter((language) => Boolean(record[productNameFields[language]]))

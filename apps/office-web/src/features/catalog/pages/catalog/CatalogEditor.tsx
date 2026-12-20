@@ -3,6 +3,7 @@ import { Trash2, Upload, X } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { photoSource } from '../../../../shared/photo-source';
+import { internationalNumber } from '../../../../shared/phone-number';
 import { ApiError } from '../../../../api/client';
 import { LabeledField } from '../../../../shared/ui/LabeledField';
 import { isUploadedProductPhoto, ProductPhoto } from '../../../../shared/ui/ProductPhoto';
@@ -39,8 +40,8 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
   const savedPhotoUrl = editor.kind === 'product' && photoUrl === editor.record?.photoUrl ? photoUrl : null;
   const mutation = useMutation({
     mutationFn: (record: Parameters<typeof saveCatalogRecord>[0]) => saveCatalogRecord(record, editor.record?.id, photo?.upload),
-    onSuccess: () => {
-      void cache.invalidateQueries({ queryKey });
+    onSuccess: async () => {
+      await cache.invalidateQueries({ queryKey });
       if (editor.kind === 'product') void cache.invalidateQueries({ queryKey: ['trash'] });
       onClose();
     },
@@ -69,14 +70,18 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
     const formErrors: Record<string, string> = {};
     const record = editor.kind === 'product' ? {
       nameEn: value('nameEn'), nameAr: value('nameAr'), nameCn: value('nameCn'),
-      modelNo: value('modelNo'), photoUrl: photo ? null : photoUrl.trim() || null,
+      modelNo: value('modelNo'), sku: value('sku'), photoUrl: photo ? null : photoUrl.trim() || null,
     } : {
       type: editor.kind,
       name: value('name') ?? '', nameCn: value('nameCn'), shippingMark: value('shippingMark'),
       phone: value('phone'), address: value('address'),
+      defaultWhatsAppNumber: value('defaultWhatsAppNumber'), contactPerson: value('contactPerson'), wechatId: value('wechatId'),
     };
     if ('type' in record) {
       if (!record.name) formErrors.name = 'nameRequired';
+      if (record.defaultWhatsAppNumber && !internationalNumber.test(record.defaultWhatsAppNumber)) {
+        formErrors.defaultWhatsAppNumber = 'approvalNumberError';
+      }
     } else {
       if (errors.photo) formErrors.photo = errors.photo;
       if (!record.nameEn && !record.nameAr && !record.nameCn) formErrors.nameEn = 'productNameRequired';
@@ -95,6 +100,11 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
     try {
       await mutation.mutateAsync(record);
     } catch (error) {
+      if (error instanceof ApiError && error.details.code === 'PRODUCT_SKU_EXISTS') {
+        setErrors({ sku: 'productSkuExists' });
+        requestAnimationFrame(() => form.querySelector<HTMLElement>('[name="sku"]')?.focus());
+        return;
+      }
       setFailure(error instanceof ApiError && error.status === 413 && photo ? 'productPhotoInvalid' :
         error instanceof ApiError && error.status === 403 ? 'restricted' :
         error instanceof ApiError && error.status === 409 ? 'conflict' :
@@ -105,10 +115,12 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
 
   const fields = editor.kind === 'product' ? [
     ['nameEn', editor.record?.nameEn], ['nameAr', editor.record?.nameAr], ['nameCn', editor.record?.nameCn],
-    ['modelNo', editor.record?.modelNo],
+    ['modelNo', editor.record?.modelNo], ['sku', editor.record?.sku],
   ] : [
     ['name', editor.record?.name], ['nameCn', editor.record?.nameCn], ['shippingMark', editor.record?.shippingMark],
     ['phone', editor.record?.phone], ['address', editor.record?.address],
+    ...(editor.kind === 'customer' ? [['defaultWhatsAppNumber', editor.record?.defaultWhatsAppNumber]] :
+      [['contactPerson', editor.record?.contactPerson], ['wechatId', editor.record?.wechatId]]),
   ];
   const title = t(catalogAction[editor.kind][editor.record ? 'edit' : 'add']);
   const removePhotoLabel = t(errors.photo ? 'clearProductPhotoSelection' : 'removeProductPhoto');
@@ -117,12 +129,15 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
     <OfficeDialog title={title} onClose={onClose} busy={mutation.isPending}>
       <form onSubmit={submit} noValidate>
         <fieldset className={'office-dialog-body ' + styles.editorFields} disabled={mutation.isPending}>
-          {fields.map(([field, initial]) => field && (
-            <LabeledField key={field} label={t(field)} error={errors[field] && t(errors[field])}>
-              {(props) => <input {...props} name={field} type={field === 'phone' ? 'tel' : 'text'}
-                autoComplete="off" dir="auto" defaultValue={initial ?? ''} />}
-            </LabeledField>
-          ))}
+          {fields.map(([field, initial]) => {
+            if (!field) return null;
+            const isPhone = field === 'phone' || field === 'defaultWhatsAppNumber';
+            return <LabeledField key={field} label={t(field)} error={errors[field] && t(errors[field])}>
+              {(props) => <input {...props} name={field} type={isPhone ? 'tel' : 'text'}
+                autoComplete="off" dir={isPhone ? 'ltr' : 'auto'} defaultValue={initial ?? ''}
+                maxLength={field === 'sku' ? 128 : undefined} />}
+            </LabeledField>;
+          })}
           {editor.kind === 'product' && <div className={styles.fullField + ' ' + styles.photoFields}>
             <LabeledField label={t('productPhoto')} error={errors.photo && t(errors.photo)}>
               {(props) => <div>

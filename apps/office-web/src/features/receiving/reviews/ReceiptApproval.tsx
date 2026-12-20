@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../../api/client';
 import type { WarehouseScope } from '../../../app/use-warehouse-scope';
 import { useRecordFormat } from '../../../shared/format-record';
+import { internationalNumber } from '../../../shared/phone-number';
 import { LabeledField } from '../../../shared/ui/LabeledField';
 import { RecordState } from '../../../shared/ui/RecordState';
 import { partyName, useCatalog } from '../../catalog/catalog-api';
@@ -15,7 +16,7 @@ import { ApprovalChecks, approvalChecks } from './ApprovalChecks';
 import { ApprovalConsent } from './ApprovalConsent';
 import { ApprovedDelivery, DeliveryTotals } from './ApprovedDelivery';
 import {
-  approvalCurrencies, approvalRate, approveReceipt, deliveryTotals, internationalNumber, useRefreshAfterApproval,
+  approvalCurrencies, approvalRate, approveReceipt, deliveryTotals, useRefreshAfterApproval,
   type ApprovalCommand, type ApprovalInput, type VoucherContact,
 } from './approval-api';
 import type { ReceiptReview } from './review-api';
@@ -47,7 +48,7 @@ export function ReceiptApproval(props: ApprovalProps) {
   const supplier = parties.find(party => party.id === order.supplierId);
   return <ApprovalWorkspace {...props} remaining={remaining} products={catalog.data?.products ?? []}
     initialContact={{
-      customerName: partyName(customer, format.language), whatsAppNumber: customer?.phone ?? '',
+      customerName: partyName(customer, format.language), whatsAppNumber: customer?.defaultWhatsAppNumber ?? customer?.phone ?? '',
       sender: partyName(supplier, format.language), recipient: '', receivingArea: props.scope.active.warehouse?.name ?? '',
       shippingMark: customer?.shippingMark ?? '', customerNotes: '',
     }} />;

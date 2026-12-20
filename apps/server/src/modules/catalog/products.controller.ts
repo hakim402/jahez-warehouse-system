@@ -8,7 +8,7 @@ import { AuthenticatedRequest, isOfficeRole } from '../tenancy/types';
 import { CatalogService } from './catalog.service';
 
 const ProductPhotoInterceptor = FileInterceptor('photo', {
-  storage: memoryStorage(), limits: { fileSize: maxCatalogPhotoBytes + 1, files: 1, fields: 5 },
+  storage: memoryStorage(), limits: { fileSize: maxCatalogPhotoBytes + 1, files: 1, fields: 6 },
 });
 
 class OfficeProductsGuard implements CanActivate {

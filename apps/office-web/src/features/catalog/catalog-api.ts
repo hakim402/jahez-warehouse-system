@@ -12,6 +12,9 @@ export type Party = {
   shippingMark: string | null;
   phone: string | null;
   address: string | null;
+  defaultWhatsAppNumber: string | null;
+  contactPerson: string | null;
+  wechatId: string | null;
 };
 export type Product = {
   id: string;
@@ -20,6 +23,7 @@ export type Product = {
   nameCn: string | null;
   modelNo: string | null;
   photoUrl: string | null;
+  sku: string | null;
 };
 
 export type Catalog = {

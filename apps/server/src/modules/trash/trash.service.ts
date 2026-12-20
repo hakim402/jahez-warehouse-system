@@ -57,8 +57,8 @@ export class TrashService implements OnModuleInit {
         const { kind, record_id: recordId, record_data: snapshot } = item;
         if (kind === 'product') {
           await client.query(
-            `INSERT INTO products (id, tenant_id, name_ar, name_en, name_cn, model_no, photo_url, created_at, created_by, version)
-             SELECT id, tenant_id, name_ar, name_en, name_cn, model_no, photo_url, created_at, created_by, version
+            `INSERT INTO products (id, tenant_id, name_ar, name_en, name_cn, model_no, photo_url, sku, created_at, created_by, version)
+             SELECT id, tenant_id, name_ar, name_en, name_cn, model_no, photo_url, sku, created_at, created_by, version
              FROM jsonb_populate_record(NULL::products, $1::jsonb)`, [snapshot],
           );
         } else if (kind === 'product_photo') {
@@ -69,8 +69,10 @@ export class TrashService implements OnModuleInit {
           if (updated.rowCount !== 1) throw new ConflictException('Restore the product first and clear its current photo');
         } else {
           await client.query(
-            `INSERT INTO parties (id, tenant_id, name, name_cn, type, shipping_mark, phone, address, created_at, created_by, version)
-             SELECT id, tenant_id, name, name_cn, type, shipping_mark, phone, address, created_at, created_by, version
+            `INSERT INTO parties (id, tenant_id, name, name_cn, type, shipping_mark, phone, address,
+                                 default_whatsapp_number, contact_person, wechat_id, created_at, created_by, version)
+             SELECT id, tenant_id, name, name_cn, type, shipping_mark, phone, address,
+                    default_whatsapp_number, contact_person, wechat_id, created_at, created_by, version
              FROM jsonb_populate_record(NULL::parties, $1::jsonb)`, [snapshot],
           );
         }

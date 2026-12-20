@@ -89,7 +89,11 @@ async function checkCatalogPhotos(api, { owner, trader, worker, other }) {
   function photoForm(bytes, name = 'Upload sample') {
     const form = new FormData();
     form.set('nameEn', name);
+    form.set('nameAr', '');
+    form.set('nameCn', '');
     form.set('modelNo', 'UPLOAD-01');
+    form.set('sku', ' UPLOAD-SKU ');
+    form.set('photoUrl', '');
     form.set('photo', new Blob([bytes], { type: 'image/png' }), 'product.png');
     return form;
   }
@@ -97,6 +101,7 @@ async function checkCatalogPhotos(api, { owner, trader, worker, other }) {
   await api('/products', { token: owner, form: photoForm(Buffer.from('invalid')), status: 400 });
   const created = await api('/products', { token: trader, form: photoForm(source), status: 201 });
   assert.equal(created.modelNo, 'UPLOAD-01');
+  assert.equal(created.sku, 'UPLOAD-SKU');
   assert.match(created.photoUrl, /^\/api\/v1\/products\/photos\/[0-9a-f]{64}$/);
   const image = created.photoUrl.slice('/api/v1'.length);
   assert.deepEqual(await api(image, { token: owner, binary: true }), source);
@@ -107,6 +112,7 @@ async function checkCatalogPhotos(api, { owner, trader, worker, other }) {
   const link = 'https://catalog.example.invalid/replacement.png';
   const linked = await api(path, { token: owner, method: 'PATCH', json: { photoUrl: link } });
   assert.equal(linked.photoUrl, link);
+  assert.equal(linked.sku, created.sku);
   const restored = await api(path, { token: owner, method: 'PATCH', form: photoForm(source, 'Upload edited') });
   assert.equal(restored.photoUrl, created.photoUrl);
   assert.equal(restored.nameEn, 'Upload edited');
@@ -185,6 +191,62 @@ async function checkTrash(api, { owner, trader, other, trash }) {
   await api(image, { token: owner, status: 404 });
 }
 
+async function checkCatalogFields(api, { owner, trader, worker, other }, fixture) {
+  const sku = 'PILOT-001';
+  const productPath = '/products/' + fixture.product;
+  assert.equal((await api(productPath, { token: owner })).sku, null);
+  await api(productPath, { token: owner, method: 'PATCH', json: { sku: 'X'.repeat(129) }, status: 400 });
+  const product = await api('/products', { token: trader, json: { nameEn: 'SKU fixture', sku: ' ' + sku + ' ' }, status: 201 });
+  assert.equal(product.sku, sku);
+  for (const [path, method, json] of [
+    ['/products', 'POST', { nameEn: 'Duplicate SKU fixture', sku: sku.toLowerCase() }],
+    [productPath, 'PATCH', { sku: sku.toLowerCase() }],
+  ]) {
+    const duplicate = await api(path, { method, token: owner, json, status: 409 });
+    assert.equal(duplicate.code, 'PRODUCT_SKU_EXISTS');
+  }
+  await api('/products', { token: other, json: { nameEn: 'Other tenant SKU fixture', sku }, status: 201 });
+  assert.equal((await api(productPath, { token: owner })).sku, null);
+  const productUrl = '/products/' + product.id;
+  await api(productUrl, { token: owner, method: 'DELETE', status: 204 });
+  const trashItem = (await api('/trash', { token: owner })).items.find(item => item.name === product.nameEn);
+  const restoreUrl = '/trash/' + trashItem.id + '/restore';
+  await api(productPath, { token: owner, method: 'PATCH', json: { sku } });
+  await api(restoreUrl, { token: owner, method: 'POST', status: 409 });
+  assert.equal((await api(productPath, { token: owner, method: 'PATCH', json: { sku: ' ' } })).sku, null);
+  await api(restoreUrl, { token: owner, method: 'POST', status: 201 });
+  assert.equal((await api(productUrl, { token: owner })).sku, sku);
+
+  const number = '+12025550143';
+  const customerPath = '/parties/' + fixture.customer;
+  assert.equal((await api(customerPath, { token: trader })).defaultWhatsAppNumber, null);
+  await api(customerPath, { token: trader, method: 'PATCH', json: { defaultWhatsAppNumber: '2025550143' }, status: 400 });
+  await api(customerPath, { token: trader, method: 'PATCH', json: { wechatId: 'invalid-customer-contact' }, status: 400 });
+  await api(customerPath, { token: trader, method: 'PATCH', json: { defaultWhatsAppNumber: number } });
+  assert.equal((await api(customerPath, { token: trader, method: 'PATCH', json: { address: 'Synthetic address' } })).defaultWhatsAppNumber, number);
+  await api(customerPath, { token: worker, status: 403 });
+  await api(customerPath, { token: other, status: 404 });
+  assert.equal((await api(customerPath, { token: trader, method: 'PATCH', json: { defaultWhatsAppNumber: null } })).defaultWhatsAppNumber, null);
+
+  const supplier = await api('/parties', { token: trader, status: 201, json: {
+    type: 'supplier', name: 'Supplier contact fixture', contactPerson: ' Contact Name ', wechatId: ' Sample-WeChat ',
+  } });
+  const supplierPath = '/parties/' + supplier.id;
+  assert.equal(supplier.contactPerson, 'Contact Name');
+  assert.equal(supplier.wechatId, 'Sample-WeChat');
+  await api(supplierPath, { token: trader, method: 'PATCH', json: { defaultWhatsAppNumber: number }, status: 400 });
+  await api(supplierPath, { token: owner, method: 'DELETE', status: 204 });
+  const partyItem = (await api('/trash', { token: owner })).items.find(item => item.name === supplier.name);
+  await api('/trash/' + partyItem.id + '/restore', { token: owner, method: 'POST', status: 201 });
+  const restored = await api(supplierPath, { token: trader });
+  assert.equal(restored.contactPerson, supplier.contactPerson);
+  assert.equal(restored.wechatId, supplier.wechatId);
+  const flipped = await api(supplierPath, { token: trader, method: 'PATCH', json: { type: 'customer', defaultWhatsAppNumber: number } });
+  assert.equal(flipped.contactPerson, null);
+  assert.equal(flipped.wechatId, null);
+  assert.equal(flipped.defaultWhatsAppNumber, number);
+}
+
 async function runWorkflows(origin, fixture, clients, hooks) {
   const api = makeApi(origin);
   const { warehouse, unassigned, supplier, customer, product, password } = fixture;
@@ -194,6 +256,7 @@ async function runWorkflows(origin, fixture, clients, hooks) {
   const scope = '?warehouseId=' + warehouse;
   await checkCatalogPhotos(api, { owner, trader, worker, other });
   await checkTrash(api, { owner, trader, other, trash: hooks.trash });
+  await checkCatalogFields(api, { owner, trader, worker, other }, fixture);
 
   assert.equal((await api('/health/ready')).database, 'up');
   await api('/settings/receiving-tolerances', { token: owner });
@@ -516,6 +579,7 @@ async function main() {
     '--upgrade-evidence': '0015_held_receipt_stock_release',
     '--upgrade-approval': '0016_receiving_discrepancies_supplier_evidence',
     '--upgrade-trash': '0022_catalog_owner_delete',
+    '--upgrade-catalog-fields': '0023_system_trash',
     '--upgrade-catalog-delete': '0021_catalog_product_photos',
     '--upgrade-catalog': '0020_receipt_whatsapp_delivery',
     '--upgrade-whatsapp': '0019_customer_receipt_documents',
@@ -544,6 +608,7 @@ async function main() {
     const dbUrl = new URL(admin); dbUrl.pathname = '/' + name;
     pool = new Pool({ connectionString: dbUrl.href });
 
+    const catalogFieldsMigration = '0024_catalog_optional_fields';
     const trashMigration = '0023_system_trash';
     const deleteMigration = '0022_catalog_owner_delete';
     const catalogMigration = '0021_catalog_product_photos';
@@ -566,7 +631,7 @@ async function main() {
       const applied = await require(join(platform, 'migrator.js')).runMigrations(pool, role);
       assert.equal(applied.at(-1), previousVersion);
     } else {
-      assert.ok((await runMigrations(pool, role)).includes(trashMigration));
+      assert.ok((await runMigrations(pool, role)).includes(catalogFieldsMigration));
     }
     await pool.query(`GRANT USAGE ON SCHEMA public TO "${role}";
       GRANT SELECT ON ALL TABLES IN SCHEMA public TO "${role}";
@@ -584,7 +649,8 @@ async function main() {
       const applied = await runMigrations(pool, role);
       const expected = [
         '0014_receipt_reviews', '0015_held_receipt_stock_release',
-        '0016_receiving_discrepancies_supplier_evidence', '0017_receipt_approval_accountability', staffMigration, documentMigration, whatsappMigration, catalogMigration, deleteMigration, trashMigration,
+        '0016_receiving_discrepancies_supplier_evidence', '0017_receipt_approval_accountability',
+        staffMigration, documentMigration, whatsappMigration, catalogMigration, deleteMigration, trashMigration, catalogFieldsMigration,
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);
