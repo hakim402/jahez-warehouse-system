@@ -8,6 +8,7 @@
   --jahez-ink: #17132b;
   --jahez-muted: #625b78;
   --jahez-lavender: #f4f1ff;
+  --jahez-office-background: #f7f8fa;
   --jahez-white: #ffffff;
   --jahez-dark: #161126;
   --jahez-success: #087f5b;
@@ -48,7 +49,7 @@
   --space-8: 40px;
   --space-9: 48px;
   color: var(--jahez-ink);
-  background: var(--jahez-lavender);
+  background: var(--jahez-office-background);
   font: 16px / 1.5 var(--jahez-font-en);
 }
 
@@ -101,8 +102,7 @@ button:disabled {
 }
 
 .office-background {
-  background: var(--jahez-lavender) url("./assets/office-background.png")
-    center / cover no-repeat;
+  background: var(--jahez-office-background);
 }
 
 .surface {
