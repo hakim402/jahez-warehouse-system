@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Download, Eye, FileSpreadsheet, FileText, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -54,10 +54,12 @@ export function VoucherFileDialog({ scope, job, reference, close }: {
   </OfficeDialog>;
 }
 
-export function ExportDocument({ scope, kind, recordId, title, reference, job, loading, unavailable, reload, compact }: {
+type ExportDocumentLayout = (parts: { details?: ReactNode; actions?: ReactNode; feedback?: ReactNode }) => ReactNode;
+
+export function ExportDocument({ scope, kind, recordId, title, reference, job, loading, unavailable, reload, layout, primaryDownload }: {
   scope: WarehouseScope; kind: Extract<ReportKind, 'approved_receipt' | 'purchase_order' | 'receipt_voucher'>;
   recordId: string; title: string; reference?: string; job?: ExportJob; loading?: boolean;
-  unavailable?: boolean; reload?: () => void; compact?: boolean;
+  unavailable?: boolean; reload?: () => void; layout?: ExportDocumentLayout; primaryDownload?: boolean;
 }) {
   const { t } = useTranslation();
   const pdf = kind === 'receipt_voucher';
@@ -69,40 +71,52 @@ export function ExportDocument({ scope, kind, recordId, title, reference, job, l
   const enqueue = () => writer.mutate({
     kind, filters: kind === 'purchase_order' ? { orderId: recordId } : { receiptId: recordId },
   });
-  return <div className={compact ? styles.compact : styles.document}>
-    <div className={styles.heading}><div className={styles.identity}>
-      {!compact && <span className={styles.icon}><Icon size={18} aria-hidden="true" /></span>}
-      <div>{(!compact || status) && <strong>{title}</strong>}
+  const details = <div className={styles.heading}>
+    <div className={styles.identity}>
+      <span className={styles.icon} data-kind={kind}><Icon size={18} aria-hidden="true" /></span>
+      <div><strong>{title}</strong>
         {reference && <span className={'secondary-line ' + styles.reference}><bdi>{reference}</bdi></span>}
       </div>
-    </div>{status && <span className={styles.badge} data-status={status} role="status">{t('exportStatus.' + status)}</span>}</div>
-    <div className={styles.actions}>
+    </div>
+    {status && <span className={styles.badge} data-status={status} role="status">{t('exportStatus.' + status)}</span>}
+  </div>;
+  const actionable = status === 'completed' || reload || !unavailable && (status === 'failed' || !job && !loading);
+  const actions = actionable ? <div className={styles.actions}>
       {status === 'completed' && job && <>
         {pdf && <button type="button" className="button" onClick={() => setPreview(true)}><Eye size={16} aria-hidden="true" />{t('documentPreviewPdf')}</button>}
-        <button type="button" className="button" disabled={Boolean(download.downloading)} onClick={() => void download.download(job)}>
+        <button type="button" className={primaryDownload ? 'button button-primary' : 'button'} disabled={Boolean(download.downloading)}
+          onClick={() => void download.download(job)}>
           <Download size={16} aria-hidden="true" />{t(download.downloading ? 'reportDownloading' : pdf ? 'documentDownloadPdf' : 'documentDownloadExcel')}
         </button>
       </>}
       {reload && <button type="button" className="button" onClick={reload}>{t('reportRefresh')}</button>}
       {!unavailable && (status === 'failed' || !job && !loading) && <button type="button" className="button" onClick={enqueue} disabled={writer.isPending}>
         <RefreshCw size={16} aria-hidden="true" />{t(writer.isPending ? 'reportSubmitting' : status === 'failed'
-          ? pdf ? 'documentRetryVoucher' : 'documentRetryExport' : pdf ? 'documentGenerateVoucher' : compact ? 'reportOrderExcel' : 'reportGenerate')}
+          ? pdf ? 'documentRetryVoucher' : 'documentRetryExport' : pdf ? 'documentGenerateVoucher' : layout && kind === 'purchase_order' ? 'reportOrderExcel' : 'reportGenerate')}
       </button>}
-      {loading && !job && <span className="secondary-line" role="status">{t('loadingRecords')}</span>}
-    </div>
+    </div> : undefined;
+  const feedback = <>
+    {loading && !job && <span className="secondary-line" role="status">{t('loadingRecords')}</span>}
     {status === 'failed' && <p className="secondary-line">{t(pdf ? 'documentVoucherFailed' : 'reportJobFailed')}</p>}
     {(writer.isError || download.error || unavailable) && <p className="field-error" role="alert">{t(unavailable
       ? 'loadFailed' : download.error ? 'documentDownloadError' : 'reportSubmitError')}</p>}
+  </>;
+  return <>
+    {layout ? layout({ details, actions, feedback }) : <div className={styles.document}>{details}{actions}{feedback}</div>}
     {preview && pdf && job && status === 'completed' && <VoucherFileDialog scope={scope} job={job}
       reference={reference ?? job.fileName ?? title} close={() => setPreview(false)} />}
-  </div>;
+  </>;
 }
 
-export function PurchaseOrderExcel({ scope, orderId }: { scope: WarehouseScope; orderId: string }) {
+export function PurchaseOrderExcel({ scope, orderId, layout, primaryDownload }: {
+  scope: WarehouseScope; orderId: string; layout: ExportDocumentLayout; primaryDownload: boolean;
+}) {
   const { t } = useTranslation();
   const jobs = useExportHistory(scope);
   const job = jobs.isError ? undefined : jobs.data?.exports.find(item => item.kind === 'purchase_order' && item.filters.orderId === orderId);
   const denied = jobs.error instanceof ApiError && [401, 403, 404].includes(jobs.error.status);
+  if (!scope.warehouseId) return layout({});
   return <ExportDocument scope={scope} kind="purchase_order" recordId={orderId} title={t('reportOrderExcel')} job={job}
-    loading={jobs.isPending} unavailable={jobs.isError} reload={jobs.isError && !denied ? () => { void jobs.refetch(); } : undefined} compact />;
+    reference={job?.fileName ?? undefined} loading={jobs.isPending} unavailable={jobs.isError}
+    reload={jobs.isError && !denied ? () => { void jobs.refetch(); } : undefined} layout={layout} primaryDownload={primaryDownload} />;
 }

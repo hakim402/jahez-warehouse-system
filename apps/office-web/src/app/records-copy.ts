@@ -92,6 +92,7 @@ const copy = {
   orderSummary: ['Order summary', 'ملخّص الأمر', '订单摘要'],
   lineItems: ['Line items', 'بنود الطلب', '订单明细'],
   cartons: ['Cartons', 'الكراتين', '箱数'],
+  unitsPerCartonShort: ['Pcs / CTN', 'قطع / كرتون', '每箱件数'],
   unitsPerCarton: ['Units per carton', 'الوحدات لكل كرتون', '每箱件数'],
   units: ['Units', 'الوحدات', '件数'],
   unitPrice: ['Unit price', 'سعر الوحدة', '单价'],
