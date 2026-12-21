@@ -1,3 +1,4 @@
+import { StaffNotificationsService } from '../staff-notifications/staff-notifications.service';
 import {
   BadRequestException,
   ConflictException,
@@ -64,6 +65,7 @@ export class FilesService {
     private readonly database: DatabaseService,
     private readonly tenancy: TenancyService,
     private readonly storage: StorageService,
+    private readonly notices: StaffNotificationsService,
     @Inject(SERVER_CONFIG) private readonly config: ServerConfig,
   ) {}
 
@@ -147,6 +149,9 @@ export class FilesService {
       const row = claimed.rows[0];
       if (!supplierPaperwork) await this.assertEntityLink(client, membership.warehouseId, entityType, entityId);
       // A failed storage write rolls back the claim so the worker can retry the same upload id.
+      if (membership.role === 'worker' && (purpose === 'delivery_note' || purpose === 'supplier_invoice')) {
+        await this.notices.workerDocument(client, row.id);
+      }
       await provider.put(objectKey, file.buffer, contentType);
       await recordAudit(client, {
         tenantId: user.tenantId,

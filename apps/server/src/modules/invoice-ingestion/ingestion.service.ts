@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { DatabaseError } from 'pg';
 import { DatabaseService } from '../../platform/database.service';
 import { recordAudit } from '../../platform/audit';
 import { ExpensesService } from '../expenses/expenses.service';
@@ -78,6 +79,40 @@ export class IngestionService {
       );
       return { warehouseId: warehouse, imports: result.rows.map(toImport) };
     });
+  }
+
+  async counts(user: AuthenticatedUser, warehouseId: string) {
+    this.requireOffice(user);
+    const warehouse = requireUuid(warehouseId, 'Warehouse id');
+    if (!await this.tenancy.findWarehouseAccess(user.id, warehouse, user.tenantId)) {
+      throw new ForbiddenException('Warehouse access denied');
+    }
+    return this.database.withTenant(user.tenantId, user.id, async client => {
+      const { rows: [counts] } = await client.query(
+        `SELECT count(*)::int AS total, count(*) FILTER (WHERE status = 'draft')::int AS draft,
+                count(*) FILTER (WHERE status = 'failed')::int AS failed,
+                (SELECT count(*)::int FROM staff_notifications WHERE warehouse_id = $1
+                  AND kind = 'worker_document' AND opened_at IS NULL) AS unopened
+         FROM invoice_imports WHERE warehouse_id = $1`, [warehouse],
+      );
+      return { warehouseId: warehouse, ...counts };
+    });
+  }
+
+  async remove(user: AuthenticatedUser, value: string) {
+    if (user.role !== 'owner') throw new ForbiddenException('Owner access required');
+    const id = requireUuid(value, 'Import id');
+    try {
+      await this.database.withTenant(user.tenantId, user.id, async client => {
+        const { rows: [result] } = await client.query('SELECT move_invoice_import_to_trash($1) AS warehouse', [id]);
+        if (!result.warehouse) throw new NotFoundException('Import not found');
+        await recordAudit(client, { tenantId: user.tenantId, userId: user.id, warehouseId: result.warehouse,
+          entity: 'import', entityId: id, action: 'invoice.import.trashed' });
+      });
+    } catch (error) {
+      if (error instanceof DatabaseError && error.code === '23514') throw new ConflictException('Only inactive, uncommitted imports can be deleted');
+      throw error;
+    }
   }
 
   async getImport(user: AuthenticatedUser, id: string) {

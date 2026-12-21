@@ -50,6 +50,11 @@ export class StaffNotificationsService implements OnModuleInit {
     await this.queueNotices(client, notices.rows);
   }
 
+  async workerDocument(client: PoolClient, fileId: string) {
+    const notices = await client.query<Notice>('SELECT * FROM staff_worker_document($1)', [fileId]);
+    await this.queueNotices(client, notices.rows);
+  }
+
   async sweep() {
     await this.database.runTransaction(async client => {
       await client.query('SELECT staff_expire_push()');
@@ -91,7 +96,7 @@ export class StaffNotificationsService implements OnModuleInit {
     const limit = query.limit === undefined ? 30 : integer(query.limit, 'limit', 100, true);
     return this.database.withTenant(user.tenantId, user.id, async client => {
       const result = await client.query(
-        `SELECT id, review_id AS "reviewId", warehouse_id AS "warehouseId", issue_id AS "issueId",
+        `SELECT id, review_id AS "reviewId", file_id AS "fileId", warehouse_id AS "warehouseId", issue_id AS "issueId",
                 revision, kind, created_at AS "createdAt", opened_at AS "openedAt"
          FROM staff_notifications n WHERE ($1::uuid IS NULL OR (n.created_at, n.id) < (
            SELECT c.created_at, c.id FROM staff_notifications c WHERE c.id = $1
@@ -106,7 +111,7 @@ export class StaffNotificationsService implements OnModuleInit {
   item(user: AuthenticatedUser, value: string, open: boolean) {
     const id = uuid(value, 'notificationId');
     return this.database.withTenant(user.tenantId, user.id, async client => {
-      const fields = `id, review_id AS "reviewId", warehouse_id AS "warehouseId", issue_id AS "issueId",
+      const fields = `id, review_id AS "reviewId", file_id AS "fileId", warehouse_id AS "warehouseId", issue_id AS "issueId",
                       revision, kind, created_at AS "createdAt", opened_at AS "openedAt"`;
       const result = await client.query(open
         ? `UPDATE staff_notifications SET opened_at = COALESCE(opened_at, clock_timestamp()) WHERE id = $1 RETURNING ${fields}`

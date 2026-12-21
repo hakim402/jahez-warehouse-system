@@ -50,6 +50,12 @@ export class TrashService implements OnModuleInit {
     try {
       return await this.database.withTenant(user.tenantId, user.id, async client => {
         await lockCatalog(client, user.tenantId);
+        const restored = await client.query('SELECT restore_invoice_import($1) AS id', [id]);
+        if (restored.rows[0].id) {
+          const recordId: string = restored.rows[0].id;
+          await recordAudit(client, { tenantId: user.tenantId, userId: user.id, entity: 'import', entityId: recordId, action: 'invoice.import.restore' });
+          return { id, kind: 'invoice_import', recordId };
+        }
         const { rows: [item] } = await client.query<{kind: TrashKind; record_id: string; record_data: Record<string, unknown>}>(
           'DELETE FROM system_trash WHERE id = $1 AND expires_at > statement_timestamp() RETURNING kind, record_id, record_data', [id],
         );

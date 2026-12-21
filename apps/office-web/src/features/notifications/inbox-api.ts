@@ -4,8 +4,8 @@ import { queryClient } from '../../app/query-client';
 import { installationUuid } from '../../app/installation-id';
 
 export type StaffNotification = {
-  id: string; warehouseId: string; reviewId: string; issueId: string | null; revision: number;
-  kind: 'submitted' | 'returned' | 'replied' | 'approved' | 'reassigned' | 'unread' | 'overdue';
+  id: string; warehouseId: string; reviewId: string | null; fileId?: string | null; issueId: string | null; revision: number;
+  kind: 'submitted' | 'returned' | 'replied' | 'approved' | 'reassigned' | 'unread' | 'overdue' | 'worker_document';
   createdAt: string; openedAt: string | null;
 };
 type InboxPage = { items: StaffNotification[]; nextCursor: string | null };

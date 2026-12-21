@@ -16,6 +16,7 @@ export function isDeliveryNoteSource(file: { purpose: string; entityType: string
 
 interface DeliveryNoteRow {
   file_id: string;
+  delivery_note_closed: boolean;
   warehouse_id: string;
   original_name: string | null;
   created_at: Date;
@@ -27,7 +28,7 @@ interface DeliveryNoteRow {
 }
 
 const NOTE_ROWS = `
-  SELECT f.id AS file_id, f.warehouse_id, f.original_name, f.created_at,
+  SELECT f.id AS file_id, f.delivery_note_closed, f.warehouse_id, f.original_name, f.created_at,
          i.id AS import_id, i.status AS import_status,
          o.id AS order_id, o.order_no, o.status AS order_status
   FROM files f
@@ -72,6 +73,7 @@ export class DeliveryNotesService {
     const fileId = requireId(id, 'Delivery note file id');
     return this.database.withTenant(user.tenantId, user.id, async (client) => {
       const note = await loadNote(client, user, fileId);
+      if (note.delivery_note_closed) return toStatus(note, isOfficeRole(user.role));
       const { rows: created } = await client.query<{ id: string; version: number }>(
         `INSERT INTO invoice_imports
            (tenant_id, warehouse_id, kind, source_type, source_file_id, requested_by, created_by)
@@ -151,7 +153,7 @@ async function loadNote(client: PoolClient, user: AuthenticatedUser, id: string)
 
 function toStatus(note: DeliveryNoteRow, office: boolean) {
   const ready = note.order_status === 'ready' || note.order_status === 'partly_received';
-  const status = ready ? 'order_ready'
+  const status = note.delivery_note_closed ? 'cancelled' : ready ? 'order_ready'
     : note.order_status === 'received' ? 'received'
     : note.order_status === 'cancelled' ? 'cancelled'
     : note.import_status === 'draft' || note.import_status === 'committed' ? 'waiting_for_review'

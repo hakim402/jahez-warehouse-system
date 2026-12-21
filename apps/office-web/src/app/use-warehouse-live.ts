@@ -39,6 +39,7 @@ export function useWarehouseLive(warehouseId: string | undefined) {
             "dispatch-files",
             "stock-lots",
             "expenses",
+            "imports", "import-counts", "delivery-notes", "import-files",
           ].includes(String(query.queryKey[0])) &&
           query.queryKey[1] === session.user.tenantId &&
           query.queryKey[2] === session.user.id &&
@@ -60,6 +61,11 @@ export function useWarehouseLive(warehouseId: string | undefined) {
     const refreshInbox = () => void cache.invalidateQueries({ queryKey: inboxKey(session.sessionId) });
     socket.on("staff.inbox", (payload: { notificationId?: unknown } | null) => {
       void fetchInboxSignal(session.sessionId, payload?.notificationId).then(item => {
+        if (!disposed && item?.kind === 'worker_document' && currentSessionId() === session.sessionId) {
+          for (const resource of ['import-counts', 'imports', 'import-files', 'delivery-notes']) {
+            void cache.invalidateQueries({ queryKey: [resource, session.user.tenantId, session.user.id, item.warehouseId] });
+          }
+        }
         if (!disposed && item && currentSessionId() === session.sessionId && !markInboxItem(session.sessionId, item)) refreshInbox();
       }).catch(() => { if (!disposed) refreshInbox(); });
     });

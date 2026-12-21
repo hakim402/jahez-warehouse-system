@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../../api/client';
 import type { WarehouseScope } from '../../../app/use-warehouse-scope';
-import { updateDeliveryNote } from '../imports-api';
+import { importDetailPath, updateDeliveryNote } from '../imports-api';
 
 export function DeliveryNoteAction({ scope, fileId, importId, action, disabled }: {
   scope: WarehouseScope;
@@ -23,12 +23,13 @@ export function DeliveryNoteAction({ scope, fileId, importId, action, disabled }
     },
     onSuccess: (note) => {
       if (action !== 'retake' && note.importId) {
-        void navigate('/imports/' + encodeURIComponent(note.importId));
+        void navigate(importDetailPath(note.importId, note.warehouseId));
       }
     },
     onSettled: () => {
       void cache.invalidateQueries({ queryKey: scope.queryKey('delivery-notes') });
       void cache.invalidateQueries({ queryKey: scope.queryKey('imports') });
+      void cache.invalidateQueries({ queryKey: scope.queryKey('import-counts') });
       if (importId) void cache.invalidateQueries({ queryKey: scope.queryKey('import', importId) });
     },
   });

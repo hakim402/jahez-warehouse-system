@@ -1,0 +1,6 @@
+.edit { display: inline-flex; gap: var(--space-2); align-items: center; border: 0; background: transparent; color: var(--jahez-brand-deep); font-size: 14px; font-weight: 700; cursor: pointer; text-decoration: none; }
+.edit:hover { text-decoration: underline; }
+.rowActions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); white-space: nowrap; }
+button.deleteRecord { flex: none; color: var(--jahez-danger); }
+button.deleteRecord:hover { background: color-mix(in srgb, var(--jahez-danger) 12%, transparent); }
+button.deleteRecord:focus-visible { outline: 2px solid var(--jahez-danger); outline-offset: 2px; }

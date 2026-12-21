@@ -1,4 +1,12 @@
 const labels = {
+  createImport: ['Create import', 'إنشاء استيراد', '新建导入'],
+  importTotals: ['Imports', 'عمليات الاستيراد', '导入总数'],
+  importUnopenedCount: ['{{count}} new worker documents', '{{count}} مستندات جديدة من العامل', '{{count}} 份新的仓库单据'],
+  staffKind_worker_document: ['Worker submitted a document', 'أرسل العامل مستنداً', '仓库人员已提交单据'],
+  importOpenDocument: ['Open document', 'فتح المستند', '打开单据'],
+  importDeleteTitle: ['Delete invoice import?', 'حذف عملية استيراد الفاتورة؟', '删除发票导入？'],
+  importDeleteWarning: ['You can restore this import from Trash for 30 days. The source document is retained.', 'يمكن استعادة الاستيراد من سلة المحذوفات خلال ٣٠ يوماً. سيبقى المستند الأصلي محفوظاً.', '可在 30 天内从回收站恢复此导入。原始单据将保留。'],
+  importDeleteError: ['Could not move this import to Trash. Refresh its status and try again.', 'تعذّر نقل الاستيراد إلى سلة المحذوفات. حدّث حالته وحاول مجدداً.', '无法移至回收站，请刷新状态后重试。'],
   importInvoice: ['Import invoice', 'استيراد فاتورة', '导入发票'],
   importType: ['Import type', 'نوع الاستيراد', '导入类型'],
   importAllTypes: ['All types', 'جميع الأنواع', '全部类型'],
@@ -76,8 +84,9 @@ export function importCopy(language: 0 | 1 | 2) {
   return {
     ...localized(labels),
     importField: localized(fieldLabels),
-    importKind: localized({ purchase: ['Purchase order', 'أمر شراء', '采购订单'], expense: ['Expense', 'مصروف', '费用'], delivery_note: ['Delivery note', 'إشعار التسليم', '送货单'] }),
+    importKind: localized({ supplier_invoice: ['Supplier invoice', 'فاتورة المورّد', '供应商发票'], purchase: ['Purchase order', 'أمر شراء', '采购订单'], expense: ['Expense', 'مصروف', '费用'], delivery_note: ['Delivery note', 'إشعار التسليم', '送货单'] }),
     importStatus: localized({
+      attached: ['Attached to receipt', 'مرفق بإيصال الاستلام', '已附至收货单'],
       uploaded: ['Ready to extract', 'جاهز للاستخراج', '待提取'],
       queued: ['Queued', 'في قائمة الانتظار', '排队中'],
       processing: ['Processing', 'قيد المعالجة', '处理中'],

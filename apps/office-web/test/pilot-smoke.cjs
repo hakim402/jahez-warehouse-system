@@ -473,9 +473,29 @@ async function runWorkflows(origin, fixture, clients, hooks) {
     return form;
   };
   const uploadNote = (id, status = 201) => api('/files' + scope, { token: worker, form: noteForm(id), status });
+  const staffSignals = [];
+  const collectSignal = signal => staffSignals.push(signal);
+  socket.on('staff.inbox', collectSignal);
   const stableUpload = randomUUID();
   const [sent, replay] = await Promise.all([uploadNote(stableUpload), uploadNote(stableUpload)]);
   assert.equal(sent.id, replay.id);
+  const myDocumentNotices = async (token, fileId) =>
+    (await api('/staff/inbox?limit=100', { token })).items.filter(item => item.kind === 'worker_document' && item.fileId === fileId);
+  const [ownerNotice] = await myDocumentNotices(owner, sent.id);
+  assert.ok(ownerNotice);
+  assert.equal((await myDocumentNotices(owner, sent.id)).length, 1);
+  const traderNotices = await myDocumentNotices(trader, sent.id);
+  assert.equal(traderNotices.length, 1);
+  await poll(async () => staffSignals, signals => signals.some(signal => signal.notificationId === traderNotices[0].id), 'live invoice notification');
+  assert.deepEqual(staffSignals.find(signal => signal.notificationId === traderNotices[0].id), { notificationId: traderNotices[0].id });
+  socket.off('staff.inbox', collectSignal);
+  for (const token of [worker, otherTrader, other]) assert.equal((await myDocumentNotices(token, sent.id)).length, 0);
+  await api('/staff/inbox/' + ownerNotice.id, { token: trader, status: 404 });
+  const countsPath = '/imports/counts' + scope;
+  const beforeOpen = await api(countsPath, { token: owner });
+  await api('/staff/inbox/' + ownerNotice.id + '/open', { method: 'PATCH', token: owner });
+  assert.equal((await api(countsPath, { token: owner })).unopened, beforeOpen.unopened - 1);
+  await api(countsPath, { token: otherTrader, status: 403 });
   const notePath = '/delivery-notes/' + sent.id;
   const filePath = '/files/' + sent.id + '/content';
   assert.deepEqual(await api(filePath, { token: worker, binary: true }), source);
@@ -513,8 +533,24 @@ async function runWorkflows(origin, fixture, clients, hooks) {
   } });
   assert.equal(reviewed.draft.header.currency.value, null);
   assert.equal(reviewed.draft.lines[0].unitPrice.value, null);
+  await api(noteReviewPath, { method: 'DELETE', token: trader, status: 403 });
+  await api(noteReviewPath, { method: 'DELETE', token: other, status: 404 });
+  const beforeDelete = await api(countsPath, { token: owner });
+  await api(noteReviewPath, { method: 'DELETE', token: owner, status: 204 });
+  assert.equal((await api(countsPath, { token: owner })).draft, beforeDelete.draft - 1);
+  await api(noteReviewPath, { token: owner, status: 404 });
+  assert.equal((await workerStatus()).status, 'cancelled');
+  assert.equal((await uploadNote(stableUpload)).id, sent.id);
+  assert.equal((await workerStatus()).status, 'cancelled');
+  const trashed = (await api('/trash', { token: owner })).items.find(item => item.kind === 'invoice_import');
+  assert.ok(trashed);
+  await api('/trash/' + trashed.id + '/restore', { method: 'POST', token: owner, status: 201 });
+  assert.equal((await api(notePath, { token: trader })).importId, note.importId);
+  assert.deepEqual((await api(noteReviewPath, { token: trader })).draft, reviewed.draft);
+  assert.equal((await myDocumentNotices(trader, sent.id)).length, 1);
   const commitNote = () => api(noteReviewPath + '/commit', { token: trader, method: 'POST', status: 201 });
   const [createdNoteOrder, sameNoteOrder] = await Promise.all([commitNote(), commitNote()]);
+  await api(noteReviewPath, { method: 'DELETE', token: owner, status: 409 });
   const receivedOrder = createdNoteOrder.orderId;
   assert.equal(receivedOrder, sameNoteOrder.orderId);
   assert.equal((await workerStatus()).order, null);
@@ -547,6 +583,22 @@ async function runWorkflows(origin, fixture, clients, hooks) {
   assert.equal((await workerStatus()).status, 'received');
   assert.equal((await workerStatus()).order, null);
 
+  const invoiceUploadId = randomUUID();
+  const attachInvoice = () => {
+    const form = new FormData();
+    form.set('uploadId', invoiceUploadId);
+    form.set('purpose', 'supplier_invoice');
+    form.set('entityType', 'receipt');
+    form.set('entityId', receipt.id);
+    form.set('file', new Blob([source], { type: 'image/png' }), 'supplier-invoice.png');
+    return api('/files' + scope, { token: worker, form, status: 201 });
+  };
+  const [invoice, invoiceReplay] = await Promise.all([attachInvoice(), attachInvoice()]);
+  assert.equal(invoice.id, invoiceReplay.id);
+  assert.equal((await myDocumentNotices(trader, invoice.id)).length, 1);
+  assert.equal((await myDocumentNotices(otherTrader, invoice.id)).length, 0);
+  assert.equal((await api('/imports' + scope, { token: owner })).imports.filter(item => item.sourceFileId === invoice.id).length, 0);
+  console.log('PASS invoice intake: both worker upload types, exact replay, recipient isolation, counts, draft edits, owner Trash, restore and committed protection.');
   hooks.pauseNextDeliveryEnqueue();
   const legacyUpload = randomUUID();
   await uploadNote(legacyUpload, 503);
@@ -573,6 +625,13 @@ async function runWorkflows(origin, fixture, clients, hooks) {
   assert.equal((await api(rejectedPath + '/retake', { token: trader, method: 'POST', status: 201 })).status, 'retake_requested');
   assert.equal((await api(rejectedPath, { token: worker })).status, 'retake_requested');
   await api('/imports/' + retried.importId + '/commit', { token: trader, method: 'POST', status: 400 });
+  await api('/imports/' + retried.importId, { token: owner, method: 'DELETE', status: 204 });
+  const discarded = (await api('/trash', { token: owner })).items.find(item => item.kind === 'invoice_import');
+  await hooks.trash.expire(discarded.id);
+  await hooks.trash.purge();
+  await api('/trash/' + discarded.id + '/restore', { method: 'POST', token: owner, status: 404 });
+  assert.equal((await api(rejectedPath + '/extract', { token: trader, method: 'POST', status: 201 })).status, 'cancelled');
+  assert.equal((await api(rejectedPath, { token: owner })).importId, null);
 
   await checkHeldReceiving(api, {
     ...fixture, owner, trader, worker, otherWorker, image: source, workerId: workerSession.user.id,
@@ -650,6 +709,7 @@ async function main() {
   const profile = process.argv[2] ?? 'international';
   assert.ok(['international', 'cn-mainland'].includes(profile), 'Choose international or cn-mainland');
   const previousVersion = {
+    '--upgrade-invoice-intake': '0026_catalog_party_photos',
     '--upgrade-reviews': '0013_delivery_note_imports',
     '--upgrade-release': '0014_receipt_reviews',
     '--upgrade-evidence': '0015_held_receipt_stock_release',
@@ -736,7 +796,7 @@ async function main() {
         '0014_receipt_reviews', '0015_held_receipt_stock_release',
         '0016_receiving_discrepancies_supplier_evidence', '0017_receipt_approval_accountability',
         staffMigration, documentMigration, whatsappMigration, catalogMigration, deleteMigration, trashMigration, catalogFieldsMigration, partyContactsMigration,
-        partyPhotosMigration,
+        partyPhotosMigration, '0027_invoice_intake',
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);

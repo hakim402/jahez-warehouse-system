@@ -84,6 +84,7 @@ export function InvoiceReviewForm({ item, scope, source }: { item: InvoiceImport
     } finally {
       void cache.invalidateQueries({ queryKey });
       void cache.invalidateQueries({ queryKey: scope.queryKey('imports') });
+      void cache.invalidateQueries({ queryKey: scope.queryKey('import-counts') });
       locked.current = false;
       setBusy(false);
     }

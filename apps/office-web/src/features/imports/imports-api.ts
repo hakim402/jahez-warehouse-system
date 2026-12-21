@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { ApiError } from '../../api/client';
-import { authenticatedJson } from '../../app/session';
+import { authenticatedJson, useSession } from '../../app/session';
 import type { WarehouseScope } from '../../app/use-warehouse-scope';
 
 export const importKinds = ['purchase', 'expense'] as const;
@@ -118,4 +118,19 @@ export function commitImport(id: string) {
 
 export function importedRecordPath(kind: ImportKind, id: string) {
   return kind === 'purchase' ? '/orders/' + encodeURIComponent(id) : '/expenses?' + new URLSearchParams({ expenseId: id });
+}
+
+export function useImportCounts(warehouseId?: string) {
+  const { session } = useSession();
+  return useQuery({
+    queryKey: ['import-counts', session?.user.tenantId, session?.user.id, warehouseId],
+    enabled: Boolean(warehouseId && session),
+    queryFn: ({ signal }) => authenticatedJson<{ warehouseId: string; total: number; draft: number; failed: number; unopened: number }>(
+      '/imports/counts?' + new URLSearchParams({ warehouseId: warehouseId! }), { signal }),
+    refetchInterval: 30_000,
+  });
+}
+
+export function importDetailPath(id: string, warehouseId: string) {
+  return '/imports/' + encodeURIComponent(id) + '?' + new URLSearchParams({ warehouseId });
 }

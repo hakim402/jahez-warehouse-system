@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '../tenancy/auth.guard';
 import { AuthenticatedRequest } from '../tenancy/types';
 import { IngestionService } from './ingestion.service';
@@ -21,6 +21,17 @@ export class IngestionController {
   @Get('imports')
   list(@Req() request: AuthenticatedRequest, @Query('warehouseId') warehouseId: string) {
     return this.ingestion.listImports(request.user!, warehouseId);
+  }
+
+  @Get('imports/counts')
+  counts(@Req() request: AuthenticatedRequest, @Query('warehouseId') warehouseId: string) {
+    return this.ingestion.counts(request.user!, warehouseId);
+  }
+
+  @Delete('imports/:id')
+  @HttpCode(204)
+  remove(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
+    return this.ingestion.remove(request.user!, id);
   }
 
   @Get('imports/:id')

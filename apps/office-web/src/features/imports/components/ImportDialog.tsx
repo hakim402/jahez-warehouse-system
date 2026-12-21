@@ -7,7 +7,7 @@ import { LabeledField } from '../../../shared/ui/LabeledField';
 import { OfficeDialog } from '../../../shared/ui/OfficeDialog';
 import { InvoiceField, validInvoiceFile } from '../../files/components/InvoiceField';
 import { uploadOfficeFile } from '../../files/files-api';
-import { enqueueImport, importKinds, listImports, uploadPurpose, type ImportKind } from '../imports-api';
+import { importDetailPath, enqueueImport, importKinds, listImports, uploadPurpose, type ImportKind } from '../imports-api';
 import styles from '../pages/Imports.module.css';
 
 export function ImportDialog({ scope, onClose }: { scope: WarehouseScope; onClose: () => void }) {
@@ -42,11 +42,12 @@ export function ImportDialog({ scope, onClose }: { scope: WarehouseScope; onClos
       attempt.enqueueAttempted = true;
       const job = existing || await enqueueImport(scope.warehouseId, kind, attempt.fileId);
       onClose();
-      void navigate('/imports/' + encodeURIComponent(job.id));
+      void navigate(importDetailPath(job.id, job.warehouseId));
     } catch {
       setError(attempt.fileId ? 'importEnqueueError' : 'invoiceUploadFailed');
     } finally {
       void cache.invalidateQueries({ queryKey: scope.queryKey('imports') });
+      void cache.invalidateQueries({ queryKey: scope.queryKey('import-counts') });
       void cache.invalidateQueries({ queryKey: scope.queryKey('import-files') });
       busyRef.current = false;
       setBusy(false);

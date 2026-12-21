@@ -1,8 +1,9 @@
 import { useContext, useEffect, useState } from 'react';
-import { useQueries } from '@tanstack/react-query';
+import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { Bell, BellOff, BellRing, ChevronRight, CircleCheck, ClipboardList, Clock, Info, MessageSquareReply, PackageCheck, UserCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { importDetailPath } from '../imports/imports-api';
 import { installationUuid } from '../../app/installation-id';
 import { authenticatedJson, currentSessionId, useSession } from '../../app/session';
 import { useRecordFormat } from '../../shared/format-record';
@@ -14,7 +15,7 @@ import { BrowserAlertsContext } from './use-browser-alerts';
 import styles from './Notifications.module.css';
 
 const icons = {
-  submitted: PackageCheck, returned: MessageSquareReply, replied: MessageSquareReply, approved: CircleCheck,
+  worker_document: ClipboardList, submitted: PackageCheck, returned: MessageSquareReply, replied: MessageSquareReply, approved: CircleCheck,
   reassigned: UserCheck, unread: BellRing, overdue: Clock,
 };
 
@@ -23,6 +24,7 @@ export default function InboxPage() {
   const { session } = useSession();
   const format = useRecordFormat();
   const navigate = useNavigate();
+  const cache = useQueryClient();
   const [params] = useSearchParams();
   const selected = params.get('notification');
   const unavailable = params.has('unavailable');
@@ -49,19 +51,31 @@ export default function InboxPage() {
       try {
         const item = await getNotification(selected, abort.signal);
         if (!current()) return;
-        const review = await getReceiptReview(item.warehouseId, item.reviewId, abort.signal);
+        let target: string;
+        if (item.kind === 'worker_document' && item.fileId) {
+          const file = await authenticatedJson<{ purpose: string; warehouseId: string }>('/files/' + item.fileId, { signal: abort.signal });
+          if (file.warehouseId !== item.warehouseId) { fallback(); return; }
+          target = '/imports?' + new URLSearchParams({ warehouseId: item.warehouseId, file: item.fileId });
+          if (file.purpose === 'delivery_note') {
+            const note = await authenticatedJson<{ importId: string | null; status: string }>('/delivery-notes/' + item.fileId, { signal: abort.signal });
+            if (note.status === 'cancelled') { fallback(); return; }
+            if (note.importId) target = importDetailPath(note.importId, item.warehouseId);
+          }
+        } else if (item.reviewId) {
+          const review = await getReceiptReview(item.warehouseId, item.reviewId, abort.signal);
+          if (item.issueId && !review.issues.some(issue => issue.id === item.issueId)) { fallback(); return; }
+          target = receiptReviewPath(item.warehouseId, item.reviewId, item.issueId ?? undefined);
+        } else { fallback(); return; }
         if (!current()) return;
-        if (item.issueId && !review.issues.some(issue => issue.id === item.issueId)) { fallback(); return; }
         const opened = await openNotification(selected, abort.signal);
         if (!current()) return;
         markInboxItem(sessionId, opened);
-        void navigate(receiptReviewPath(item.warehouseId, item.reviewId, item.issueId ?? undefined), {
-          replace: true, state: { openedFromInbox: true },
-        });
+        if (item.fileId) void cache.invalidateQueries({ queryKey: ['import-counts'] });
+        void navigate(target, { replace: true, state: { openedFromInbox: true } });
       } catch { fallback(); }
     })();
     return () => abort.abort();
-  }, [selected, sessionId, navigate]);
+  }, [selected, sessionId, navigate, cache]);
 
   const today = new Date().toDateString();
   const yesterday = new Date();
@@ -96,7 +110,7 @@ export default function InboxPage() {
                   <span className={styles.badge}>{t(item.openedAt ? 'staffOpened' : 'staffUnopened')}</span></div>
                   <span className="secondary-line"><bdi>{namesById.get(item.warehouseId) ?? t('reviewWarehouse')}</bdi></span></div>
                 <div className={styles.rowAction}><time className="secondary-line" dateTime={item.createdAt}>{when}</time>
-                  <Link className="record-link" to={'/inbox?notification=' + encodeURIComponent(item.id)}>{t('staffOpenReview')}
+                  <Link className="record-link" to={'/inbox?notification=' + encodeURIComponent(item.id)}>{t(item.kind === 'worker_document' ? 'importOpenDocument' : 'staffOpenReview')}
                     <ChevronRight className="rtl-icon" size={15} aria-hidden="true" /></Link></div>
               </li>;
             })}</ul>

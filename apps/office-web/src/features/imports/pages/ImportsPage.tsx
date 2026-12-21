@@ -1,9 +1,9 @@
-import { ChevronRight, FileText, Upload } from 'lucide-react';
+import { Eye, FileText, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
+import { Link, useSearchParams } from 'react-router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { useWarehouseScope, type WarehouseScope } from '../../../app/use-warehouse-scope';
+import { useOfficeRecordWarehouseScope, type WarehouseScope } from '../../../app/use-warehouse-scope';
 import { useRecordFormat } from '../../../shared/format-record';
 import { DataTable, type RecordColumn } from '../../../shared/ui/DataTable';
 import { FilterSelect } from '../../../shared/ui/FilterSelect';
@@ -11,22 +11,27 @@ import { ClearFilters, SearchField } from '../../../shared/ui/ListControls';
 import { QueryState } from '../../../shared/ui/QueryState';
 import { RecordState } from '../../../shared/ui/RecordState';
 import { WarehouseState } from '../../../shared/ui/WarehouseState';
-import { listOfficeFiles } from '../../files/files-api';
+import { useSession, authenticatedJson } from '../../../app/session';
+import { OfficeDialog } from '../../../shared/ui/OfficeDialog';
+import actions from '../../../shared/ui/RowActions.module.css';
+import { PrivateFileDialog } from '../../files/components/PrivateFileDialog';
+import { listOfficeFiles, useOfficeFile } from '../../files/files-api';
 import { DeliveryNoteAction } from '../components/DeliveryNoteAction';
 import { ImportDialog } from '../components/ImportDialog';
-import { importedRecordPath, importKinds, importStatuses, uploadPurpose, useDeliveryNotes, useImports, type InvoiceImport } from '../imports-api';
+import { importDetailPath, importedRecordPath, useImportCounts, importKinds, importStatuses, uploadPurpose, useDeliveryNotes, useImports, type InvoiceImport } from '../imports-api';
 import styles from './Imports.module.css';
 
-type ImportRow = Pick<InvoiceImport, 'id' | 'sourceFileId' | 'sourceType' | 'kind' | 'createdAt' | 'committedEntityId'> & {
-  status: InvoiceImport['status'] | 'uploaded';
+type ImportRow = Pick<InvoiceImport, 'id' | 'sourceFileId' | 'kind' | 'createdAt' | 'committedEntityId'> & {
+  sourceType?: InvoiceImport['sourceType'] | 'supplier_invoice';
+  status: InvoiceImport['status'] | 'uploaded' | 'attached';
   originalName?: string | null;
 };
-const filterKinds = [...importKinds, 'delivery_note'] as const;
-const filterStatuses = ['uploaded', ...importStatuses] as const;
-const rowKind = (row: ImportRow) => row.sourceType === 'delivery_note' ? 'delivery_note' : row.kind;
+const filterKinds = [...importKinds, 'delivery_note', 'supplier_invoice'] as const;
+const filterStatuses = ['uploaded', 'attached', ...importStatuses] as const;
+const rowKind = (row: ImportRow) => row.sourceType && row.sourceType !== 'invoice' ? row.sourceType : row.kind;
 
 export default function ImportsPage() {
-  const scope = useWarehouseScope();
+  const scope = useOfficeRecordWarehouseScope(true);
   const { t } = useTranslation();
   return scope.warehouseId ? <ImportHistory key={scope.queryKey('imports').join('/')} scope={scope} /> : <>
     <div className="workspace-heading"><h1>{t('invoiceImports')}</h1></div>
@@ -41,12 +46,29 @@ function ImportHistory({ scope }: { scope: WarehouseScope }) {
   const [search, setSearch] = useState('');
   const [kind, setKind] = useState('');
   const [status, setStatus] = useState('');
+  const { session } = useSession();
+  const cache = useQueryClient();
+  const [params, setParams] = useSearchParams();
+  const selectedFileId = params.get('file') ?? '';
+  const preview = useOfficeFile(scope, selectedFileId);
+  const [deleting, setDeleting] = useState<ImportRow>();
+  const counts = useImportCounts(scope.warehouseId);
+  const closePreview = () => setParams(previous => { previous.delete('file'); return previous; });
+  const showFile = (id: string) => setParams(previous => { previous.set('file', id); return previous; });
+  const remove = useMutation({
+    mutationFn: (id: string) => authenticatedJson('/imports/' + encodeURIComponent(id), { method: 'DELETE' }),
+    onSuccess: async () => {
+      setDeleting(undefined);
+      await Promise.all(['imports', 'delivery-notes', 'import-counts', 'trash', 'staff-inbox'].map(resource =>
+        cache.invalidateQueries({ queryKey: [resource] })));
+    },
+  });
   const history = useImports(scope);
   const notes = useDeliveryNotes(scope);
   const sources = useQuery({
     queryKey: scope.queryKey('import-files'),
     queryFn: async ({ signal }) => {
-      const groups = await Promise.allSettled([...Object.values(uploadPurpose), 'delivery_note'].map(purpose =>
+      const groups = await Promise.allSettled([...Object.values(uploadPurpose), 'delivery_note', 'supplier_invoice'].map(purpose =>
         listOfficeFiles(scope.warehouseId!, { purpose }, signal),
       ));
       if (groups.every(group => group.status === 'rejected')) throw groups[0].reason;
@@ -61,6 +83,10 @@ function ImportHistory({ scope }: { scope: WarehouseScope }) {
     const pending = (notes.data ?? []).filter(note => note.status === 'uploaded' && !imported.has(note.fileId));
     const rows: ImportRow[] = [
       ...imports,
+      ...Array.from(files.values()).filter(file => file.purpose === 'supplier_invoice').map((file): ImportRow => ({
+        id: file.id, sourceFileId: file.id, sourceType: 'supplier_invoice', kind: 'purchase', status: 'attached',
+        createdAt: file.createdAt, committedEntityId: null, originalName: file.originalName,
+      })),
       ...pending.map((note): ImportRow => ({
         id: note.fileId, sourceFileId: note.fileId, sourceType: 'delivery_note', kind: 'purchase',
         createdAt: note.createdAt, committedEntityId: null, status: 'uploaded', originalName: note.originalName,
@@ -95,22 +121,29 @@ function ImportHistory({ scope }: { scope: WarehouseScope }) {
       if (item.status === 'committed' && item.committedEntityId) {
         return <Link className="button" to={importedRecordPath(item.kind, item.committedEntityId)}>{t('importOpenRecord')}</Link>;
       }
-      const detail = '/imports/' + encodeURIComponent(item.id);
-      if (item.status === 'queued' || item.status === 'processing') {
-        return <Link className={'record-link ' + styles.statusLink} to={detail}>
-          {t('importViewStatus')}<ChevronRight className="rtl-icon" size={14} aria-hidden="true" />
-        </Link>;
-      }
-      return <Link className="button" to={detail}>
-        {t(item.status === 'draft' ? 'importReview' : item.status === 'failed' ? 'reportViewError' : 'importViewStatus')}
-      </Link>;
+      if (item.status === 'attached') return <button className={actions.edit} onClick={() => showFile(item.sourceFileId)}>
+        <Eye size={15} aria-hidden="true" />{t('reviewPreview')}</button>;
+      const draft = item.status === 'draft';
+      const Icon = draft ? Pencil : Eye;
+      const canDelete = session?.user.role === 'owner' && (draft || item.status === 'failed' || item.status === 'retake_requested');
+      return <div className={actions.rowActions}>
+        <Link className={actions.edit} to={importDetailPath(item.id, scope.warehouseId!)}>
+          <Icon size={15} aria-hidden="true" />{t(draft ? 'edit' : item.status === 'failed' ? 'reportViewError' : 'importViewStatus')}</Link>
+        {canDelete && <button className={'icon-button ' + actions.deleteRecord} title={t('moveToTrash')}
+          aria-label={t('moveToTrash') + ' · ' + (files.get(item.sourceFileId)?.originalName ?? item.id)}
+          onClick={() => { remove.reset(); setDeleting(item); }}><Trash2 size={16} aria-hidden="true" /></button>}
+      </div>;
     } },
   ];
   return <>
     <div className="workspace-heading"><h1>{t('invoiceImports')}</h1>
-      <button className="button button-primary" onClick={() => setUpload(true)}><Upload size={16} aria-hidden="true" />{t('importInvoice')}</button>
+      <button className="button button-primary" onClick={() => setUpload(true)}><Plus size={16} aria-hidden="true" />{t('createImport')}</button>
     </div>
     <section className={'surface workspace-panel ' + styles.history}>
+      {counts.data && <div className={styles.counts}>
+        {(['total', 'draft', 'failed'] as const).map(key => <span key={key}>{t(key === 'total' ? 'importTotals' : 'importStatus.' + key)}
+          <b>{format.quantity(counts.data[key])}</b></span>)}
+      </div>}
       <div className="table-toolbar">
         <SearchField label={t('importSearch')} value={search} onChange={setSearch} />
         <div className="workspace-actions">
@@ -131,6 +164,17 @@ function ImportHistory({ scope }: { scope: WarehouseScope }) {
       </QueryState></div>
       {history.data?.length === 100 && <p className={'muted-text ' + styles.notice}>{t('importHistoryLimit')}</p>}
     </section>
+    {deleting && <OfficeDialog title={t('importDeleteTitle')} busy={remove.isPending} onClose={() => setDeleting(undefined)}>
+      <div className="office-dialog-body"><strong><bdi>{files.get(deleting.sourceFileId)?.originalName ?? deleting.id}</bdi></strong>
+        <p>{t('importDeleteWarning')}</p>{remove.isError && <p role="alert" className="field-error">{t('importDeleteError')}</p>}</div>
+      <div className="office-dialog-actions">
+        <button className="button" disabled={remove.isPending} onClick={() => setDeleting(undefined)}>{t('cancel')}</button>
+        <button className="button button-danger" disabled={remove.isPending} onClick={() => remove.mutate(deleting.id)}>{t('moveToTrash')}</button>
+      </div></OfficeDialog>}
+    {selectedFileId && (preview.data && ['supplier_invoice', 'delivery_note'].includes(preview.data.purpose)
+      ? <PrivateFileDialog scope={scope} fileId={selectedFileId} name={preview.data.originalName ?? t('importSource')} onClose={closePreview} />
+      : <OfficeDialog title={t('importOpenDocument')} onClose={closePreview}><div className="office-dialog-body"><RecordState
+        state={preview.isError || preview.data ? 'error' : 'loading'} /></div></OfficeDialog>)}
     {upload && <ImportDialog scope={scope} onClose={() => setUpload(false)} />}
   </>;
 }

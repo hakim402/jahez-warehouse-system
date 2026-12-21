@@ -3,22 +3,22 @@ import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
-import { useWarehouseScope, type WarehouseScope } from '../../../app/use-warehouse-scope';
+import { useOfficeRecordWarehouseScope, type WarehouseScope } from '../../../app/use-warehouse-scope';
 import { QueryState } from '../../../shared/ui/QueryState';
 import { RecordState } from '../../../shared/ui/RecordState';
 import { WarehouseState } from '../../../shared/ui/WarehouseState';
 import { DeliveryNoteAction } from '../components/DeliveryNoteAction';
 import { InvoiceReviewForm } from '../components/InvoiceReviewForm';
 import { InvoiceSource } from '../components/InvoiceSource';
-import { enqueueImport, importedRecordPath, listImports, useImport, type InvoiceImport } from '../imports-api';
+import { enqueueImport, importDetailPath, importedRecordPath, listImports, useImport, type InvoiceImport } from '../imports-api';
 import styles from './Imports.module.css';
 
 export default function ImportDetailPage() {
   const { t } = useTranslation();
-  const scope = useWarehouseScope();
+  const scope = useOfficeRecordWarehouseScope(true);
   const { importId = '' } = useParams();
   return <>
-    <Link className="back-link" to="/imports">
+    <Link className="back-link" to={scope.warehouseId ? '/imports?warehouseId=' + scope.warehouseId : '/imports'}>
       <ChevronLeft className="rtl-icon" size={16} aria-hidden="true" />{t('invoiceImports')}
     </Link>
     {scope.warehouseId ? <ImportDetail key={scope.queryKey('import', importId).join('/')} scope={scope} id={importId} /> :
@@ -80,7 +80,7 @@ function RetryImport({ scope, item }: { scope: WarehouseScope; item: InvoiceImpo
       const existing = history.find(job => job.id !== item.id && job.kind === item.kind &&
         job.sourceFileId === item.sourceFileId && job.status !== 'failed');
       const job = existing ?? await enqueueImport(scope.warehouseId, item.kind, item.sourceFileId);
-      void navigate('/imports/' + encodeURIComponent(job.id), { replace: true });
+      void navigate(importDetailPath(job.id, scope.warehouseId!), { replace: true });
     } catch {
       setFailure(true);
     } finally {

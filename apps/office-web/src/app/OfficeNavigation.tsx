@@ -6,6 +6,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, useLocation } from 'react-router';
 import icon from '../assets/jahez-icon.png';
+import { useImportCounts } from '../features/imports/imports-api';
 import { catalogSections } from '../features/catalog/catalog-sections';
 import { useDashboardReviews, useWarehouseReviews } from '../features/receiving/reviews/review-api';
 import { useSession } from './session';
@@ -96,9 +97,13 @@ function MenuBranch({ item, onNavigate, warehouseId }: MenuProps & { item: Branc
 export function OfficeNavigation({ onNavigate, warehouseId }: MenuProps) {
   const { t } = useTranslation();
   const { session } = useSession();
+  const counts = useImportCounts(warehouseId);
   function link({ label, icon: Icon, to }: MenuItem) {
     return <NavLink key={to} to={to} end={to === '/'} className={styles.navItem} onClick={onNavigate}>
-      <Icon size={17} aria-hidden="true" />{t(label)}</NavLink>;
+      <Icon size={17} aria-hidden="true" />{t(label)}
+      {to === '/imports' && !counts.isError && Boolean(counts.data?.unopened) && <span className={styles.badge}
+        aria-label={t('importUnopenedCount', { count: counts.data!.unopened })}>{counts.data!.unopened}</span>}
+    </NavLink>;
   }
   return <>
     <NavLink to="/" className={styles.brand} onClick={onNavigate}>

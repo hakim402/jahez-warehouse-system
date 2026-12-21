@@ -14,6 +14,7 @@ import { partyName, productName, productNameFields, useCatalog, type Party, type
 import { CatalogDeleteDialog } from './CatalogDeleteDialog';
 import { CatalogEditor, catalogAction, type CatalogEditorState } from './CatalogEditor';
 import type { CatalogSection } from '../../catalog-sections';
+import actions from '../../../../shared/ui/RowActions.module.css';
 import styles from './CatalogPage.module.css';
 
 type CatalogRow = Product | Party;
@@ -84,12 +85,12 @@ export default function CatalogPage({ section }: { section: CatalogSection }) {
   columns.push({ id: 'actions', header: () => <span className="sr-only">{t('edit')}</span>, cell: ({ row: { original: record } }) => {
     const label = 'type' in record ? partyName(record, format.language) :
       productName(record, format.language) || record.modelNo;
-    return <div className={styles.rowActions}>
-      <button type="button" className={styles.edit} onClick={() => setEditor('type' in record
+    return <div className={actions.rowActions}>
+      <button type="button" className={actions.edit} onClick={() => setEditor('type' in record
         ? { kind: record.type, record } : { kind: 'product', record })}>
         <Pencil size={14} aria-hidden="true" />{t('edit')}
       </button>
-      {session?.user.role === 'owner' && <button type="button" className={'icon-button ' + styles.deleteRecord}
+      {session?.user.role === 'owner' && <button type="button" className={'icon-button ' + actions.deleteRecord}
         title={t('deleteCatalogRecord')} aria-label={[t('deleteCatalogRecord'), label].filter(Boolean).join(' ')}
         onClick={() => setDeleting(record)}>
         <Trash2 size={16} aria-hidden="true" />
