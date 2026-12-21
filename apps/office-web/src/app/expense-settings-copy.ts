@@ -1,4 +1,16 @@
 const copy = {
+  confirmSessionSignOut: ['Sign out of this device?', 'تسجيل الخروج من هذا الجهاز؟', '退出此设备上的登录？'],
+  manageCategories: ['Categories', 'الفئات', '类别'],
+  expenseCategory: ['Expense category', 'فئة المصروف', '费用类别'],
+  categorySearch: ['Search by category name', 'ابحث باسم الفئة', '按类别名称搜索'],
+  deactivateCategory: ['Deactivate', 'إيقاف', '停用'],
+  reactivateCategory: ['Reactivate', 'إعادة تفعيل', '重新启用'],
+  deactivateExpenseCategory: ['Deactivate expense category?', 'إيقاف فئة المصروف؟', '停用此费用类别？'],
+  reactivateExpenseCategory: ['Reactivate expense category?', 'إعادة تفعيل فئة المصروف؟', '重新启用此费用类别？'],
+  trashExpenseCategory: ['Move category to Trash?', 'نقل الفئة إلى سلة المحذوفات؟', '将类别移到回收站？'],
+  expenseCategoryInUse: ['This category is used by existing expenses. Deactivate it to hide it from new expense forms.', 'تستخدم مصروفات محفوظة هذه الفئة. أوقف الفئة لإخفائها من نماذج المصروفات الجديدة.', '已有费用使用此类别。停用后，新建费用时将不再显示此类别。'],
+  categoryDeactivationHint: ['New expenses cannot use this category while it is inactive.', 'لا يمكن استخدام الفئة في مصروفات جديدة أثناء إيقافها.', '停用期间，新费用无法使用此类别。'],
+
   expenseMatching: ['Matching expenses', 'المصروفات المطابقة', '匹配费用'],
   expenseCurrencyTotals: ['Totals', 'الإجماليات', '合计'],
   expenseAllCategories: ['All categories', 'جميع الفئات', '全部类别'],

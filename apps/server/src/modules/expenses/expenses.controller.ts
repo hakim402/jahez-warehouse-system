@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '../tenancy/auth.guard';
 import { AuthenticatedRequest } from '../tenancy/types';
 import { ExpensesService } from './expenses.service';
@@ -21,6 +21,12 @@ export class ExpensesController {
   @Patch('expense-categories/:id')
   updateCategory(@Req() request: AuthenticatedRequest, @Param('id') id: string, @Body() body: Record<string, unknown>) {
     return this.expenses.updateCategory(request.user!, id, body ?? {});
+  }
+
+  @Delete('expense-categories/:id')
+  @HttpCode(204)
+  deleteCategory(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
+    return this.expenses.deleteCategory(request.user!, id);
   }
 
   @Post('expenses')

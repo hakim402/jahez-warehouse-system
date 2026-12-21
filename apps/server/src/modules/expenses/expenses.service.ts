@@ -6,11 +6,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import { PoolClient } from 'pg';
+import { DatabaseError, PoolClient } from 'pg';
 import { DatabaseService } from '../../platform/database.service';
 import { recordAudit } from '../../platform/audit';
 import { RealtimeService } from '../realtime/realtime.service';
 import { WarehouseChange } from '../sync/warehouse-change';
+import { moveToTrash } from '../trash/trash-store';
 import { TenancyService } from '../tenancy/tenancy.service';
 import { AuthenticatedUser, isOfficeRole, isUuid } from '../tenancy/types';
 
@@ -64,7 +65,7 @@ export class ExpensesService {
       throw new BadRequestException('Nothing to update');
     }
     return this.database.withTenant(user.tenantId, user.id, async (client) => {
-      const existing = await client.query('SELECT * FROM expense_categories WHERE id = $1', [categoryId]);
+      const existing = await client.query('SELECT * FROM expense_categories WHERE id = $1 FOR UPDATE', [categoryId]);
       if (existing.rowCount === 0) throw new NotFoundException('Category not found');
       const updated = await client.query(
         'UPDATE expense_categories SET name = $1, name_cn = $2, active = $3 WHERE id = $4 RETURNING *',
@@ -80,6 +81,31 @@ export class ExpensesService {
       });
       return category;
     });
+  }
+
+  async deleteCategory(user: AuthenticatedUser, id: string) {
+    this.requireOwner(user);
+    const categoryId = requireUuid(id, 'Category id');
+    try {
+      await this.database.withTenant(user.tenantId, user.id, async client => {
+        // The foreign key protects expenses in every warehouse, even when RLS hides them.
+        const { rows: [category] } = await client.query(
+          'DELETE FROM expense_categories WHERE id = $1 AND tenant_id = $2 RETURNING *',
+          [categoryId, user.tenantId],
+        );
+        if (!category) throw new NotFoundException('Category not found');
+        await moveToTrash(client, user, 'expense_category', categoryId, category.name, category);
+        await recordAudit(client, {
+          tenantId: user.tenantId, userId: user.id, entity: 'expense_category', entityId: categoryId,
+          action: 'expense_category.delete',
+        });
+      });
+    } catch (error) {
+      if (error instanceof DatabaseError && error.code === '23503') {
+        throw new ConflictException('Category is used by an expense');
+      }
+      throw error;
+    }
   }
 
   async recordExpense(user: AuthenticatedUser, input: Record<string, unknown>) {
@@ -161,7 +187,12 @@ export class ExpensesService {
          RETURNING *`,
         [user.tenantId, warehouseId, expenseNo, amount, currency, expenseDate, categoryId,
           customerId, orderId, invoiceFileId, noInvoiceNote, user.id],
-      );
+      ).catch((error: unknown) => {
+        if (error instanceof DatabaseError && error.code === '23503' && error.constraint === 'expenses_category_id_tenant_id_fkey') {
+          throw new NotFoundException('Category not found');
+        }
+        throw error;
+      });
       const response = await this.loadExpenseResponse(client, inserted.rows[0].id);
       await client.query(
         'UPDATE client_operations SET response = $1 WHERE operation_id = $2',

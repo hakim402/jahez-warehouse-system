@@ -71,8 +71,8 @@ export function UserAccessDialog({ action, onClose, onSaved }: { action: UserAct
     finally { setBusy(false); }
   }
   return <OfficeDialog title={t(title)} onClose={onClose} busy={busy} returnFocus={() =>
-    Array.from(document.querySelectorAll<HTMLButtonElement>('button[data-user-action]')).find(button =>
-      button.dataset.userAction === action.mode && (action.mode === 'create' || button.dataset.userId === initial?.id)) ?? null}>
+    action.mode === 'create' ? document.querySelector('button[data-user-action="create"]') :
+      document.getElementById('user-actions-' + initial?.id)}>
     <form onSubmit={save} noValidate><fieldset className={'office-dialog-body ' + styles.fields} disabled={busy}>
       {user && !identity && <div><strong>{user.name}</strong><p className="muted-text"><bdi>{user.phone}</bdi></p></div>}
       {identity && <><div className={styles.twoColumns}>

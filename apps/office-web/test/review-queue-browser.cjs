@@ -14,7 +14,7 @@ const mimeTypes = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2',
 };
 
-async function checkReviewQueueBrowser(api, origin, fixture, pool, deliveryChecks) {
+async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks) {
   const { warehouse, unassigned: second, supplier, customer, password, product } = fixture;
   const login = phone => api('/auth/login', { status: 201, json: { phone, password } });
   const [owner, trader, worker, otherTrader] = await Promise.all(['0001', '0002', '0003', '0006'].map(login));
@@ -94,7 +94,7 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, deliveryCheck
         if (detail && delayDetail) await delay(650);
         const body = request.hasPostData() ? await request.fetchPostData() : undefined;
         if (body && (/\/receipt-reviews\/[^/]+\/(return|resolve|approve)$/.test(url.pathname) ||
-          deliveryChecks && url.pathname === '/api/v1/exports')) {
+          browserChecks && url.pathname === '/api/v1/exports')) {
           requests.commands.push({ path: url.pathname.replace('/api/v1', ''), body: JSON.parse(body) });
         }
         if (requests.before && url.pathname === '/api/v1' + requests.before.path) {
@@ -172,9 +172,9 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, deliveryCheck
   let stage = 'owner overview, sidebar and review loading';
   const page = await pageFor(owner);
   try {
-    if (deliveryChecks) {
-      stage = 'approved delivery documents and WhatsApp';
-      await deliveryChecks({ owner, trader, worker, otherTrader }, { page, pageFor, path, present, click, capture, requests });
+    if (browserChecks) {
+      stage = 'focused Office browser checks';
+      await browserChecks({ owner, trader, worker, otherTrader }, { page, pageFor, path, present, click, capture, requests });
       return;
     }
     await path(page, '/?tab=reviews');

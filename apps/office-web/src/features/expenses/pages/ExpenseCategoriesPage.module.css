@@ -1,0 +1,8 @@
+.panel { min-inline-size: 0; }
+.back { display: inline-flex; align-items: center; gap: var(--space-2); min-block-size: 44px; color: var(--jahez-brand-deep); font-weight: 650; text-decoration: none; }
+:global(html[dir=rtl]) .back svg { transform: scaleX(-1); }
+.status { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: var(--radius-pill); color: var(--jahez-muted); background: var(--jahez-office-background); font-size: 12px; font-weight: 600; }
+.status[data-active=true] { background: #ebf6ef; color: var(--jahez-success); }
+.fields { display: grid; gap: var(--space-3); border: 0; margin: 0; min-inline-size: 0; }
+.cards { display: grid; gap: var(--space-2); list-style: none; margin: 0; padding: var(--space-2); }
+.cards li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--space-2); align-items: center; padding: var(--space-3); border: 1px solid var(--jahez-border); border-radius: 10px; background: var(--jahez-white); overflow-wrap: anywhere; }

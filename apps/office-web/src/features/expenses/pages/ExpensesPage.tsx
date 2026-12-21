@@ -5,6 +5,7 @@ import { RowMenu } from '../../../shared/ui/RowMenu';
 import { DropdownMenu } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
+import { useSession } from '../../../app/session';
 import { useWarehouseScope } from '../../../app/use-warehouse-scope';
 import { useRecordFormat } from '../../../shared/format-record';
 import { DataTable, type RecordColumn } from '../../../shared/ui/DataTable';
@@ -27,6 +28,7 @@ export default function ExpensesPage() {
   const { t } = useTranslation();
   const format = useRecordFormat();
   const scope = useWarehouseScope();
+  const { session } = useSession();
   const query = useExpenses(scope);
   const categories = useExpenseCategories();
   const [params, setParams] = useSearchParams();
@@ -138,6 +140,9 @@ export default function ExpensesPage() {
       <h1>{t('expenses')}</h1>
       <div className="workspace-actions">
         {scope.warehouseId && <ExportLink kind="expenses" filters={{ from, to, customerId: customer }} />}
+        {session?.user.role === 'owner' && <Link className="button" to="/expenses/categories">
+          <Tags size={16} aria-hidden="true" />{t('manageCategories')}
+        </Link>}
         <button type="button" className="button button-primary" disabled={!scope.warehouseId} onClick={() => setRecording(true)}>
           <Plus size={16} aria-hidden="true" />{t('recordExpense')}
         </button>

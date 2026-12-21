@@ -59,16 +59,16 @@ function ToleranceForm({ initial }: { initial: ReceivingTolerances }) {
         <div className={styles.twoColumns}>{([
           { key: 'cbm', label: 'cbmTolerance', value: cbm, current: saved.cbmTolerancePercent, change: setCbm },
           { key: 'weight', label: 'weightTolerance', value: weight, current: saved.weightTolerancePercent, change: setWeight },
-        ]).map(field => <div key={field.key}><LabeledField label={t(field.label)} error={errors[field.key]}>{props => <div className={styles.percent}><input {...props} inputMode="decimal" maxLength={8} value={field.value} onChange={event => { field.change(normalizeNumericInput(event.target.value)); setSuccess(false); }} /><span aria-hidden="true">%</span></div>}</LabeledField><p className={styles.current}>{t('currentTolerance', { value: number.format(Number(field.current)) })}</p></div>)}</div>
+        ]).map(field => <div key={field.key}><LabeledField control="custom" label={t(field.label)} error={errors[field.key]}>{props => <div className={styles.percent}><input {...props} inputMode="decimal" maxLength={8} value={field.value} onChange={event => { field.change(normalizeNumericInput(event.target.value)); setSuccess(false); }} /><span aria-hidden="true">%</span></div>}</LabeledField><p className={styles.current}>{t('currentTolerance', { value: number.format(Number(field.current)) })}</p></div>)}</div>
         <p className="muted-text">{t('percentRules')}</p><p className={styles.note}>{t('subsequentReceiptNote')}</p>
         {failure && <div className={styles.failure} role="alert"><p>{failure.message}</p>{failure.stale && <button type="button" className="button" onClick={() => void reload()}>{t('reloadLatest')}</button>}</div>}
         {success && <p role="status">{t('toleranceSaved')}</p>}
       </fieldset></div>
       <div className="office-dialog-actions"><button type="button" className="button" disabled={busy || !dirty} onClick={() => reset(saved)}>{t('discardChanges')}</button><button className="button button-primary" disabled={busy || !dirty || Boolean(failure?.stale)}>{t(busy ? 'saving' : 'save')}</button></div>
     </form>
-    <aside className={'surface ' + styles.card}><div className={styles.heading}><div><h2>{t('toleranceExamples')}</h2><p className="muted-text">{t('toleranceExampleHint')}</p></div></div><div className={styles.cardBody}>
+    <details className={'surface ' + styles.settingHelp}><summary>{t('toleranceExamples')}</summary><div className={styles.cardBody}>
       <div className={styles.example}><strong>{t('cbmTolerance')} · {number.format(Number(saved.cbmTolerancePercent))}%</strong><p>{t('cbmExample', { value: number.format(Number(saved.cbmTolerancePercent) / 10) })}</p></div>
       <div className={styles.example}><strong>{t('weightTolerance')} · {number.format(Number(saved.weightTolerancePercent))}%</strong><p>{t('weightExample', { value: number.format(Number(saved.weightTolerancePercent)) })}</p></div><p className={styles.note}>{t('toleranceFindingNote')}</p>
-    </div></aside>
+    </div></details>
   </div>;
 }

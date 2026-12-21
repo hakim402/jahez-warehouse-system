@@ -45,3 +45,7 @@ export function saveExpenseCategory(input: { name?: string; nameCn?: string | nu
     method: id ? 'PATCH' : 'POST', json: input,
   });
 }
+
+export function trashExpenseCategory(id: string) {
+  return authenticatedJson<void>('/expense-categories/' + encodeURIComponent(id), { method: 'DELETE' });
+}

@@ -151,7 +151,9 @@ async function checkStaffInboxBrowser(api, upstream, fixture, pool) {
     await text(page, 'Receiving notification settings saved.');
     assert.deepEqual(await api(settings, { token }), { primaryReviewerId: trader.user.id, unreadMinutes: 30, escalationMinutes: 120 });
     await capture(page, 'staff-settings-owner');
-    const reviewerSelect = 'main form select';
+    const reviewerSelect = await page.$eval('main label[for]', (_, label) =>
+      'main select[id="' + [...document.querySelectorAll('main label')].find(node => node.textContent === label).htmlFor + '"]',
+    'Primary reviewer');
     await page.select(reviewerSelect, '');
     const durations = await page.$$('main form input[inputmode=numeric]');
     for (const [index, value] of ['45', '180'].entries()) {

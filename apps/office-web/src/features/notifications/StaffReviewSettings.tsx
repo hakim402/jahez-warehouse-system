@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { authenticatedJson, useSession } from '../../app/session';
@@ -29,31 +29,35 @@ export function StaffReviewSettings() {
   const endpoint = '/warehouses/' + encodeURIComponent(warehouse ?? '') + '/staff-review-settings';
   const query = useQuery({ queryKey: key, enabled, queryFn: ({ signal }) => authenticatedJson<Timing>(endpoint, { signal }) });
   if (session?.user.role !== 'owner') return <RecordState state="error" />;
-  return <div className={styles.columns}>
+  const warehouseSelect = <LabeledField control="custom" label={t('reviewWarehouse')}>{attrs =>
+    <select {...attrs} value={warehouse ?? ''} onChange={event => setSelected(event.target.value)}>
+      {options.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
+    </select>}</LabeledField>;
+  return <div className={styles.settingsStack}>
     <section className={'surface workspace-panel ' + styles.card}>
       <h2>{t('staffSettings')}</h2>
       <QueryState query={warehouses}><QueryState query={assigned}>
         {options.length === 0 ? <RecordState state="empty" /> : <>
-          <LabeledField control="native" label={t('reviewWarehouse')}>{attrs => <select {...attrs} value={warehouse ?? ''} onChange={event => setSelected(event.target.value)}>
-            {options.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
-          </select>}</LabeledField>
-          <QueryState query={query}>{query.data && warehouse && <TimingForm key={warehouse} initial={query.data} warehouse={warehouse} endpoint={endpoint} queryKey={key} />}</QueryState>
+          {(!query.data || !warehouse) && warehouseSelect}
+          <QueryState query={query}>{query.data && warehouse && <TimingForm key={warehouse}
+            initial={query.data} warehouse={warehouse} endpoint={endpoint} queryKey={key} warehouseSelect={warehouseSelect} />}
+          </QueryState>
         </>}
       </QueryState></QueryState>
     </section>
-    <section className={'surface workspace-panel ' + styles.card}>
-      <h2>{t('staffWhen')}</h2>
+    <details className={'surface workspace-panel ' + styles.card}>
+      <summary>{t('staffWhen')}</summary>
       <dl className={styles.explain}>
         <div><dt>{t('staffUnreadReminder')}</dt><dd>{t('staffUnreadHelp')}</dd></div>
         <div><dt>{t('staffEscalation')}</dt><dd>{t('staffEscalationHelp')}</dd></div>
       </dl>
       <p className={styles.notice}>{t('staffViewRule')}</p>
-    </section>
+    </details>
   </div>;
 }
 
-function TimingForm({ initial, warehouse, endpoint, queryKey }: {
-  initial: Timing; warehouse: string; endpoint: string; queryKey: readonly unknown[];
+function TimingForm({ initial, warehouse, endpoint, queryKey, warehouseSelect }: {
+  initial: Timing; warehouse: string; endpoint: string; queryKey: readonly unknown[]; warehouseSelect: ReactNode;
 }) {
   const { t } = useTranslation();
   const cache = useQueryClient();
@@ -80,22 +84,25 @@ function TimingForm({ initial, warehouse, endpoint, queryKey }: {
     setValidate(true);
     if (available && fields.every(([field]) => validMinutes(minutes[field])) && dirty && !save.isPending) save.mutate();
   }}>
-    <div>
-      <LabeledField control="native" label={t('staffPrimaryReviewer')} error={validate && !available ? t('reviewUnavailable') : undefined}>
-        {attrs => <select {...attrs} value={reviewer} disabled={save.isPending} onChange={event => setReviewer(event.target.value)}>
-          <option value="">{t('reviewUnassigned')}</option>
-          {!available && <option value={reviewer} disabled>{t(people.hasNextPage || people.isPending ? 'loadingRecords' : 'reviewUnavailable')}</option>}
-          {candidates.map(user => <option key={user.id} value={user.id}>{user.name} · {t(user.role)}</option>)}
-        </select>}
-      </LabeledField>
-      <small className={styles.settingHelp}>{t('staffReviewerHelp')}</small>
-      {people.isError && <button type="button" className="button" onClick={() => void people.refetch()}>{t('retry')}</button>}
-      {people.hasNextPage && <button type="button" className="button" disabled={people.isFetchingNextPage}
-        onClick={() => void people.fetchNextPage()}>{t('reviewLoadMorePeople')}</button>}
+    <div className={styles.paired}>
+      {warehouseSelect}
+      <div>
+        <LabeledField control="custom" label={t('staffPrimaryReviewer')} error={validate && !available ? t('reviewUnavailable') : undefined}>
+          {attrs => <select {...attrs} value={reviewer} disabled={save.isPending} onChange={event => setReviewer(event.target.value)}>
+            <option value="">{t('reviewUnassigned')}</option>
+            {!available && <option value={reviewer} disabled>{t(people.hasNextPage || people.isPending ? 'loadingRecords' : 'reviewUnavailable')}</option>}
+            {candidates.map(user => <option key={user.id} value={user.id}>{user.name} · {t(user.role)}</option>)}
+          </select>}
+        </LabeledField>
+        <small className={styles.settingHelp}>{t('staffReviewerHelp')}</small>
+        {people.isError && <button type="button" className="button" onClick={() => void people.refetch()}>{t('retry')}</button>}
+        {people.hasNextPage && <button type="button" className="button" disabled={people.isFetchingNextPage}
+          onClick={() => void people.fetchNextPage()}>{t('reviewLoadMorePeople')}</button>}
+      </div>
     </div>
     {!reviewer && <p className={styles.notice}>{t('staffUnassignedHelp')}</p>}
     <div className={styles.paired}>{fields.map(([field, label, help]) => <div key={field}>
-      <LabeledField label={t(label)} error={validate && !validMinutes(minutes[field]) ? t('staffTimingRange') : undefined}>
+      <LabeledField control="custom" label={t(label)} error={validate && !validMinutes(minutes[field]) ? t('staffTimingRange') : undefined}>
         {attrs => <input {...attrs} inputMode="numeric" maxLength={5} value={minutes[field]} disabled={save.isPending}
           onChange={event => setMinutes(values => ({ ...values, [field]: event.target.value }))} />}
       </LabeledField>

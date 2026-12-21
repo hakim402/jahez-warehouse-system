@@ -67,6 +67,12 @@ export class TrashService implements OnModuleInit {
              SELECT id, tenant_id, name_ar, name_en, name_cn, model_no, photo_url, sku, created_at, created_by, version
              FROM jsonb_populate_record(NULL::products, $1::jsonb)`, [snapshot],
           );
+        } else if (kind === 'expense_category') {
+          await client.query(
+            `INSERT INTO expense_categories (id, tenant_id, name, name_cn, active, created_at, created_by, version)
+             SELECT id, tenant_id, name, name_cn, active, created_at, created_by, version
+             FROM jsonb_populate_record(NULL::expense_categories, $1::jsonb)`, [snapshot],
+          );
         } else if (kind === 'product_photo' || kind === 'party_photo') {
           const table = kind === 'product_photo' ? 'products' : 'parties';
           const updated = await client.query(
@@ -84,7 +90,7 @@ export class TrashService implements OnModuleInit {
           );
         }
         await recordAudit(client, {
-          tenantId: user.tenantId, userId: user.id, entity: kind === 'product' || kind === 'product_photo' ? 'product' : 'party',
+          tenantId: user.tenantId, userId: user.id, entity: kind === 'expense_category' ? 'expense_category' : kind === 'product' || kind === 'product_photo' ? 'product' : 'party',
           entityId: recordId, action: kind + '.restore',
         });
         return { id, kind, recordId };

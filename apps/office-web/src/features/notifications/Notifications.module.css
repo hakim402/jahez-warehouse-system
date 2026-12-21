@@ -33,3 +33,9 @@
   .row { grid-template-columns: auto minmax(0, 1fr); gap: .25rem .6rem; padding-inline: .65rem; }
   .rowAction { grid-column: 2; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; }
 }
+
+.settingsStack { display: grid; gap: var(--space-4); }
+.settingsStack :global(.field) { gap: 5px; }
+.settingsStack :global(.field) label { color: var(--jahez-muted); font-size: 12px; }
+.settingsStack :global(.text-input) { min-block-size: 44px; border-radius: 9px; }
+.settingsStack summary { font-weight: 600; cursor: pointer; }

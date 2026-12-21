@@ -58,3 +58,15 @@ OFFICE_BROWSER_DIST="$test_dist" node apps/office-web/test/pilot-smoke.cjs inter
 ```
 
 This runs the Office UI in Chrome with the real API, export worker and private storage. It compares the order and approved receipt workbooks, checks voucher access and same-job retry, and exercises consent, owner reconciliation and a separate retry using a simulated WhatsApp provider. The runner does not contact WhatsApp or test browser push.
+
+
+### Settings and expense category Trash checks
+
+Use the synthetic browser build and disposable database setup above.
+
+```bash
+node apps/office-web/test/pilot-smoke.cjs international --settings-expense-browser
+node apps/office-web/test/pilot-smoke.cjs cn-mainland --upgrade-expense-category-trash
+```
+
+The browser path covers the Settings navigation, device menu, user actions, expense category creation and editing, Trash and restoration, deactivating referenced categories, trader access and narrow EN/AR/ZH views. The normal pilot and upgrade runs exercise category retention, other-warehouse references, role and tenant isolation, concurrent expense creation and restore conflicts.

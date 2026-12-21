@@ -17,6 +17,7 @@ const ImportsPage = lazy(() => import('../features/imports/pages/ImportsPage'));
 const ImportDetailPage = lazy(() => import('../features/imports/pages/ImportDetailPage'));
 const ReportsPage = lazy(() => import('../features/reports/pages/ReportsPage'));
 const ExpensesPage = lazy(() => import('../features/expenses/pages/ExpensesPage'));
+const ExpenseCategoriesPage = lazy(() => import('../features/expenses/pages/ExpenseCategoriesPage'));
 const SettingsPage = lazy(() => import('../features/settings/pages/SettingsPage'));
 
 const ReceivingPage = lazy(
@@ -109,6 +110,7 @@ export function App() {
                 <Route path="imports/:importId" element={<ImportDetailPage />} />
                 <Route path="reports" element={<ReportsPage />} />
                 <Route path="expenses" element={<ExpensesPage />} />
+                <Route path="expenses/categories" element={session?.user.role === 'owner' ? <ExpenseCategoriesPage /> : <Navigate to="/expenses" replace />} />
                 <Route path="settings" element={<SettingsPage />} />
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />

@@ -709,6 +709,7 @@ async function main() {
   const profile = process.argv[2] ?? 'international';
   assert.ok(['international', 'cn-mainland'].includes(profile), 'Choose international or cn-mainland');
   const previousVersion = {
+    '--upgrade-expense-category-trash': '0027_invoice_intake',
     '--upgrade-invoice-intake': '0026_catalog_party_photos',
     '--upgrade-reviews': '0013_delivery_note_imports',
     '--upgrade-release': '0014_receipt_reviews',
@@ -727,6 +728,7 @@ async function main() {
   const upgrade = Boolean(previousVersion);
   const reviewsBrowser = process.argv[3] === '--review-queue-browser';
   const deliveryBrowser = process.argv[3] === '--delivery-documents-browser';
+  const settingsBrowser = process.argv[3] === '--settings-expense-browser';
   const staffBrowser = process.argv[3] === '--staff-inbox-browser';
   const admin = new URL(process.env.TEST_ADMIN_DATABASE_URL ?? '');
   assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(admin.hostname), 'This smoke runner requires local PostgreSQL');
@@ -777,12 +779,12 @@ async function main() {
       GRANT SELECT ON ALL TABLES IN SCHEMA public TO "${role}";
       GRANT INSERT ON auth_sessions, audit_events, parties, products, orders, order_lines, receipts, receipt_lines,
         findings, stock_movements, sync_changes, files, expenses, export_jobs, invoice_imports,
-        dispatches, dispatch_lines, dispatch_allocations, stock_adjustments TO "${role}";
+        dispatches, dispatch_lines, dispatch_allocations, stock_adjustments, expense_categories TO "${role}";
       GRANT INSERT, UPDATE ON client_operations, document_counters TO "${role}";
-      GRANT UPDATE ON users, parties, products, orders, order_lines, auth_sessions, findings TO "${role}";
+      GRANT UPDATE ON users, parties, products, orders, order_lines, auth_sessions, findings, expense_categories TO "${role}";
       GRANT DELETE ON order_lines TO "${role}";
       GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO "${role}"`);
-    const fixture = await seed(pool, reviewsBrowser || staffBrowser || deliveryBrowser ? '11111111-1111-4111-8111-111111111111' : undefined);
+    const fixture = await seed(pool, reviewsBrowser || staffBrowser || deliveryBrowser || settingsBrowser ? '11111111-1111-4111-8111-111111111111' : undefined);
     if (upgrade) {
       if (previousVersion === catalogFieldsMigration) {
         fixture.legacyWhatsApp = '+12025550170';
@@ -796,7 +798,7 @@ async function main() {
         '0014_receipt_reviews', '0015_held_receipt_stock_release',
         '0016_receiving_discrepancies_supplier_evidence', '0017_receipt_approval_accountability',
         staffMigration, documentMigration, whatsappMigration, catalogMigration, deleteMigration, trashMigration, catalogFieldsMigration, partyContactsMigration,
-        partyPhotosMigration, '0027_invoice_intake',
+        partyPhotosMigration, '0027_invoice_intake', '0028_expense_category_trash',
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);
@@ -1118,7 +1120,7 @@ async function main() {
       pauseNextDeliveryEnqueue: () => { pauseDeliveryEnqueue = true; },
       setDeliveryExtractionFailure: value => { failDeliveryExtraction = value; },
     };
-    if (reviewsBrowser || deliveryBrowser) {
+    if (reviewsBrowser || deliveryBrowser || settingsBrowser) {
       const { checkReviewQueueBrowser } = require('./review-queue-browser.cjs');
       const origin = await api.getUrl();
       const request = makeApi(origin);
@@ -1126,9 +1128,12 @@ async function main() {
         require('./receipt-documents-browser.cjs').checkReceiptDocumentsBrowser(
           request, fixture, accounts, browser, Workbook, hooks.whatsapp,
         ) : undefined;
-      await checkReviewQueueBrowser(request, origin, fixture, pool, testDelivery);
+      const checkSettings = settingsBrowser ? (accounts, browser) =>
+        require('./expense-category-checks.cjs').checkSettingsBrowser(request, fixture, accounts, browser) : undefined;
+      await checkReviewQueueBrowser(request, origin, fixture, pool, testDelivery ?? checkSettings);
       return;
     }
+    await require('./expense-category-checks.cjs').checkCategoryTrash(makeApi(await api.getUrl()), fixture, pool);
     await runWorkflows(await api.getUrl(), fixture, clients, hooks);
     console.log(`PASS ${profile} (${upgrade ? 'upgrade' : 'fresh'}): simulated WhatsApp, customer vouchers and receipt workbooks, staff inbox and simulated push, approval snapshots and accountability, receipt discrepancies, supplier evidence, held receiving and release, receipt reviews, private files, role and warehouse boundaries, purchase and expense imports, delivery-note extraction/retry/review/receiving, XLSX export, receipt live event, and REST catch-up`);
   } finally {

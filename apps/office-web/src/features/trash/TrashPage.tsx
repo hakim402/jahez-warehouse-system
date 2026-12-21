@@ -11,12 +11,12 @@ import { RecordState } from '../../shared/ui/RecordState';
 type TrashItem = {
   id: string;
   name: string;
-  kind: 'product' | 'supplier' | 'customer' | 'product_photo' | 'party_photo' | 'invoice_import';
+  kind: 'product' | 'supplier' | 'customer' | 'product_photo' | 'party_photo' | 'invoice_import' | 'expense_category';
   deletedAt: string;
   expiresAt: string;
 };
 type TrashPageResult = { items: TrashItem[]; hasMore: boolean };
-const labels = { invoice_import: 'invoiceImports', product: 'product', supplier: 'supplier', customer: 'customer', product_photo: 'productPhoto', party_photo: 'contactPhoto' } as const;
+const labels = { expense_category: 'expenseCategory', invoice_import: 'invoiceImports', product: 'product', supplier: 'supplier', customer: 'customer', product_photo: 'productPhoto', party_photo: 'contactPhoto' } as const;
 
 export default function TrashPage() {
   const { t } = useTranslation();
@@ -32,6 +32,7 @@ export default function TrashPage() {
   const restore = useMutation({
     mutationFn: (item: TrashItem) => authenticatedJson('/trash/' + encodeURIComponent(item.id) + '/restore', { method: 'POST' }),
     onSuccess: async (_result, item) => {
+      if (item.kind === 'expense_category') await cache.invalidateQueries({ queryKey: ['expense-categories'] });
       if (item.kind === 'invoice_import') await Promise.all(['imports', 'import-counts', 'delivery-notes', 'staff-inbox'].map(key => cache.invalidateQueries({ queryKey: [key] })));
       await Promise.all([cache.invalidateQueries({ queryKey }), cache.invalidateQueries({ queryKey: ['catalog'] })]);
       if (page > 1 && !cache.getQueryData<TrashPageResult>([...queryKey, page])?.items.length) setPage(page - 1);
