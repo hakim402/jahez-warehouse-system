@@ -1,23 +1,8 @@
-.chips, .callout {
+.callout {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-}
-.chips button {
-  min-block-size: 36px;
-  border: 1px solid var(--jahez-border);
-  border-radius: var(--radius-pill);
-  padding-inline: 12px;
-  background: var(--glass-input);
-  color: var(--jahez-muted);
-  box-shadow: none;
-}
-.chips button[aria-pressed='true'] {
-  background: var(--jahez-lavender);
-  border-color: var(--jahez-control-border);
-  color: var(--jahez-brand-deep);
-  font-weight: 700;
 }
 .status, .quantity {
   display: inline-block;
@@ -105,7 +90,7 @@
 }
 
 .queuePanel { min-inline-size: 0; }
-.queuePanel .chips { flex: 1 0 100%; }
+.queueFilter { max-inline-size: 240px; }
 .table[data-mode='owner'] :global(.records-table),
 .table[data-mode='queue'] :global(.records-table) { min-inline-size: 940px; }
 .table .alert { color: var(--jahez-danger); }
@@ -117,6 +102,4 @@
     box-shadow: none;
     backdrop-filter: none;
   }
-
-  .queuePanel .chips { grid-column: 1 / -1; }
 }

@@ -12,16 +12,18 @@ import { useDashboardReviews, useOwnerReviewWarehouses, useWarehouseReviews, typ
 import styles from './Reviews.module.css';
 
 const queueFilters = ['all', 'new', 'unread', 'returned', 'approved'] as const;
-const ownerFilters = ['open', 'new', 'unread', 'returned', 'overdue', 'unassigned'] as const;
-const moreStatuses = ['all', 'under_review', 'resolved', 'approved'] as const;
+const ownerFilters = ['open', 'new', 'unread', 'returned', 'overdue', 'unassigned', 'all', 'under_review', 'resolved', 'approved'] as const;
 
-function Filters({ value, values, onChange }: { value: ReviewFilter; values: readonly ReviewFilter[];
-  onChange: (value: ReviewFilter) => void }) {
+function ReviewStatusFilter({ value, options, onChange }: {
+  value: ReviewFilter; options: readonly ReviewFilter[]; onChange: (value: ReviewFilter) => void;
+}) {
   const { t } = useTranslation();
-  return <div className={styles.chips} role="group" aria-label={t('reviewFilter')}>
-    {values.map(item => <button type="button" className="button" aria-pressed={item === value} key={item}
-      onClick={() => onChange(item)}>{t('reviewFilter_' + item)}</button>)}
-  </div>;
+  return <ListFilter className={styles.queueFilter} icon={FilterIcon} label={t('status')} value={value}
+    options={options.map(option => ({ value: option, label: t('reviewFilter_' + option) }))}
+    onChange={next => {
+      const filter = options.find(option => option === next);
+      if (filter) onChange(filter);
+    }} />;
 }
 
 export default function ReviewQueuePage() {
@@ -44,7 +46,8 @@ function TraderQueue({ warehouseId }: { warehouseId: string }) {
   const includes = (row: WarehouseReview) => filter === 'all' || filter === row.status ||
     filter === 'unread' && !row.viewedAt && row.status !== 'approved';
   return <>
-    <ListFilterBar><Filters value={filter} values={queueFilters} onChange={setFilter} />
+    <ListFilterBar>
+      <ReviewStatusFilter value={filter} options={queueFilters} onChange={setFilter} />
       {filter !== 'all' && <ClearFilters onClear={() => setFilter('all')} />}
     </ListFilterBar>
     <ReviewTable key={filter} list={list} mode="queue" include={includes}
@@ -64,13 +67,10 @@ function OwnerQueue() {
   return <>
     <ListFilterBar>
       <QueryState query={assigned}><QueryState query={warehouses}>
-        <ListFilter icon={Warehouse} label={t('reviewWarehouse')} value={effectiveWarehouse} onChange={setWarehouse}
+        <ListFilter className={styles.queueFilter} icon={Warehouse} label={t('reviewWarehouse')} value={effectiveWarehouse} onChange={setWarehouse}
           options={[{ value: '', label: t('reviewAllWarehouses') }, ...options.map(item => ({ value: item.id, label: item.name }))]} />
       </QueryState></QueryState>
-      <ListFilter icon={FilterIcon} label={t('reviewMoreStatuses')} value={moreStatuses.find(item => item === filter) ?? ''}
-        onChange={value => setFilter(moreStatuses.find(item => item === value) ?? 'open')}
-        options={[{ value: '', label: t('reviewMoreStatuses') }, ...moreStatuses.map(item => ({ value: item, label: t('reviewFilter_' + item) }))]} />
-      <Filters value={filter} values={ownerFilters} onChange={setFilter} />
+      <ReviewStatusFilter value={filter} options={ownerFilters} onChange={setFilter} />
       {clear && <ClearFilters onClear={clear} />}
     </ListFilterBar>
     <ReviewTable key={effectiveWarehouse + filter} list={list} mode="owner"

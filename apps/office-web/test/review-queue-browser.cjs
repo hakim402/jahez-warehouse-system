@@ -155,6 +155,14 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
     [['false', true]]);
   };
   const reviewRoute = '/review-queue';
+  const reviewStatus = 'main [role="combobox"][aria-label="Status"]';
+  const chooseReviewStatus = async (page, value) => {
+    await page.waitForSelector(reviewStatus, { visible: true });
+    await page.focus(reviewStatus);
+    await page.keyboard.press('Enter');
+    await click(page, value, '[role=option]');
+    await present(page, value, reviewStatus);
+  };
   const reviewLink = 'nav a[href="/review-queue"]';
   const receivingLink = 'nav a[href="/receiving"]';
   const assertActiveReviewLink = async page => {
@@ -208,17 +216,17 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
 
     stage = 'owner unread filter';
     await api(held.path + '/view', { token: owner.accessToken, json: { expectedRevision: 1, clientOperationId: randomUUID() } });
-    await click(page, 'Unread', 'main button');
+    await chooseReviewStatus(page, 'Unread');
     await page.waitForFunction((included, excluded) => {
       const content = document.querySelector('tbody')?.textContent;
       return content?.includes(included) && !content.includes(excluded);
     }, { timeout: 12_000 }, returned.receipt.receiptNo, held.receipt.receiptNo);
 
     stage = 'owner warehouse, overdue and unassigned filters';
-    await click(page, 'Overdue');
+    await chooseReviewStatus(page, 'Overdue');
     await present(page, 'Assignee unavailable');
     assert.equal(await page.$$eval('tbody tr', rows => rows.length), 1);
-    await click(page, 'Unassigned');
+    await chooseReviewStatus(page, 'Unassigned');
     await present(page, 'Assignee unavailable');
     await page.waitForSelector('[aria-label="Warehouse"]');
 
@@ -252,7 +260,7 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
     assert.equal(current.revision, 4);
 
     stage = 'dashboard pagination';
-    await click(page, 'Open');
+    await chooseReviewStatus(page, 'Open');
     await present(page, 'RCPT-BROWSER-', 'tbody');
     for (let index = 1; index <= 6; index++) {
       await click(page, 'Next page');
@@ -359,7 +367,7 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
     await capture(traderPage, 'review-queue');
     assert.deepEqual(await quantities(traderPage, held.receipt.receiptNo), ['16', '0']);
     assert.deepEqual(await quantities(traderPage, released.receipt.receiptNo), ['0', '24']);
-    await click(traderPage, 'Returned');
+    await chooseReviewStatus(traderPage, 'Returned');
     await present(traderPage, returned.receipt.receiptNo, 'tbody');
     assert.equal((await traderPage.$$('tbody tr')).length, 1);
     await path(traderPage, '/inventory?tab=held');
@@ -467,8 +475,7 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
     await path(page, reviewRoute);
     await present(page, 'Review queue', 'h1');
     stage = 'owner released quantity and empty filter';
-    await page.click('[aria-label="More statuses"]');
-    await click(page, 'Approved', '[role=option]');
+    await chooseReviewStatus(page, 'Approved');
     await present(page, released.receipt.receiptNo, 'tbody');
     assert.equal((await page.$$('tbody tr')).length, 1);
     assert.deepEqual(await quantities(page, released.receipt.receiptNo), ['0', '24']);
