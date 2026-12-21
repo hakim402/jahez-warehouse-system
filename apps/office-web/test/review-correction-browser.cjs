@@ -181,6 +181,61 @@ async function checkReviewCorrectionBrowser(api, fixture, accounts, browser) {
     await verifyPaperwork();
     await capture(page, 'dispatch-paperwork');
 
+    stage = 'dispatch history filters, export and mobile cards';
+    await path(page, '/dispatch');
+    const action = '#dispatch-actions-' + dispatch.id;
+    const detailPath = '/dispatch/' + dispatch.id;
+    await page.waitForSelector('tbody ' + action);
+    assert.equal(await page.$eval('tbody ' + action, el => el.closest('tr').querySelector('a').getAttribute('href')), detailPath);
+    await page.focus(action);
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('[role="menuitem"][href="' + detailPath + '"]');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(selector => document.activeElement === document.querySelector(selector), {}, action);
+    await page.type('input[type=search]', 'no-such-dispatch');
+    await present(page, 'No matching records.', '.record-state');
+    await click(page, 'Clear filters', 'button.clear-filters');
+    await page.waitForSelector(action);
+    await page.click('[aria-label="Customer"]');
+    await click(page, 'Sample customer', '[role=option]');
+    assert.equal(await page.$eval('main a[href^="/reports"]', link => new URL(link.href).searchParams.get('customerId')), customerId);
+    await page.click('[aria-label="Dispatch date"]');
+    await page.waitForSelector('[role="dialog"] input[type="date"]');
+    const date = await page.$eval('time[datetime]', time => {
+      const local = new Date(time.dateTime);
+      return [local.getFullYear(), String(local.getMonth() + 1).padStart(2, '0'), String(local.getDate()).padStart(2, '0')].join('-');
+    });
+    await page.$$eval('[role="dialog"] input[type="date"]', (inputs, value) => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      for (const input of inputs) {
+        set.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    }, date);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(date => {
+      const params = new URL(document.querySelector('main a[href^="/reports"]').href).searchParams;
+      return params.get('from') === date && params.get('to') === date;
+    }, {}, date);
+    await page.waitForSelector('tbody ' + action);
+    await capture(page, 'dispatch-history');
+    for (const locale of ['en', 'ar', 'zh-Hans']) {
+      const narrow = await pageFor(trader, locale, true);
+      try {
+        await narrow.setViewport({ width: 320, height: 800 });
+        await path(narrow, '/dispatch');
+        await narrow.waitForSelector('li ' + action);
+        assert.equal(await narrow.$('main table'), null);
+        assert.ok(await narrow.evaluate(() => document.documentElement.scrollWidth <= innerWidth), locale);
+        assert.equal(await narrow.$$eval('li:has(' + action + ') dl dd', cells => cells.length), 3);
+        if (locale === 'en') await capture(narrow, 'dispatch-history-mobile');
+        await narrow.click(action);
+        await narrow.click('[role="menuitem"][href="' + detailPath + '"]');
+        await narrow.waitForFunction(pathname => location.pathname === pathname, {}, detailPath);
+      } finally { await narrow.close(); }
+    }
+    console.log('PASS Dispatch history: customer and date filters, export parameters, keyboard row menu, and mobile cards in EN/AR/ZH.');
+
     stage = 'split pack fallback, cross-warehouse denial and localized narrow layouts';
     const split = await receive(second, 'OFFICE-CORRECTION-SPLIT', [{ cartons: 5, unitsPerCarton: 30 }, { cartons: 5 }]);
     await api(split.apiPath, { token: trader.accessToken, status: 403 });

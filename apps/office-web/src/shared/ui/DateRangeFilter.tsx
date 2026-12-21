@@ -6,7 +6,8 @@ import { useRecordFormat } from '../format-record';
 import { LabeledField } from './LabeledField';
 import styles from './DateRangeFilter.module.css';
 
-export function DateRangeFilter({ label, from, to, onFromChange, onToChange }: {
+export function DateRangeFilter({ id, label, from, to, onFromChange, onToChange }: {
+  id?: string;
   label: string;
   from: string;
   to: string;
@@ -32,7 +33,7 @@ export function DateRangeFilter({ label, from, to, onFromChange, onToChange }: {
     from ? `${t('fromDate')} ${format.date(from)}` : to ? `${t('toDate')} ${format.date(to)}` : label;
 
   return <Popover.Root onOpenChange={(open) => { if (open) { setDraftFrom(from); setDraftTo(to); } }}>
-    <Popover.Trigger className={'text-input filter-select ' + styles.trigger} aria-label={label} data-active={active}>
+    <Popover.Trigger id={id} className={'text-input filter-select ' + styles.trigger} aria-label={label} data-active={active}>
       <CalendarDays size={16} aria-hidden="true" />
       <span className={styles.triggerLabel}>{range}</span>
       <ChevronDown size={14} aria-hidden="true" />
