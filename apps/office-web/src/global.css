@@ -227,6 +227,9 @@ html[dir="rtl"] select.text-input {
   color: var(--jahez-muted);
   opacity: 1;
 }
+.field .text-input::placeholder {
+  font-size: 0.8125rem;
+}
 .text-input[aria-invalid="true"] {
   border-color: var(--jahez-danger);
 }
