@@ -1,5 +1,10 @@
 const copy = {
   exportExcel: ['Export Excel', 'تصدير Excel', '导出 Excel'],
+  reportNew: ['New export', 'تصدير جديد', '新建导出'],
+  reportName: ['Report name', 'اسم التقرير', '报表名称'],
+  reportActions: ['Actions for {{name}}', 'إجراءات {{name}}', '{{name}} 的操作'],
+  reportDetails: ['View details', 'عرض التفاصيل', '查看详情'],
+  reportRefreshed: ['Export history refreshed.', 'تم تحديث سجل التصدير.', '导出历史已刷新。'],
   reportBuilder: ['Report builder', 'إعداد التقرير', '创建报表'],
   reportType: ['Report type', 'نوع التقرير', '报表类型'],
   reportReceived: ['Goods received', 'البضائع المستلمة', '收货明细'],

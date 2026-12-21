@@ -130,7 +130,24 @@ async function checkReceiptDocumentsBrowser(api, fixture, accounts, browser, Wor
     assert.deepEqual([sheet.getCell('J10').value, sheet.getCell('K10').value, sheet.getCell('L10').value.result],
       [cartons, perCarton, 400]);
   }
+  const action = '#report-actions-' + receiptJob.id;
+  await traderPage.waitForSelector(action);
+  assert.equal(await traderPage.$eval(action, button => button.closest('tr').cells[0].textContent), 'Approved Receipt Excel');
+  await traderPage.focus(action);
+  await traderPage.keyboard.press('Enter');
+  await click(traderPage, 'View details', '[role="menuitem"]');
+  await traderPage.waitForFunction(() => document.querySelector('[role="dialog"] h2')?.textContent === 'Approved Receipt Excel');
+  await traderPage.keyboard.press('Escape');
+  await traderPage.waitForFunction(selector => document.activeElement === document.querySelector(selector), {}, action);
   await capture(traderPage, 'documents-report-receipt');
+  const desktopViewport = traderPage.viewport();
+  await traderPage.setViewport({ width: 390, height: 844 });
+  await path(traderPage, '/reports' + scope);
+  await traderPage.waitForFunction(() => [...document.querySelectorAll('main li strong')].some(node =>
+    node.textContent === 'Approved Receipt Excel' && node.getClientRects().length));
+  await click(traderPage, 'New export');
+  await traderPage.waitForSelector('fieldset', { visible: true });
+  await traderPage.setViewport(desktopViewport);
   await path(traderPage, location(receipt));
   await present(traderPage, 'Approved Receipt Excel');
   await present(traderPage, 'Download Excel');

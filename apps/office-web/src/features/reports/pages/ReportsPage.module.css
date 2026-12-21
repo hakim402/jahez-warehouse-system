@@ -5,7 +5,7 @@
 .fields {
   display: flex;
   flex-wrap: wrap;
-  align-items: start;
+  align-items: end;
   gap: var(--space-3);
   min-inline-size: 0;
   padding: 0;
@@ -14,7 +14,8 @@
 }
 .fields > :global(.field) { flex: 1 1 150px; min-inline-size: 0; }
 .fields > :first-child { flex-basis: 195px; }
-.fields > button { align-self: start; min-block-size: 52px; }
+.fields > button { min-block-size: 42px; }
+.fields :global(.text-input) { inline-size: 100%; min-inline-size: 0; min-block-size: 42px; }
 .history { min-inline-size: 0; display: flex; flex-direction: column; block-size: 560px; }
 .historyHeading {
   display: flex;
@@ -25,10 +26,10 @@
   padding: var(--space-4) var(--space-5);
   border-block-end: 1px solid var(--jahez-border);
 }
-.historyHeading :global(.filter-select) { inline-size: auto; min-inline-size: 145px; }
+
 .historyBody { flex: 1; min-block-size: 0; overflow: auto; display: flex; flex-direction: column; }
 .historyBody :global(.table-scroll) { flex: 1; }
-.summary { display: grid; gap: 4px; min-inline-size: 175px; overflow-wrap: anywhere; }
+.summary { display: grid; gap: 4px; min-inline-size: 0; overflow-wrap: anywhere; }
 .notice { padding: var(--space-2) var(--space-5); }
 .badge {
   display: inline-flex;
@@ -46,7 +47,47 @@
 .badge[data-status='processing'] { color: var(--jahez-brand-deep); background: rgb(123 87 252 / 9%); }
 .badge[data-status='completed'] { color: var(--jahez-success); background: rgb(23 136 88 / 9%); }
 .badge[data-status='failed'] { color: var(--jahez-danger); background: rgb(158 35 56 / 8%); }
+.workspace, .editor, .historyArea { min-inline-size: 0; }
+.workspace .mobileOnly { display: none; }
+.controls { display: flex; align-items: center; gap: 3px; color: var(--jahez-muted); }
+.controls :global(.filter-select) { border: 0; background: transparent; box-shadow: none; backdrop-filter: none; min-inline-size: 0; inline-size: auto; min-block-size: 36px; padding: 3px; gap: 6px; color: inherit; }
+.refresh, .back, .cardAction { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: transparent; color: var(--jahez-brand-deep); font: inherit; font-weight: 600; cursor: pointer; }
+.refresh { position: relative; inline-size: 40px; min-block-size: 36px; margin-inline-start: 4px; color: var(--jahez-muted); }
+.refresh::before { content: ''; position: absolute; inset-inline-start: 0; block-size: 15px; border-inline-start: 1px solid var(--jahez-border); }
+.reportName { display: flex; gap: 8px; align-items: start; overflow-wrap: anywhere; line-height: 1.4; }
+.reportName svg { flex: none; margin-block-start: 1px; color: var(--jahez-brand-deep); }
+.historyBody :global(.records-table) :is(th, td):last-child { text-align: end; }
+.historyBody .more { border: 1px solid var(--jahez-border); border-radius: 8px; background: var(--jahez-white); }
+.historyBody .more:is(:hover, [data-state=open]) { color: var(--jahez-brand-deep); background: var(--jahez-lavender); }
+.menu { background: var(--jahez-white); }
+.details { display: grid; gap: var(--space-3); justify-items: start; overflow-wrap: anywhere; }
+.cards { list-style: none; padding: 0; margin: 0; display: grid; gap: 9px; }
+.cards li { padding: 12px 12px 3px; background: var(--jahez-white); border: 1px solid var(--jahez-border); border-radius: 12px; }
+.cardTop, .cardFooter { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.cardTop { align-items: start; }
+.cardFilters, .cardFooter { color: var(--jahez-muted); font-size: 12px; }
+.cardFilters { margin: 4px 0 9px; margin-inline-start: 25px; }
+.cardFooter { align-items: center; flex-wrap: wrap; min-block-size: 44px; border-block-start: 1px solid var(--jahez-border); }
+.cardAction { padding: 0; min-block-size: 44px; margin-inline-start: auto; }
 @media (max-width: 700px) {
-  .history { block-size: auto; }
-  .fields > :global(.field), .fields > button { flex: 1 1 100%; }
+  .workspace .mobileOnly { display: block; }
+  .workspace button.mobileOnly { display: inline-flex; }
+  .workspace[data-editing=false] .editor, .workspace[data-editing=true] :is(.heading, .historyArea), .editor .builder h2 { display: none; }
+  .heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+  .back { padding: 0; min-block-size: 44px; }
+  :global(html[dir=rtl]) .back svg { transform: scaleX(-1); }
+  .editor h1 { margin-block: 2px 12px; }
+  .builder { padding: var(--space-4); }
+  .builder form { margin: 0; }
+  .fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-3); }
+  .fields > * { grid-column: 1 / -1; }
+  .fields > :has(input[type=date]) { grid-column: auto; }
+  .fields :global(.text-input), .fields > button { min-block-size: 44px; }
+  .fields :is(input, select) { font-size: 16px; }
+  .history { block-size: auto; background: transparent; backdrop-filter: none; border: 0; box-shadow: none; }
+  .historyHeading { padding: 0 0 7px; border: 0; gap: 3px; }
+  .historyHeading h2 { font-size: 16px; }
+  .historyBody { overflow: visible; }
+  .controls :global(.filter-select), .refresh { min-block-size: 44px; }
+  .refresh { inline-size: 44px; }
 }

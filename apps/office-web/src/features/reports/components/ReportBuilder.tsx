@@ -14,8 +14,9 @@ import { useEnqueueExport } from '../exports-api';
 import { reportDefinitions, reportFilters, builderReportKinds, type ReportFilters, type ReportKind } from '../report-types';
 import styles from '../pages/ReportsPage.module.css';
 
-export function ReportBuilder({ scope, initialKind, initialFilters }: {
+export function ReportBuilder({ scope, initialKind, initialFilters, onGenerated }: {
   scope: WarehouseScope;
+  onGenerated: () => void;
   initialKind: ReportKind;
   initialFilters: ReportFilters;
 }) {
@@ -61,6 +62,7 @@ export function ReportBuilder({ scope, initialKind, initialFilters }: {
     try {
       await writer.mutateAsync({ kind, filters });
       setSubmitted(true);
+      onGenerated();
     } catch (failure) {
       setError(failure instanceof ApiError && failure.status === 403 ? 'restricted' : 'reportSubmitError');
     } finally {
@@ -73,7 +75,7 @@ export function ReportBuilder({ scope, initialKind, initialFilters }: {
     <h2>{t('reportBuilder')}</h2>
     <form onSubmit={submit} noValidate>
       <fieldset className={styles.fields} disabled={busy}>
-        <LabeledField control="native" label={t('reportType')}>
+        <LabeledField control="custom" label={t('reportType')}>
           {({ id }) => <FilterSelect id={id} label={t('reportType')} value={kind} onChange={value => {
             if (!builderReportKinds.some(kind => kind === value)) return;
             const next = value as ReportKind;
@@ -84,7 +86,7 @@ export function ReportBuilder({ scope, initialKind, initialFilters }: {
           }} options={builderReportKinds.map(value => ({ value, label: t(reportDefinitions[value].label) }))} />}
         </LabeledField>
         {(['from', 'to'] as const).filter(field => fields.includes(field)).map(field =>
-          <LabeledField control="native" key={field} label={t(field === 'from' ? 'fromDate' : 'toDate')}
+          <LabeledField control="custom" key={field} label={t(field === 'from' ? 'fromDate' : 'toDate')}
             error={invalidDate && field === 'to' ? t('dateRangeInvalid') : undefined}>
             {props => <input {...props} type="date" value={draft[field] ?? ''} onChange={event => change(field, event.target.value)} />}
           </LabeledField>)}
@@ -95,7 +97,7 @@ export function ReportBuilder({ scope, initialKind, initialFilters }: {
             value: party.id,
             label: [partyName(party, language), party.shippingMark].filter(Boolean).join(' · '),
           })) ?? [];
-          return <LabeledField control="native" key={field} label={t(role)}>
+          return <LabeledField control="custom" key={field} label={t(role)}>
             {props => <select {...props} value={draft[field] ?? ''} onChange={event => change(field, event.target.value)}>
               <option value="">{t(role === 'customer' ? 'allCustomers' : 'allSuppliers')}</option>
               {draft[field] && !options.some(option => option.value === draft[field]) &&
@@ -104,7 +106,7 @@ export function ReportBuilder({ scope, initialKind, initialFilters }: {
             </select>}
           </LabeledField>;
         })}
-        {fields.includes('orderId') && <LabeledField control="native" label={t('reportOrder')}>
+        {fields.includes('orderId') && <LabeledField control="custom" label={t('reportOrder')}>
           {props => <select {...props} required={kind === 'purchase_order'} value={draft.orderId ?? ''}
             onChange={event => change('orderId', event.target.value)}>
             <option value="">{t(kind === 'purchase_order' ? 'reportChooseOrder' : 'reportAllOrders')}</option>
@@ -112,7 +114,7 @@ export function ReportBuilder({ scope, initialKind, initialFilters }: {
             {orders.data?.map(order => <option key={order.id} value={order.id}>{order.orderNo}</option>)}
           </select>}
         </LabeledField>}
-        {fields.includes('receiptId') && <LabeledField control="native" label={t('reportReceipt')}>
+        {fields.includes('receiptId') && <LabeledField control="custom" label={t('reportReceipt')}>
           {props => <select {...props} required value={validReceipt ? draft.receiptId : ''}
             onChange={event => change('receiptId', event.target.value)}>
             <option value="">{t('reportChooseReceipt')}</option>
