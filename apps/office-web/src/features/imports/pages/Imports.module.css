@@ -52,32 +52,6 @@ fieldset.review { padding: 0; }
 .counts span { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 13px; }
 .counts b { border-radius: var(--radius-pill); background: var(--jahez-lavender); color: var(--jahez-brand-deep); padding: 1px 8px; }
 
-.fileSlot {
-  display: grid;
-  place-items: center;
-  flex: none;
-  inline-size: 32px;
-  block-size: 34px;
-  border-radius: 7px;
-  background: var(--jahez-lavender);
-}
-.thumbnail {
-  display: block;
-  inline-size: 100%;
-  block-size: 100%;
-  padding: 0;
-  border: 0;
-  border-radius: inherit;
-  background: transparent;
-  cursor: zoom-in;
-}
-.thumbnail img {
-  display: block;
-  inline-size: 100%;
-  block-size: 100%;
-  object-fit: cover;
-  border-radius: inherit;
-}
 .rowMenu { text-align: center; }
 .rowMenu .menuTrigger { inline-size: 36px; min-block-size: 36px; padding: 0; }
 .menuTrigger[data-state='open'] { background: var(--jahez-lavender); color: var(--jahez-brand-deep); }
@@ -119,7 +93,7 @@ a.recordAction:hover { text-decoration: none; }
 .cardMeta time { color: var(--jahez-muted); font-size: 12px; }
 .invoiceCard .file { gap: var(--space-2); min-inline-size: 0; font-size: 14px; }
 .invoiceCard .file > span { min-inline-size: 0; }
-.invoiceCard .fileSlot,
+.invoiceCard { --file-thumbnail-width: 44px; --file-thumbnail-height: 44px; }
 .invoiceCard .menuTrigger { inline-size: 44px; block-size: 44px; }
 .invoiceCard .rowMenu:has([role='alert']) { max-inline-size: 120px; }
 .invoiceCard .badge { white-space: normal; overflow-wrap: anywhere; }

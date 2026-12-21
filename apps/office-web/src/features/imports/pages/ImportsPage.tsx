@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react';
-import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -16,7 +16,7 @@ import { OfficeDialog } from '../../../shared/ui/OfficeDialog';
 import { PrivateFileDialog } from '../../files/components/PrivateFileDialog';
 import { listOfficeFiles, useOfficeFile } from '../../files/files-api';
 import { ImportActions } from '../components/ImportActions';
-import { InvoiceThumbnail } from '../components/InvoiceThumbnail';
+import { FileThumbnail } from '../../files/components/FileThumbnail';
 import { ImportDialog } from '../components/ImportDialog';
 import { importDetailPath, useImportCounts, importKinds, importStatuses, uploadPurpose, useDeliveryNotes, useImports, type InvoiceImport } from '../imports-api';
 import styles from './Imports.module.css';
@@ -29,13 +29,6 @@ type ImportRow = Pick<InvoiceImport, 'id' | 'sourceFileId' | 'kind' | 'createdAt
 const sourcePurposes = [...Object.values(uploadPurpose), 'delivery_note', 'supplier_invoice'];
 const filterKinds = [...importKinds, 'delivery_note', 'supplier_invoice'] as const;
 const filterStatuses = ['uploaded', 'attached', ...importStatuses] as const;
-const cardLayout = window.matchMedia('(max-width: 700px)');
-function subscribeToCardLayout(onChange: () => void) {
-  cardLayout.addEventListener('change', onChange);
-  return () => cardLayout.removeEventListener('change', onChange);
-}
-const isCardLayout = () => cardLayout.matches;
-
 const rowKind = (row: ImportRow) => row.sourceType && row.sourceType !== 'invoice' ? row.sourceType : row.kind;
 
 export default function ImportsPage() {
@@ -50,7 +43,6 @@ export default function ImportsPage() {
 function ImportHistory({ scope }: { scope: WarehouseScope }) {
   const { t } = useTranslation();
   const format = useRecordFormat();
-  const mobile = useSyncExternalStore(subscribeToCardLayout, isCardLayout);
   const [upload, setUpload] = useState(false);
   const [search, setSearch] = useState('');
   const [kind, setKind] = useState('');
@@ -127,7 +119,7 @@ function ImportHistory({ scope }: { scope: WarehouseScope }) {
     const size = file ? t('importFileSize', { value: format.quantity(Math.ceil(file.sizeBytes / 1024)) }) : '';
     const metadata = includeType ? [typeLabel(item), size].filter(Boolean).join(' · ') : size;
     return <div className={styles.file}>
-      <InvoiceThumbnail scope={scope} fileId={item.sourceFileId} rowId={item.id} name={name}
+      <FileThumbnail scope={scope} fileId={item.sourceFileId} id={'import-thumbnail-' + item.id} name={name}
         isImage={Boolean(file?.contentType.startsWith('image/'))}
         onPreview={trigger => showFile(item.sourceFileId, trigger)} />
       <span><strong><bdi>{name}</bdi></strong>{metadata && <small>{metadata}</small>}</span>
@@ -179,7 +171,7 @@ function ImportHistory({ scope }: { scope: WarehouseScope }) {
       {notes.isError && <p className="query-warning">{t('deliveryNoteLoadError')} <button className="button" onClick={() => void notes.refetch()}>{t('retry')}</button></p>}
       <div className={styles.historyBody}><QueryState query={history}>
         {records.length ? <DataTable key={[kind, status, search].join('|')} records={records} columns={columns}
-          label={t('invoiceImports')} renderPage={mobile ? renderCards : undefined} /> :
+          label={t('invoiceImports')} renderCards={renderCards} /> :
           <RecordState state={filtered ? 'noResults' : 'empty'} action={filtered ? clear : undefined} />}
       </QueryState></div>
       {history.data?.length === 100 && <p className={'muted-text ' + styles.notice}>{t('importHistoryLimit')}</p>}

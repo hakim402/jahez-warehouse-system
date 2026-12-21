@@ -1,4 +1,5 @@
 const copy = {
+  filePreviewLabel: ['Preview {{name}}', 'معاينة {{name}}', '预览 {{name}}'],
   officeSection: ['Office', 'المكتب', '办公'],
   reviewActionCount: ['{{value}} awaiting your action', 'بانتظار إجرائك: {{value}}', '{{value}} 项待你处理'],
   receiptDetails: ['Receipt details', 'تفاصيل الاستلام', '收货详情'],

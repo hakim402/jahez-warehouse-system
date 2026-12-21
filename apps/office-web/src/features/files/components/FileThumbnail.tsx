@@ -2,14 +2,14 @@ import { FileText } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { WarehouseScope } from '../../../app/use-warehouse-scope';
-import { usePrivateFile } from '../../files/files-api';
-import { useBlobUrl } from '../../files/use-blob-url';
-import styles from '../pages/Imports.module.css';
+import { usePrivateFile } from '../files-api';
+import { useBlobUrl } from '../use-blob-url';
+import styles from './FileThumbnail.module.css';
 
-export function InvoiceThumbnail({ scope, fileId, rowId, name, isImage, onPreview }: {
+export function FileThumbnail({ scope, fileId, id, name, isImage, onPreview }: {
   scope: WarehouseScope;
   fileId: string;
-  rowId: string;
+  id: string;
   name: string;
   isImage: boolean;
   onPreview: (trigger: HTMLElement) => void;
@@ -36,7 +36,7 @@ export function InvoiceThumbnail({ scope, fileId, rowId, name, isImage, onPrevie
 
   return <span ref={slot} className={styles.fileSlot}>
     {url && url !== failedImage
-      ? <button type="button" id={'import-thumbnail-' + rowId} className={styles.thumbnail} aria-label={t('importPreviewSource', { name })}
+      ? <button type="button" id={id} className={styles.thumbnail} aria-label={t('filePreviewLabel', { name })}
           onClick={event => onPreview(event.currentTarget)}>
           <img src={url} alt="" width={32} height={34} onError={() => setFailedImage(url)} />
         </button>

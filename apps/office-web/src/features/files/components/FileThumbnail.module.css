@@ -1,0 +1,27 @@
+.fileSlot {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: var(--file-thumbnail-width, 32px);
+  block-size: var(--file-thumbnail-height, 34px);
+  border-radius: 7px;
+  background: var(--jahez-lavender);
+  color: var(--jahez-brand-deep);
+}
+.thumbnail {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: zoom-in;
+}
+.thumbnail img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}

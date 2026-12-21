@@ -2,20 +2,26 @@ import {
   createPaginatedRowModel, rowPaginationFeature, tableFeatures, useTable, type ColumnDef,
 } from '@tanstack/react-table';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useSyncExternalStore, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 const features = tableFeatures({ rowPaginationFeature, paginatedRowModel: createPaginatedRowModel() });
 const pageSize = 8;
+const cardLayout = window.matchMedia('(max-width: 700px)');
+function subscribeToCardLayout(onChange: () => void) {
+  cardLayout.addEventListener('change', onChange);
+  return () => cardLayout.removeEventListener('change', onChange);
+}
+const isCardLayout = () => cardLayout.matches;
 
 export type RecordColumn<T extends { id: string }> = ColumnDef<typeof features, T>;
 
-export function DataTable<T extends { id: string }>({ records, columns, label, footer, renderPage }: {
+export function DataTable<T extends { id: string }>({ records, columns, label, footer, renderCards }: {
   records: T[];
   columns: RecordColumn<T>[];
   label: string;
   footer?: ReactNode;
-  renderPage?: (records: readonly T[]) => ReactNode;
+  renderCards?: (records: readonly T[]) => ReactNode;
 }) {
   const { t, i18n } = useTranslation();
   const table = useTable({
@@ -31,11 +37,12 @@ export function DataTable<T extends { id: string }>({ records, columns, label, f
   const Previous = rtl ? ArrowRight : ArrowLeft;
   const Next = rtl ? ArrowLeft : ArrowRight;
 
+  const mobile = useSyncExternalStore(subscribeToCardLayout, isCardLayout);
   const rows = table.getRowModel().rows;
 
   return (
     <>
-      {renderPage ? renderPage(rows.map(row => row.original)) : <div className="table-scroll" role="region" aria-label={label} tabIndex={0}>
+      {mobile && renderCards ? renderCards(rows.map(row => row.original)) : <div className="table-scroll" role="region" aria-label={label} tabIndex={0}>
         <table className="records-table">
           <caption className="sr-only">{label}</caption>
           <thead>

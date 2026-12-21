@@ -2,7 +2,6 @@ const labels = {
   importRowActions: ['Actions for {{name}}', 'إجراءات {{name}}', '{{name}} 的操作'],
   importEdit: ['Edit import', 'تعديل الاستيراد', '编辑导入'],
   importPreviewInvoice: ['Preview invoice', 'معاينة الفاتورة', '预览发票'],
-  importPreviewSource: ['Preview {{name}}', 'معاينة {{name}}', '预览 {{name}}'],
   createImport: ['Create import', 'إنشاء استيراد', '新建导入'],
   importTotals: ['Imports', 'عمليات الاستيراد', '导入总数'],
   importUnopenedCount: ['{{count}} new worker documents', '{{count}} مستندات جديدة من العامل', '{{count}} 份新的仓库单据'],
