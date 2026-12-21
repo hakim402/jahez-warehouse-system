@@ -1,0 +1,9 @@
+:global(.records-table):has(.trigger) :is(th, td):last-child { text-align: end; }
+button.trigger { inline-size: 36px; block-size: 36px; padding: 0; background: var(--jahez-white); border: 1px solid var(--jahez-border); border-radius: 8px; }
+button.trigger:is(:hover,[data-state=open]) { background: var(--jahez-lavender); color: var(--jahez-brand-deep); }
+.menu { min-inline-size: 170px; background: var(--jahez-white); border-radius: 10px; }
+.menu a { text-decoration: none; }
+.menu [data-danger] { color: var(--jahez-danger); }
+.menu [data-danger][data-highlighted] { color: var(--jahez-danger); background: #faedf0; }
+.menu [role=separator] { block-size: 1px; margin: 4px; background: var(--jahez-border); }
+@media (pointer: coarse), (max-width: 700px) { button.trigger { inline-size: 44px; block-size: 44px; } .menu :global(.menu-item) { min-block-size: 44px; } }

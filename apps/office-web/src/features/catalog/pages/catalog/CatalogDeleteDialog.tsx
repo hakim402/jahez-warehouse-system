@@ -5,10 +5,11 @@ import { useRecordFormat } from '../../../../shared/format-record';
 import { OfficeDialog } from '../../../../shared/ui/OfficeDialog';
 import { deleteCatalogRecord, partyName, productName, type Party, type Product } from '../../catalog-api';
 
-export function CatalogDeleteDialog({ record, queryKey, onClose }: {
+export function CatalogDeleteDialog({ record, queryKey, onClose, returnFocus }: {
   record: Party | Product;
   queryKey: readonly unknown[];
   onClose: () => void;
+  returnFocus?: () => HTMLElement | null;
 }) {
   const { t } = useTranslation();
   const { language } = useRecordFormat();
@@ -21,7 +22,7 @@ export function CatalogDeleteDialog({ record, queryKey, onClose }: {
       onClose();
     },
   });
-  return <OfficeDialog title={t('deleteCatalogRecordTitle')} busy={mutation.isPending} onClose={onClose}>
+  return <OfficeDialog returnFocus={returnFocus} title={t('deleteCatalogRecordTitle')} busy={mutation.isPending} onClose={onClose}>
     <div className="office-dialog-body">
       <strong><bdi>{name}</bdi></strong>
       <p>{t('deleteCatalogRecordWarning')}</p>

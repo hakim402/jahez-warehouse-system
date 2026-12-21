@@ -27,10 +27,11 @@ const partyFields = {
 } as const;
 const photoLabels = { product: 'productPhoto', customer: 'customerPhoto', supplier: 'supplierPhoto' } as const;
 
-export function CatalogEditor({ editor, queryKey, onClose }: {
+export function CatalogEditor({ editor, queryKey, onClose, returnFocus }: {
   editor: CatalogEditorState;
   queryKey: readonly unknown[];
   onClose: () => void;
+  returnFocus?: () => HTMLElement | null;
 }) {
   const { t } = useTranslation();
   const cache = useQueryClient();
@@ -131,7 +132,7 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
   const removePhotoLabel = t(errors.photo ? 'clearProductPhotoSelection' : 'removeProductPhoto');
 
   return (
-    <OfficeDialog title={title} onClose={onClose} busy={mutation.isPending}>
+    <OfficeDialog returnFocus={returnFocus} title={title} onClose={onClose} busy={mutation.isPending}>
       <form onSubmit={submit} noValidate>
         <fieldset className={'office-dialog-body ' + styles.editorFields} disabled={mutation.isPending}>
           {fields.map(({ name, initial }) => {

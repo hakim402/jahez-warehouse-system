@@ -1,4 +1,5 @@
-import { ClipboardList, Ellipsis, Eye, FileSearch, FileText, Pencil, ReceiptText, Trash2 } from 'lucide-react';
+import { ClipboardList, Eye, FileSearch, FileText, Pencil, ReceiptText, Trash2 } from 'lucide-react';
+import { RowMenu } from '../../../shared/ui/RowMenu';
 import { DropdownMenu } from 'radix-ui';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -32,29 +33,21 @@ export function ImportActions({ item, scope, name, canDelete, onPreview, onDelet
   const link = committed ? importedRecordPath(item.kind, committed) : importDetailPath(item.id, scope.warehouseId!);
 
   return <div className={styles.rowMenu}>
-    <DropdownMenu.Root>
-      <DropdownMenu.Trigger type="button" id={'import-actions-' + item.id} className={'icon-button ' + styles.menuTrigger} ref={trigger}
-        aria-label={t('importRowActions', { name })} disabled={extract.isPending}>
-        <Ellipsis size={20} aria-hidden="true" />
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content className={'menu-content ' + styles.menu} align="end" sideOffset={5} collisionPadding={10}>
-          {item.status === 'uploaded' ? <DropdownMenu.Item className="menu-item" onSelect={() => extract.mutate()}>
-            <FileSearch size={16} aria-hidden="true" />{t('deliveryNoteExtract')}
-          </DropdownMenu.Item> : item.status === 'attached' ? <DropdownMenu.Item className="menu-item" onSelect={() => onPreview(trigger.current)}>
-            <FileText size={16} aria-hidden="true" />{t('importPreviewInvoice')}
-          </DropdownMenu.Item> : <DropdownMenu.Item asChild>
-            <Link className="menu-item" to={link}><Icon size={16} aria-hidden="true" />{t(label)}</Link>
-          </DropdownMenu.Item>}
-          {canDelete && <>
-            <DropdownMenu.Separator className={styles.menuSeparator} />
-            <DropdownMenu.Item className={'menu-item ' + styles.menuDanger} onSelect={() => onDelete(trigger.current)}>
-              <Trash2 size={16} aria-hidden="true" />{t('moveToTrash')}
-            </DropdownMenu.Item>
-          </>}
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+    <RowMenu id={'import-actions-' + item.id} label={t('importRowActions', { name })} triggerRef={trigger} disabled={extract.isPending}>
+      {item.status === 'uploaded' ? <DropdownMenu.Item className="menu-item" onSelect={() => extract.mutate()}>
+        <FileSearch size={16} aria-hidden="true" />{t('deliveryNoteExtract')}
+      </DropdownMenu.Item> : item.status === 'attached' ? <DropdownMenu.Item className="menu-item" onSelect={() => onPreview(trigger.current)}>
+        <FileText size={16} aria-hidden="true" />{t('importPreviewInvoice')}
+      </DropdownMenu.Item> : <DropdownMenu.Item asChild>
+        <Link className="menu-item" to={link}><Icon size={16} aria-hidden="true" />{t(label)}</Link>
+      </DropdownMenu.Item>}
+      {canDelete && <>
+        <DropdownMenu.Separator />
+        <DropdownMenu.Item className="menu-item" data-danger onSelect={() => onDelete(trigger.current)}>
+          <Trash2 size={16} aria-hidden="true" />{t('moveToTrash')}
+        </DropdownMenu.Item>
+      </>}
+    </RowMenu>
     {extract.isPending && <span className="secondary-line" role="status">{t('saving')}</span>}
     {extract.isError && <p className="field-error" role="alert">{t('deliveryNoteActionError')}</p>}
   </div>;

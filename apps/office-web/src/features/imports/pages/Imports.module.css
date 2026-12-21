@@ -52,21 +52,7 @@ fieldset.review { padding: 0; }
 .counts span { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 13px; }
 .counts b { border-radius: var(--radius-pill); background: var(--jahez-lavender); color: var(--jahez-brand-deep); padding: 1px 8px; }
 
-.rowMenu { text-align: center; }
-.rowMenu .menuTrigger { inline-size: 36px; min-block-size: 36px; padding: 0; }
-.menuTrigger[data-state='open'] { background: var(--jahez-lavender); color: var(--jahez-brand-deep); }
-.menu { background: white; border-radius: 12px; min-inline-size: 174px; }
-.menuSeparator { block-size: 1px; margin: 4px; background: var(--jahez-border); }
-.menu .menuDanger { color: var(--jahez-danger); }
-.menu .menuDanger[data-highlighted] { background: #faedf0; color: var(--jahez-danger); }
-
-@media (pointer: coarse) {
-  .rowMenu .menuTrigger, .menu :global(.menu-item) { min-block-size: 44px; }
-  .rowMenu .menuTrigger { inline-size: 44px; }
-}
-
-.menu a,
-.menu a:hover,
+.rowMenu { text-align: end; }
 a.recordAction,
 a.recordAction:hover { text-decoration: none; }
 
@@ -78,7 +64,7 @@ a.recordAction:hover { text-decoration: none; }
   border-radius: 13px;
   background: var(--jahez-white);
 }
-.invoiceCard:has(.menuTrigger[data-state='open']) { border-color: var(--jahez-control-border); }
+.invoiceCard:has(button[data-state='open']) { border-color: var(--jahez-control-border); }
 .cardHeader { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--space-2); }
 .cardMeta {
   display: flex;
@@ -94,7 +80,6 @@ a.recordAction:hover { text-decoration: none; }
 .invoiceCard .file { gap: var(--space-2); min-inline-size: 0; font-size: 14px; }
 .invoiceCard .file > span { min-inline-size: 0; }
 .invoiceCard { --file-thumbnail-width: 44px; --file-thumbnail-height: 44px; }
-.invoiceCard .menuTrigger { inline-size: 44px; block-size: 44px; }
 .invoiceCard .rowMenu:has([role='alert']) { max-inline-size: 120px; }
 .invoiceCard .badge { white-space: normal; overflow-wrap: anywhere; }
 .invoiceCard .badge::before {
@@ -121,19 +106,4 @@ a.recordAction:hover { text-decoration: none; }
   }
   .historyBody { overflow: visible; }
   .history .counts { padding: 0 0 var(--space-2); gap: var(--space-2) var(--space-3); }
-  .history .historyFilters {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-2);
-    padding: 0 0 var(--space-3);
-  }
-  .history .historyFilters :global(.record-search) { inline-size: 100%; max-inline-size: none; }
-  .historyFilters :global(.record-search input) { font-size: 16px; background: var(--jahez-white); }
-  .history .historyFilters :global(.workspace-actions) {
-    display: grid;
-    inline-size: 100%;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .history .historyFilters :global(.filter-select) { inline-size: 100%; min-inline-size: 0; background: var(--jahez-white); }
-  .historyFilters :global(.clear-filters) { grid-column: 1 / -1; justify-self: start; }
 }

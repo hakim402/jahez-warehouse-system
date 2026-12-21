@@ -149,6 +149,8 @@ const copy = {
   addCustomer: ['Add customer', 'إضافة عميل', '添加客户'],
   editCustomer: ['Edit customer', 'تعديل العميل', '编辑客户'],
   edit: ['Edit', 'تعديل', '编辑'],
+  listSearch: ['Search', 'بحث', '搜索'],
+  recordActions: ['Actions for {{name}}', 'إجراءات {{name}}', '{{name}} 的操作'],
   searchProducts: ['Search by name, model no., or SKU', 'ابحث بالاسم أو رقم الطراز أو رمز الصنف', '按名称、型号或 SKU 搜索'],
   searchParties: ['Search by name or shipping mark', 'ابحث بالاسم أو علامة الشحن', '按名称或唛头搜索'],
   modelNo: ['Model no.', 'رقم الطراز', '型号'],

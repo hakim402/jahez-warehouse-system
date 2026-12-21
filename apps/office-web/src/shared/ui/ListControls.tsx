@@ -2,7 +2,8 @@ import { Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ReactNode } from 'react';
 
-export function SearchField({ label, value, onChange }: {
+export function SearchField({ id, label, value, onChange }: {
+  id?: string;
   label: string;
   value: string;
   onChange: (value: string) => void;
@@ -10,7 +11,7 @@ export function SearchField({ label, value, onChange }: {
   return (
     <div className="record-search">
       <Search size={16} aria-hidden="true" />
-      <input type="search" className="text-input" aria-label={label} placeholder={label} value={value}
+      <input id={id} type="search" className="text-input" aria-label={label} placeholder={label} value={value}
         onChange={(event) => onChange(event.currentTarget.value)} />
     </div>
   );

@@ -1,6 +1,7 @@
 import { ExportLink } from '../../reports/components/ExportLink';
-import { ArrowDown, ArrowUp, ClipboardList, Ellipsis, Eye, FileText, MessageSquareText, Plus, SlidersHorizontal } from 'lucide-react';
+import { ArrowDown, ArrowUp, ClipboardList, Tags, UsersRound, Eye, FileText, MessageSquareText, Plus, SlidersHorizontal } from 'lucide-react';
 import { useId, useMemo, useRef, useState } from 'react';
+import { RowMenu } from '../../../shared/ui/RowMenu';
 import { DropdownMenu } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -8,8 +9,8 @@ import { useWarehouseScope } from '../../../app/use-warehouse-scope';
 import { useRecordFormat } from '../../../shared/format-record';
 import { DataTable, type RecordColumn } from '../../../shared/ui/DataTable';
 import { DateRangeFilter } from '../../../shared/ui/DateRangeFilter';
-import { FilterSelect } from '../../../shared/ui/FilterSelect';
-import { ClearFilters, SearchField } from '../../../shared/ui/ListControls';
+import { ListFilter, ListFilterBar, ListSearch } from '../../../shared/ui/ListFilterBar';
+import { ClearFilters } from '../../../shared/ui/ListControls';
 import { OfficeDialog } from '../../../shared/ui/OfficeDialog';
 import { QueryState } from '../../../shared/ui/QueryState';
 import { RecordState } from '../../../shared/ui/RecordState';
@@ -101,25 +102,18 @@ export default function ExpensesPage() {
 
   function actions(item: Expense) {
     const id = 'expense-actions-' + item.id;
-    return <DropdownMenu.Root>
-      <DropdownMenu.Trigger id={id} className={'icon-button ' + styles.menuTrigger} aria-label={t('expenseActions', { name: item.expenseNo })}>
-        <Ellipsis size={20} aria-hidden="true" />
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content className={'menu-content ' + styles.menu} align="end" sideOffset={5} collisionPadding={10}>
-          <DropdownMenu.Item className="menu-item" onSelect={() => open(item, 'details', id)}>
-            <Eye size={16} aria-hidden="true" />{t('expenseView')}
-          </DropdownMenu.Item>
-          <DropdownMenu.Item className="menu-item" onSelect={() => open(item, 'evidence', id)}>
-            {item.invoiceFileId ? <FileText size={16} aria-hidden="true" /> : <MessageSquareText size={16} aria-hidden="true" />}
-            {t(item.invoiceFileId ? 'viewInvoice' : 'expenseViewException')}
-          </DropdownMenu.Item>
-          {item.orderId && <DropdownMenu.Item asChild><Link className="menu-item" to={'/orders/' + item.orderId}>
-            <ClipboardList size={16} aria-hidden="true" />{t('expenseOpenOrder')}
-          </Link></DropdownMenu.Item>}
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>;
+    return <RowMenu id={id} label={t('expenseActions', { name: item.expenseNo })}>
+      <DropdownMenu.Item className="menu-item" onSelect={() => open(item, 'details', id)}>
+        <Eye size={16} aria-hidden="true" />{t('expenseView')}
+      </DropdownMenu.Item>
+      <DropdownMenu.Item className="menu-item" onSelect={() => open(item, 'evidence', id)}>
+        {item.invoiceFileId ? <FileText size={16} aria-hidden="true" /> : <MessageSquareText size={16} aria-hidden="true" />}
+        {t(item.invoiceFileId ? 'viewInvoice' : 'expenseViewException')}
+      </DropdownMenu.Item>
+      {item.orderId && <DropdownMenu.Item asChild><Link className="menu-item" to={'/orders/' + item.orderId}>
+        <ClipboardList size={16} aria-hidden="true" />{t('expenseOpenOrder')}
+      </Link></DropdownMenu.Item>}
+    </RowMenu>;
   }
 
   const columns: RecordColumn<Expense>[] = [
@@ -156,23 +150,23 @@ export default function ExpensesPage() {
         {totals.size > 0 && <div>{t('expenseCurrencyTotals')} {[...totals].sort(([a], [b]) => a.localeCompare(b)).map(([currency, total]) =>
           <bdi key={currency}><small>{currency}</small> <strong>{amount(total)}</strong></bdi>)}</div>}
       </div>
-      <div className={'table-toolbar ' + styles.toolbar}>
-        <SearchField label={t('searchExpenses')} value={search} onChange={setSearch} />
-        <FilterSelect label={t('category')} value={category} onChange={setCategory} options={[
+      <ListFilterBar>
+        <ListSearch label={t('searchExpenses')} value={search} onChange={setSearch} />
+        <ListFilter icon={Tags} label={t('category')} value={category} onChange={setCategory} options={[
           { value: '', label: t('expenseAllCategories') }, ...categoryOptions,
         ]} />
-        <FilterSelect label={t('invoiceEvidence')} value={evidence} onChange={setEvidence} options={[
+        <ListFilter icon={FileText} label={t('invoiceEvidence')} value={evidence} onChange={setEvidence} options={[
           { value: '', label: t('expenseAllEvidence') }, { value: 'invoice', label: t('expenseInvoiceAttached') },
           { value: 'exception', label: t('exceptionNoted') },
         ]} />
         <button type="button" className="button" aria-expanded={moreFilters} aria-controls={filtersId}
           onClick={() => setMoreFilters(!moreFilters)}><SlidersHorizontal size={15} aria-hidden="true" />{t('expenseMoreFilters')}</button>
-      </div>
-      {moreFilters && <div id={filtersId} className={'table-toolbar ' + styles.extraFilters}>
-        <FilterSelect label={t('customer')} value={customer} onChange={setCustomer} options={[{ value: '', label: t('allCustomers') }, ...customers]} />
+      </ListFilterBar>
+      {moreFilters && <ListFilterBar id={filtersId}>
+        <ListFilter icon={UsersRound} label={t('customer')} value={customer} onChange={setCustomer} options={[{ value: '', label: t('allCustomers') }, ...customers]} />
         <DateRangeFilter label={t('expenseDate')} from={from} to={to} onFromChange={setFrom} onToChange={setTo} />
         {sort(t(oldest ? 'newestFirst' : 'oldestFirst'))}
-      </div>}
+      </ListFilterBar>}
       {hasFilters && <div className={styles.clear}><ClearFilters onClear={clear} /></div>}
       {filtered.length ? <DataTable key={[importedId, search, category, evidence, customer, from, to, oldest].join('|')}
         records={filtered} columns={columns} label={t('expenses')} renderCards={renderCards} /> :

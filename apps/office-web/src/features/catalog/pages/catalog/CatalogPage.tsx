@@ -1,12 +1,11 @@
-import { Pencil, Plus, Trash2, UserRound } from 'lucide-react';
+import { Image, Languages, Pencil, Plus, Trash2, UserRound } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSession } from '../../../../app/session';
 import { languages, type Language } from '../../../../app/i18n';
 import { useRecordFormat } from '../../../../shared/format-record';
 import { DataTable, type RecordColumn } from '../../../../shared/ui/DataTable';
-import { SearchField } from '../../../../shared/ui/ListControls';
-import { FilterSelect } from '../../../../shared/ui/FilterSelect';
+import { ListFilter, ListFilterBar, ListSearch } from '../../../../shared/ui/ListFilterBar';
 import { ProductIdentity } from '../../../../shared/ui/ProductIdentity';
 import { ProductPhoto } from '../../../../shared/ui/ProductPhoto';
 import { RecordState } from '../../../../shared/ui/RecordState';
@@ -14,7 +13,8 @@ import { partyName, productName, productNameFields, useCatalog, type Party, type
 import { CatalogDeleteDialog } from './CatalogDeleteDialog';
 import { CatalogEditor, catalogAction, type CatalogEditorState } from './CatalogEditor';
 import type { CatalogSection } from '../../catalog-sections';
-import actions from '../../../../shared/ui/RowActions.module.css';
+import { DropdownMenu } from 'radix-ui';
+import { RowMenu } from '../../../../shared/ui/RowMenu';
 import styles from './CatalogPage.module.css';
 
 type CatalogRow = Product | Party;
@@ -82,20 +82,20 @@ export default function CatalogPage({ section }: { section: CatalogSection }) {
     { id: 'address', header: t('address'), cell: ({ row }) =>
       <bdi>{'address' in row.original ? row.original.address || '—' : '—'}</bdi> },
   ];
-  columns.push({ id: 'actions', header: () => <span className="sr-only">{t('edit')}</span>, cell: ({ row: { original: record } }) => {
-    const label = 'type' in record ? partyName(record, format.language) :
-      productName(record, format.language) || record.modelNo;
-    return <div className={actions.rowActions}>
-      <button type="button" className={actions.edit} onClick={() => setEditor('type' in record
+  columns.push({ id: 'actions', header: t('actions'), cell: ({ row: { original: record } }) => {
+    const name = 'type' in record ? partyName(record, format.language) : productName(record, format.language) || record.modelNo;
+    return <RowMenu id={'catalog-actions-' + record.id} label={t('recordActions', { name })}>
+      <DropdownMenu.Item className="menu-item" onSelect={() => setEditor('type' in record
         ? { kind: record.type, record } : { kind: 'product', record })}>
-        <Pencil size={14} aria-hidden="true" />{t('edit')}
-      </button>
-      {session?.user.role === 'owner' && <button type="button" className={'icon-button ' + actions.deleteRecord}
-        title={t('deleteCatalogRecord')} aria-label={[t('deleteCatalogRecord'), label].filter(Boolean).join(' ')}
-        onClick={() => setDeleting(record)}>
-        <Trash2 size={16} aria-hidden="true" />
-      </button>}
-    </div>;
+        <Pencil size={16} aria-hidden="true" />{t('edit')}
+      </DropdownMenu.Item>
+      {session?.user.role === 'owner' && <>
+        <DropdownMenu.Separator />
+        <DropdownMenu.Item className="menu-item" data-danger onSelect={() => setDeleting(record)}>
+          <Trash2 size={16} aria-hidden="true" />{t('moveToTrash')}
+        </DropdownMenu.Item>
+      </>}
+    </RowMenu>;
   } });
   function clear() {
     setSearch(''); setNameLanguage(''); setPhotoStatus('');
@@ -110,25 +110,25 @@ export default function CatalogPage({ section }: { section: CatalogSection }) {
         </button>
       </div>
       <section className="surface workspace-panel" aria-label={t('catalog')}>
-        <div className="table-toolbar">
-          <SearchField label={t(kind === 'product' ? 'searchProducts' : 'searchParties')} value={search} onChange={setSearch} />
-          {kind === 'product' && <div className="workspace-actions">
-            <FilterSelect label={t('nameLanguage')} value={nameLanguage}
+        <ListFilterBar>
+          <ListSearch label={t(kind === 'product' ? 'searchProducts' : 'searchParties')} value={search} onChange={setSearch} />
+          {kind === 'product' && <>
+            <ListFilter icon={Languages} label={t('nameLanguage')} value={nameLanguage}
               onChange={(value) => setNameLanguage(value as Language | '')}
               options={[{ value: '', label: t('nameLanguage') }, ...catalogLanguages.map((language) =>
                 ({ value: language, label: languages[language].label, lang: language }))]} />
-            <FilterSelect label={t('photoStatus')} value={photoStatus} onChange={setPhotoStatus}
+            <ListFilter icon={Image} label={t('photoStatus')} value={photoStatus} onChange={setPhotoStatus}
               options={[{ value: '', label: t('photoStatus') }, { value: 'with', label: t('withPhoto') },
                 { value: 'without', label: t('withoutPhoto') }]} />
-          </div>}
-        </div>
+          </>}
+        </ListFilterBar>
         {catalog.isError ? <RecordState state="error" action={() => { void catalog.refetch(); }} /> :
           !catalog.data ? <RecordState state="loading" /> :
             filtered.length ? <DataTable key={kind} records={filtered} columns={columns} label={t(label)} /> :
               records.length ? <RecordState state="noResults" action={clear} /> : <RecordState state="empty" />}
       </section>
-      {deleting && <CatalogDeleteDialog record={deleting} queryKey={catalog.queryKey} onClose={() => setDeleting(undefined)} />}
-      {editor && <CatalogEditor editor={editor} queryKey={catalog.queryKey} onClose={() => setEditor(undefined)} />}
+      {deleting && <CatalogDeleteDialog returnFocus={() => document.getElementById('catalog-actions-' + deleting.id)} record={deleting} queryKey={catalog.queryKey} onClose={() => setDeleting(undefined)} />}
+      {editor && <CatalogEditor returnFocus={editor.record ? () => document.getElementById('catalog-actions-' + editor.record?.id) : undefined} editor={editor} queryKey={catalog.queryKey} onClose={() => setEditor(undefined)} />}
     </>
   );
 }

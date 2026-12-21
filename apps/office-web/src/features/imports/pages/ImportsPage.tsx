@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react';
+import { FileText, ListFilter as StatusIcon, Plus } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -6,8 +6,8 @@ import { useTranslation } from 'react-i18next';
 import { useOfficeRecordWarehouseScope, type WarehouseScope } from '../../../app/use-warehouse-scope';
 import { useRecordFormat } from '../../../shared/format-record';
 import { DataTable, type RecordColumn } from '../../../shared/ui/DataTable';
-import { FilterSelect } from '../../../shared/ui/FilterSelect';
-import { ClearFilters, SearchField } from '../../../shared/ui/ListControls';
+import { ListFilter, ListFilterBar, ListSearch } from '../../../shared/ui/ListFilterBar';
+import { ClearFilters } from '../../../shared/ui/ListControls';
 import { QueryState } from '../../../shared/ui/QueryState';
 import { RecordState } from '../../../shared/ui/RecordState';
 import { WarehouseState } from '../../../shared/ui/WarehouseState';
@@ -155,18 +155,16 @@ function ImportHistory({ scope }: { scope: WarehouseScope }) {
         {(['total', 'draft', 'failed'] as const).map(key => <span key={key}>{t(key === 'total' ? 'importTotals' : 'importStatus.' + key)}
           <b>{format.quantity(counts.data[key])}</b></span>)}
       </div>}
-      <div className={'table-toolbar ' + styles.historyFilters}>
-        <SearchField label={t('importSearch')} value={search} onChange={setSearch} />
-        <div className="workspace-actions">
-          <FilterSelect label={t('importType')} value={kind} onChange={setKind} options={[
-            { value: '', label: t('importAllTypes') }, ...filterKinds.map(value => ({ value, label: t('importKind.' + value) })),
-          ]} />
-          <FilterSelect label={t('status')} value={status} onChange={setStatus} options={[
-            { value: '', label: t('allStatuses') }, ...filterStatuses.map(value => ({ value, label: t('importStatus.' + value) })),
-          ]} />
-          {filtered && <ClearFilters onClear={clear} />}
-        </div>
-      </div>
+      <ListFilterBar>
+        <ListSearch label={t('importSearch')} value={search} onChange={setSearch} />
+        <ListFilter icon={FileText} label={t('importType')} value={kind} onChange={setKind} options={[
+          { value: '', label: t('importAllTypes') }, ...filterKinds.map(value => ({ value, label: t('importKind.' + value) })),
+        ]} />
+        <ListFilter icon={StatusIcon} label={t('status')} value={status} onChange={setStatus} options={[
+          { value: '', label: t('allStatuses') }, ...filterStatuses.map(value => ({ value, label: t('importStatus.' + value) })),
+        ]} />
+        {filtered && <ClearFilters onClear={clear} />}
+      </ListFilterBar>
       {sources.isError && <p className="query-warning">{t('importMetadataError')} <button className="button" onClick={() => void sources.refetch()}>{t('retry')}</button></p>}
       {notes.isError && <p className="query-warning">{t('deliveryNoteLoadError')} <button className="button" onClick={() => void notes.refetch()}>{t('retry')}</button></p>}
       <div className={styles.historyBody}><QueryState query={history}>
