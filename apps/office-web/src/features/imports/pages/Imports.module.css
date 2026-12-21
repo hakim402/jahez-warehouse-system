@@ -51,3 +51,42 @@ fieldset.review { padding: 0; }
 .counts { display: flex; gap: var(--space-4); flex-wrap: wrap; padding: var(--space-3) var(--space-4); }
 .counts span { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 13px; }
 .counts b { border-radius: var(--radius-pill); background: var(--jahez-lavender); color: var(--jahez-brand-deep); padding: 1px 8px; }
+
+.fileSlot {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 32px;
+  block-size: 34px;
+  border-radius: 7px;
+  background: var(--jahez-lavender);
+}
+.thumbnail {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: zoom-in;
+}
+.thumbnail img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+.rowMenu { text-align: center; }
+.rowMenu .menuTrigger { inline-size: 36px; min-block-size: 36px; padding: 0; }
+.menuTrigger[data-state='open'] { background: var(--jahez-lavender); color: var(--jahez-brand-deep); }
+.menu { background: white; border-radius: 12px; min-inline-size: 174px; }
+.menuSeparator { block-size: 1px; margin: 4px; background: var(--jahez-border); }
+.menu .menuDanger { color: var(--jahez-danger); }
+.menu .menuDanger[data-highlighted] { background: #faedf0; color: var(--jahez-danger); }
+
+@media (pointer: coarse) {
+  .rowMenu .menuTrigger, .menu :global(.menu-item) { min-block-size: 44px; }
+  .rowMenu .menuTrigger { inline-size: 44px; }
+}

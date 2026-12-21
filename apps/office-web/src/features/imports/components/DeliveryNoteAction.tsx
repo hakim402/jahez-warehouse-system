@@ -5,17 +5,17 @@ import { ApiError } from '../../../api/client';
 import type { WarehouseScope } from '../../../app/use-warehouse-scope';
 import { importDetailPath, updateDeliveryNote } from '../imports-api';
 
-export function DeliveryNoteAction({ scope, fileId, importId, action, disabled }: {
+type DeliveryNoteActionInput = {
   scope: WarehouseScope;
   fileId: string;
   importId?: string;
   action: 'start' | 'retry' | 'retake';
-  disabled?: boolean;
-}) {
-  const { t } = useTranslation();
+};
+
+export function useDeliveryNoteAction({ scope, fileId, importId, action }: DeliveryNoteActionInput) {
   const cache = useQueryClient();
   const navigate = useNavigate();
-  const mutation = useMutation({
+  return useMutation({
     mutationFn: async () => {
       const note = await updateDeliveryNote(fileId, action === 'retake' ? 'retake' : 'extract');
       if (note.warehouseId !== scope.warehouseId) throw new ApiError(404);
@@ -33,6 +33,12 @@ export function DeliveryNoteAction({ scope, fileId, importId, action, disabled }
       if (importId) void cache.invalidateQueries({ queryKey: scope.queryKey('import', importId) });
     },
   });
+}
+
+export function DeliveryNoteAction({ disabled, ...input }: DeliveryNoteActionInput & { disabled?: boolean }) {
+  const { t } = useTranslation();
+  const mutation = useDeliveryNoteAction(input);
+  const { action } = input;
   const label = action === 'start' ? 'deliveryNoteExtract' : action === 'retry' ? 'retry' : 'deliveryNoteRetake';
   return <>
     <button type="button" className="button" disabled={disabled || mutation.isPending}
