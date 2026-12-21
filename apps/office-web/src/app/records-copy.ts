@@ -83,6 +83,7 @@ const copy = {
   allSuppliers: ['All suppliers', 'جميع المورّدين', '全部供应商'],
   fromDate: ['From', 'من تاريخ', '开始日期'],
   toDate: ['To', 'إلى تاريخ', '结束日期'],
+  sortOrders: ['Sort orders', 'ترتيب الطلبات', '订单排序'],
   newestFirst: ['Newest first', 'الأحدث أولاً', '最新优先'],
   oldestFirst: ['Oldest first', 'الأقدم أولاً', '最早优先'],
   openOrder: ['Open order {{order}}', 'فتح أمر {{order}}', '打开订单 {{order}}'],

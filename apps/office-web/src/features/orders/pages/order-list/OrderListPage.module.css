@@ -1,0 +1,39 @@
+.orders { min-inline-size: 0; }
+.orders :global(.records-table) { min-inline-size: 840px; }
+.sortButton {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.dateField { flex: 1 1 190px; }
+.dateField :global(.field) { gap: 5px; }
+.dateField label { color: var(--jahez-muted); font-size: 12px; font-weight: 600; }
+.dateField button { max-inline-size: none; }
+.dateField button > svg { flex: none; }
+.dateField button > span { flex: 1; }
+.cardSort { display: none; }
+.cardStatus { margin-block-start: var(--space-1); }
+.cardTotal {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--jahez-border);
+}
+.cardTotal dd { font-weight: 650; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 700px) {
+  .orders { border: 0; background: transparent; box-shadow: none; backdrop-filter: none; }
+  .dateField button { min-inline-size: 0; }
+  .cardSort { display: block; }
+}

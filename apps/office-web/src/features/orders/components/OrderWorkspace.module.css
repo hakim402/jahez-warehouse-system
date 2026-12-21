@@ -35,8 +35,6 @@
 .status[data-order-status="partly_received"] { background: #fff2dc; color: #784700; }
 .status[data-order-status="received"] { background: #e4f5ee; color: #086149; }
 .status[data-order-status="cancelled"] { background: #fceaf0; color: var(--jahez-danger); }
-.sortButton { display: inline-flex; gap: var(--space-1); align-items: center; padding: 4px 0; background: none; color: inherit; border: 0; cursor: pointer; font: inherit; }
-.orderCode { white-space: nowrap; }
 .reviewList { display: grid; gap: var(--space-2); padding-inline-start: var(--space-6); }
 
 @media (max-width: 1100px) {
