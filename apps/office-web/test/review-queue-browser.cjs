@@ -127,9 +127,9 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
     return page;
   }
 
-  const capture = async (page, name) => {
+  const capture = async (page, name, fullPage = false) => {
     if (process.env.OFFICE_BROWSER_ARTIFACTS) {
-      await page.screenshot({ path: join(process.env.OFFICE_BROWSER_ARTIFACTS, 'verified-' + name + '.png') });
+      await page.screenshot({ path: join(process.env.OFFICE_BROWSER_ARTIFACTS, 'verified-' + name + '.png'), fullPage });
     }
   };
   const path = (page, value) => page.goto(browserOrigin + value, { waitUntil: 'domcontentloaded' });
@@ -152,7 +152,7 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
     assert.deepEqual(await page.$$eval(scope + branches, buttons =>
       buttons.map(button => [button.getAttribute('aria-expanded'),
         document.getElementById(button.getAttribute('aria-controls')).hidden])),
-    [['false', true], ['false', true], ['false', true]]);
+    [['false', true], ['false', true]]);
   };
   const reviewRoute = '/receiving/reviews';
   const reviewLink = 'nav a[href="/receiving/reviews"]';
@@ -296,9 +296,11 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
     await present(page, 'Sample customer', 'tbody');
     await page.goForward();
     await present(page, 'Sample supplier', 'tbody');
-    await click(page, 'Inventory', 'nav button');
-    await page.click('nav a[href="/inventory?tab=held"]');
-    await page.waitForSelector('nav a[href="/inventory?tab=held"][aria-current=page]');
+    await click(page, 'Inventory', 'nav a[href="/inventory"]');
+    await present(page, 'Inventory', 'h1');
+    await page.waitForSelector('nav a[href="/inventory"][aria-current=page]');
+    assert.equal(await page.$('nav a[href^="/inventory?"]'), null);
+    assert.equal(new URL(page.url()).search, '');
     console.log('PASS Catalog redirect, deep links, data isolation between lists, filter reset, reload, history and sidebar keyboard navigation.');
 
     stage = 'trader warehouse scope and quantities';
@@ -329,6 +331,41 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
     await present(traderPage, held.receipt.receiptNo);
     assert.doesNotMatch(await contents(traderPage, 'tbody'), new RegExp(released.receipt.receiptNo));
     await capture(traderPage, 'inventory');
+    stage = 'Inventory filters, stock actions and receipt links';
+    const inventoryTab = index => '.list-tab-group button:nth-child(' + index + ')';
+    await traderPage.click(inventoryTab(1));
+    await present(traderPage, 'Synthetic item', 'tbody');
+    assert.equal(new URL(traderPage.url()).search, '');
+    const balanceCells = await traderPage.$$eval('tbody tr:first-child td', cells => cells.map(cell => cell.textContent.trim()));
+    assert.equal(balanceCells[4], '24');
+    await traderPage.type('input[type=search]', 'ordered-40');
+    await present(traderPage, 'Synthetic item', 'tbody');
+    await traderPage.type('input[type=search]', '-no-match');
+    await present(traderPage, 'No matching records.', '.record-state');
+    await click(traderPage, 'Clear filters', 'button.clear-filters');
+    await traderPage.click('[aria-label=Supplier]');
+    await click(traderPage, 'Sample supplier', '[role=option]');
+    await present(traderPage, 'Sample supplier', 'tbody');
+    const stockMenu = 'tbody button[id^=stock-actions-]';
+    await traderPage.focus(stockMenu);
+    await traderPage.keyboard.press('Enter');
+    await click(traderPage, 'Adjust stock', '[role=menuitem]');
+    await present(traderPage, 'Adjust stock', '[role=dialog]');
+    await traderPage.keyboard.press('Escape');
+    await traderPage.waitForFunction(selector => document.activeElement === document.querySelector(selector), {}, stockMenu);
+    await capture(traderPage, 'inventory-balances');
+    await traderPage.click(inventoryTab(3));
+    await present(traderPage, released.receipt.receiptNo, 'tbody');
+    await traderPage.waitForSelector(inventoryTab(3) + '[aria-pressed=true]');
+    assert.match(await traderPage.$eval('main a[href^="/reports"]', link => link.href), /[?&]kind=stock_movements/);
+    await traderPage.click(inventoryTab(4));
+    await present(traderPage, released.receipt.receiptNo, 'tbody');
+    await traderPage.waitForSelector(inventoryTab(4) + '[aria-pressed=true]');
+    const lot = 'tbody a[href^="/receipts/"]';
+    assert.equal(await traderPage.$eval(lot, link => new URL(link.href).searchParams.get('warehouseId')), warehouse);
+    await traderPage.click(lot);
+    await present(traderPage, released.receipt.receiptNo, 'h1');
+
     stage = 'Arabic RTL and Simplified Chinese';
     for (const [language, heading, direction] of [
       ['en', 'Review queue', 'ltr'], ['ar', 'قائمة المراجعة', 'rtl'], ['zh-Hans', '待审核收货', 'ltr'],
@@ -353,10 +390,29 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
       assert.ok(singleLine, language + ' review queue fits on one line');
       assert.equal(await localized.$(drawer + 'a[href="/trash"]'), null);
       const catalogBranch = await localized.$$(drawer + branches);
-      await catalogBranch[2].click();
+      await catalogBranch[1].click();
       await localized.click(drawer + catalogLink('customers'));
       await localized.waitForSelector('[role=dialog]', { hidden: true });
       await present(localized, 'Sample customer', 'tbody');
+      stage = 'Inventory mobile cards and sidebar ' + language;
+      await localized.setViewport({ width: 320, height: 800 });
+      await localized.click('header button[aria-haspopup=dialog]');
+      await localized.click(drawer + 'a[href="/inventory"]');
+      await localized.waitForSelector('[role=dialog]', { hidden: true });
+      await localized.waitForSelector(inventoryTab(1), { visible: true });
+      assert.ok(await localized.$eval('header', header => header.clientHeight <= 80), language + ' compact Office header');
+      for (const index of [1, 2, 3, 4]) {
+        await localized.click(inventoryTab(index));
+        await localized.waitForSelector(inventoryTab(index) + '[aria-pressed=true]');
+        await localized.waitForSelector('main ul[aria-label] > li');
+        assert.equal(await localized.$('main table'), null);
+        assert.ok(await localized.evaluate(() => document.documentElement.scrollWidth <= innerWidth), language + ' Inventory tab ' + index);
+        if (index === 1) {
+          assert.equal(await localized.$eval('main li .product-identity .secondary-line', model => getComputedStyle(model).display), 'block');
+          if (language === 'en') await capture(localized, 'inventory-mobile', true);
+        }
+      }
+      await localized.browserContext().close();
     }
     await path(page, reviewRoute);
     await present(page, 'Review queue', 'h1');

@@ -1,0 +1,17 @@
+.list {
+  min-inline-size: 0;
+}
+
+.list :global(.records-table) {
+  min-inline-size: 840px;
+}
+
+.list :global(.records-table th:last-child),
+.list :global(.records-table td:last-child) {
+  text-align: end;
+}
+
+.list :global(.product-identity) {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}

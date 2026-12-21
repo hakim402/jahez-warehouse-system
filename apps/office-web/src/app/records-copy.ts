@@ -78,6 +78,8 @@ const copy = {
   received: ['Received', 'تم الاستلام', '已收货'],
   cancelled: ['Cancelled', 'ملغى', '已取消'],
   searchOrders: ['Search orders, suppliers, or customers', 'ابحث عن أمر أو مورّد أو عميل', '搜索订单、供应商或客户'],
+  allShippingMarks: ['All marks', 'جميع علامات الشحن', '全部唛头'],
+  allBrands: ['All brands', 'جميع العلامات التجارية', '全部品牌'],
   allSuppliers: ['All suppliers', 'جميع المورّدين', '全部供应商'],
   fromDate: ['From', 'من تاريخ', '开始日期'],
   toDate: ['To', 'إلى تاريخ', '结束日期'],

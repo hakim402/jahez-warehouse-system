@@ -23,12 +23,7 @@ const warehouseItems: MenuItem[] = [
     { label: 'reviewQueue', to: '/receiving/reviews' },
     { label: 'discrepancies', to: '/receiving?tab=findings' },
   ] },
-  { label: 'inventory', icon: Boxes, to: '/inventory', children: [
-    { label: 'balances', to: '/inventory' },
-    { label: 'reviewHeldReceipts', to: '/inventory?tab=held' },
-    { label: 'movements', to: '/inventory?tab=movements' },
-    { label: 'age', to: '/inventory?tab=age' },
-  ] },
+  { label: 'inventory', icon: Boxes, to: '/inventory' },
   { label: 'dispatch', icon: Truck, to: '/dispatch' },
 ];
 const officeItems: MenuItem[] = [

@@ -215,11 +215,22 @@
 
 @media (max-width: 380px) {
   .topbar {
-    flex-wrap: wrap;
     gap: var(--space-1);
   }
-  .accountControls {
-    margin-inline-start: auto;
+  .warehouse {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .accountControls :global(.menu-trigger) {
+    justify-content: center;
+    inline-size: 44px;
+    min-block-size: 44px;
+    padding: 0;
+  }
+  .accountControls :global(.menu-trigger) > :not(:first-child) {
+    display: none;
   }
 }
 
