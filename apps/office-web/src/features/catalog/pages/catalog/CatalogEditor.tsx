@@ -137,9 +137,9 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
           {fields.map(({ name, initial }) => {
             const type = name === 'defaultWhatsAppNumber' ? 'tel' : name === 'email' ? 'email' : 'text';
             const full = editor.kind === 'product' && name === 'nameCn';
-            const placeholder = name === 'sku' || name === 'email' ? t(name) + ' (' + t('optional') + ')' : undefined;
+            const placeholder = name === 'sku' ? t('sku') + ' (' + t('optional') + ')' : undefined;
             return <div key={name} className={full ? styles.fullField : undefined}>
-              <LabeledField label={t(editor.kind === 'supplier' && name === 'defaultWhatsAppNumber' ? 'catalogWhatsAppNumber' : name)}
+              <LabeledField label={t(name === 'defaultWhatsAppNumber' ? 'catalogWhatsAppNumber' : name)}
                 placeholder={placeholder}
                 error={errors[name] && t(errors[name])}>
                 {props => <input {...props} name={name} type={type} autoComplete="off"
