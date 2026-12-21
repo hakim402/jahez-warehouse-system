@@ -377,7 +377,7 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
     await checkReviewCorrectionBrowser(api, fixture, { owner, trader, worker, otherTrader }, {
       pageFor, path, present, click, capture, requests,
       disableReview: warehouseId => pool.query('UPDATE warehouses SET receipt_review_enabled=false WHERE id=$1', [warehouseId]),
-    });
+    }, pool);
     stage = 'receipt approval';
     await pool.query('UPDATE warehouses SET receipt_review_enabled=true WHERE id=$1', [warehouse]);
     await checkReceiptApprovalBrowser(api, fixture, { owner, trader, worker }, {

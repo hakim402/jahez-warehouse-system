@@ -20,8 +20,21 @@
   white-space: nowrap;
 }
 
-.printButton {
-  flex: none;
+.documentActions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.downloadError {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--jahez-danger);
+}
+
+.packingCards {
+  display: none;
 }
 
 .layout {
@@ -141,13 +154,49 @@
   }
 }
 
-@media (max-width: 720px) {
+@media screen and (max-width: 720px) {
   .dispatchDetail :global(.workspace-heading) {
     align-items: stretch;
   }
 
-  .printButton {
-    inline-size: 100%;
+  .documentActions {
+    justify-content: flex-start;
+  }
+
+  .packingDesktop {
+    display: none;
+  }
+
+  .packingCards {
+    display: grid;
+    margin: 0;
+    padding: var(--space-3);
+    gap: var(--space-3);
+    list-style: none;
+  }
+
+  .packingCards li {
+    min-inline-size: 0;
+    padding: var(--space-3);
+    border: 1px solid var(--jahez-border);
+    border-radius: var(--radius-card);
+  }
+
+  .packingCards dl {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+    margin: var(--space-3) 0 0;
+  }
+
+  .packingCards dt {
+    color: var(--jahez-muted);
+    font-size: 12px;
+  }
+
+  .packingCards dd {
+    margin: 0;
+    overflow-wrap: anywhere;
   }
 
   .detailsPanel,
@@ -212,7 +261,7 @@
   }
 
   .backLink,
-  .printButton,
+  .documentActions,
   .packingProduct :global(.product-thumbnail) {
     display: none !important;
   }

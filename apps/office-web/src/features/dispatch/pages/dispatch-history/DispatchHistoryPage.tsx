@@ -1,7 +1,7 @@
 import { ExportLink } from '../../../reports/components/ExportLink';
-import { Eye, Truck, UsersRound } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Eye, Truck, UsersRound } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { ApiError } from '../../../../api/client';
@@ -13,6 +13,7 @@ import { ListFilter, ListFilterBar, ListSearch } from '../../../../shared/ui/Lis
 import { ClearFilters } from '../../../../shared/ui/ListControls';
 import { RowMenu } from '../../../../shared/ui/RowMenu';
 import { RecordState } from '../../../../shared/ui/RecordState';
+import { partyName, useParties } from '../../../catalog/catalog-api';
 import { formatStockCount } from '../../../stock/stock-count';
 import { useDispatches, useDispatchScope, type DispatchSummary } from '../../dispatch-api';
 import styles from './DispatchHistoryPage.module.css';
@@ -33,44 +34,43 @@ function DispatchActions({ row }: { row: { original: DispatchSummary } }) {
   </RowMenu>;
 }
 
-function localDateKey(value: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+function localDateBoundary(value: string, nextDay = false) {
+  if (!value) return '';
+  const date = new Date(value + 'T00:00:00');
+  if (!Number.isFinite(date.getTime())) return '';
+  if (nextDay) date.setDate(date.getDate() + 1);
+  return date.toISOString();
 }
 
 export default function DispatchHistoryPage() {
+  const scope = useDispatchScope();
+  return <DispatchHistory key={scope.warehouseId} scope={scope} />;
+}
+
+function DispatchHistory({ scope }: { scope: ReturnType<typeof useDispatchScope> }) {
   const { t } = useTranslation();
   const format = useRecordFormat();
-  const scope = useDispatchScope();
-  const query = useDispatches(scope);
   const [search, setSearch] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
   const [customerId, setCustomerId] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
-  const rows = query.data ?? noDispatches;
-
-  const customers = useMemo(() => Array.from(new Map(rows.map((row) => [row.customerId, row])).values())
-    .map((row) => ({
-      value: row.customerId,
-      label: [row.customerName, row.customerMark].filter(Boolean).join(' · ') || row.customerId,
-    }))
-    .sort((left, right) => left.label.localeCompare(right.label, format.language)), [rows, format.language]);
-
-  const filtered = useMemo(() => {
-    const needle = search.trim().toLocaleLowerCase(format.language);
-    return rows.filter((row) => {
-      const matchesSearch = !needle || [row.dispatchNo, row.customerName, row.customerMark, row.destination]
-        .some((value) => value?.toLocaleLowerCase(format.language).includes(needle));
-      const dispatchedDate = localDateKey(row.dispatchedAt);
-      return matchesSearch && (!customerId || row.customerId === customerId) &&
-        (!fromDate || Boolean(dispatchedDate && dispatchedDate >= fromDate)) &&
-        (!toDate || Boolean(dispatchedDate && dispatchedDate <= toDate));
-    });
-  }, [rows, search, customerId, fromDate, toDate, format.language]);
+  const [page, setPage] = useState(1);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setAppliedSearch(search.trim());
+      setPage(1);
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+  const query = useDispatches(scope, page, {
+    search: appliedSearch, customerId, from: localDateBoundary(fromDate), before: localDateBoundary(toDate, true),
+  });
+  const rows = query.data?.dispatches ?? noDispatches;
+  const parties = useParties();
+  const customers = (parties.data ?? []).filter(party => party.type === 'customer')
+    .map(party => ({ value: party.id, label: [partyName(party, format.language), party.shippingMark].filter(Boolean).join(' · ') }))
+    .sort((left, right) => left.label.localeCompare(right.label, format.language));
 
   const dispatchLink = (dispatch: DispatchSummary) =>
     <Link className={'record-link ' + styles.dispatchCode} to={dispatchPath(dispatch.id)}><bdi>{dispatch.dispatchNo}</bdi></Link>;
@@ -117,6 +117,8 @@ export default function DispatchHistoryPage() {
   const unavailable = query.error instanceof ApiError && [403, 404].includes(query.error.status);
   const clearFilters = () => {
     setSearch('');
+    setAppliedSearch('');
+    setPage(1);
     setCustomerId('');
     setFromDate('');
     setToDate('');
@@ -132,34 +134,44 @@ export default function DispatchHistoryPage() {
         {!scope.canRead || !scope.warehouseId ? (
           <RecordState state={scope.active.title === 'loadingWarehouse' ? 'loading' : 'error'}
             message={t(scope.active.message ?? scope.active.title)} action={scope.active.retry} />
-        ) : query.isError ? (
-          <RecordState state="error" message={unavailable ? t('dispatchUnavailable') : undefined}
-            action={unavailable ? undefined : () => { void query.refetch(); }} />
-        ) : !query.data ? (
-          <RecordState state="loading" />
         ) : <>
-          {query.isFetching && <span className="sr-only" role="status">{t('loadingRecords')}</span>}
           <ListFilterBar>
             <ListSearch label={t('searchDispatches')} value={search} onChange={setSearch} />
-            <ListFilter icon={UsersRound} label={t('customer')} value={customerId} onChange={setCustomerId}
+            <ListFilter icon={UsersRound} label={t('customer')} value={customerId} onChange={value => { setCustomerId(value); setPage(1); }}
               options={[{ value: '', label: t('allCustomers') }, ...customers]} />
             <div className={styles.dateField}>
               <LabeledField control="custom" label={t('dispatchDate')}>{({ id }) =>
                 <DateRangeFilter id={id} label={t('dispatchDate')} from={fromDate} to={toDate}
-                  onFromChange={setFromDate} onToChange={setToDate} />}
+                  onFromChange={value => { setFromDate(value); setPage(1); }}
+                  onToChange={value => { setToDate(value); setPage(1); }} />}
               </LabeledField>
             </div>
             {hasFilters && <ClearFilters onClear={clearFilters} />}
           </ListFilterBar>
-          {filtered.length ? (
-            <div className={styles.tableWrap}><DataTable key={JSON.stringify([scope.warehouseId, search, customerId, fromDate, toDate])}
-              records={filtered} columns={columns} label={t('dispatchHistory')} renderCards={cards} /></div>
-          ) : rows.length || hasFilters ? (
-            <RecordState state="noResults" action={clearFilters} />
-          ) : (
-            <RecordState state="empty" message={t('noDispatches')} />
-          )}
-          <p className={styles.limitNote}>{t('dispatchLimitNote')}</p>
+          {query.isError ? (
+            <RecordState state="error" message={unavailable ? t('dispatchUnavailable') : undefined}
+              action={unavailable ? undefined : () => { void query.refetch(); }} />
+          ) : !query.data ? (
+            <RecordState state="loading" />
+          ) : <>
+            {rows.length ? (
+              <div className={styles.tableWrap}><DataTable records={rows} columns={columns}
+                label={t('dispatchHistory')} renderCards={cards} footer={<></>} /></div>
+            ) : hasFilters ? (
+              <RecordState state="noResults" action={clearFilters} />
+            ) : (
+              <RecordState state="empty" message={t('noDispatches')} />
+            )}
+            {(page > 1 || query.data.hasMore) && <div className="table-footer">
+              <nav aria-label={t('pagination')} className="pagination">
+                <button type="button" aria-label={t('previousPage')} disabled={page <= 1}
+                  onClick={() => setPage(page - 1)}><ArrowLeft className="rtl-icon" size={14} aria-hidden="true" /></button>
+                <span aria-live="polite">{t('pageNumber', { number: formatStockCount(page, format.language) })}</span>
+                <button type="button" aria-label={t('nextPage')} disabled={!query.data.hasMore}
+                  onClick={() => setPage(page + 1)}><ArrowRight className="rtl-icon" size={14} aria-hidden="true" /></button>
+              </nav>
+            </div>}
+          </>}
         </>}
       </section>
     </>

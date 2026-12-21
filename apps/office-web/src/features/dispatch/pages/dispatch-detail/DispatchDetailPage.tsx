@@ -1,16 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Check, Printer } from 'lucide-react';
+import { ArrowLeft, Check, Download, Printer } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
+import { downloadBlob } from '../../../../shared/files/download-blob';
 import { ApiError } from '../../../../api/client';
 import { useRecordFormat } from '../../../../shared/format-record';
 import { ProductPhoto } from '../../../../shared/ui/ProductPhoto';
 import { RecordState } from '../../../../shared/ui/RecordState';
 import { productName } from '../../../../shared/product-name';
 import { formatStockCount, sumStockCounts } from '../../../stock/stock-count';
-import { useDispatch, useDispatchScope, type DispatchLine } from '../../dispatch-api';
+import { getPickingList, useDispatch, useDispatchScope, type DispatchLine } from '../../dispatch-api';
 import { SupplierPaperwork } from '../../../files/components/SupplierPaperwork';
-import { useProducts } from '../../../catalog/catalog-api';
 import { listOfficeFiles } from '../../../files/files-api';
 import styles from './DispatchDetailPage.module.css';
 
@@ -21,13 +22,44 @@ function DispatchBackLink() {
   </Link>;
 }
 
+function PickingListDownload({ dispatchId, warehouseId, dispatchNo }: { dispatchId: string; warehouseId: string; dispatchNo: string }) {
+  const { t } = useTranslation();
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
+
+  async function download() {
+    if (active.current) return;
+    const abort = new AbortController();
+    active.current = abort;
+    setPending(true);
+    setFailed(false);
+    try {
+      const blob = await getPickingList(dispatchId, warehouseId, abort.signal);
+      const reference = 'PICK-' + dispatchNo.replace(/^DSP-/, '');
+      if (!abort.signal.aborted) downloadBlob(blob, reference.replace(/[^A-Za-z0-9_-]/g, '_') + '.pdf');
+    } catch {
+      if (!abort.signal.aborted) setFailed(true);
+    } finally {
+      active.current = null;
+      if (!abort.signal.aborted) setPending(false);
+    }
+  }
+  return <>
+    <button type="button" className="button button-primary" disabled={pending} onClick={() => void download()}>
+      <Download size={17} aria-hidden="true" />{t(pending ? 'preparingPickingList' : 'downloadPickingList')}
+    </button>
+    {failed && <p className={styles.downloadError} role="alert">{t('pickingListError')}</p>}
+  </>;
+}
+
 export default function DispatchDetailPage() {
   const { t } = useTranslation();
   const format = useRecordFormat();
   const id = useParams().dispatchId ?? '';
   const scope = useDispatchScope();
   const query = useDispatch(scope, id);
-  const catalog = useProducts(!query.isError && Boolean(query.data?.lines.some(line => line.productId)));
   const paperwork = useQuery({
     queryKey: scope.queryKey('dispatch-files', id),
     enabled: Boolean(query.data && !query.isError && scope.warehouseId),
@@ -48,7 +80,6 @@ export default function DispatchDetailPage() {
   if (!query.data) return <><DispatchBackLink /><RecordState state="loading" /></>;
 
   const dispatch = query.data;
-  const photos = new Map(catalog.data?.map(product => [product.id, product.photoUrl]));
   const totalUnits = sumStockCounts(dispatch.lines.map((line) => line.qty));
   const sourceReceipts = dispatch.lines.flatMap((line) => line.allocations.map((allocation, index) => ({
     id: `${line.id}:${allocation.receiptLineId}:${index}`,
@@ -61,6 +92,21 @@ export default function DispatchDetailPage() {
     return productName(line.product, format.language) || '—';
   }
 
+  const packingProduct = (line: DispatchLine) => <div className={styles.packingProduct}>
+    <ProductPhoto photoUrl={line.product.photoUrl} previewName={lineProductName(line)} />
+    <div><bdi>{lineProductName(line)}</bdi>
+      {(line.product.modelNo || line.product.sku) && <span className={styles.secondaryValue}>
+        <bdi>{[line.product.modelNo, line.product.sku].filter(Boolean).join(' · ')}</bdi>
+      </span>}
+    </div>
+  </div>;
+  const packingFields = (line: DispatchLine) => [
+    ['supplier', line.supplierName || '—'], ['brand', line.brand || '—'],
+    ['cartons', formatStockCount(line.cartons, format.language)], ['units', formatStockCount(line.qty, format.language)],
+    ['volume', line.cbm === null ? '—' : format.volume(line.cbm)],
+    ['weightKg', line.weightKg === null ? '—' : format.weight(line.weightKg)],
+  ];
+
   return (
     <div className={styles.dispatchDetail}>
       <DispatchBackLink />
@@ -71,9 +117,13 @@ export default function DispatchDetailPage() {
             <Check size={13} aria-hidden="true" />{t('confirmed')}
           </span>
         </div>
-        <button type="button" className={'button button-primary ' + styles.printButton} onClick={() => window.print()}>
-          <Printer size={17} aria-hidden="true" />{t('printPackingList')}
-        </button>
+        <div className={styles.documentActions}>
+          <button type="button" className="button" onClick={() => window.print()}>
+            <Printer size={17} aria-hidden="true" />{t('printPackingList')}
+          </button>
+          <PickingListDownload key={JSON.stringify(scope.detailKey(id))} dispatchId={id}
+            warehouseId={scope.warehouseId} dispatchNo={dispatch.dispatchNo} />
+        </div>
       </div>
       <div className={styles.layout}>
         <div className={styles.main}>
@@ -98,7 +148,7 @@ export default function DispatchDetailPage() {
               </div>
               <div>
                 <dt>{t('dispatchedBy')}</dt>
-                <dd><bdi>{dispatch.dispatchedBy}</bdi></dd>
+                <dd><bdi>{dispatch.dispatcherName || '—'}</bdi></dd>
               </div>
               <div>
                 <dt>{t('originWarehouse')}</dt>
@@ -109,27 +159,28 @@ export default function DispatchDetailPage() {
           <section className="surface" aria-labelledby="packing-list">
             <h2 id="packing-list" className="panel-heading">{t('packingList')}</h2>
             {dispatch.lines.length ? (
-              <div className={styles.tableScroll} role="region" tabIndex={0} aria-label={t('packingList')}>
-                <table className={'records-table ' + styles.packingTable}>
-                  <thead><tr>{['product', 'supplier', 'brand', 'cartons', 'units', 'volume', 'weightKg'].map((column) =>
-                    <th key={column} scope="col">{t(column)}</th>)}</tr></thead>
-                  <tbody>{dispatch.lines.map((line) => <tr key={line.id}>
-                    <td><div className={styles.packingProduct}>
-                      <ProductPhoto photoUrl={line.productId ? photos.get(line.productId) : undefined}
-                        previewName={lineProductName(line)} />
-                      <div><bdi>{lineProductName(line)}</bdi>
-                        {line.product.modelNo && <span className={styles.secondaryValue}><bdi>{line.product.modelNo}</bdi></span>}
-                      </div>
-                    </div></td>
-                    <td><bdi>{line.supplierName || '—'}</bdi></td>
-                    <td><bdi>{line.brand || '—'}</bdi></td>
-                    <td><bdi dir="ltr" className={styles.numeric}>{formatStockCount(line.cartons, format.language)}</bdi></td>
-                    <td><bdi dir="ltr" className={styles.numeric}>{formatStockCount(line.qty, format.language)}</bdi></td>
-                    <td><bdi dir="ltr" className={styles.numeric}>{line.cbm === null ? '—' : format.volume(line.cbm)}</bdi></td>
-                    <td><bdi dir="ltr" className={styles.numeric}>{line.weightKg === null ? '—' : format.weight(line.weightKg)}</bdi></td>
-                  </tr>)}</tbody>
-                </table>
-              </div>
+              <>
+                <div className={styles.tableScroll + ' ' + styles.packingDesktop} role="region" tabIndex={0} aria-label={t('packingList')}>
+                  <table className={'records-table ' + styles.packingTable}>
+                    <thead><tr>{['product', 'supplier', 'brand', 'cartons', 'units', 'volume', 'weightKg'].map((column) =>
+                      <th key={column} scope="col">{t(column)}</th>)}</tr></thead>
+                    <tbody>{dispatch.lines.map(line => <tr key={line.id}>
+                      <td>{packingProduct(line)}</td>
+                      {packingFields(line).map(([label, value], index) => <td key={label}>
+                        <bdi className={index >= 2 ? styles.numeric : undefined}>{value}</bdi>
+                      </td>)}
+                    </tr>)}</tbody>
+                  </table>
+                </div>
+                <ul className={styles.packingCards} aria-label={t('packingList')}>
+                  {dispatch.lines.map(line => <li key={line.id}>
+                    {packingProduct(line)}
+                    <dl>{packingFields(line).map(([label, value]) => <div key={label}>
+                      <dt>{t(label)}</dt><dd><bdi>{value}</bdi></dd>
+                    </div>)}</dl>
+                  </li>)}
+                </ul>
+              </>
             ) : <RecordState state="empty" />}
           </section>
           <section className="surface" aria-labelledby="source-receipts">
@@ -140,7 +191,10 @@ export default function DispatchDetailPage() {
                   <thead><tr>{['receipt', 'receivedAt', 'product', 'cartonsUsed'].map((column) =>
                     <th key={column} scope="col">{t(column)}</th>)}</tr></thead>
                   <tbody>{sourceReceipts.map(({ id: rowId, line, allocation }) => <tr key={rowId}>
-                    <td><bdi>{allocation.receiptNo}</bdi></td>
+                    <td>{allocation.receiptId ? <Link className="record-link"
+                      to={'/receipts/' + encodeURIComponent(allocation.receiptId) + '?' + new URLSearchParams({ warehouseId: dispatch.warehouseId })}>
+                      <bdi>{allocation.receiptNo}</bdi>
+                    </Link> : <bdi>{allocation.receiptNo}</bdi>}</td>
                     <td><bdi className={styles.timestamp}><time dateTime={allocation.receivedAt}>
                       {format.dateTime(allocation.receivedAt)}
                     </time></bdi></td>

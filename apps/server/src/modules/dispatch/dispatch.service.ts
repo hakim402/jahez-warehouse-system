@@ -9,11 +9,13 @@ import { createHash } from 'node:crypto';
 import { PoolClient } from 'pg';
 import { DatabaseService } from '../../platform/database.service';
 import { recordAudit } from '../../platform/audit';
+import { catalogPhotoPath, readProductPhoto } from '../catalog/product-photo';
 import { InventoryService, lockWarehouseStock } from '../inventory/inventory.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { recordWarehouseChange, WarehouseChange } from '../sync/warehouse-change';
 import { TenancyService } from '../tenancy/tenancy.service';
-import { AuthenticatedUser, isUuid } from '../tenancy/types';
+import { AuthenticatedUser, isOfficeRole, isUuid } from '../tenancy/types';
+import { renderPickingList, pickingThumbnail } from './picking-list';
 
 const MAX_QUANTITY = 2_147_483_647;
 
@@ -195,18 +197,39 @@ export class DispatchService {
     return response;
   }
 
-  async listDispatches(user: AuthenticatedUser, warehouseId: string, customerId: unknown) {
-    const warehouse = requireUuid(warehouseId, 'Warehouse id');
-    const customer = optionalUuid(customerId);
+  async listDispatches(user: AuthenticatedUser, query: Record<string, unknown>) {
+    const warehouse = requireUuid(query.warehouseId, 'Warehouse id');
+    const customer = optionalUuid(query.customerId);
     const membership = await this.tenancy.findWarehouseAccess(user.id, warehouse, user.tenantId);
     if (!membership) throw new ForbiddenException('Warehouse access denied');
+    const office = query.page !== undefined;
+    if (office && (!isOfficeRole(user.role) || !isOfficeRole(membership.role))) {
+      throw new ForbiddenException('Office access required');
+    }
+    const page = office ? officePage(query.page) : 1;
+    const search = office ? optionalText(query.search) : null;
+    const from = office ? optionalTimestamp(query.from) : null;
+    const before = office ? optionalTimestamp(query.before) : null;
+    if (from && before && from >= before) throw new BadRequestException('Invalid date range');
+    const pageSize = 8;
     return this.database.withTenant(user.tenantId, user.id, async (client) => {
       const params: unknown[] = [warehouse];
-      let customerClause = '';
-      if (customer) {
-        params.push(customer);
-        customerClause = `AND d.customer_id = $${params.length}`;
+      const bind = (value: unknown) => '$' + params.push(value);
+      const filters = [
+        customer ? `d.customer_id = ${bind(customer)}` : '',
+        from ? `d.dispatched_at >= ${bind(from)}` : '',
+        before ? `d.dispatched_at < ${bind(before)}` : '',
+      ];
+      if (search) {
+        const needle = `lower(${bind(search)})`;
+        filters.push(`(strpos(lower(concat_ws(' ', d.dispatch_no, c.name, c.name_cn, c.shipping_mark, d.destination)), ${needle}) > 0
+          OR EXISTS (SELECT 1 FROM dispatch_lines search_line JOIN products p ON p.id = search_line.product_id
+                     WHERE search_line.dispatch_id = d.id AND
+                     strpos(lower(concat_ws(' ', p.name_en, p.name_ar, p.name_cn, p.model_no, p.sku)), ${needle}) > 0))`);
       }
+      const where = filters.filter(Boolean).map(filter => 'AND ' + filter).join(' ');
+      const limit = bind(office ? pageSize + 1 : 200);
+      const offset = bind((page - 1) * pageSize);
       const result = await client.query(
         `SELECT d.id, d.dispatch_no, d.customer_id, c.name AS customer_name, c.shipping_mark AS customer_mark,
                 d.destination, d.dispatched_at, d.dispatched_by,
@@ -214,15 +237,16 @@ export class DispatchService {
          FROM dispatches d
          LEFT JOIN parties c ON c.id = d.customer_id
          LEFT JOIN dispatch_lines dl ON dl.dispatch_id = d.id
-         WHERE d.warehouse_id = $1 ${customerClause}
+         WHERE d.warehouse_id = $1 ${where}
          GROUP BY d.id, c.name, c.shipping_mark
          ORDER BY d.dispatched_at DESC, d.id DESC
-         LIMIT 200`,
+         LIMIT ${limit} OFFSET ${offset}`,
         params,
       );
       return {
         warehouseId: warehouse,
-        dispatches: result.rows.map((row) => ({
+        ...(office ? { page, hasMore: result.rows.length > pageSize } : {}),
+        dispatches: (office ? result.rows.slice(0, pageSize) : result.rows).map((row) => ({
           id: row.id,
           dispatchNo: row.dispatch_no,
           customerId: row.customer_id,
@@ -239,9 +263,37 @@ export class DispatchService {
     });
   }
 
-  async getDispatch(user: AuthenticatedUser, id: string) {
+  async getDispatch(user: AuthenticatedUser, id: string, warehouseId?: unknown) {
     const dispatchId = requireUuid(id, 'Dispatch id');
-    return this.database.withTenant(user.tenantId, user.id, (client) => this.loadDispatchResponse(client, dispatchId));
+    const office = warehouseId === undefined ? undefined : await this.officeWarehouse(user, warehouseId);
+    return this.database.withTenant(user.tenantId, user.id, (client) => this.loadDispatchResponse(client, dispatchId, office?.id));
+  }
+
+  async pickingList(user: AuthenticatedUser, id: string, warehouseId: unknown) {
+    const dispatchId = requireUuid(id, 'Dispatch id');
+    const warehouse = await this.officeWarehouse(user, warehouseId);
+    return renderPickingList(async () => {
+      const { dispatch, photos } = await this.database.withTenant(user.tenantId, user.id, async (client) => {
+        const dispatch = await this.loadDispatchResponse(client, dispatchId, warehouse.id);
+        const photos = new Map<string, string>();
+        const paths = new Set(dispatch.lines.map(line => line.product.photoUrl));
+        for (const path of paths) {
+          if (typeof path !== 'string' || !path.startsWith(catalogPhotoPath)) continue;
+          const photo = await readProductPhoto(client, path.slice(catalogPhotoPath.length));
+          if (photo) photos.set(path, await pickingThumbnail(photo.buffer));
+        }
+        return { dispatch, photos };
+      });
+      return { dispatch, warehouse: warehouse.name, photos };
+    });
+  }
+
+  private async officeWarehouse(user: AuthenticatedUser, value: unknown) {
+    const warehouseId = requireUuid(value, 'Warehouse id');
+    if (!isOfficeRole(user.role)) throw new ForbiddenException('Office access required');
+    const membership = await this.tenancy.findWarehouseAccess(user.id, warehouseId, user.tenantId);
+    if (!isOfficeRole(membership?.role)) throw new ForbiddenException('Warehouse access denied');
+    return membership!.warehouse;
   }
 
   private async loadLots(client: PoolClient, warehouseId: string, customerId: string, line: DispatchLineInput) {
@@ -267,17 +319,20 @@ export class DispatchService {
   }
 
   // The packing list doubles as the dispatch record: lines, totals, and the receipt lots each carton left from.
-  private async loadDispatchResponse(client: PoolClient, dispatchId: string) {
+  private async loadDispatchResponse(client: PoolClient, dispatchId: string, officeWarehouse?: string) {
     const dispatches = await client.query(
       `SELECT d.*, c.name AS customer_name, c.shipping_mark AS customer_mark
+                ${officeWarehouse ? ', u.name AS dispatcher_name' : ''}
        FROM dispatches d LEFT JOIN parties c ON c.id = d.customer_id
-       WHERE d.id = $1`,
-      [dispatchId],
+       ${officeWarehouse ? 'LEFT JOIN users u ON u.id = d.dispatched_by' : ''}
+       WHERE d.id = $1 ${officeWarehouse ? 'AND d.warehouse_id = $2' : ''}`,
+      officeWarehouse ? [dispatchId, officeWarehouse] : [dispatchId],
     );
     const dispatch = dispatches.rows[0];
     if (!dispatch) throw new NotFoundException('Dispatch not found');
     const lines = await client.query(
       `SELECT dl.*, p.name_ar, p.name_en, p.name_cn, p.model_no, s.name AS supplier_name
+                ${officeWarehouse ? ', p.sku, p.photo_url' : ''}
        FROM dispatch_lines dl
        LEFT JOIN products p ON p.id = dl.product_id
        LEFT JOIN parties s ON s.id = dl.supplier_id
@@ -286,10 +341,12 @@ export class DispatchService {
     );
     const allocations = await client.query(
       `SELECT da.dispatch_line_id, da.receipt_line_id, da.cartons, r.receipt_no, r.received_at
+                ${officeWarehouse ? ', r.id AS receipt_id, ABS(sm.qty) AS qty' : ''}
        FROM dispatch_allocations da
        JOIN dispatch_lines dl ON dl.id = da.dispatch_line_id
        JOIN receipt_lines rl ON rl.id = da.receipt_line_id
        JOIN receipts r ON r.id = rl.receipt_id
+       ${officeWarehouse ? 'JOIN stock_movements sm ON sm.id = da.stock_movement_id' : ''}
        WHERE dl.dispatch_id = $1 ORDER BY r.received_at, da.receipt_line_id`,
       [dispatchId],
     );
@@ -310,13 +367,17 @@ export class DispatchService {
       destination: dispatch.destination,
       dispatchedAt: dispatch.dispatched_at instanceof Date ? dispatch.dispatched_at.toISOString() : dispatch.dispatched_at,
       dispatchedBy: dispatch.dispatched_by,
+      ...(officeWarehouse ? { dispatcherName: dispatch.dispatcher_name } : {}),
       lines: lines.rows.map((line) => ({
         id: line.id,
         supplierId: line.supplier_id,
         supplierName: line.supplier_name,
         brand: line.brand,
         productId: line.product_id,
-        product: { nameAr: line.name_ar, nameEn: line.name_en, nameCn: line.name_cn, modelNo: line.model_no },
+        product: {
+          nameAr: line.name_ar, nameEn: line.name_en, nameCn: line.name_cn, modelNo: line.model_no,
+          ...(officeWarehouse ? { sku: line.sku, photoUrl: line.photo_url } : {}),
+        },
         cartons: line.cartons,
         qty: line.qty,
         cbm: toNumber(line.cbm),
@@ -326,6 +387,7 @@ export class DispatchService {
           receiptNo: allocation.receipt_no,
           receivedAt: allocation.received_at instanceof Date ? allocation.received_at.toISOString() : allocation.received_at,
           cartons: allocation.cartons,
+          ...(officeWarehouse ? { receiptId: allocation.receipt_id, qty: toNumber(allocation.qty) } : {}),
         })),
       })),
       totals: {
@@ -335,6 +397,11 @@ export class DispatchService {
       },
     };
   }
+}
+
+function officePage(value: unknown): number {
+  if (typeof value !== 'string' || !/^[1-9]\d{0,7}$/.test(value)) throw new BadRequestException('Invalid dispatch page');
+  return Number(value);
 }
 
 // FIFO by receipt date keeps the oldest goods moving and preserves the lot link for stock age.

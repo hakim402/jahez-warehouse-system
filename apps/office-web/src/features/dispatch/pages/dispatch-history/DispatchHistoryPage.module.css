@@ -10,7 +10,6 @@
 .dispatchCode, .timestamp { overflow-wrap: anywhere; }
 .timestamp, .numeric, .cardMetrics dd { font-variant-numeric: tabular-nums; }
 .numeric { display: block; text-align: end; white-space: nowrap; }
-.limitNote { padding: var(--space-3) var(--space-5) var(--space-4); color: var(--jahez-muted); font-size: 12px; }
 
 .cards { display: grid; gap: var(--space-2); list-style: none; padding: 0; margin: 0; }
 .cards li { padding: var(--space-3); border: 1px solid var(--jahez-border); border-radius: 12px; background: var(--jahez-white); }
@@ -26,5 +25,4 @@
 
 @media (max-width: 700px) {
   .history { border: 0; background: transparent; box-shadow: none; backdrop-filter: none; }
-  .limitNote { padding-inline: 0; }
 }

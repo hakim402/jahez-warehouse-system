@@ -1,6 +1,7 @@
 import { ApiError } from '../../api/client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { authenticatedBlob, authenticatedJson } from '../../app/session';
+import { downloadBlob } from '../../shared/files/download-blob';
 import type { WarehouseScope } from '../../app/use-warehouse-scope';
 import type { ExportJob, ReportFilters, ReportKind } from './report-types';
 
@@ -35,14 +36,7 @@ export function exportFileName(job: ExportJob) {
 export async function downloadExport(job: ExportJob, signal: AbortSignal) {
   const blob = await getExportFile(job, signal);
   if (signal.aborted) return;
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = exportFileName(job);
-  document.body.append(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadBlob(blob, exportFileName(job));
 }
 
 export function useEnqueueExport(scope: WarehouseScope) {

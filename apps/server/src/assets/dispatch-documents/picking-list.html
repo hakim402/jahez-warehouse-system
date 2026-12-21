@@ -1,0 +1,43 @@
+<header>
+ <div class="identity"><img src="{{logo}}" alt=""><div><div class="brand">Jahez Warehouse</div><div class="brand-sub">Warehouse copy <span class="cn" lang="zh-Hans">· 仓库联</span></div></div></div>
+ <div class="reference"><small>Picking reference <span class="cn" lang="zh-Hans">· 拣货单号</span></small><strong>{{reference}}</strong></div>
+</header>
+<main>
+ <div class="title"><h1>Picking list</h1><span class="cn" lang="zh-Hans">拣货单</span></div>
+ <section class="meta" aria-label="Shipment information">
+  <div><small>Warehouse <span class="cn" lang="zh-Hans">· 仓库</span></small><strong>{{warehouse}}</strong></div>
+  <div><small>Shipment reference <span class="cn" lang="zh-Hans">· 发货编号</span></small><strong>{{dispatchNo}}</strong></div>
+  <div><small>Dispatch date <span class="cn" lang="zh-Hans">· 发货日期</span></small><strong>{{date}}</strong></div>
+  <div><small>Customer <span class="cn" lang="zh-Hans">· 客户</span></small><strong><bdi>{{customer}}</bdi></strong></div>
+  <div><small>Shipping mark <span class="cn" lang="zh-Hans">· 唛头</span></small><strong>{{mark}}</strong></div>
+  <div><small>Destination <span class="cn" lang="zh-Hans">· 目的地</span></small><strong><bdi>{{destination}}</bdi></strong></div>
+ </section>
+ <section class="totals" aria-label="Picking totals">
+  <div><small>Cartons to pick <span class="cn" lang="zh-Hans">· 应拣箱数</span></small><strong>{{cartons}}</strong></div>
+  <div><small>Pieces to pick <span class="cn" lang="zh-Hans">· 应拣件数</span></small><strong>{{pieces}}</strong></div>
+  <div><small>Source lots <span class="cn" lang="zh-Hans">· 来源批次</span></small><strong>{{lots}}</strong></div>
+ </section>
+ <div class="section-heading"><h2>Items to pick</h2><span class="cn" lang="zh-Hans">拣货明细</span></div>
+ <p class="instruction">Pick by receipt lot. Write the actual carton count on each line and note any shortages below.<br><span class="cn" lang="zh-Hans">按收货批次拣货，每行填写实拣箱数，并在下方注明短缺。</span></p>
+ <table aria-label="Items to pick">
+  <colgroup><col style="width:37%"><col style="width:17%"><col style="width:9%"><col style="width:11%"><col style="width:10%"><col style="width:16%"></colgroup>
+  <thead><tr>
+   <th scope="col">Product / SKU<span class="cn" lang="zh-Hans">商品 / 货号</span></th>
+   <th scope="col">Receipt lot<span class="cn" lang="zh-Hans">收货批次</span></th>
+   <th scope="col" class="num">Cartons<span class="cn" lang="zh-Hans">箱数</span></th>
+   <th scope="col" class="num">Pcs / CTN<span class="cn" lang="zh-Hans">每箱件数</span></th>
+   <th scope="col" class="num">Pieces<span class="cn" lang="zh-Hans">件数</span></th>
+   <th scope="col" class="actual">Picked CTN<span class="cn" lang="zh-Hans">实拣箱数</span></th>
+  </tr></thead>
+  <tbody>
+{{rows}}
+  <tr class="grand-total"><td colspan="2">Total <span class="cn" lang="zh-Hans">· 合计</span></td><td class="num">{{cartons}}</td><td></td><td class="num">{{pieces}}</td><td class="actual"><span class="blank"></span></td></tr></tbody>
+ </table>
+ <section class="notes"><div class="section-heading"><h2>Shortages and notes</h2><span class="cn" lang="zh-Hans">短缺及备注</span></div><div class="write-box"><div class="write-line"></div><div class="write-line"></div></div></section>
+ <section class="verification" aria-label="Picking and verification sign-off">
+  <div><div class="signature"></div><small>Picked by <span class="cn" lang="zh-Hans">· 拣货人</span></small></div>
+  <div><div class="signature"></div><small>Checked by <span class="cn" lang="zh-Hans">· 复核人</span></small></div>
+  <div><div class="signature"></div><small>Completed at <span class="cn" lang="zh-Hans">· 完成时间</span></small></div>
+ </section>
+</main>
+<footer class="footer"><span>{{reference}} <span class="footer-divider">/</span> {{dispatchNo}}</span><span>Warehouse copy <span class="cn" lang="zh-Hans">· 仓库联</span></span></footer>

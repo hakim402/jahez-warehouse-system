@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
-const { readFile } = require('node:fs/promises');
+const { readFile, writeFile } = require('node:fs/promises');
 const { join } = require('node:path');
 const { approvalDetails } = require('../../server/test/receipt-approval-fixture.cjs');
 
@@ -8,7 +8,7 @@ const route = ({ warehouseId, receipt }) => '/receiving/reviews/' + receipt.revi
 const browserDialog = '[role="dialog"]';
 const noteField = browserDialog + ' textarea';
 
-async function checkReviewCorrectionBrowser(api, fixture, accounts, browser) {
+async function checkReviewCorrectionBrowser(api, fixture, accounts, browser, pool) {
   const { warehouse, unassigned: second, supplier: supplierId, customer: customerId, product, password } = fixture;
   const { owner, trader, worker, otherTrader } = accounts;
   const { pageFor, path, present, click, capture, requests, disableReview } = browser;
@@ -175,7 +175,7 @@ async function checkReviewCorrectionBrowser(api, fixture, accounts, browser) {
     }
     await command(held, 'approve', owner.accessToken, current.revision, { approval: approvalDetails() });
     const dispatch = await api('/dispatches', { token: worker.accessToken, status: 201, json: {
-      warehouseId: warehouse, customerId, clientOperationId: randomUUID(), lines: [{ supplierId, productId: product, brand, cartons: 1 }],
+      warehouseId: warehouse, customerId, clientOperationId: randomUUID(), lines: [{ supplierId, productId: product, brand, cartons: 16 }],
     } });
     await path(page, '/dispatch/' + dispatch.id);
     await verifyPaperwork();
@@ -185,11 +185,12 @@ async function checkReviewCorrectionBrowser(api, fixture, accounts, browser) {
     const packingSection = 'section[aria-labelledby="packing-list"]';
     await page.waitForSelector(packingSection + ' span.product-thumbnail svg');
     const photo = new FormData();
+    photo.set('sku', 'PICK-SYNTH-25');
     photo.set('photo', new Blob([image], { type: 'image/png' }), 'dispatch-sample.png');
     const catalogProduct = await api('/products/' + product, { token: trader.accessToken, method: 'PATCH', form: photo });
     assert.match(catalogProduct.photoUrl, /^\/api\/v1\/products\/photos\//);
     await page.reload();
-    const photoButton = packingSection + ' button.product-thumbnail';
+    const photoButton = packingSection + ' [role=region] button.product-thumbnail';
     await page.waitForFunction(selector => {
       const img = document.querySelector(selector + ' img');
       return img?.src.startsWith('blob:') && img.complete && img.naturalWidth > 0;
@@ -202,6 +203,44 @@ async function checkReviewCorrectionBrowser(api, fixture, accounts, browser) {
     assert.equal(await page.$eval(photoButton, button => getComputedStyle(button).display), 'none');
     await page.emulateMediaType(null);
     await capture(page, 'dispatch-product-photo');
+
+    stage = 'warehouse-scoped picking list PDF and lot link';
+    const dispatchPath = '/dispatches/' + dispatch.id;
+    const scopedDispatch = dispatchPath + '?warehouseId=' + warehouse;
+    const pdfPath = dispatchPath + '/picking-list?warehouseId=';
+    const detail = await api(scopedDispatch, { token: trader.accessToken });
+    assert.equal(detail.dispatcherName, worker.user.name);
+    assert.equal(detail.lines[0].product.sku, 'PICK-SYNTH-25');
+    assert.deepEqual(detail.lines[0].allocations.map(({ receiptId, cartons, qty }) => ({ receiptId, cartons, qty })),
+      [{ receiptId: held.receipt.id, cartons: 16, qty: 400 }]);
+    assert.deepEqual(await api(dispatchPath, { token: worker.accessToken }), dispatch);
+    await api(scopedDispatch, { token: worker.accessToken, status: 403 });
+    await api(pdfPath + warehouse, { token: worker.accessToken, status: 403 });
+    await api(pdfPath + warehouse, { token: otherTrader.accessToken, status: 403 });
+    await api(pdfPath + second, { token: owner.accessToken, status: 404 });
+    const pdf = await api(pdfPath + warehouse, { token: trader.accessToken, binary: true });
+    assert.ok(pdf.subarray(0, 5).equals(Buffer.from('%PDF-')));
+    if (process.env.OFFICE_BROWSER_ARTIFACTS) {
+      await writeFile(join(process.env.OFFICE_BROWSER_ARTIFACTS, 'verified-picking-list.pdf'), pdf);
+    }
+    await present(page, worker.user.name, 'section[aria-labelledby=dispatch-details]');
+    const receiptLink = 'main a[href^="/receipts/' + held.receipt.id + '"]';
+    assert.equal(await page.$eval(receiptLink, link => new URL(link.href).searchParams.get('warehouseId')), warehouse);
+    await page.evaluate(() => {
+      window.pickingFile = new Promise(resolve => {
+        const click = HTMLAnchorElement.prototype.click;
+        HTMLAnchorElement.prototype.click = function () {
+          if (!this.download.startsWith('PICK-')) return click.call(this);
+          void fetch(this.href).then(res => res.text()).then(pdf => resolve([this.download, pdf.slice(0, 5)]));
+        };
+      });
+    });
+    await click(page, 'Picking list PDF', 'main button');
+    assert.deepEqual(await page.evaluate(() => window.pickingFile), [
+      dispatch.dispatchNo.replace(/^DSP-/, 'PICK-') + '.pdf', '%PDF-',
+    ]);
+    await page.click(receiptLink);
+    await present(page, held.receipt.receiptNo, 'h1');
 
     stage = 'dispatch history filters, export and mobile cards';
     await path(page, '/dispatch');
@@ -254,10 +293,34 @@ async function checkReviewCorrectionBrowser(api, fixture, accounts, browser) {
         await narrow.click(action);
         await narrow.click('[role="menuitem"][href="' + detailPath + '"]');
         await narrow.waitForFunction(pathname => location.pathname === pathname, {}, detailPath);
-        await narrow.waitForSelector(photoButton);
+        await narrow.waitForSelector(packingSection + ' li button.product-thumbnail');
+        assert.equal(await narrow.$eval(packingSection + ' table', table => table.checkVisibility()), false);
+        assert.ok(await narrow.evaluate(() => document.documentElement.scrollWidth <= innerWidth), locale);
       } finally { await narrow.close(); }
     }
     console.log('PASS Dispatch history: customer and date filters, export parameters, keyboard row menu, and mobile cards in EN/AR/ZH.');
+
+    stage = 'dispatch pagination and SKU search beyond the previous 200-record cap';
+    await pool.query(`INSERT INTO dispatches (tenant_id, warehouse_id, dispatch_no, customer_id, dispatched_at, dispatched_by)
+      SELECT tenant_id, warehouse_id, 'TEST-HISTORY-' || n, customer_id, dispatched_at + n * interval '1 second', dispatched_by
+      FROM dispatches CROSS JOIN generate_series(1, 205) AS n WHERE id=$1`, [dispatch.id]);
+    const query = '/dispatches?warehouseId=' + warehouse;
+    const workerHistory = await api(query, { token: worker.accessToken });
+    assert.equal(workerHistory.dispatches.length, 200);
+    assert.ok(!workerHistory.dispatches.some(row => row.id === dispatch.id));
+    await api(query + '&page=1', { token: worker.accessToken, status: 403 });
+    await api(query + '&page=1', { token: otherTrader.accessToken, status: 403 });
+    const paged = await api(query + '&page=2', { token: trader.accessToken });
+    assert.equal(paged.page, 2);
+    assert.equal(paged.hasMore, true);
+    assert.equal(paged.dispatches.length, 8);
+    await page.reload();
+    await click(page, '', 'main button[aria-label="Next page"]');
+    await present(page, 'Page 2', 'main nav');
+    await page.type('input[type=search]', 'PICK-SYNTH-25');
+    await page.waitForSelector('tbody ' + action);
+    assert.equal((await page.$$('tbody tr')).length, 1);
+    console.log('PASS picking list: 16 cartons and 400 pieces, linked lot, private PDF download and warehouse/role denial, mobile packing cards and search across older history.');
 
     stage = 'split pack fallback, cross-warehouse denial and localized narrow layouts';
     const split = await receive(second, 'OFFICE-CORRECTION-SPLIT', [{ cartons: 5, unitsPerCarton: 30 }, { cartons: 5 }]);
