@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { UsersRound, Warehouse } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { authenticatedJson, useSession } from '../../app/session';
@@ -30,9 +31,12 @@ export function StaffReviewSettings() {
   const query = useQuery({ queryKey: key, enabled, queryFn: ({ signal }) => authenticatedJson<Timing>(endpoint, { signal }) });
   if (session?.user.role !== 'owner') return <RecordState state="error" />;
   const warehouseSelect = <LabeledField control="custom" label={t('reviewWarehouse')}>{attrs =>
-    <select {...attrs} value={warehouse ?? ''} onChange={event => setSelected(event.target.value)}>
-      {options.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
-    </select>}</LabeledField>;
+    <div className={styles.settingsPicker}>
+      <Warehouse size={16} aria-hidden="true" />
+      <select {...attrs} value={warehouse ?? ''} onChange={event => setSelected(event.target.value)}>
+        {options.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
+      </select>
+    </div>}</LabeledField>;
   return <div className={styles.settingsStack}>
     <section className={'surface workspace-panel ' + styles.card}>
       <h2>{t('staffSettings')}</h2>
@@ -88,11 +92,14 @@ function TimingForm({ initial, warehouse, endpoint, queryKey, warehouseSelect }:
       {warehouseSelect}
       <div>
         <LabeledField control="custom" label={t('staffPrimaryReviewer')} error={validate && !available ? t('reviewUnavailable') : undefined}>
-          {attrs => <select {...attrs} value={reviewer} disabled={save.isPending} onChange={event => setReviewer(event.target.value)}>
-            <option value="">{t('reviewUnassigned')}</option>
-            {!available && <option value={reviewer} disabled>{t(people.hasNextPage || people.isPending ? 'loadingRecords' : 'reviewUnavailable')}</option>}
-            {candidates.map(user => <option key={user.id} value={user.id}>{user.name} · {t(user.role)}</option>)}
-          </select>}
+          {attrs => <div className={styles.settingsPicker}>
+            <UsersRound size={16} aria-hidden="true" />
+            <select {...attrs} value={reviewer} disabled={save.isPending} onChange={event => setReviewer(event.target.value)}>
+              <option value="">{t('reviewUnassigned')}</option>
+              {!available && <option value={reviewer} disabled>{t(people.hasNextPage || people.isPending ? 'loadingRecords' : 'reviewUnavailable')}</option>}
+              {candidates.map(user => <option key={user.id} value={user.id}>{user.name} · {t(user.role)}</option>)}
+            </select>
+          </div>}
         </LabeledField>
         <small className={styles.settingHelp}>{t('staffReviewerHelp')}</small>
         {people.isError && <button type="button" className="button" onClick={() => void people.refetch()}>{t('retry')}</button>}

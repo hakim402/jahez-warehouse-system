@@ -140,6 +140,23 @@ async function checkStaffInboxBrowser(api, upstream, fixture, pool) {
     await api(settings, { token: trader.accessToken, status: 403 });
     await go(page, '/settings?tab=receiving-notifications');
     await text(page, 'Primary reviewer');
+    const pickers = 'main form select';
+    await page.waitForSelector(pickers);
+    const pickerBounds = () => page.$$eval(pickers, nodes => nodes.map(node => {
+      const { x, y, width, height } = node.getBoundingClientRect();
+      return { x, y, width, height };
+    }));
+    const [warehouseField, reviewerField] = await pickerBounds();
+    assert.equal(warehouseField.y, reviewerField.y);
+    assert.equal(warehouseField.height, reviewerField.height);
+    assert.equal(warehouseField.width, reviewerField.width);
+    const desktop = page.viewport();
+    await page.setViewport({ width: 390, height: 844 });
+    const [mobileWarehouse, mobileReviewer] = await pickerBounds();
+    assert.equal(mobileWarehouse.x, mobileReviewer.x);
+    assert.equal(mobileWarehouse.width, mobileReviewer.width);
+    assert.ok(mobileWarehouse.y + mobileWarehouse.height < mobileReviewer.y);
+    await page.setViewport(desktop);
     await page.select('main select', second);
     await page.waitForFunction(id => [...document.querySelectorAll('main select option')].some(option => option.value === id), {}, trader.user.id);
     await page.evaluate(id => {
