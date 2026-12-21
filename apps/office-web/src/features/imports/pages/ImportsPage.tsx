@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -29,6 +29,13 @@ type ImportRow = Pick<InvoiceImport, 'id' | 'sourceFileId' | 'kind' | 'createdAt
 const sourcePurposes = [...Object.values(uploadPurpose), 'delivery_note', 'supplier_invoice'];
 const filterKinds = [...importKinds, 'delivery_note', 'supplier_invoice'] as const;
 const filterStatuses = ['uploaded', 'attached', ...importStatuses] as const;
+const cardLayout = window.matchMedia('(max-width: 700px)');
+function subscribeToCardLayout(onChange: () => void) {
+  cardLayout.addEventListener('change', onChange);
+  return () => cardLayout.removeEventListener('change', onChange);
+}
+const isCardLayout = () => cardLayout.matches;
+
 const rowKind = (row: ImportRow) => row.sourceType && row.sourceType !== 'invoice' ? row.sourceType : row.kind;
 
 export default function ImportsPage() {
@@ -43,6 +50,7 @@ export default function ImportsPage() {
 function ImportHistory({ scope }: { scope: WarehouseScope }) {
   const { t } = useTranslation();
   const format = useRecordFormat();
+  const mobile = useSyncExternalStore(subscribeToCardLayout, isCardLayout);
   const [upload, setUpload] = useState(false);
   const [search, setSearch] = useState('');
   const [kind, setKind] = useState('');
@@ -108,31 +116,46 @@ function ImportHistory({ scope }: { scope: WarehouseScope }) {
   const filtered = Boolean(search || kind || status);
   const sourceName = (item: ImportRow) => files.get(item.sourceFileId)?.originalName || item.originalName ||
     t(item.sourceType === 'delivery_note' ? 'deliveryNoteSource' : 'importSource');
+  const typeLabel = (item: ImportRow) => t('importKind.' + rowKind(item));
+  const statusBadge = (item: ImportRow) =>
+    <span className={styles.badge} data-status={item.status}>{t('importStatus.' + item.status)}</span>;
+  const uploadedAt = (item: ImportRow) => <time dateTime={item.createdAt}>{format.dateTime(item.createdAt)}</time>;
+
+  function source(item: ImportRow, includeType = false) {
+    const file = files.get(item.sourceFileId);
+    const name = sourceName(item);
+    const size = file ? t('importFileSize', { value: format.quantity(Math.ceil(file.sizeBytes / 1024)) }) : '';
+    const metadata = includeType ? [typeLabel(item), size].filter(Boolean).join(' · ') : size;
+    return <div className={styles.file}>
+      <InvoiceThumbnail scope={scope} fileId={item.sourceFileId} rowId={item.id} name={name}
+        isImage={Boolean(file?.contentType.startsWith('image/'))}
+        onPreview={trigger => showFile(item.sourceFileId, trigger)} />
+      <span><strong><bdi>{name}</bdi></strong>{metadata && <small>{metadata}</small>}</span>
+    </div>;
+  }
+
+  const actions = (item: ImportRow) => <ImportActions item={item} scope={scope} name={sourceName(item)}
+    canDelete={session?.user.role === 'owner' && ['draft', 'failed', 'retake_requested'].includes(item.status)}
+    onPreview={trigger => showFile(item.sourceFileId, trigger)}
+    onDelete={trigger => { dialogTriggerId.current = trigger?.id ?? ''; remove.reset(); setDeleting(item); }} />;
+
   const columns: RecordColumn<ImportRow>[] = [
-    { id: 'file', header: t('importSource'), cell: ({ row: { original: item } }) => {
-      const file = files.get(item.sourceFileId);
-      const name = sourceName(item);
-      return <div className={styles.file}>
-        <InvoiceThumbnail scope={scope} fileId={item.sourceFileId} rowId={item.id} name={name}
-          isImage={Boolean(file?.contentType.startsWith('image/'))}
-          onPreview={trigger => showFile(item.sourceFileId, trigger)} />
-        <span><strong><bdi>{name}</bdi></strong>
-          {file && <small>{t('importFileSize', { value: format.quantity(Math.ceil(file.sizeBytes / 1024)) })}</small>}
-        </span>
-      </div>;
-    } },
-    { id: 'kind', header: t('importType'), cell: ({ row }) => t('importKind.' + rowKind(row.original)) },
-    { id: 'created', header: t('importUploaded'), cell: ({ row }) => format.dateTime(row.original.createdAt) },
-    { id: 'status', header: t('status'), cell: ({ row }) =>
-      <span className={styles.badge} data-status={row.original.status}>{t('importStatus.' + row.original.status)}</span> },
-    { id: 'action', header: t('actions'), cell: ({ row: { original: item } }) =>
-      <ImportActions item={item} scope={scope} name={sourceName(item)}
-        canDelete={session?.user.role === 'owner' && ['draft', 'failed', 'retake_requested'].includes(item.status)}
-        onPreview={trigger => showFile(item.sourceFileId, trigger)}
-        onDelete={trigger => { dialogTriggerId.current = trigger?.id ?? ''; remove.reset(); setDeleting(item); }} /> },
+    { id: 'file', header: t('importSource'), cell: ({ row }) => source(row.original) },
+    { id: 'kind', header: t('importType'), cell: ({ row }) => typeLabel(row.original) },
+    { id: 'created', header: t('importUploaded'), cell: ({ row }) => uploadedAt(row.original) },
+    { id: 'status', header: t('status'), cell: ({ row }) => statusBadge(row.original) },
+    { id: 'action', header: t('actions'), cell: ({ row }) => actions(row.original) },
   ];
+
+  const renderCards = (page: readonly ImportRow[]) => <ul className={styles.invoiceList} aria-label={t('invoiceImports')}>
+    {page.map(item => <li key={item.id} className={styles.invoiceCard}>
+      <div className={styles.cardHeader}>{source(item, true)}{actions(item)}</div>
+      <div className={styles.cardMeta}>{statusBadge(item)}{uploadedAt(item)}</div>
+    </li>)}
+  </ul>;
+
   return <>
-    <div className="workspace-heading"><h1>{t('invoiceImports')}</h1>
+    <div className={'workspace-heading ' + styles.historyHeading}><h1>{t('invoiceImports')}</h1>
       <button className="button button-primary" onClick={() => setUpload(true)}><Plus size={16} aria-hidden="true" />{t('createImport')}</button>
     </div>
     <section className={'surface workspace-panel ' + styles.history}>
@@ -140,7 +163,7 @@ function ImportHistory({ scope }: { scope: WarehouseScope }) {
         {(['total', 'draft', 'failed'] as const).map(key => <span key={key}>{t(key === 'total' ? 'importTotals' : 'importStatus.' + key)}
           <b>{format.quantity(counts.data[key])}</b></span>)}
       </div>}
-      <div className="table-toolbar">
+      <div className={'table-toolbar ' + styles.historyFilters}>
         <SearchField label={t('importSearch')} value={search} onChange={setSearch} />
         <div className="workspace-actions">
           <FilterSelect label={t('importType')} value={kind} onChange={setKind} options={[
@@ -155,7 +178,8 @@ function ImportHistory({ scope }: { scope: WarehouseScope }) {
       {sources.isError && <p className="query-warning">{t('importMetadataError')} <button className="button" onClick={() => void sources.refetch()}>{t('retry')}</button></p>}
       {notes.isError && <p className="query-warning">{t('deliveryNoteLoadError')} <button className="button" onClick={() => void notes.refetch()}>{t('retry')}</button></p>}
       <div className={styles.historyBody}><QueryState query={history}>
-        {records.length ? <DataTable key={[kind, status, search].join('|')} records={records} columns={columns} label={t('invoiceImports')} /> :
+        {records.length ? <DataTable key={[kind, status, search].join('|')} records={records} columns={columns}
+          label={t('invoiceImports')} renderPage={mobile ? renderCards : undefined} /> :
           <RecordState state={filtered ? 'noResults' : 'empty'} action={filtered ? clear : undefined} />}
       </QueryState></div>
       {history.data?.length === 100 && <p className={'muted-text ' + styles.notice}>{t('importHistoryLimit')}</p>}

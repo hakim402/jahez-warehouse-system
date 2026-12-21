@@ -10,11 +10,12 @@ const pageSize = 8;
 
 export type RecordColumn<T extends { id: string }> = ColumnDef<typeof features, T>;
 
-export function DataTable<T extends { id: string }>({ records, columns, label, footer }: {
+export function DataTable<T extends { id: string }>({ records, columns, label, footer, renderPage }: {
   records: T[];
   columns: RecordColumn<T>[];
   label: string;
   footer?: ReactNode;
+  renderPage?: (records: readonly T[]) => ReactNode;
 }) {
   const { t, i18n } = useTranslation();
   const table = useTable({
@@ -30,9 +31,11 @@ export function DataTable<T extends { id: string }>({ records, columns, label, f
   const Previous = rtl ? ArrowRight : ArrowLeft;
   const Next = rtl ? ArrowLeft : ArrowRight;
 
+  const rows = table.getRowModel().rows;
+
   return (
     <>
-      <div className="table-scroll" role="region" aria-label={label} tabIndex={0}>
+      {renderPage ? renderPage(rows.map(row => row.original)) : <div className="table-scroll" role="region" aria-label={label} tabIndex={0}>
         <table className="records-table">
           <caption className="sr-only">{label}</caption>
           <thead>
@@ -45,14 +48,14 @@ export function DataTable<T extends { id: string }>({ records, columns, label, f
             ))}
           </thead>
           <tbody>
-            {table.getRowModel().rows.map((row) => (
+            {rows.map((row) => (
               <tr key={row.id}>
                 {row.getAllCells().map((cell) => <td key={cell.id}><table.FlexRender cell={cell} /></td>)}
               </tr>
             ))}
           </tbody>
         </table>
-      </div>
+      </div>}
       {footer ?? <div className="table-footer">
         <span aria-live="polite">{t('showingRecords', {
           first: number.format(pageIndex * pageSize + 1),

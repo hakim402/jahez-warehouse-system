@@ -90,3 +90,76 @@ fieldset.review { padding: 0; }
   .rowMenu .menuTrigger, .menu :global(.menu-item) { min-block-size: 44px; }
   .rowMenu .menuTrigger { inline-size: 44px; }
 }
+
+.menu a,
+.menu a:hover,
+a.recordAction,
+a.recordAction:hover { text-decoration: none; }
+
+.invoiceList { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.invoiceCard {
+  min-inline-size: 0;
+  padding: 9px 10px 10px;
+  border: 1px solid var(--jahez-border);
+  border-radius: 13px;
+  background: var(--jahez-white);
+}
+.invoiceCard:has(.menuTrigger[data-state='open']) { border-color: var(--jahez-control-border); }
+.cardHeader { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--space-2); }
+.cardMeta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 5px 9px;
+  margin-block-start: var(--space-2);
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--jahez-border);
+}
+.cardMeta time { color: var(--jahez-muted); font-size: 12px; }
+.invoiceCard .file { gap: var(--space-2); min-inline-size: 0; font-size: 14px; }
+.invoiceCard .file > span { min-inline-size: 0; }
+.invoiceCard .fileSlot,
+.invoiceCard .menuTrigger { inline-size: 44px; block-size: 44px; }
+.invoiceCard .rowMenu:has([role='alert']) { max-inline-size: 120px; }
+.invoiceCard .badge { white-space: normal; overflow-wrap: anywhere; }
+.invoiceCard .badge::before {
+  content: '';
+  display: inline-block;
+  inline-size: 5px;
+  block-size: 5px;
+  margin-inline-end: 6px;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+@media (max-width: 700px) {
+  .historyHeading { margin-block-end: var(--space-3); gap: var(--space-2); }
+  .historyHeading h1 { font-size: clamp(20px, 5.4vw, 25px); }
+  .historyHeading button { padding-inline: var(--space-2); font-size: 13px; }
+  .history {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .historyBody { overflow: visible; }
+  .history .counts { padding: 0 0 var(--space-2); gap: var(--space-2) var(--space-3); }
+  .history .historyFilters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    padding: 0 0 var(--space-3);
+  }
+  .history .historyFilters :global(.record-search) { inline-size: 100%; max-inline-size: none; }
+  .historyFilters :global(.record-search input) { font-size: 16px; background: var(--jahez-white); }
+  .history .historyFilters :global(.workspace-actions) {
+    display: grid;
+    inline-size: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .history .historyFilters :global(.filter-select) { inline-size: 100%; min-inline-size: 0; background: var(--jahez-white); }
+  .historyFilters :global(.clear-filters) { grid-column: 1 / -1; justify-self: start; }
+}
