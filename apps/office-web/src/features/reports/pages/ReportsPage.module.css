@@ -12,10 +12,23 @@
   margin: 0;
   border: 0;
 }
-.fields > :global(.field) { flex: 1 1 150px; min-inline-size: 0; }
-.fields > :first-child { flex-basis: 195px; }
-.fields > button { min-block-size: 42px; }
-.fields :global(.text-input) { inline-size: 100%; min-inline-size: 0; min-block-size: 42px; }
+.fields > :global(.field) { flex: 1 1 160px; min-inline-size: 0; }
+.fields > :first-child { flex-basis: 190px; }
+.fields :global(.field) { min-inline-size: 0; gap: 5px; }
+.fields :global(.field) label { color: var(--jahez-muted); font-size: 12px; }
+.fields > button, .fields :global(.text-input) { min-block-size: 44px; }
+.fields :global(.text-input) { inline-size: 100%; min-inline-size: 0; border-radius: 9px; }
+.picker { position: relative; min-inline-size: 0; }
+.picker > svg { position: absolute; inset-inline-start: 12px; inset-block-start: 50%; transform: translateY(-50%); z-index: 1; color: var(--jahez-brand-deep); pointer-events: none; }
+.picker :global(.filter-select) { padding-inline-start: 36px; background: var(--jahez-white); box-shadow: none; }
+.datePair { display: grid; grid-template-columns: minmax(0,1fr) 20px minmax(0,1fr); flex: 1.5 1 290px; align-items: start; }
+.datePair > :nth-child(2) { grid-column: 3; }
+.datePair input { background: var(--jahez-white); box-shadow: none; font-variant-numeric: tabular-nums; }
+.rangeArrow { grid-row: 1; grid-column: 2; justify-self: center; margin-block-start: 37px; color: var(--jahez-muted); }
+:global(html[dir=rtl]) .rangeArrow { transform: rotate(180deg); }
+@media (min-width: 701px) {
+  .fields { padding: 12px; border: 1px solid var(--jahez-border); border-radius: 12px; background: var(--jahez-office-background); }
+}
 .history { min-inline-size: 0; display: flex; flex-direction: column; block-size: 560px; }
 .historyHeading {
   display: flex;
@@ -81,7 +94,9 @@
   .builder form { margin: 0; }
   .fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-3); }
   .fields > * { grid-column: 1 / -1; }
-  .fields > :has(input[type=date]) { grid-column: auto; }
+  .datePair { grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-3); }
+  .datePair > :nth-child(2) { grid-column: auto; }
+  .rangeArrow { display: none; }
   .fields :global(.text-input), .fields > button { min-block-size: 44px; }
   .fields :is(input, select) { font-size: 16px; }
   .history { block-size: auto; background: transparent; backdrop-filter: none; border: 0; box-shadow: none; }

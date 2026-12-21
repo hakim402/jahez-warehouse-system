@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { Plus } from 'lucide-react';
+import { ArrowRight, Building2, FileSpreadsheet, Plus, UsersRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../../api/client';
 import { officeLanguage } from '../../../app/i18n';
@@ -76,20 +76,25 @@ export function ReportBuilder({ scope, initialKind, initialFilters, onGenerated 
     <form onSubmit={submit} noValidate>
       <fieldset className={styles.fields} disabled={busy}>
         <LabeledField control="custom" label={t('reportType')}>
-          {({ id }) => <FilterSelect id={id} label={t('reportType')} value={kind} onChange={value => {
+          {({ id }) => <div className={styles.picker}><FileSpreadsheet size={16} aria-hidden="true" /><FilterSelect id={id} label={t('reportType')} value={kind} onChange={value => {
             if (!builderReportKinds.some(kind => kind === value)) return;
             const next = value as ReportKind;
             setKind(next);
             setDraft(current => reportFilters(next, current));
             setError(undefined);
             setSubmitted(false);
-          }} options={builderReportKinds.map(value => ({ value, label: t(reportDefinitions[value].label) }))} />}
+          }} options={builderReportKinds.map(value => ({ value, label: t(reportDefinitions[value].label) }))} /></div>}
         </LabeledField>
-        {(['from', 'to'] as const).filter(field => fields.includes(field)).map(field =>
-          <LabeledField control="custom" key={field} label={t(field === 'from' ? 'fromDate' : 'toDate')}
-            error={invalidDate && field === 'to' ? t('dateRangeInvalid') : undefined}>
-            {props => <input {...props} type="date" value={draft[field] ?? ''} onChange={event => change(field, event.target.value)} />}
-          </LabeledField>)}
+        {fields.includes('from') && <div className={styles.datePair}>
+          {(['from', 'to'] as const).map(field =>
+            <LabeledField control="custom" key={field} label={t(field === 'from' ? 'fromDate' : 'toDate')}
+              error={invalidDate && field === 'to' ? t('dateRangeInvalid') : undefined}>
+              {props => <input {...props} type="date" value={draft[field] ?? ''}
+                max={field === 'from' ? draft.to || undefined : undefined} min={field === 'to' ? draft.from || undefined : undefined}
+                onChange={event => change(field, event.target.value)} />}
+            </LabeledField>)}
+          <ArrowRight className={styles.rangeArrow} size={14} aria-hidden="true" />
+        </div>}
         {(['customer', 'supplier'] as const).map(role => {
           const field = role === 'customer' ? 'customerId' : 'supplierId';
           if (!fields.includes(field)) return null;
@@ -97,13 +102,14 @@ export function ReportBuilder({ scope, initialKind, initialFilters, onGenerated 
             value: party.id,
             label: [partyName(party, language), party.shippingMark].filter(Boolean).join(' · '),
           })) ?? [];
+          const partyId = draft[field] ?? '';
+          if (partyId && !options.some(option => option.value === partyId)) options.unshift({ value: partyId, label: partyId });
+          const PartyIcon = role === 'customer' ? UsersRound : Building2;
           return <LabeledField control="custom" key={field} label={t(role)}>
-            {props => <select {...props} value={draft[field] ?? ''} onChange={event => change(field, event.target.value)}>
-              <option value="">{t(role === 'customer' ? 'allCustomers' : 'allSuppliers')}</option>
-              {draft[field] && !options.some(option => option.value === draft[field]) &&
-                <option value={draft[field]}>{draft[field]}</option>}
-              {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </select>}
+            {({ id }) => <div className={styles.picker}><PartyIcon size={16} aria-hidden="true" />
+              <FilterSelect id={id} label={t(role)} value={partyId} onChange={value => change(field, value)}
+                options={[{ value: '', label: t(role === 'customer' ? 'allCustomers' : 'allSuppliers') }, ...options]} />
+            </div>}
           </LabeledField>;
         })}
         {fields.includes('orderId') && <LabeledField control="custom" label={t('reportOrder')}>
