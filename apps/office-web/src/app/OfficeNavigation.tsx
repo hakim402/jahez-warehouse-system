@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import {
   Boxes, ChartNoAxesCombined, ChevronDown, ClipboardList, FileUp, LayoutDashboard,
   Package, PackageCheck, ReceiptText, Settings, Trash2, Truck, type LucideIcon,
@@ -72,14 +72,11 @@ function MenuBranch({ item, onNavigate, warehouseId }: MenuProps & { item: Branc
   const selected = item.children.find(child => child.to.includes('?') && child.to === path + '?tab=' + tab)
     ?? item.children.find(child => child.to !== item.to && (path === child.to || path.startsWith(child.to + '/')))
     ?? (path === item.to ? item.children[0] : undefined);
-  const [open, setOpen] = useState(inBranch || item.to !== '/inventory');
-  useEffect(() => {
-    if (inBranch) setOpen(true);
-  }, [inBranch, path, selected?.to]);
+  const [open, setOpen] = useState(false);
   const id = useId();
   return <div>
     <button type="button" className={styles.navItem} data-in-branch={inBranch || undefined}
-      aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+      aria-expanded={open} aria-controls={id} onClick={() => setOpen(current => !current)}>
       <item.icon size={17} aria-hidden="true" />{t(item.label)}
       <ChevronDown size={15} aria-hidden="true" className={styles.chevron} />
     </button>

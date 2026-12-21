@@ -146,6 +146,14 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, deliveryCheck
   };
   const contents = (page, selector = 'main') => page.$eval(selector, element => element.textContent);
 
+  const branches = 'nav button[aria-expanded]';
+  const assertCollapsed = async (page, scope = '') => {
+    await page.waitForSelector(scope + branches, { visible: true });
+    assert.deepEqual(await page.$$eval(scope + branches, buttons =>
+      buttons.map(button => [button.getAttribute('aria-expanded'),
+        document.getElementById(button.getAttribute('aria-controls')).hidden])),
+    [['false', true], ['false', true], ['false', true]]);
+  };
   const reviewRoute = '/receiving/reviews';
   const reviewLink = 'nav a[href="/receiving/reviews"]';
   const receivingLink = 'nav a[href="/receiving"]';
@@ -171,6 +179,12 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, deliveryCheck
     }
     await path(page, '/?tab=reviews');
     await present(page, 'Cartons in stock');
+    await assertCollapsed(page);
+    await click(page, 'Receiving', branches);
+    await page.waitForSelector(reviewLink, { visible: true });
+    await click(page, 'Receiving', branches);
+    await assertCollapsed(page);
+    await click(page, 'Receiving', branches);
     await present(page, 'awaiting your action', reviewLink);
     assert.equal(ownerDetailRequests, 0);
     assert.doesNotMatch(await contents(page), /Review queue|Receiving reviews/);
@@ -261,6 +275,10 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, deliveryCheck
     await present(page, 'Products', 'h1');
     assert.equal(new URL(page.url()).pathname, '/catalog/products');
     const catalogLink = kind => 'nav a[href="/catalog/' + kind + '"]';
+    await assertCollapsed(page);
+    await page.focus(branches + '[data-in-branch]');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector(catalogLink('customers'), { visible: true });
     await page.focus(catalogLink('customers'));
     await page.keyboard.press('Enter');
     await present(page, 'Sample customer', 'tbody');
@@ -271,7 +289,9 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, deliveryCheck
     assert.equal(await page.$eval('input[type=search]', input => input.value), '');
     await page.reload();
     await present(page, 'Sample supplier', 'tbody');
-    await page.waitForSelector(catalogLink('suppliers') + '[aria-current=page]');
+    await assertCollapsed(page);
+    await click(page, 'Catalog', branches);
+    await page.waitForSelector(catalogLink('suppliers') + '[aria-current=page]', { visible: true });
     await page.goBack();
     await present(page, 'Sample customer', 'tbody');
     await page.goForward();
@@ -289,6 +309,7 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, deliveryCheck
     await path(traderPage, '/receiving');
     await present(traderPage, 'Expected deliveries');
     assert.doesNotMatch(await contents(traderPage), /Review queue/);
+    await click(traderPage, 'Receiving', branches);
     await traderPage.click(reviewLink);
     await assertActiveReviewLink(traderPage);
     await present(traderPage, held.receipt.receiptNo);
@@ -322,6 +343,8 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, deliveryCheck
       assert.deepEqual(layout, [direction, true]);
       await localized.click('header button[aria-haspopup=dialog]');
       const drawer = '[role=dialog] ';
+      await assertCollapsed(localized, drawer);
+      await localized.click(drawer + branches + '[data-in-branch]');
       const singleLine = await localized.$eval(drawer + reviewLink + ' > span:first-child', el => {
         const range = document.createRange();
         range.selectNodeContents(el);
@@ -329,6 +352,8 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, deliveryCheck
       });
       assert.ok(singleLine, language + ' review queue fits on one line');
       assert.equal(await localized.$(drawer + 'a[href="/trash"]'), null);
+      const catalogBranch = await localized.$$(drawer + branches);
+      await catalogBranch[2].click();
       await localized.click(drawer + catalogLink('customers'));
       await localized.waitForSelector('[role=dialog]', { hidden: true });
       await present(localized, 'Sample customer', 'tbody');
