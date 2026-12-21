@@ -88,7 +88,7 @@ export function ExpenseDialog({ scope, onClose }: { scope: WarehouseScope; onClo
         error instanceof ApiError && error.status === 403 ? t('restricted') : error instanceof ApiError && error.validationMessage || t('saveFailed'));
     } finally { setBusy(false); }
   }
-  const field = (key: 'amount' | 'expenseDate', label: string) => <LabeledField label={t(label)} error={errors[key]}>
+  const field = (key: 'amount' | 'expenseDate', label: string) => <LabeledField control={key === 'expenseDate' ? 'native' : 'text'} label={t(label)} error={errors[key]}>
     {(attributes) => <input {...attributes} type={key === 'expenseDate' ? 'date' : 'text'} inputMode={key === 'amount' ? 'decimal' : undefined}
       dir={key === 'expenseDate' ? undefined : 'ltr'} value={form[key]}
       onChange={(event) => update(key, event.currentTarget.value)} />}
@@ -97,17 +97,17 @@ export function ExpenseDialog({ scope, onClose }: { scope: WarehouseScope; onClo
     <form onSubmit={submit} noValidate>
       <fieldset className={'office-dialog-body ' + styles.fields} disabled={busy || unknown}>
         <div className={styles.grid}>{field('amount', 'amount')}
-          <LabeledField label={t('currency')} error={errors.currency}>{(attributes) => <select {...attributes} value={form.currency} onChange={(event) => update('currency', event.target.value)}>
+          <LabeledField control="native" label={t('currency')} error={errors.currency}>{(attributes) => <select {...attributes} value={form.currency} onChange={(event) => update('currency', event.target.value)}>
             {Intl.supportedValuesOf('currency').map((currency) => <option key={currency} value={currency}>{currency}</option>)}
           </select>}</LabeledField>
-          <LabeledField label={t('category')} error={errors.categoryId}>{(attributes) => <select {...attributes} value={form.categoryId} onChange={(event) => update('categoryId', event.target.value)}>
+          <LabeledField control="native" label={t('category')} error={errors.categoryId}>{(attributes) => <select {...attributes} value={form.categoryId} onChange={(event) => update('categoryId', event.target.value)}>
             <option value="">{t('chooseCategory')}</option>{categories.data?.filter((item) => item.active).map((item) => <option key={item.id} value={item.id}>{categoryName(item, format.language)}</option>)}
           </select>}</LabeledField>
           {field('expenseDate', 'expenseDate')}
-          <LabeledField label={t('customer')} hint={t('optional')}>{(attributes) => <select {...attributes} value={form.customerId} onChange={(event) => update('customerId', event.target.value)}>
+          <LabeledField control="native" label={t('customer')} hint={t('optional')}>{(attributes) => <select {...attributes} value={form.customerId} onChange={(event) => update('customerId', event.target.value)}>
             <option value="">{t('none')}</option>{catalog.data?.parties.filter((party) => party.type === 'customer').map((party) => <option key={party.id} value={party.id}>{partyName(party, format.language)}</option>)}
           </select>}</LabeledField>
-          <LabeledField label={t('purchaseOrder')} hint={t('optional')}>{(attributes) => <select {...attributes} value={form.orderId} onChange={(event) => update('orderId', event.target.value)}>
+          <LabeledField control="native" label={t('purchaseOrder')} hint={t('optional')}>{(attributes) => <select {...attributes} value={form.orderId} onChange={(event) => update('orderId', event.target.value)}>
             <option value="">{t('none')}</option>{orders.data?.map((order) => <option key={order.id} value={order.id}>{order.orderNo}</option>)}
           </select>}</LabeledField>
         </div>

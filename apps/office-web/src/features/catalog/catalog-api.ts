@@ -10,7 +10,7 @@ export type Party = {
   name: string;
   nameCn: string | null;
   shippingMark: string | null;
-  phone: string | null;
+  email: string | null;
   address: string | null;
   defaultWhatsAppNumber: string | null;
   contactPerson: string | null;

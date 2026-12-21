@@ -144,7 +144,7 @@ function OrderEditor({ catalog, order, scope }: {
     const key = type === 'supplier' ? 'supplierId' : 'customerId';
     const options = catalog.parties.filter((party) => party.type === type);
     const selectedMissing = form[key] && !options.some((party) => party.id === form[key]);
-    return <LabeledField label={t(type)} error={fieldError(key)}>
+    return <LabeledField control="native" label={t(type)} error={fieldError(key)}>
       {(props) => <select {...props} required disabled={Boolean(order)} value={form[key]}
         onChange={(event) => update(key, event.currentTarget.value)}>
         <option value="">{t(type === 'supplier' ? 'chooseSupplier' : 'chooseCustomer')}</option>
@@ -181,7 +181,7 @@ function OrderEditor({ catalog, order, scope }: {
                   <datalist id="order-currencies">{currencies.map((currency) =>
                     <option key={currency} value={currency}>{format.currencyName(currency)}</option>)}</datalist>
                   {(['orderDate', 'expectedDate'] as const).map((field) =>
-                    <LabeledField key={field} label={t(field)} error={fieldError(field)}
+                    <LabeledField control="native" key={field} label={t(field)} error={fieldError(field)}
                       hint={field === 'expectedDate' ? t('optional') : undefined}>
                       {(props) => <input {...props} type="date" value={form[field]}
                         onChange={(event) => update(field, event.currentTarget.value)} />}

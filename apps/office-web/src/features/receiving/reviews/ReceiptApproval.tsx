@@ -48,7 +48,7 @@ export function ReceiptApproval(props: ApprovalProps) {
   const supplier = parties.find(party => party.id === order.supplierId);
   return <ApprovalWorkspace {...props} remaining={remaining} products={catalog.data?.products ?? []}
     initialContact={{
-      customerName: partyName(customer, format.language), whatsAppNumber: customer?.defaultWhatsAppNumber ?? customer?.phone ?? '',
+      customerName: partyName(customer, format.language), whatsAppNumber: customer?.defaultWhatsAppNumber ?? '',
       sender: partyName(supplier, format.language), recipient: '', receivingArea: props.scope.active.warehouse?.name ?? '',
       shippingMark: customer?.shippingMark ?? '', customerNotes: '',
     }} />;
@@ -182,7 +182,7 @@ function ApprovalWorkspace({
           </fieldset>
           {priced && <>
             <div className={styles.fields}>
-              <LabeledField label={t('currency')} error={submitted && !pricing.currency ? t('required') : undefined}>
+              <LabeledField control="native" label={t('currency')} error={submitted && !pricing.currency ? t('required') : undefined}>
                 {attrs => <select {...attrs} value={pricing.currency} required disabled={locked}
                   onChange={event => setPricing({ ...pricing, currency: event.target.value })}>
                   <option value="">{t('approvalSelectCurrency')}</option>

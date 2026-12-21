@@ -73,11 +73,6 @@
   transform: translateY(-50%);
 }
 
-:global(html[dir="rtl"]) .card input::placeholder {
-  direction: rtl;
-  text-align: right;
-}
-
 @media (max-width: 540px) {
   .page {
     padding-inline: var(--space-5);

@@ -20,6 +20,12 @@ export const catalogAction = {
   customer: { add: 'addCustomer', edit: 'editCustomer' },
 } as const;
 
+const productFields = ['nameEn', 'nameAr', 'nameCn', 'modelNo', 'sku'] as const;
+const partyFields = {
+  customer: ['name', 'nameCn', 'defaultWhatsAppNumber', 'email', 'shippingMark', 'address'],
+  supplier: ['name', 'nameCn', 'contactPerson', 'defaultWhatsAppNumber', 'wechatId', 'email', 'shippingMark', 'address'],
+} as const;
+
 export function CatalogEditor({ editor, queryKey, onClose }: {
   editor: CatalogEditorState;
   queryKey: readonly unknown[];
@@ -74,13 +80,16 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
     } : {
       type: editor.kind,
       name: value('name') ?? '', nameCn: value('nameCn'), shippingMark: value('shippingMark'),
-      phone: value('phone'), address: value('address'),
+      email: value('email'), address: value('address'),
       defaultWhatsAppNumber: value('defaultWhatsAppNumber'), contactPerson: value('contactPerson'), wechatId: value('wechatId'),
     };
     if ('type' in record) {
       if (!record.name) formErrors.name = 'nameRequired';
       if (record.defaultWhatsAppNumber && !internationalNumber.test(record.defaultWhatsAppNumber)) {
         formErrors.defaultWhatsAppNumber = 'approvalNumberError';
+      }
+      if (record.email && (record.email.length > 254 || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(record.email))) {
+        formErrors.email = 'catalogEmailInvalid';
       }
     } else {
       if (errors.photo) formErrors.photo = errors.photo;
@@ -113,15 +122,9 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
     }
   }
 
-  const fields = editor.kind === 'product' ? [
-    ['nameEn', editor.record?.nameEn], ['nameAr', editor.record?.nameAr], ['nameCn', editor.record?.nameCn],
-    ['modelNo', editor.record?.modelNo], ['sku', editor.record?.sku],
-  ] : [
-    ['name', editor.record?.name], ['nameCn', editor.record?.nameCn], ['shippingMark', editor.record?.shippingMark],
-    ['phone', editor.record?.phone], ['address', editor.record?.address],
-    ...(editor.kind === 'customer' ? [['defaultWhatsAppNumber', editor.record?.defaultWhatsAppNumber]] :
-      [['contactPerson', editor.record?.contactPerson], ['wechatId', editor.record?.wechatId]]),
-  ];
+  const fields = editor.kind === 'product'
+    ? productFields.map(name => ({ name, initial: editor.record?.[name] }))
+    : partyFields[editor.kind].map(name => ({ name, initial: editor.record?.[name] }));
   const title = t(catalogAction[editor.kind][editor.record ? 'edit' : 'add']);
   const removePhotoLabel = t(errors.photo ? 'clearProductPhotoSelection' : 'removeProductPhoto');
 
@@ -129,21 +132,26 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
     <OfficeDialog title={title} onClose={onClose} busy={mutation.isPending}>
       <form onSubmit={submit} noValidate>
         <fieldset className={'office-dialog-body ' + styles.editorFields} disabled={mutation.isPending}>
-          {fields.map(([field, initial]) => {
-            if (!field) return null;
-            const isPhone = field === 'phone' || field === 'defaultWhatsAppNumber';
-            return <LabeledField key={field} label={t(field)} error={errors[field] && t(errors[field])}>
-              {(props) => <input {...props} name={field} type={isPhone ? 'tel' : 'text'}
-                autoComplete="off" dir={isPhone ? 'ltr' : 'auto'} defaultValue={initial ?? ''}
-                maxLength={field === 'sku' ? 128 : undefined} />}
-            </LabeledField>;
+          {fields.map(({ name, initial }) => {
+            const type = name === 'defaultWhatsAppNumber' ? 'tel' : name === 'email' ? 'email' : 'text';
+            const full = editor.kind === 'product' && name === 'nameCn';
+            const placeholder = name === 'sku' || name === 'email' ? t(name) + ' (' + t('optional') + ')' : undefined;
+            return <div key={name} className={full ? styles.fullField : undefined}>
+              <LabeledField label={t(editor.kind === 'supplier' && name === 'defaultWhatsAppNumber' ? 'catalogWhatsAppNumber' : name)}
+                placeholder={placeholder}
+                error={errors[name] && t(errors[name])}>
+                {props => <input {...props} name={name} type={type} autoComplete="off"
+                  dir={type === 'text' ? 'auto' : 'ltr'} defaultValue={initial ?? ''}
+                  maxLength={name === 'sku' ? 128 : type === 'email' ? 254 : undefined} />}
+              </LabeledField>
+            </div>;
           })}
           {editor.kind === 'product' && <div className={styles.fullField + ' ' + styles.photoFields}>
-            <LabeledField label={t('productPhoto')} error={errors.photo && t(errors.photo)}>
+            <LabeledField control="custom" hiddenLabel label={t('productPhoto')} error={errors.photo && t(errors.photo)}>
               {(props) => <div>
                 <input {...props} ref={photoInput} className={uploadStyles.fileInput} type="file" accept={catalogPhotoAccept}
                   onChange={event => { selectPhoto(event.currentTarget.files?.[0]); event.currentTarget.value = ''; }} />
-                <label htmlFor={props.id} className={uploadStyles.dropzone} data-drag={draggingPhoto || undefined}
+                <label htmlFor={props.id} className={uploadStyles.dropzone + ' ' + styles.photoDropzone} data-drag={draggingPhoto || undefined}
                   onDragOver={event => { event.preventDefault(); if (!mutation.isPending) setDraggingPhoto(true); }}
                   onDragLeave={() => setDraggingPhoto(false)}
                   onDrop={event => {
@@ -151,8 +159,11 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
                     setDraggingPhoto(false);
                     if (!mutation.isPending) selectPhoto(event.dataTransfer.files[0]);
                   }}>
-                  <Upload size={18} aria-hidden="true" /><strong>{t('uploadProductPhoto')}</strong>
-                  <span>{t('productPhotoFormats')}</span>
+                  <span className={styles.photoIcon}><Upload size={18} aria-hidden="true" /></span>
+                  <div className={styles.photoCopy}>
+                    <strong>{t('uploadProductPhoto')}</strong>
+                    <span>{t('productPhotoFormats')}</span>
+                  </div>
                 </label>
               </div>}
             </LabeledField>
@@ -174,7 +185,8 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
                 {errors.photo ? <X size={18} aria-hidden="true" /> : <Trash2 size={18} aria-hidden="true" />}
               </button>
             </div>}
-            {!photo && !uploaded && <LabeledField label={t('photoUrl')} error={errors.photoUrl && t(errors.photoUrl)}>
+            {!photo && !uploaded && <LabeledField label={t('photoUrl')} placeholder={t('catalogPhotoUrlPlaceholder')}
+              error={errors.photoUrl && t(errors.photoUrl)}>
               {(props) => <input {...props} type="text" dir="ltr" autoComplete="off" value={photoUrl}
                 onChange={event => {
                   ++photoSelection.current;

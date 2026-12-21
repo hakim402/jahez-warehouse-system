@@ -46,11 +46,11 @@ export function DateRangeFilter({ label, from, to, onFromChange, onToChange }: {
           <Popover.Close className="icon-button" aria-label={t('close')}><X size={16} aria-hidden="true" /></Popover.Close>
         </div>
         <div className={styles.fields}>
-          <LabeledField label={t('fromDate')}>
+          <LabeledField control="native" label={t('fromDate')}>
             {(props) => <input {...props} type="date" value={draftFrom} max={draftTo || undefined} aria-invalid={invalid || undefined} aria-describedby={invalid ? errorId : undefined}
               onChange={(event) => changeRange(event.currentTarget.value, draftTo)} />}
           </LabeledField>
-          <LabeledField label={t('toDate')}>
+          <LabeledField control="native" label={t('toDate')}>
             {(props) => <input {...props} type="date" value={draftTo} min={draftFrom || undefined} aria-invalid={invalid || undefined} aria-describedby={invalid ? errorId : undefined}
               onChange={(event) => changeRange(draftFrom, event.currentTarget.value)} />}
           </LabeledField>

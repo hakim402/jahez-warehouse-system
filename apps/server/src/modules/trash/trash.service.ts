@@ -70,9 +70,9 @@ export class TrashService implements OnModuleInit {
         } else {
           await client.query(
             `INSERT INTO parties (id, tenant_id, name, name_cn, type, shipping_mark, phone, address,
-                                 default_whatsapp_number, contact_person, wechat_id, created_at, created_by, version)
+                                 default_whatsapp_number, contact_person, wechat_id, email, created_at, created_by, version)
              SELECT id, tenant_id, name, name_cn, type, shipping_mark, phone, address,
-                    default_whatsapp_number, contact_person, wechat_id, created_at, created_by, version
+                    default_whatsapp_number, contact_person, wechat_id, email, created_at, created_by, version
              FROM jsonb_populate_record(NULL::parties, $1::jsonb)`, [snapshot],
           );
         }

@@ -52,7 +52,7 @@ export function OrderLineEditor({ lines, estimates, products, showErrors, update
             return (
               <tr key={line.key}>
                 <td>
-                  <LabeledField hiddenLabel label={label('product')} error={errors.productId && t(errors.productId)}>
+                  <LabeledField control="native" hiddenLabel label={label('product')} error={errors.productId && t(errors.productId)}>
                     {(props) => <select {...props} required value={line.productId}
                       onChange={(event) => updateLine(line.key, 'productId', event.currentTarget.value)}>
                       <option value="">{t('chooseProduct')}</option>

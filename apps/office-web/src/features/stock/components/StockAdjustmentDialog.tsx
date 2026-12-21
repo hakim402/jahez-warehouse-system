@@ -186,7 +186,7 @@ export function StockAdjustmentDialog({ stock, scope, onClose, returnFocus }: {
           <label><input type="radio" name="direction" value="increase" checked={direction === 'increase'} onChange={() => { setDirection('increase'); setErrors((current) => ({ ...current, cartons: '' })); setFailure(undefined); }} /><span>{t('increase')}</span></label>
           <label><input type="radio" name="direction" value="decrease" checked={direction === 'decrease'} onChange={() => { setDirection('decrease'); setErrors((current) => ({ ...current, cartons: '' })); setFailure(undefined); }} /><span>{t('decrease')}</span></label>
         </fieldset>
-        <LabeledField label={t('receiptLot')} hint={t('optional')} error={errors.lotId}>
+        <LabeledField control="native" label={t('receiptLot')} hint={t('optional')} error={errors.lotId}>
           {(attributes) => <select {...attributes} value={lotId} onChange={(event) => update('lotId', event.target.value)}>
             <option value="">{t('stockGroup')}</option>
             {(lots.data ?? []).map((lot) => <option key={lot.receiptLineId} value={lot.receiptLineId}>
@@ -211,7 +211,7 @@ export function StockAdjustmentDialog({ stock, scope, onClose, returnFocus }: {
         <LabeledField label={t('adjustmentReason')} hint={t('required')} error={errors.reason}>
           {(attributes) => <textarea {...attributes} rows={3} maxLength={2000} value={reason} onChange={(event) => update('reason', event.target.value)} />}
         </LabeledField>
-        <LabeledField label={t('adjustmentPhoto')} hint={t('required')} error={errors.photo}>
+        <LabeledField control="custom" label={t('adjustmentPhoto')} hint={t('required')} error={errors.photo}>
           {(attributes) => <div className={styles.photoField}>
             <input {...attributes} className={styles.photoInput} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" onChange={(event) => selectPhoto(event.target.files?.[0] ?? null)} />
             <label htmlFor={attributes.id} className={styles.photoDropzone} data-drag={dragOver ? 'true' : undefined}

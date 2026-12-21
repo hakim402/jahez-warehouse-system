@@ -55,7 +55,7 @@ export function ImportDialog({ scope, onClose }: { scope: WarehouseScope; onClos
   return <OfficeDialog title={t('importInvoice')} busy={busy} onClose={onClose}>
     <form onSubmit={submit}>
       <fieldset className={'office-dialog-body ' + styles.fields} disabled={busy}>
-        <LabeledField label={t('importType')}>{props => <select {...props} value={kind}
+        <LabeledField control="native" label={t('importType')}>{props => <select {...props} value={kind}
           disabled={Boolean(upload.current.fileId)} onChange={event => {
             setKind(event.target.value as ImportKind);
             upload.current = { id: crypto.randomUUID() };

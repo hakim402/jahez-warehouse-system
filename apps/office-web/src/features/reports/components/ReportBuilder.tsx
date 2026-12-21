@@ -73,19 +73,18 @@ export function ReportBuilder({ scope, initialKind, initialFilters }: {
     <h2>{t('reportBuilder')}</h2>
     <form onSubmit={submit} noValidate>
       <fieldset className={styles.fields} disabled={busy}>
-        <div className="field">
-          <span className={styles.label}>{t('reportType')}</span>
-          <FilterSelect label={t('reportType')} value={kind} onChange={value => {
+        <LabeledField control="native" label={t('reportType')}>
+          {({ id }) => <FilterSelect id={id} label={t('reportType')} value={kind} onChange={value => {
             if (!builderReportKinds.some(kind => kind === value)) return;
             const next = value as ReportKind;
             setKind(next);
             setDraft(current => reportFilters(next, current));
             setError(undefined);
             setSubmitted(false);
-          }} options={builderReportKinds.map(value => ({ value, label: t(reportDefinitions[value].label) }))} />
-        </div>
+          }} options={builderReportKinds.map(value => ({ value, label: t(reportDefinitions[value].label) }))} />}
+        </LabeledField>
         {(['from', 'to'] as const).filter(field => fields.includes(field)).map(field =>
-          <LabeledField key={field} label={t(field === 'from' ? 'fromDate' : 'toDate')}
+          <LabeledField control="native" key={field} label={t(field === 'from' ? 'fromDate' : 'toDate')}
             error={invalidDate && field === 'to' ? t('dateRangeInvalid') : undefined}>
             {props => <input {...props} type="date" value={draft[field] ?? ''} onChange={event => change(field, event.target.value)} />}
           </LabeledField>)}
@@ -96,7 +95,7 @@ export function ReportBuilder({ scope, initialKind, initialFilters }: {
             value: party.id,
             label: [partyName(party, language), party.shippingMark].filter(Boolean).join(' · '),
           })) ?? [];
-          return <LabeledField key={field} label={t(role)}>
+          return <LabeledField control="native" key={field} label={t(role)}>
             {props => <select {...props} value={draft[field] ?? ''} onChange={event => change(field, event.target.value)}>
               <option value="">{t(role === 'customer' ? 'allCustomers' : 'allSuppliers')}</option>
               {draft[field] && !options.some(option => option.value === draft[field]) &&
@@ -105,7 +104,7 @@ export function ReportBuilder({ scope, initialKind, initialFilters }: {
             </select>}
           </LabeledField>;
         })}
-        {fields.includes('orderId') && <LabeledField label={t('reportOrder')}>
+        {fields.includes('orderId') && <LabeledField control="native" label={t('reportOrder')}>
           {props => <select {...props} required={kind === 'purchase_order'} value={draft.orderId ?? ''}
             onChange={event => change('orderId', event.target.value)}>
             <option value="">{t(kind === 'purchase_order' ? 'reportChooseOrder' : 'reportAllOrders')}</option>
@@ -113,7 +112,7 @@ export function ReportBuilder({ scope, initialKind, initialFilters }: {
             {orders.data?.map(order => <option key={order.id} value={order.id}>{order.orderNo}</option>)}
           </select>}
         </LabeledField>}
-        {fields.includes('receiptId') && <LabeledField label={t('reportReceipt')}>
+        {fields.includes('receiptId') && <LabeledField control="native" label={t('reportReceipt')}>
           {props => <select {...props} required value={validReceipt ? draft.receiptId : ''}
             onChange={event => change('receiptId', event.target.value)}>
             <option value="">{t('reportChooseReceipt')}</option>

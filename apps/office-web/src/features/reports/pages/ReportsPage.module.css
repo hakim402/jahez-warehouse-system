@@ -14,8 +14,7 @@
 }
 .fields > :global(.field) { flex: 1 1 150px; min-inline-size: 0; }
 .fields > :first-child { flex-basis: 195px; }
-.fields > button { align-self: start; margin-block-start: 28px; }
-.label { font-size: .8125rem; font-weight: 600; }
+.fields > button { align-self: start; min-block-size: 52px; }
 .history { min-inline-size: 0; display: flex; flex-direction: column; block-size: 560px; }
 .historyHeading {
   display: flex;
@@ -50,5 +49,4 @@
 @media (max-width: 700px) {
   .history { block-size: auto; }
   .fields > :global(.field), .fields > button { flex: 1 1 100%; }
-  .fields > button { margin-block-start: 0; }
 }

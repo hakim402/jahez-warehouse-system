@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../../api/client';
 import { useSession } from '../../../app/session';
 import { FilterSelect } from '../../../shared/ui/FilterSelect';
+import { LabeledField } from '../../../shared/ui/LabeledField';
 import { OfficeDialog } from '../../../shared/ui/OfficeDialog';
 import { QueryState } from '../../../shared/ui/QueryState';
 import { useManagedUsers } from '../../settings/settings-api';
@@ -74,16 +75,17 @@ export function ReviewReassignmentDialog({ review, onClose }: { review: Dashboar
       {finished ? <p role="status">{t('reviewAlreadyApproved')}</p> : <form onSubmit={apply}>
         <QueryState query={users}>
           <div className={styles.assignee}>
-            <span>{t('reviewNewAssignee')}</span>
-            <FilterSelect label={t('reviewNewAssignee')} value={selected} onChange={value => {
-              setSelected(value);
-              commandId.current = null;
-              if (!conflict) save.reset();
-            }} options={[
-              { value: '', label: t('reviewSelectAssignee') },
-              { value: 'unassigned', label: t('reviewUnassigned') },
-              ...options,
-            ]} />
+            <LabeledField control="native" label={t('reviewNewAssignee')}>
+              {({ id }) => <FilterSelect id={id} label={t('reviewNewAssignee')} value={selected} onChange={value => {
+                setSelected(value);
+                commandId.current = null;
+                if (!conflict) save.reset();
+              }} options={[
+                { value: '', label: t('reviewSelectAssignee') },
+                { value: 'unassigned', label: t('reviewUnassigned') },
+                ...options,
+              ]} />}
+            </LabeledField>
           </div>
           {users.hasNextPage && <button type="button" className="button" disabled={busy || users.isFetchingNextPage}
             onClick={() => { void users.fetchNextPage(); }}>{t('reviewLoadMorePeople')}</button>}

@@ -95,7 +95,7 @@ export function InvoiceReviewForm({ item, scope, source }: { item: InvoiceImport
     const flagged = item.unreviewedFields.includes(path);
     const date = key === 'orderDate' || key === 'expenseDate';
     return <div key={path}>
-      <LabeledField label={label} error={result.errors[path] && t(result.errors[path])}>
+      <LabeledField control={date ? 'native' : 'text'} label={label} error={result.errors[path] && t(result.errors[path])}>
         {props => <input {...props} value={value} type={date ? 'date' : 'text'} inputMode={numericField(key) ? 'decimal' : undefined}
           maxLength={key === 'currency' ? 3 : undefined} onChange={event => {
             const next = event.currentTarget.value;
@@ -207,7 +207,7 @@ export function InvoiceReviewForm({ item, scope, source }: { item: InvoiceImport
 
 function SelectField({ label, value, options, onChange }: { label: string; value: string; options: Options; onChange: (value: string) => void }) {
   const { t } = useTranslation();
-  return <LabeledField label={label}>{props => <select {...props} value={value} onChange={event => onChange(event.currentTarget.value)}>
+  return <LabeledField control="native" label={label}>{props => <select {...props} value={value} onChange={event => onChange(event.currentTarget.value)}>
     <option value="">{t('importSelect')}</option>
     {value && !options.some(option => option.id === value) && <option value={value}>{t('importMissingMatch')}</option>}
     {options.map(option => <option value={option.id} key={option.id}>{option.label}</option>)}

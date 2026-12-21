@@ -14,7 +14,7 @@ export function validInvoiceFile(file: File) {
 export function InvoiceField({ file, error, disabled = false, onChange }: { file: File | null; error?: string; disabled?: boolean; onChange: (file: File | null) => void }) {
   const { t } = useTranslation();
   const [drag, setDrag] = useState(false);
-  return <LabeledField label={t('invoiceEvidence')} error={error}>
+  return <LabeledField control="custom" hiddenLabel label={t('invoiceEvidence')} error={error}>
     {(attributes) => <div>
       <input {...attributes} className={styles.fileInput} type="file" disabled={disabled} accept={invoiceTypes.join(',')}
         onChange={(event) => { onChange(event.currentTarget.files?.[0] ?? null); event.currentTarget.value = ''; }} />

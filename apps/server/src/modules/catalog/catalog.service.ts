@@ -14,6 +14,7 @@ interface PartyRow {
   type: 'customer' | 'supplier';
   shipping_mark: string | null;
   phone: string | null;
+  email: string | null;
   address: string | null;
   default_whatsapp_number: string | null;
   contact_person: string | null;
@@ -48,18 +49,23 @@ function requiredText(value: unknown, label: string): string {
 function partyContacts(type: PartyRow['type'], input: Record<string, unknown>, before?: PartyRow) {
   const defaults = before?.type === type ? before : undefined;
   const number = optionalText(input.defaultWhatsAppNumber);
+  const email = optionalText(input.email);
   const contact = optionalText(input.contactPerson);
   const wechat = optionalText(input.wechatId);
-  if (number && (type !== 'customer' || !/^\+[1-9]\d{6,14}$/.test(number))) {
-    throw new BadRequestException('The customer default WhatsApp number must use international E.164 format');
+  if (number && !/^\+[1-9]\d{6,14}$/.test(number)) {
+    throw new BadRequestException('The WhatsApp number must use international E.164 format');
+  }
+  if (email && (email.length > 254 || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email))) {
+    throw new BadRequestException('Enter a valid email address');
   }
   if (type !== 'supplier' && (contact || wechat)) {
     throw new BadRequestException('Contact person and WeChat ID are only available for suppliers');
   }
   return [
-    number === undefined ? defaults?.default_whatsapp_number ?? null : number || null,
+    number === undefined ? before?.default_whatsapp_number ?? null : number || null,
     contact === undefined ? defaults?.contact_person ?? null : contact || null,
     wechat === undefined ? defaults?.wechat_id ?? null : wechat || null,
+    email === undefined ? before?.email ?? null : email || null,
   ];
 }
 
@@ -94,8 +100,8 @@ export class CatalogService {
     return this.database.withTenant(user.tenantId, user.id, async (client) => {
       const inserted = await client.query<PartyRow>(
         `INSERT INTO parties (tenant_id, name, name_cn, type, shipping_mark, phone, address,
-                              default_whatsapp_number, contact_person, wechat_id, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                              default_whatsapp_number, contact_person, wechat_id, email, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
          RETURNING *`,
         [user.tenantId, name, nameCn, input.type, shippingMark, phone, address, ...contacts, user.id],
       );
@@ -156,8 +162,8 @@ export class CatalogService {
       try {
         const updated = await client.query<PartyRow>(
           `UPDATE parties SET name = $1, name_cn = $2, type = $3, shipping_mark = $4, phone = $5, address = $6,
-                              default_whatsapp_number = $7, contact_person = $8, wechat_id = $9
-           WHERE id = $10 RETURNING *`,
+                              default_whatsapp_number = $7, contact_person = $8, wechat_id = $9, email = $10
+           WHERE id = $11 RETURNING *`,
           [name, nameCn, type, shippingMark, phone, address, ...contacts, id],
         );
         after = updated.rows[0];
@@ -330,6 +336,7 @@ function toParty(row: PartyRow) {
     type: row.type,
     shippingMark: row.shipping_mark,
     phone: row.phone,
+    email: row.email,
     address: row.address,
     defaultWhatsAppNumber: row.default_whatsapp_number,
     contactPerson: row.contact_person,

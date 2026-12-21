@@ -5,6 +5,7 @@ import { Navigate, useLocation } from 'react-router';
 import { ApiError } from '../../../../api/client';
 import { OfficeAccessError, signIn, useSession } from '../../../../app/session';
 import wordmark from '../../../../assets/jahez-wordmark.png';
+import { LabeledField } from '../../../../shared/ui/LabeledField';
 import { LanguageMenu } from '../../../../shared/ui/LanguageMenu';
 import styles from './SignInPage.module.css';
 
@@ -67,30 +68,22 @@ export function SignInPage() {
           <p>{t('signInHelp')}</p>
         </header>
         <form className={styles.form} onSubmit={submit} noValidate aria-busy={pending}>
-          <div className="field">
-            <label htmlFor="phone">{t('phone')}</label>
-            <input ref={phoneInput} id="phone" name="phone" className="text-input" type="tel"
-              dir="ltr" autoComplete="username" required aria-invalid={missing.phone}
-              onChange={() => clearFieldError('phone')}
-              aria-describedby={missing.phone ? 'phone-error' : undefined} placeholder={t('phonePlaceholder')} />
-            {missing.phone && <span id="phone-error" className="field-error">{t('phoneRequired')}</span>}
-          </div>
-          <div className="field">
-            <label htmlFor="password">{t('password')}</label>
-            <div className={styles.password}>
-              <input ref={passwordInput} id="password" name="password" className="text-input"
-                type={showPassword ? 'text' : 'password'} autoComplete="current-password"
-                required aria-invalid={missing.password} placeholder={t('passwordPlaceholder')}
-                onChange={() => clearFieldError('password')}
-                aria-describedby={missing.password ? 'password-error' : undefined} />
+          <LabeledField label={t('phone')} placeholder={t('phonePlaceholder')} error={missing.phone ? t('phoneRequired') : undefined}>
+            {attributes => <input {...attributes} ref={phoneInput} name="phone" type="tel"
+              dir="ltr" autoComplete="username" required onChange={() => clearFieldError('phone')} />}
+          </LabeledField>
+          <LabeledField label={t('password')} placeholder={t('passwordPlaceholder')}
+            error={missing.password ? t('passwordRequired') : undefined}>
+            {attributes => <div className={styles.password}>
+              <input {...attributes} ref={passwordInput} name="password" type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password" required onChange={() => clearFieldError('password')} />
               <button type="button" className={styles.visibility + ' icon-button'}
                 aria-label={showPassword ? t('hidePassword') : t('showPassword')}
                 onClick={() => setShowPassword((visible) => !visible)}>
                 <VisibilityIcon size={19} aria-hidden="true" />
               </button>
-            </div>
-            {missing.password && <span id="password-error" className="field-error">{t('passwordRequired')}</span>}
-          </div>
+            </div>}
+          </LabeledField>
           {error && <p className="field-error" role="alert">{t(error)}</p>}
           <button type="submit" className="button button-primary" disabled={pending}>
             {t(pending ? 'signingIn' : 'signIn')}

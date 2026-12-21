@@ -64,7 +64,7 @@ async function checkReceiptDocumentsBrowser(api, fixture, accounts, browser, Wor
     assert.equal(await target.evaluate(() => document.querySelector('[role="dialog"]').contains(document.activeElement)), true);
     await target.keyboard.press('Escape');
     await target.waitForSelector('[role="dialog"]', { hidden: true });
-    assert.equal(await target.evaluate(() => document.activeElement.textContent.trim()), label);
+    await target.waitForFunction(text => document.activeElement?.textContent.trim() === text, {}, label);
   };
   const { order, receipt } = await approve('STEP95-PRICED', 1, 16, 25, {
     whatsAppNumber: '+12025550187', customerNotes: 'Customer-facing note فقط',

@@ -2,8 +2,8 @@
 .languageTags span { padding: 2px 8px; border: 1px solid var(--jahez-border); border-radius: var(--radius-pill); font-size: 12px; }
 .edit { display: inline-flex; gap: var(--space-2); align-items: center; border: 0; background: transparent; color: var(--jahez-brand-deep); font-size: 14px; font-weight: 700; cursor: pointer; }
 .edit:hover { text-decoration: underline; }
-.editorFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); border: 0; margin: 0; }
-.editorFields input { min-block-size: 42px; }
+.editorFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); border: 0; margin: 0; min-inline-size: 0; }
+.partyContact { overflow-wrap: anywhere; }
 .fullField { grid-column: 1 / -1; }
 
 @media (max-width: 540px) {
@@ -11,7 +11,17 @@
 }
 
 .photoFields { display: grid; min-inline-size: 0; gap: var(--space-3); }
-.photoFields input[type="file"] { min-block-size: 0; }
+.photoFields .photoDropzone { flex-wrap: nowrap; justify-content: flex-start; gap: var(--space-3); }
+.photoIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 38px;
+  block-size: 38px;
+  border-radius: var(--radius-control);
+  background: var(--jahez-lavender);
+}
+.photoCopy { display: grid; min-inline-size: 0; gap: 2px; }
 .photoSelection {
   display: flex;
   align-items: center;

@@ -1,0 +1,43 @@
+.control {
+  position: relative;
+  min-inline-size: 0;
+  --field-inline-padding: var(--space-3);
+}
+
+.control .name {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 5px;
+  inset-inline: var(--field-inline-padding);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--jahez-muted);
+  font-size: 11px;
+  line-height: 1.15;
+  pointer-events: none;
+}
+
+.control:has(:global(.text-input):placeholder-shown) .name {
+  opacity: 0;
+}
+
+.control :is(input, select, textarea, button):global(.text-input) {
+  min-inline-size: 0;
+  min-block-size: 52px;
+  padding-block: 21px 6px;
+}
+
+.control :is(input, textarea):global(.text-input):placeholder-shown {
+  padding-block: 10px;
+}
+
+:global(html[dir="rtl"]) .control :is(input, textarea)[dir="ltr"]::placeholder {
+  direction: rtl;
+  text-align: right;
+}
+
+.hint {
+  color: var(--jahez-muted);
+  font-size: 12px;
+}

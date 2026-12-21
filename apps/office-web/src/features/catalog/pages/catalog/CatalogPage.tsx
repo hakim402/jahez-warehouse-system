@@ -66,8 +66,11 @@ export default function CatalogPage() {
           <bdi lang="zh-Hans" className="secondary-line">{row.original.nameCn}</bdi>}</div> : null },
     { id: 'mark', header: t('shippingMark'), cell: ({ row }) =>
       <bdi>{'shippingMark' in row.original ? row.original.shippingMark || '—' : '—'}</bdi> },
-    { id: 'phone', header: t('phone'), cell: ({ row }) =>
-      <bdi dir="ltr">{'phone' in row.original ? row.original.phone || '—' : '—'}</bdi> },
+    { id: 'contact', header: t('catalogContact'), cell: ({ row: { original: record } }) =>
+      'type' in record ? <div className={styles.partyContact}>
+        <bdi dir="ltr">{record.defaultWhatsAppNumber || '—'}</bdi>
+        {record.email && <bdi dir="ltr" className="secondary-line">{record.email}</bdi>}
+      </div> : null },
     { id: 'address', header: t('address'), cell: ({ row }) =>
       <bdi>{'address' in row.original ? row.original.address || '—' : '—'}</bdi> },
   ];

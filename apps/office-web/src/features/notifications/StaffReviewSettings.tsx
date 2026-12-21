@@ -34,7 +34,7 @@ export function StaffReviewSettings() {
       <h2>{t('staffSettings')}</h2>
       <QueryState query={warehouses}><QueryState query={assigned}>
         {options.length === 0 ? <RecordState state="empty" /> : <>
-          <LabeledField label={t('reviewWarehouse')}>{attrs => <select {...attrs} value={warehouse ?? ''} onChange={event => setSelected(event.target.value)}>
+          <LabeledField control="native" label={t('reviewWarehouse')}>{attrs => <select {...attrs} value={warehouse ?? ''} onChange={event => setSelected(event.target.value)}>
             {options.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
           </select>}</LabeledField>
           <QueryState query={query}>{query.data && warehouse && <TimingForm key={warehouse} initial={query.data} warehouse={warehouse} endpoint={endpoint} queryKey={key} />}</QueryState>
@@ -81,7 +81,7 @@ function TimingForm({ initial, warehouse, endpoint, queryKey }: {
     if (available && fields.every(([field]) => validMinutes(minutes[field])) && dirty && !save.isPending) save.mutate();
   }}>
     <div>
-      <LabeledField label={t('staffPrimaryReviewer')} error={validate && !available ? t('reviewUnavailable') : undefined}>
+      <LabeledField control="native" label={t('staffPrimaryReviewer')} error={validate && !available ? t('reviewUnavailable') : undefined}>
         {attrs => <select {...attrs} value={reviewer} disabled={save.isPending} onChange={event => setReviewer(event.target.value)}>
           <option value="">{t('reviewUnassigned')}</option>
           {!available && <option value={reviewer} disabled>{t(people.hasNextPage || people.isPending ? 'loadingRecords' : 'reviewUnavailable')}</option>}

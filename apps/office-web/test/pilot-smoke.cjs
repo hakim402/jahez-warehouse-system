@@ -218,33 +218,49 @@ async function checkCatalogFields(api, { owner, trader, worker, other }, fixture
   assert.equal((await api(productUrl, { token: owner })).sku, sku);
 
   const number = '+12025550143';
+  const email = 'shipping@example.test';
   const customerPath = '/parties/' + fixture.customer;
-  assert.equal((await api(customerPath, { token: trader })).defaultWhatsAppNumber, null);
+  const customer = await api(customerPath, { token: trader });
+  assert.equal(customer.email, null);
+  assert.equal(customer.defaultWhatsAppNumber, fixture.legacyWhatsApp ?? null);
   await api(customerPath, { token: trader, method: 'PATCH', json: { defaultWhatsAppNumber: '2025550143' }, status: 400 });
+  await api(customerPath, { token: trader, method: 'PATCH', json: { email: 'invalid-email' }, status: 400 });
   await api(customerPath, { token: trader, method: 'PATCH', json: { wechatId: 'invalid-customer-contact' }, status: 400 });
-  await api(customerPath, { token: trader, method: 'PATCH', json: { defaultWhatsAppNumber: number } });
-  assert.equal((await api(customerPath, { token: trader, method: 'PATCH', json: { address: 'Synthetic address' } })).defaultWhatsAppNumber, number);
+  await api(customerPath, { token: trader, method: 'PATCH', json: { phone: '+12025550171' } });
+  const contact = await api(customerPath, { token: trader, method: 'PATCH', json: {
+    defaultWhatsAppNumber: number, email: ' ' + email + ' ',
+  } });
+  assert.equal(contact.defaultWhatsAppNumber, number);
+  assert.equal(contact.email, email);
+  assert.equal(contact.phone, '+12025550171');
   await api(customerPath, { token: worker, status: 403 });
   await api(customerPath, { token: other, status: 404 });
-  assert.equal((await api(customerPath, { token: trader, method: 'PATCH', json: { defaultWhatsAppNumber: null } })).defaultWhatsAppNumber, null);
+  const cleared = await api(customerPath, { token: trader, method: 'PATCH', json: { defaultWhatsAppNumber: null, email: ' ' } });
+  assert.equal(cleared.defaultWhatsAppNumber, null);
+  assert.equal(cleared.email, null);
 
   const supplier = await api('/parties', { token: trader, status: 201, json: {
     type: 'supplier', name: 'Supplier contact fixture', contactPerson: ' Contact Name ', wechatId: ' Sample-WeChat ',
+    defaultWhatsAppNumber: number, email,
   } });
   const supplierPath = '/parties/' + supplier.id;
   assert.equal(supplier.contactPerson, 'Contact Name');
   assert.equal(supplier.wechatId, 'Sample-WeChat');
-  await api(supplierPath, { token: trader, method: 'PATCH', json: { defaultWhatsAppNumber: number }, status: 400 });
+  assert.equal(supplier.defaultWhatsAppNumber, number);
+  assert.equal(supplier.email, email);
   await api(supplierPath, { token: owner, method: 'DELETE', status: 204 });
   const partyItem = (await api('/trash', { token: owner })).items.find(item => item.name === supplier.name);
   await api('/trash/' + partyItem.id + '/restore', { token: owner, method: 'POST', status: 201 });
   const restored = await api(supplierPath, { token: trader });
   assert.equal(restored.contactPerson, supplier.contactPerson);
   assert.equal(restored.wechatId, supplier.wechatId);
-  const flipped = await api(supplierPath, { token: trader, method: 'PATCH', json: { type: 'customer', defaultWhatsAppNumber: number } });
+  assert.equal(restored.defaultWhatsAppNumber, number);
+  assert.equal(restored.email, email);
+  const flipped = await api(supplierPath, { token: trader, method: 'PATCH', json: { type: 'customer' } });
   assert.equal(flipped.contactPerson, null);
   assert.equal(flipped.wechatId, null);
   assert.equal(flipped.defaultWhatsAppNumber, number);
+  assert.equal(flipped.email, email);
 }
 
 async function runWorkflows(origin, fixture, clients, hooks) {
@@ -580,6 +596,7 @@ async function main() {
     '--upgrade-approval': '0016_receiving_discrepancies_supplier_evidence',
     '--upgrade-trash': '0022_catalog_owner_delete',
     '--upgrade-catalog-fields': '0023_system_trash',
+    '--upgrade-party-contacts': '0024_catalog_optional_fields',
     '--upgrade-catalog-delete': '0021_catalog_product_photos',
     '--upgrade-catalog': '0020_receipt_whatsapp_delivery',
     '--upgrade-whatsapp': '0019_customer_receipt_documents',
@@ -608,6 +625,7 @@ async function main() {
     const dbUrl = new URL(admin); dbUrl.pathname = '/' + name;
     pool = new Pool({ connectionString: dbUrl.href });
 
+    const partyContactsMigration = '0025_catalog_party_contacts';
     const catalogFieldsMigration = '0024_catalog_optional_fields';
     const trashMigration = '0023_system_trash';
     const deleteMigration = '0022_catalog_owner_delete';
@@ -631,7 +649,7 @@ async function main() {
       const applied = await require(join(platform, 'migrator.js')).runMigrations(pool, role);
       assert.equal(applied.at(-1), previousVersion);
     } else {
-      assert.ok((await runMigrations(pool, role)).includes(catalogFieldsMigration));
+      assert.ok((await runMigrations(pool, role)).includes(partyContactsMigration));
     }
     await pool.query(`GRANT USAGE ON SCHEMA public TO "${role}";
       GRANT SELECT ON ALL TABLES IN SCHEMA public TO "${role}";
@@ -644,16 +662,25 @@ async function main() {
       GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO "${role}"`);
     const fixture = await seed(pool, reviewsBrowser || staffBrowser || deliveryBrowser ? '11111111-1111-4111-8111-111111111111' : undefined);
     if (upgrade) {
+      if (previousVersion === catalogFieldsMigration) {
+        fixture.legacyWhatsApp = '+12025550170';
+        await pool.query('UPDATE parties SET phone = $1, default_whatsapp_number = $2 WHERE id = $3',
+          ['Legacy phone', fixture.legacyWhatsApp, fixture.customer]);
+      }
       await seedHistoricalReceipt(pool, fixture, !previousVersion.startsWith('0013'), previousVersion === documentMigration);
       const before = await historicalRecords(pool);
       const applied = await runMigrations(pool, role);
       const expected = [
         '0014_receipt_reviews', '0015_held_receipt_stock_release',
         '0016_receiving_discrepancies_supplier_evidence', '0017_receipt_approval_accountability',
-        staffMigration, documentMigration, whatsappMigration, catalogMigration, deleteMigration, trashMigration, catalogFieldsMigration,
+        staffMigration, documentMigration, whatsappMigration, catalogMigration, deleteMigration, trashMigration, catalogFieldsMigration, partyContactsMigration,
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);
+      if (previousVersion === catalogFieldsMigration) {
+        const { rows: [contact] } = await pool.query('SELECT phone, default_whatsapp_number, email FROM parties WHERE id = $1', [fixture.customer]);
+        assert.deepEqual(contact, { phone: 'Legacy phone', default_whatsapp_number: fixture.legacyWhatsApp, email: null });
+      }
     }
     assert.deepEqual(await runMigrations(pool, role), []);
     assert.equal((await pool.query('SELECT count(*) FROM receipt_whatsapp_deliveries')).rows[0].count, '0');
