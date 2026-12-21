@@ -671,6 +671,18 @@ html[dir="rtl"] .rtl-icon {
   box-shadow: 0 16px 44px rgb(23 19 43 / 24%);
 }
 
+@media (max-width: 700px) {
+  .office-dialog[data-sheet] {
+    inset-block: auto 0;
+    inline-size: 100%;
+    transform: none;
+    border-radius: 18px 18px 0 0;
+    background: var(--jahez-white);
+    padding-block-end: env(safe-area-inset-bottom);
+    overscroll-behavior: contain;
+  }
+}
+
 .office-dialog[data-wide="true"] {
   inline-size: min(880px, calc(100% - 32px));
 }
