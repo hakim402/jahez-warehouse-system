@@ -263,6 +263,65 @@ async function checkCatalogFields(api, { owner, trader, worker, other }, fixture
   assert.equal(flipped.email, email);
 }
 
+async function checkPartyPhotos(api, { owner, trader, worker, other, trash }) {
+  const source = await catalogPhoto('png', 43, 31);
+  function upload(type, name, bytes = source) {
+    const form = new FormData();
+    const fields = { type, name, nameCn: '', shippingMark: '', phone: '', address: '',
+      defaultWhatsAppNumber: '', contactPerson: '', wechatId: '', email: 'party@example.test', photoUrl: '' };
+    for (const [key, value] of Object.entries(fields)) form.set(key, value);
+    form.set('photo', new Blob([bytes], { type: 'image/png' }), 'party.png');
+    return form;
+  }
+  const create = (form, token = trader, status = 201) => api('/parties', { form, token, status });
+  const createForm = upload('customer', 'Customer photo fixture');
+  await create(createForm, worker, 403);
+  await create(upload('customer', 'Invalid party photo', Buffer.from('invalid image')), owner, 400);
+  const customer = await create(createForm);
+  const supplier = await create(upload('supplier', 'Supplier photo fixture'));
+  const customerPath = '/parties/' + customer.id;
+  const supplierPath = '/parties/' + supplier.id;
+  assert.equal(customer.photoUrl, supplier.photoUrl);
+  assert.equal(customer.email, 'party@example.test');
+  const image = customer.photoUrl.slice('/api/v1'.length);
+  assert.deepEqual(await api(image, { token: owner, binary: true }), source);
+  await api(image, { token: worker, status: 403 });
+  await api(image, { token: other, status: 404 });
+  await api(supplierPath, { method: 'PATCH', form: upload('supplier', supplier.name), token: other, status: 404 });
+  await api('/parties', { token: owner, json: { type: 'customer', name: 'Private URL fixture', photoUrl: customer.photoUrl }, status: 400 });
+
+  const replacement = await catalogPhoto('png', 45, 33);
+  const changed = await api(supplierPath, { method: 'PATCH', token: trader, form: upload('supplier', supplier.name, replacement) });
+  assert.notEqual(changed.photoUrl, customer.photoUrl);
+  const trashItem = async (record, kind) => {
+    const { items } = await api('/trash', { token: owner });
+    const item = items.find(item => item.kind === kind && item.name === record.name);
+    assert.ok(item);
+    return item;
+  };
+  const restore = (item, status = 201) => api('/trash/' + item.id + '/restore', { token: owner, method: 'POST', status });
+  const oldPhoto = await trashItem(supplier, 'party_photo');
+  await restore(oldPhoto, 409);
+  await trash.expire(oldPhoto.id);
+  await trash.purge();
+  assert.deepEqual(await api(image, { token: owner, binary: true }), source);
+
+  await api(customerPath, { method: 'DELETE', token: owner, status: 204 });
+  const deleted = await trashItem(customer, 'customer');
+  await restore(deleted);
+  const preserved = await api(customerPath, { method: 'PATCH', token: trader, json: { address: 'Photo test address' } });
+  assert.equal(preserved.photoUrl, customer.photoUrl);
+  const clear = () => api(customerPath, { method: 'PATCH', token: trader, json: { photoUrl: null } });
+  assert.equal((await clear()).photoUrl, null);
+  await restore(await trashItem(customer, 'party_photo'));
+  assert.equal((await api(customerPath, { token: trader })).photoUrl, customer.photoUrl);
+  await clear();
+  await trash.expire((await trashItem(customer, 'party_photo')).id);
+  await trash.purge();
+  await api(image, { token: owner, status: 404 });
+  assert.deepEqual(await api(changed.photoUrl.slice('/api/v1'.length), { token: trader, binary: true }), replacement);
+}
+
 async function runWorkflows(origin, fixture, clients, hooks) {
   const api = makeApi(origin);
   const { warehouse, unassigned, supplier, customer, product, password } = fixture;
@@ -273,6 +332,7 @@ async function runWorkflows(origin, fixture, clients, hooks) {
   await checkCatalogPhotos(api, { owner, trader, worker, other });
   await checkTrash(api, { owner, trader, other, trash: hooks.trash });
   await checkCatalogFields(api, { owner, trader, worker, other }, fixture);
+  await checkPartyPhotos(api, { owner, trader, worker, other, trash: hooks.trash });
 
   assert.equal((await api('/health/ready')).database, 'up');
   await api('/settings/receiving-tolerances', { token: owner });
@@ -597,6 +657,7 @@ async function main() {
     '--upgrade-trash': '0022_catalog_owner_delete',
     '--upgrade-catalog-fields': '0023_system_trash',
     '--upgrade-party-contacts': '0024_catalog_optional_fields',
+    '--upgrade-party-photos': '0025_catalog_party_contacts',
     '--upgrade-catalog-delete': '0021_catalog_product_photos',
     '--upgrade-catalog': '0020_receipt_whatsapp_delivery',
     '--upgrade-whatsapp': '0019_customer_receipt_documents',
@@ -625,6 +686,7 @@ async function main() {
     const dbUrl = new URL(admin); dbUrl.pathname = '/' + name;
     pool = new Pool({ connectionString: dbUrl.href });
 
+    const partyPhotosMigration = '0026_catalog_party_photos';
     const partyContactsMigration = '0025_catalog_party_contacts';
     const catalogFieldsMigration = '0024_catalog_optional_fields';
     const trashMigration = '0023_system_trash';
@@ -649,7 +711,7 @@ async function main() {
       const applied = await require(join(platform, 'migrator.js')).runMigrations(pool, role);
       assert.equal(applied.at(-1), previousVersion);
     } else {
-      assert.ok((await runMigrations(pool, role)).includes(partyContactsMigration));
+      assert.ok((await runMigrations(pool, role)).includes(partyPhotosMigration));
     }
     await pool.query(`GRANT USAGE ON SCHEMA public TO "${role}";
       GRANT SELECT ON ALL TABLES IN SCHEMA public TO "${role}";
@@ -674,6 +736,7 @@ async function main() {
         '0014_receipt_reviews', '0015_held_receipt_stock_release',
         '0016_receiving_discrepancies_supplier_evidence', '0017_receipt_approval_accountability',
         staffMigration, documentMigration, whatsappMigration, catalogMigration, deleteMigration, trashMigration, catalogFieldsMigration, partyContactsMigration,
+        partyPhotosMigration,
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);

@@ -1,26 +1,14 @@
-import { Body, type CanActivate, Controller, Delete, HttpCode, type ExecutionContext, ForbiddenException, Get, Param, Patch, Post, Req, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
+import { Body, Controller, Delete, HttpCode, Get, Param, Patch, Post, Req, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import type { Response } from 'express';
-import { memoryStorage } from 'multer';
-import { maxCatalogPhotoBytes } from './product-photo';
 import { AuthGuard } from '../tenancy/auth.guard';
-import { AuthenticatedRequest, isOfficeRole } from '../tenancy/types';
+import { AuthenticatedRequest } from '../tenancy/types';
+import { catalogPhotoUpload, OfficeCatalogGuard } from './catalog-http';
 import { CatalogService } from './catalog.service';
 
-const ProductPhotoInterceptor = FileInterceptor('photo', {
-  storage: memoryStorage(), limits: { fileSize: maxCatalogPhotoBytes + 1, files: 1, fields: 6 },
-});
-
-class OfficeProductsGuard implements CanActivate {
-  canActivate(context: ExecutionContext) {
-    const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
-    if (!isOfficeRole(request.user?.role)) throw new ForbiddenException('Catalog access denied');
-    return true;
-  }
-}
+const ProductPhotoInterceptor = catalogPhotoUpload(6);
 
 @Controller('products')
-@UseGuards(AuthGuard, OfficeProductsGuard)
+@UseGuards(AuthGuard, OfficeCatalogGuard)
 export class ProductsController {
   constructor(private readonly catalog: CatalogService) {}
 

@@ -61,18 +61,19 @@ export class TrashService implements OnModuleInit {
              SELECT id, tenant_id, name_ar, name_en, name_cn, model_no, photo_url, sku, created_at, created_by, version
              FROM jsonb_populate_record(NULL::products, $1::jsonb)`, [snapshot],
           );
-        } else if (kind === 'product_photo') {
+        } else if (kind === 'product_photo' || kind === 'party_photo') {
+          const table = kind === 'product_photo' ? 'products' : 'parties';
           const updated = await client.query(
-            'UPDATE products SET photo_url = $1 WHERE id = $2 AND photo_url IS NULL',
+            `UPDATE ${table} SET photo_url = $1 WHERE id = $2 AND photo_url IS NULL`,
             [snapshot.photo_url, recordId],
           );
-          if (updated.rowCount !== 1) throw new ConflictException('Restore the product first and clear its current photo');
+          if (updated.rowCount !== 1) throw new ConflictException('Restore the catalog record first and clear its current photo');
         } else {
           await client.query(
             `INSERT INTO parties (id, tenant_id, name, name_cn, type, shipping_mark, phone, address,
-                                 default_whatsapp_number, contact_person, wechat_id, email, created_at, created_by, version)
+                                 default_whatsapp_number, contact_person, wechat_id, email, photo_url, created_at, created_by, version)
              SELECT id, tenant_id, name, name_cn, type, shipping_mark, phone, address,
-                    default_whatsapp_number, contact_person, wechat_id, email, created_at, created_by, version
+                    default_whatsapp_number, contact_person, wechat_id, email, photo_url, created_at, created_by, version
              FROM jsonb_populate_record(NULL::parties, $1::jsonb)`, [snapshot],
           );
         }

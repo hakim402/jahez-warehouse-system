@@ -12,9 +12,9 @@ const photoEdge = 1600;
 const photoFormats = new Set(['jpg', 'png', 'webp', 'gif', 'avif', 'tiff']);
 export const catalogPhotoDigest = /^[0-9a-f]{64}$/;
 
-type Photo = { buffer: Buffer; extension: 'jpeg' | 'png' };
+export type CatalogPhoto = { buffer: Buffer; extension: 'jpeg' | 'png' };
 
-export async function validateProductPhoto(buffer: Buffer): Promise<Photo> {
+export async function validateProductPhoto(buffer: Buffer): Promise<CatalogPhoto> {
   if (buffer.length > 0 && buffer.length <= maxCatalogPhotoBytes) {
     try {
       const { type, width, height } = imageSize(buffer);
@@ -39,7 +39,7 @@ export async function validateProductPhoto(buffer: Buffer): Promise<Photo> {
   throw new BadRequestException('Choose a readable JPEG, PNG, WebP, GIF, AVIF, or TIFF image up to 14 MB and 40 megapixels.');
 }
 
-export async function saveProductPhoto(client: PoolClient, tenantId: string, photo: Photo) {
+export async function saveProductPhoto(client: PoolClient, tenantId: string, photo: CatalogPhoto) {
   const digest = createHash('sha256').update(photo.buffer).digest('hex');
   await client.query(
     `INSERT INTO catalog_product_photos (tenant_id, digest, extension, image_bytes)
@@ -49,9 +49,9 @@ export async function saveProductPhoto(client: PoolClient, tenantId: string, pho
   return catalogPhotoPath + digest;
 }
 
-export async function readProductPhoto(client: PoolClient, digest: string): Promise<Photo | null> {
+export async function readProductPhoto(client: PoolClient, digest: string): Promise<CatalogPhoto | null> {
   if (!catalogPhotoDigest.test(digest)) return null;
-  const { rows } = await client.query<Photo>(
+  const { rows } = await client.query<CatalogPhoto>(
     'SELECT extension, image_bytes AS buffer FROM catalog_product_photos WHERE digest = $1', [digest],
   );
   return rows[0] ?? null;

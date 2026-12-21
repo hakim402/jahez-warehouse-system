@@ -1,8 +1,8 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { DatabaseError } from 'pg';
+import { DatabaseError, type PoolClient } from 'pg';
 import { DatabaseService } from '../../platform/database.service';
 import { recordAudit } from '../../platform/audit';
-import { catalogPhotoPath, readProductPhoto, saveProductPhoto, validateProductPhoto } from './product-photo';
+import { catalogPhotoPath, readProductPhoto, saveProductPhoto, validateProductPhoto, type CatalogPhoto } from './product-photo';
 import { lockCatalog, moveToTrash } from '../trash/trash-store';
 import { AuthenticatedUser, isUuid } from '../tenancy/types';
 
@@ -19,6 +19,7 @@ interface PartyRow {
   default_whatsapp_number: string | null;
   contact_person: string | null;
   wechat_id: string | null;
+  photo_url: string | null;
 }
 
 interface ProductRow {
@@ -86,7 +87,7 @@ function productWriteError(error: unknown): never {
 export class CatalogService {
   constructor(private readonly database: DatabaseService) {}
 
-  async createParty(user: AuthenticatedUser, input: Record<string, unknown>) {
+  async createParty(user: AuthenticatedUser, input: Record<string, unknown>, file?: Express.Multer.File) {
     const name = requiredText(input.name, 'Party name');
     if (input.type !== 'customer' && input.type !== 'supplier') {
       throw new BadRequestException('Party type must be customer or supplier');
@@ -96,14 +97,18 @@ export class CatalogService {
     const phone = optionalText(input.phone) ?? null;
     const address = optionalText(input.address) ?? null;
     const contacts = partyContacts(input.type, input);
+    const photo = file ? await validateProductPhoto(file.buffer) : undefined;
+    const link = externalPhotoUrl(input.photoUrl);
 
     return this.database.withTenant(user.tenantId, user.id, async (client) => {
+      await lockCatalog(client, user.tenantId);
+      const photoUrl = photo ? await saveProductPhoto(client, user.tenantId, photo) : link;
       const inserted = await client.query<PartyRow>(
         `INSERT INTO parties (tenant_id, name, name_cn, type, shipping_mark, phone, address,
-                              default_whatsapp_number, contact_person, wechat_id, email, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                              default_whatsapp_number, contact_person, wechat_id, email, photo_url, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
          RETURNING *`,
-        [user.tenantId, name, nameCn, input.type, shippingMark, phone, address, ...contacts, user.id],
+        [user.tenantId, name, nameCn, input.type, shippingMark, phone, address, ...contacts, photoUrl, user.id],
       );
       const party = inserted.rows[0];
       await recordAudit(client, {
@@ -140,9 +145,11 @@ export class CatalogService {
     });
   }
 
-  async updateParty(user: AuthenticatedUser, id: string, input: Record<string, unknown>) {
+  async updateParty(user: AuthenticatedUser, id: string, input: Record<string, unknown>, file?: Express.Multer.File) {
     if (!isUuid(id)) throw new BadRequestException('Malformed party id');
+    const photo = file ? await validateProductPhoto(file.buffer) : undefined;
     return this.database.withTenant(user.tenantId, user.id, async (client) => {
+      await lockCatalog(client, user.tenantId);
       const existing = await client.query<PartyRow>('SELECT * FROM parties WHERE id = $1 FOR UPDATE', [id]);
       const before = existing.rows[0];
       if (!before) throw new NotFoundException('Party not found');
@@ -157,14 +164,17 @@ export class CatalogService {
       const phone = input.phone === undefined ? before.phone : optionalText(input.phone);
       const address = input.address === undefined ? before.address : optionalText(input.address);
       const contacts = partyContacts(type, input, before);
+      const photoUrl = await updateCatalogPhoto(client, user, {
+        before, kind: 'party_photo', name: before.name, photo, value: input.photoUrl,
+      });
 
       let after: PartyRow;
       try {
         const updated = await client.query<PartyRow>(
           `UPDATE parties SET name = $1, name_cn = $2, type = $3, shipping_mark = $4, phone = $5, address = $6,
-                              default_whatsapp_number = $7, contact_person = $8, wechat_id = $9, email = $10
-           WHERE id = $11 RETURNING *`,
-          [name, nameCn, type, shippingMark, phone, address, ...contacts, id],
+                              default_whatsapp_number = $7, contact_person = $8, wechat_id = $9, email = $10, photo_url = $11
+           WHERE id = $12 RETURNING *`,
+          [name, nameCn, type, shippingMark, phone, address, ...contacts, photoUrl, id],
         );
         after = updated.rows[0];
       } catch (error) {
@@ -287,15 +297,9 @@ export class CatalogService {
       }
       const modelNo = input.modelNo === undefined ? before.model_no : optionalText(input.modelNo);
       const sku = input.sku === undefined ? before.sku : productSku(input.sku);
-      let photoUrl = before.photo_url;
-      if (photo) photoUrl = await saveProductPhoto(client, user.tenantId, photo);
-      else if (input.photoUrl !== undefined && input.photoUrl !== before.photo_url) {
-        photoUrl = externalPhotoUrl(input.photoUrl);
-      }
-
-      if (before.photo_url && photoUrl !== before.photo_url) {
-        await moveToTrash(client, user, 'product_photo', id, productLabel(before), { photo_url: before.photo_url });
-      }
+      const photoUrl = await updateCatalogPhoto(client, user, {
+        before, kind: 'product_photo', name: productLabel(before), photo, value: input.photoUrl,
+      });
 
       const updated = await client.query<ProductRow>(
         `UPDATE products SET name_ar = $1, name_en = $2, name_cn = $3, model_no = $4, photo_url = $5, sku = $6
@@ -327,6 +331,22 @@ function externalPhotoUrl(value: unknown) {
   return url;
 }
 
+async function updateCatalogPhoto(client: PoolClient, user: AuthenticatedUser, { before, kind, name, photo, value }: {
+  before: { id: string; photo_url: string | null };
+  kind: 'product_photo' | 'party_photo';
+  name: string;
+  photo?: CatalogPhoto;
+  value: unknown;
+}) {
+  let photoUrl = before.photo_url;
+  if (photo) photoUrl = await saveProductPhoto(client, user.tenantId, photo);
+  else if (value !== undefined && value !== before.photo_url) photoUrl = externalPhotoUrl(value);
+  if (before.photo_url && photoUrl !== before.photo_url) {
+    await moveToTrash(client, user, kind, before.id, name, { photo_url: before.photo_url });
+  }
+  return photoUrl;
+}
+
 function toParty(row: PartyRow) {
   return {
     id: row.id,
@@ -341,6 +361,7 @@ function toParty(row: PartyRow) {
     defaultWhatsAppNumber: row.default_whatsapp_number,
     contactPerson: row.contact_person,
     wechatId: row.wechat_id,
+    photoUrl: row.photo_url,
   };
 }
 

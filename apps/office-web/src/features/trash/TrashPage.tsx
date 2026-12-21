@@ -11,12 +11,12 @@ import { RecordState } from '../../shared/ui/RecordState';
 type TrashItem = {
   id: string;
   name: string;
-  kind: 'product' | 'supplier' | 'customer' | 'product_photo';
+  kind: 'product' | 'supplier' | 'customer' | 'product_photo' | 'party_photo';
   deletedAt: string;
   expiresAt: string;
 };
 type TrashPageResult = { items: TrashItem[]; hasMore: boolean };
-const labels = { product: 'product', supplier: 'supplier', customer: 'customer', product_photo: 'productPhoto' } as const;
+const labels = { product: 'product', supplier: 'supplier', customer: 'customer', product_photo: 'productPhoto', party_photo: 'contactPhoto' } as const;
 
 export default function TrashPage() {
   const { t } = useTranslation();
@@ -49,8 +49,9 @@ export default function TrashPage() {
         <RotateCcw size={15} aria-hidden="true" />{t(restore.isPending && restore.variables?.id === row.original.id ? 'trashRestoring' : 'trashRestore')}
       </button> },
   ];
+  const photo = restore.variables?.kind === 'product_photo' || restore.variables?.kind === 'party_photo';
   const failure = restore.error instanceof ApiError && restore.error.status === 404 ? 'trashUnavailable' :
-    restore.error instanceof ApiError && restore.error.status === 409 && restore.variables?.kind === 'product_photo'
+    restore.error instanceof ApiError && restore.error.status === 409 && photo
       ? 'trashPhotoConflict' : 'trashRestoreFailed';
 
   return <>

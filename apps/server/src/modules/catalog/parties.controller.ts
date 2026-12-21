@@ -1,28 +1,30 @@
-import { Body, Controller, Delete, HttpCode, ForbiddenException, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, HttpCode, Get, Param, Patch, Post, Query, Req, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { AuthGuard } from '../tenancy/auth.guard';
-import { AuthenticatedRequest, isOfficeRole } from '../tenancy/types';
+import { AuthenticatedRequest } from '../tenancy/types';
+import { catalogPhotoUpload, OfficeCatalogGuard } from './catalog-http';
 import { CatalogService } from './catalog.service';
 
+const PartyPhotoInterceptor = catalogPhotoUpload(11);
+
 @Controller('parties')
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, OfficeCatalogGuard)
 export class PartiesController {
   constructor(private readonly catalog: CatalogService) {}
 
   @Post()
-  create(@Req() request: AuthenticatedRequest, @Body() body: Record<string, unknown>) {
-    this.assertOffice(request);
-    return this.catalog.createParty(request.user!, body ?? {});
+  @UseInterceptors(PartyPhotoInterceptor)
+  create(@Req() request: AuthenticatedRequest, @Body() body: Record<string, unknown>,
+    @UploadedFile() photo?: Express.Multer.File) {
+    return this.catalog.createParty(request.user!, body ?? {}, photo);
   }
 
   @Get()
   list(@Req() request: AuthenticatedRequest, @Query('type') type?: string) {
-    this.assertOffice(request);
     return this.catalog.listParties(request.user!, type);
   }
 
   @Get(':id')
   get(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
-    this.assertOffice(request);
     return this.catalog.getParty(request.user!, id);
   }
 
@@ -33,14 +35,9 @@ export class PartiesController {
   }
 
   @Patch(':id')
-  update(@Req() request: AuthenticatedRequest, @Param('id') id: string, @Body() body: Record<string, unknown>) {
-    this.assertOffice(request);
-    return this.catalog.updateParty(request.user!, id, body ?? {});
-  }
-
-  private assertOffice(request: AuthenticatedRequest) {
-    if (!isOfficeRole(request.user?.role)) {
-      throw new ForbiddenException('Catalog access denied');
-    }
+  @UseInterceptors(PartyPhotoInterceptor)
+  update(@Req() request: AuthenticatedRequest, @Param('id') id: string, @Body() body: Record<string, unknown>,
+    @UploadedFile() photo?: Express.Multer.File) {
+    return this.catalog.updateParty(request.user!, id, body ?? {}, photo);
   }
 }

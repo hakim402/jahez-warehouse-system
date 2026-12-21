@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Package } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { authenticatedBlob, useSession } from '../../app/session';
 import { useBlobUrl } from '../../features/files/use-blob-url';
@@ -12,11 +12,13 @@ export function isUploadedProductPhoto(photoUrl: string | null | undefined) {
   return /^\/api\/v1\/products\/photos\/[0-9a-f]{64}$/.test(photoUrl ?? '');
 }
 
-export function ProductPhoto({ photoUrl, file, previewName, className = 'product-thumbnail' }: {
+export function ProductPhoto({ photoUrl, file, previewName, previewLabel, fallback, className = 'product-thumbnail' }: {
   photoUrl?: string | null;
   file?: File | null;
   className?: string;
   previewName?: string;
+  previewLabel?: string;
+  fallback?: ReactNode;
 }) {
   const { t } = useTranslation();
   const { session } = useSession();
@@ -35,11 +37,11 @@ export function ProductPhoto({ photoUrl, file, previewName, className = 'product
     ? <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(src)} />
     : null;
   if (!image || !previewName) return <span className={className}>
-    {image ?? <Package size={18} aria-hidden="true" />}
+    {image ?? fallback ?? <Package size={18} aria-hidden="true" />}
   </span>;
   return <>
     <button type="button" className={className + ' ' + styles.thumbnail}
-      aria-label={t('viewProductPhoto') + ' · ' + previewName} onClick={() => setOpened(true)}>
+      aria-label={(previewLabel ?? t('viewProductPhoto')) + ' · ' + previewName} onClick={() => setOpened(true)}>
       {image}
     </button>
     {opened && <OfficeDialog title={previewName} onClose={() => setOpened(false)} wide>

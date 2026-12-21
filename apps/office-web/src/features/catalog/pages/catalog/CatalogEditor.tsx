@@ -25,6 +25,7 @@ const partyFields = {
   customer: ['name', 'nameCn', 'defaultWhatsAppNumber', 'email', 'shippingMark', 'address'],
   supplier: ['name', 'nameCn', 'contactPerson', 'defaultWhatsAppNumber', 'wechatId', 'email', 'shippingMark', 'address'],
 } as const;
+const photoLabels = { product: 'productPhoto', customer: 'customerPhoto', supplier: 'supplierPhoto' } as const;
 
 export function CatalogEditor({ editor, queryKey, onClose }: {
   editor: CatalogEditorState;
@@ -40,15 +41,15 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
   const photoSelection = useRef(0);
   const [preparingPhoto, setPreparingPhoto] = useState(false);
   const [photo, setPhoto] = useState<{ original: File; upload: File }>();
-  const [photoUrl, setPhotoUrl] = useState(editor.kind === 'product' ? editor.record?.photoUrl ?? '' : '');
+  const [photoUrl, setPhotoUrl] = useState(editor.record?.photoUrl ?? '');
   const [draggingPhoto, setDraggingPhoto] = useState(false);
   const uploaded = isUploadedProductPhoto(photoUrl);
-  const savedPhotoUrl = editor.kind === 'product' && photoUrl === editor.record?.photoUrl ? photoUrl : null;
+  const savedPhotoUrl = photoUrl === editor.record?.photoUrl ? photoUrl : null;
   const mutation = useMutation({
     mutationFn: (record: Parameters<typeof saveCatalogRecord>[0]) => saveCatalogRecord(record, editor.record?.id, photo?.upload),
     onSuccess: async () => {
       await cache.invalidateQueries({ queryKey });
-      if (editor.kind === 'product') void cache.invalidateQueries({ queryKey: ['trash'] });
+      void cache.invalidateQueries({ queryKey: ['trash'] });
       onClose();
     },
   });
@@ -74,14 +75,16 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
     const fields = new FormData(form);
     const value = (key: string) => String(fields.get(key) ?? '').trim() || null;
     const formErrors: Record<string, string> = {};
+    const image = photo ? null : photoUrl.trim() || null;
     const record = editor.kind === 'product' ? {
       nameEn: value('nameEn'), nameAr: value('nameAr'), nameCn: value('nameCn'),
-      modelNo: value('modelNo'), sku: value('sku'), photoUrl: photo ? null : photoUrl.trim() || null,
+      modelNo: value('modelNo'), sku: value('sku'), photoUrl: image,
     } : {
       type: editor.kind,
       name: value('name') ?? '', nameCn: value('nameCn'), shippingMark: value('shippingMark'),
       email: value('email'), address: value('address'),
       defaultWhatsAppNumber: value('defaultWhatsAppNumber'), contactPerson: value('contactPerson'), wechatId: value('wechatId'),
+      photoUrl: image,
     };
     if ('type' in record) {
       if (!record.name) formErrors.name = 'nameRequired';
@@ -92,12 +95,11 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
         formErrors.email = 'catalogEmailInvalid';
       }
     } else {
-      if (errors.photo) formErrors.photo = errors.photo;
       if (!record.nameEn && !record.nameAr && !record.nameCn) formErrors.nameEn = 'productNameRequired';
-      if (record.photoUrl && !photoSource(record.photoUrl) &&
-        (editor.kind !== 'product' || editor.record?.photoUrl !== record.photoUrl)) {
-        formErrors.photoUrl = 'photoUrlInvalid';
-      }
+    }
+    if (errors.photo) formErrors.photo = errors.photo;
+    if (image && image !== editor.record?.photoUrl && !photoSource(image)) {
+      formErrors.photoUrl = 'photoUrlInvalid';
     }
     setErrors(formErrors);
     setFailure(undefined);
@@ -146,8 +148,8 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
               </LabeledField>
             </div>;
           })}
-          {editor.kind === 'product' && <div className={styles.fullField + ' ' + styles.photoFields}>
-            <LabeledField control="custom" hiddenLabel label={t('productPhoto')} error={errors.photo && t(errors.photo)}>
+          <div className={styles.fullField + ' ' + styles.photoFields}>
+            <LabeledField control="custom" hiddenLabel label={t(photoLabels[editor.kind])} error={errors.photo && t(errors.photo)}>
               {(props) => <div>
                 <input {...props} ref={photoInput} className={uploadStyles.fileInput} type="file" accept={catalogPhotoAccept}
                   onChange={event => { selectPhoto(event.currentTarget.files?.[0]); event.currentTarget.value = ''; }} />
@@ -195,7 +197,7 @@ export function CatalogEditor({ editor, queryKey, onClose }: {
                   setErrors(previous => ({ ...previous, photo: '' }));
                 }} />}
             </LabeledField>}
-          </div>}
+          </div>
           {failure && <p className={'field-error ' + styles.fullField} role="alert">{t(failure)}</p>}
           {failureDetails.length > 0 && <p className={'field-error ' + styles.fullField}>{failureDetails.join(' ')}</p>}
         </fieldset>

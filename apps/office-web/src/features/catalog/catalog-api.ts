@@ -15,6 +15,7 @@ export type Party = {
   defaultWhatsAppNumber: string | null;
   contactPerson: string | null;
   wechatId: string | null;
+  photoUrl: string | null;
 };
 export type Product = {
   id: string;
@@ -77,7 +78,7 @@ export function saveCatalogRecord(record: CatalogRecord, id?: string, photo?: Fi
     const form = new FormData();
     for (const [key, value] of Object.entries(record)) form.set(key, value ?? '');
     form.set('photo', photo);
-    return authenticatedForm<Product>(path, form, { method });
+    return authenticatedForm<Party | Product>(path, form, { method });
   }
   return authenticatedJson<Party | Product>(path, { method, json: record });
 }

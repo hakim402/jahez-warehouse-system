@@ -1,4 +1,4 @@
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2, UserRound } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSession } from '../../../../app/session';
@@ -8,6 +8,7 @@ import { DataTable, type RecordColumn } from '../../../../shared/ui/DataTable';
 import { ListTabs, SearchField } from '../../../../shared/ui/ListControls';
 import { FilterSelect } from '../../../../shared/ui/FilterSelect';
 import { ProductIdentity } from '../../../../shared/ui/ProductIdentity';
+import { ProductPhoto } from '../../../../shared/ui/ProductPhoto';
 import { RecordState } from '../../../../shared/ui/RecordState';
 import { partyName, productName, productNameFields, useCatalog, type Party, type Product } from '../../catalog-api';
 import { CatalogDeleteDialog } from './CatalogDeleteDialog';
@@ -60,10 +61,17 @@ export default function CatalogPage() {
         .filter((language) => Boolean(record[productNameFields[language]]))
         .map((language) => <span key={language} lang={language}>{languages[language].label}</span>)}</div> },
   ] : [
-    { id: 'name', header: t('name'), cell: ({ row }) => 'type' in row.original
-      ? <div><bdi>{partyName(row.original, format.language)}</bdi>
-        {row.original.nameCn && format.language !== 'zh-Hans' &&
-          <bdi lang="zh-Hans" className="secondary-line">{row.original.nameCn}</bdi>}</div> : null },
+    { id: 'name', header: t('name'), cell: ({ row: { original: record } }) => {
+      if (!('type' in record)) return null;
+      const name = partyName(record, format.language);
+      return <div className="product-identity">
+        <ProductPhoto photoUrl={record.photoUrl} previewName={name} previewLabel={t('viewContactPhoto')}
+          fallback={<UserRound size={18} aria-hidden="true" />} />
+        <div><bdi>{name}</bdi>
+          {record.nameCn && format.language !== 'zh-Hans' &&
+            <bdi lang="zh-Hans" className="secondary-line">{record.nameCn}</bdi>}</div>
+      </div>;
+    } },
     { id: 'mark', header: t('shippingMark'), cell: ({ row }) =>
       <bdi>{'shippingMark' in row.original ? row.original.shippingMark || '—' : '—'}</bdi> },
     { id: 'contact', header: t('catalogContact'), cell: ({ row: { original: record } }) =>
