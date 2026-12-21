@@ -3,7 +3,7 @@ import { Dialog } from 'radix-ui';
 import { useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-export function OfficeDialog({ title, children, onClose, busy = false, closeDisabled = false, wide = false, bottomSheet = false, returnFocus }: {
+export function OfficeDialog({ title, children, onClose, busy = false, closeDisabled = false, wide = false, returnFocus }: {
   returnFocus?: () => HTMLElement | null;
   title: string;
   children: ReactNode;
@@ -11,7 +11,6 @@ export function OfficeDialog({ title, children, onClose, busy = false, closeDisa
   busy?: boolean;
   closeDisabled?: boolean;
   wide?: boolean;
-  bottomSheet?: boolean;
 }) {
   const { t } = useTranslation();
   const trigger = useRef(document.activeElement instanceof HTMLElement ? document.activeElement : null);
@@ -19,7 +18,7 @@ export function OfficeDialog({ title, children, onClose, busy = false, closeDisa
     <Dialog.Root open onOpenChange={(open) => { if (!open && !busy && !closeDisabled) onClose(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="office-dialog-overlay" />
-        <Dialog.Content className="office-dialog" data-sheet={bottomSheet || undefined} data-wide={wide ? 'true' : undefined} aria-describedby={undefined} aria-busy={busy}
+        <Dialog.Content className="office-dialog" data-wide={wide ? 'true' : undefined} aria-describedby={undefined} aria-busy={busy}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             const target = returnFocus?.() ?? trigger.current;

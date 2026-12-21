@@ -1,10 +1,4 @@
 const copy = {
-  expenseSearchShort: ['Search expenses', 'بحث في المصروفات', '搜索费用'],
-  expenseSortBy: ['Sort by', 'ترتيب حسب', '排序方式'],
-  expenseShowResults: ['Show results ({{number}})', 'عرض النتائج ({{number}})', '显示结果（{{number}}）'],
-  expenseReset: ['Reset', 'إعادة ضبط', '重置'],
-  expenseInvoicePhoto: ['Invoice photo', 'صورة الفاتورة', '发票照片'],
-  expenseInvoicePdf: ['Invoice PDF', 'فاتورة PDF', 'PDF 发票'],
   expenseMatching: ['Matching expenses', 'المصروفات المطابقة', '匹配费用'],
   expenseCurrencyTotals: ['Totals', 'الإجماليات', '合计'],
   expenseAllCategories: ['All categories', 'جميع الفئات', '全部类别'],

@@ -7,7 +7,6 @@ import { Link, useSearchParams } from 'react-router';
 import { useWarehouseScope } from '../../../app/use-warehouse-scope';
 import { useRecordFormat } from '../../../shared/format-record';
 import { DataTable, type RecordColumn } from '../../../shared/ui/DataTable';
-import { useCardLayout } from '../../../shared/ui/use-card-layout';
 import { DateRangeFilter } from '../../../shared/ui/DateRangeFilter';
 import { FilterSelect } from '../../../shared/ui/FilterSelect';
 import { ClearFilters, SearchField } from '../../../shared/ui/ListControls';
@@ -16,8 +15,7 @@ import { QueryState } from '../../../shared/ui/QueryState';
 import { RecordState } from '../../../shared/ui/RecordState';
 import { WarehouseGate } from '../../../shared/ui/WarehouseGate';
 import { PrivateFileDialog } from '../../files/components/PrivateFileDialog';
-import { ExpenseFilterSheet, defaultExpenseFilters, matchesExpense, type ExpenseFilters } from '../components/ExpenseFilterSheet';
-import { ExpenseAttachment, ExpenseEvidenceCaption } from '../components/ExpenseAttachment';
+import { ExpenseAttachment } from '../components/ExpenseAttachment';
 import { ExpenseDialog } from '../components/ExpenseDialog';
 import { categoryName, useExpenseCategories, useExpenses, type Expense } from '../expenses-api';
 import styles from './ExpensesPage.module.css';
@@ -33,43 +31,38 @@ export default function ExpensesPage() {
   const [params, setParams] = useSearchParams();
   const importedId = params.get('expenseId');
   const [recording, setRecording] = useState(() => params.get('record') === '1');
-  const [selection, setSelection] = useState<{ item: Expense; view: 'actions' | 'details' | 'evidence' }>();
+  const [selection, setSelection] = useState<{ item: Expense; view: 'details' | 'evidence' }>();
   const dialogTrigger = useRef('');
   const returnFocus = () => document.getElementById(dialogTrigger.current);
-  const open = (item: Expense, view: 'actions' | 'details' | 'evidence', triggerId: string) => {
+  const open = (item: Expense, view: 'details' | 'evidence', triggerId: string) => {
     dialogTrigger.current = triggerId;
     setSelection({ item, view });
   };
   const close = () => setSelection(undefined);
-  const mobile = useCardLayout();
-  const [showSheet, setShowSheet] = useState(false);
+  const [evidence, setEvidence] = useState('');
   const [moreFilters, setMoreFilters] = useState(false);
   const filtersId = useId();
   const [search, setSearch] = useState('');
-  const [filters, setFilters] = useState(defaultExpenseFilters);
-  const { category, customer, evidence, from, to, oldest } = filters;
-  const changeFilter = <K extends keyof ExpenseFilters>(key: K, value: ExpenseFilters[K]) =>
-    setFilters(previous => ({ ...previous, [key]: value }));
+  const [category, setCategory] = useState('');
+  const [customer, setCustomer] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [oldest, setOldest] = useState(false);
   const rows = query.data ?? noExpenses;
   const needle = search.trim().toLocaleLowerCase(format.language);
-  const searched = useMemo(() => rows.filter(row => (!importedId || row.id === importedId) && (!needle ||
-    [row.expenseNo, row.customerName, row.customerMark, row.orderNo, row.categoryName].some(value =>
-      value?.toLocaleLowerCase(format.language).includes(needle)))), [rows, importedId, needle, format.language]);
-  const filtered = useMemo(() => searched.filter(row => matchesExpense(row, filters))
+  const filtered = useMemo(() => rows.filter((row) => (!importedId || row.id === importedId) && (!category || row.categoryId === category) && (!customer || row.customerId === customer) &&
+    (!evidence || Boolean(row.invoiceFileId) === (evidence === 'invoice')) &&
+    (!from || row.expenseDate >= from) && (!to || row.expenseDate <= to) && (!needle ||
+      [row.expenseNo, row.customerName, row.customerMark, row.orderNo, row.categoryName].some((value) => value?.toLocaleLowerCase(format.language).includes(needle))))
     .sort((a, b) => oldest ? a.expenseDate.localeCompare(b.expenseDate) : b.expenseDate.localeCompare(a.expenseDate)),
-    [searched, filters, oldest]);
+    [rows, importedId, category, customer, evidence, from, to, needle, oldest, format.language]);
   const customers = Array.from(new Map(rows.filter((row) => row.customerId).map((row) => [row.customerId!, {
     value: row.customerId!, label: [row.customerName, row.customerMark].filter(Boolean).join(' · ') || row.customerId!,
   }])).values());
   const categoryOptions = categories.data?.map((item) => ({ value: item.id, label: categoryName(item, format.language) })) ??
     Array.from(new Map(rows.map((row) => [row.categoryId, { value: row.categoryId, label: row.categoryName }])).values());
   const categoryNames = useMemo(() => new Map(categories.data?.map((item) => [item.id, categoryName(item, format.language)])), [categories.data, format.language]);
-  const categoryChoices = [{ value: '', label: t('expenseAllCategories') }, ...categoryOptions];
-  const customerChoices = [{ value: '', label: t('allCustomers') }, ...customers];
-  const evidenceChoices = [{ value: '', label: t('expenseAllEvidence') }, { value: 'invoice', label: t('expenseInvoiceAttached') },
-    { value: 'exception', label: t('exceptionNoted') }];
-  const clear = () => { setSearch(''); setFilters(defaultExpenseFilters); };
-  const activeFilters = Object.values(filters).filter(Boolean).length;
+  const clear = () => { setSearch(''); setCategory(''); setCustomer(''); setEvidence(''); setFrom(''); setTo(''); };
   const hasFilters = Boolean(needle || category || customer || evidence || from || to);
   const SortIcon = oldest ? ArrowUp : ArrowDown;
 
@@ -85,11 +78,11 @@ export default function ExpensesPage() {
   for (const item of filtered) totals.set(item.currency, (totals.get(item.currency) ?? 0n) + cents(item));
   const categoryLabel = (item: Expense) => categoryNames.get(item.categoryId) || item.categoryName;
   const date = (item: Expense) => <time dateTime={item.expenseDate}>{format.date(item.expenseDate)}</time>;
-  const sort = (label: string) => <button type="button" className={styles.sort} onClick={() => changeFilter('oldest', !oldest)}
+  const sort = (label: string) => <button type="button" className={styles.sort} onClick={() => setOldest(!oldest)}
     aria-label={t(oldest ? 'newestFirst' : 'oldestFirst')}>{label}<SortIcon size={13} aria-hidden="true" /></button>;
-  const identity = (item: Expense, withDate = false) => <div className={styles.identity}>
+  const identity = (item: Expense) => <div className={styles.identity}>
     <ExpenseAttachment item={item} scope={scope} onPreview={trigger => open(item, 'evidence', trigger.id)} />
-    <span><strong>{categoryLabel(item)}</strong><span className={styles.secondary}><bdi>{item.expenseNo}</bdi>{withDate && <> · {date(item)}</>}</span></span>
+    <span><strong>{categoryLabel(item)}</strong><bdi className={styles.secondary}>{item.expenseNo}</bdi></span>
   </div>;
   const figure = (item: Expense) => <bdi className={styles.amount}><small>{item.currency}</small> <strong>{amount(cents(item))}</strong></bdi>;
   const order = (item: Expense) => item.orderId ? <Link className={styles.orderLink} to={'/orders/' + item.orderId}>
@@ -108,9 +101,6 @@ export default function ExpensesPage() {
 
   function actions(item: Expense) {
     const id = 'expense-actions-' + item.id;
-    if (mobile) return <button id={id} type="button" className={'icon-button ' + styles.menuTrigger}
-      aria-haspopup="dialog" aria-label={t('expenseActions', { name: item.expenseNo })}
-      onClick={() => open(item, 'actions', id)}><Ellipsis size={20} aria-hidden="true" /></button>;
     return <DropdownMenu.Root>
       <DropdownMenu.Trigger id={id} className={'icon-button ' + styles.menuTrigger} aria-label={t('expenseActions', { name: item.expenseNo })}>
         <Ellipsis size={20} aria-hidden="true" />
@@ -143,18 +133,11 @@ export default function ExpensesPage() {
 
   const renderCards = (page: readonly Expense[]) => <ul className={styles.expenseList} aria-label={t('expenses')}>
     {page.map(item => <li className={styles.expenseCard} key={item.id}>
-      <div className={styles.cardHeader}>{identity(item, true)}{actions(item)}</div>
-      <div className={styles.cardMeta}>
-        <div><bdi>{item.customerName || '—'}</bdi><ExpenseEvidenceCaption item={item} scope={scope} /></div>
-        {figure(item)}
-      </div>
+      <div className={styles.cardHeader}>{identity(item)}{figure(item)}{actions(item)}</div>
+      <div className={styles.cardMeta}>{buyer(item)}{date(item)}</div>
+      <div className={styles.cardEvidence}>{evidenceBadge(item)}</div>
     </li>)}
   </ul>;
-  const summary = <div className={styles.summary} aria-live="polite">
-        <div>{t('expenseMatching')} <strong>{format.quantity(filtered.length)}</strong></div>
-        {totals.size > 0 && <div>{t('expenseCurrencyTotals')} {[...totals].sort(([a], [b]) => a.localeCompare(b)).map(([currency, total]) =>
-          <bdi key={currency}><small>{currency}</small> <strong>{amount(total)}</strong></bdi>)}</div>}
-      </div>;
   const selected = selection?.item;
   return <>
     <div className={'workspace-heading ' + styles.heading}>
@@ -168,25 +151,26 @@ export default function ExpensesPage() {
     </div>
     <section className={'surface workspace-panel ' + styles.history}><WarehouseGate scope={scope}><QueryState query={query}>
       {importedId && <div className="table-toolbar"><Link className="button" to="/expenses">{t('importAllExpenses')}</Link></div>}
-      {!mobile && summary}
-      <div className={'table-toolbar ' + styles.toolbar}>
-        <SearchField label={t(mobile ? 'expenseSearchShort' : 'searchExpenses')} value={search} onChange={setSearch} />
-        {!mobile && <>
-          <FilterSelect label={t('category')} value={category} onChange={value => changeFilter('category', value)} options={categoryChoices} />
-          <FilterSelect label={t('invoiceEvidence')} value={evidence} onChange={value => changeFilter('evidence', value)} options={evidenceChoices} />
-        </>}
-        <button type="button" className="button" aria-haspopup={mobile ? 'dialog' : undefined}
-          aria-expanded={mobile ? showSheet : moreFilters} aria-controls={mobile ? undefined : filtersId}
-          onClick={() => mobile ? setShowSheet(true) : setMoreFilters(!moreFilters)}>
-          <SlidersHorizontal size={15} aria-hidden="true" />{t('expenseMoreFilters')}
-          {mobile && activeFilters > 0 && <span className={styles.filterCount}>{format.quantity(activeFilters)}</span>}
-        </button>
+      <div className={styles.summary} aria-live="polite">
+        <div>{t('expenseMatching')} <strong>{format.quantity(filtered.length)}</strong></div>
+        {totals.size > 0 && <div>{t('expenseCurrencyTotals')} {[...totals].sort(([a], [b]) => a.localeCompare(b)).map(([currency, total]) =>
+          <bdi key={currency}><small>{currency}</small> <strong>{amount(total)}</strong></bdi>)}</div>}
       </div>
-      {mobile && summary}
-      {!mobile && moreFilters && <div id={filtersId} className={'table-toolbar ' + styles.extraFilters}>
-        <FilterSelect label={t('customer')} value={customer} onChange={value => changeFilter('customer', value)} options={customerChoices} />
-        <DateRangeFilter label={t('expenseDate')} from={from} to={to} onFromChange={value => changeFilter('from', value)}
-          onToChange={value => changeFilter('to', value)} />
+      <div className={'table-toolbar ' + styles.toolbar}>
+        <SearchField label={t('searchExpenses')} value={search} onChange={setSearch} />
+        <FilterSelect label={t('category')} value={category} onChange={setCategory} options={[
+          { value: '', label: t('expenseAllCategories') }, ...categoryOptions,
+        ]} />
+        <FilterSelect label={t('invoiceEvidence')} value={evidence} onChange={setEvidence} options={[
+          { value: '', label: t('expenseAllEvidence') }, { value: 'invoice', label: t('expenseInvoiceAttached') },
+          { value: 'exception', label: t('exceptionNoted') },
+        ]} />
+        <button type="button" className="button" aria-expanded={moreFilters} aria-controls={filtersId}
+          onClick={() => setMoreFilters(!moreFilters)}><SlidersHorizontal size={15} aria-hidden="true" />{t('expenseMoreFilters')}</button>
+      </div>
+      {moreFilters && <div id={filtersId} className={'table-toolbar ' + styles.extraFilters}>
+        <FilterSelect label={t('customer')} value={customer} onChange={setCustomer} options={[{ value: '', label: t('allCustomers') }, ...customers]} />
+        <DateRangeFilter label={t('expenseDate')} from={from} to={to} onFromChange={setFrom} onToChange={setTo} />
         {sort(t(oldest ? 'newestFirst' : 'oldestFirst'))}
       </div>}
       {hasFilters && <div className={styles.clear}><ClearFilters onClear={clear} /></div>}
@@ -195,19 +179,6 @@ export default function ExpensesPage() {
         <RecordState state={hasFilters ? 'noResults' : 'empty'} action={hasFilters ? clear : undefined} />}
       <p className={styles.limit}>{t('expenseLimit')}</p>
     </QueryState></WarehouseGate></section>
-    {showSheet && <ExpenseFilterSheet initial={filters} rows={searched} categories={categoryChoices}
-      customers={customerChoices} evidenceOptions={evidenceChoices} onClose={() => setShowSheet(false)}
-      onApply={next => { setFilters(next); setShowSheet(false); }} />}
-    {selected && selection.view === 'actions' && <OfficeDialog bottomSheet title={selected.expenseNo} onClose={close} returnFocus={returnFocus}>
-      <div className={styles.sheetActions}>
-        <button type="button" onClick={() => setSelection({ item: selected, view: 'details' })}>
-          <Eye size={18} />{t('expenseView')}</button>
-        <button type="button" onClick={() => setSelection({ item: selected, view: 'evidence' })}>
-          {selected.invoiceFileId ? <FileText size={18} /> : <MessageSquareText size={18} />}
-          {t(selected.invoiceFileId ? 'viewInvoice' : 'expenseViewException')}</button>
-        {selected.orderId && <Link to={'/orders/' + selected.orderId}><ClipboardList size={18} />{t('expenseOpenOrder')}</Link>}
-      </div>
-    </OfficeDialog>}
     {recording && <ExpenseDialog scope={scope} onClose={() => { setRecording(false); if (params.has('record')) setParams({}, { replace: true }); }} />}
     {selected && selection.view === 'evidence' && (selected.invoiceFileId
       ? <PrivateFileDialog scope={scope} fileId={selected.invoiceFileId} name={selected.expenseNo + '-invoice'}
