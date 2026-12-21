@@ -181,6 +181,28 @@ async function checkReviewCorrectionBrowser(api, fixture, accounts, browser) {
     await verifyPaperwork();
     await capture(page, 'dispatch-paperwork');
 
+    stage = 'dispatch product thumbnail and preview';
+    const packingSection = 'section[aria-labelledby="packing-list"]';
+    await page.waitForSelector(packingSection + ' span.product-thumbnail svg');
+    const photo = new FormData();
+    photo.set('photo', new Blob([image], { type: 'image/png' }), 'dispatch-sample.png');
+    const catalogProduct = await api('/products/' + product, { token: trader.accessToken, method: 'PATCH', form: photo });
+    assert.match(catalogProduct.photoUrl, /^\/api\/v1\/products\/photos\//);
+    await page.reload();
+    const photoButton = packingSection + ' button.product-thumbnail';
+    await page.waitForFunction(selector => {
+      const img = document.querySelector(selector + ' img');
+      return img?.src.startsWith('blob:') && img.complete && img.naturalWidth > 0;
+    }, {}, photoButton);
+    await page.click(photoButton);
+    await page.waitForSelector('[role="dialog"] img[src^="blob:"]');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(selector => document.activeElement === document.querySelector(selector), {}, photoButton);
+    await page.emulateMediaType('print');
+    assert.equal(await page.$eval(photoButton, button => getComputedStyle(button).display), 'none');
+    await page.emulateMediaType(null);
+    await capture(page, 'dispatch-product-photo');
+
     stage = 'dispatch history filters, export and mobile cards';
     await path(page, '/dispatch');
     const action = '#dispatch-actions-' + dispatch.id;
@@ -232,6 +254,7 @@ async function checkReviewCorrectionBrowser(api, fixture, accounts, browser) {
         await narrow.click(action);
         await narrow.click('[role="menuitem"][href="' + detailPath + '"]');
         await narrow.waitForFunction(pathname => location.pathname === pathname, {}, detailPath);
+        await narrow.waitForSelector(photoButton);
       } finally { await narrow.close(); }
     }
     console.log('PASS Dispatch history: customer and date filters, export parameters, keyboard row menu, and mobile cards in EN/AR/ZH.');

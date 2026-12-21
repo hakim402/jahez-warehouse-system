@@ -38,9 +38,10 @@ export function partyName(party: Party | undefined, language: Language) {
   return (language === 'zh-Hans' ? party?.nameCn : undefined) || party?.name || '';
 }
 
-export function useProducts() {
+export function useProducts(enabled = true) {
   const { session } = useSession();
   return useQuery({
+    enabled,
     queryKey: ['catalog', session?.user.tenantId, session?.user.id, 'products'],
     queryFn: ({ signal }) => authenticatedJson<Product[]>('/products', { signal }),
   });

@@ -4,11 +4,13 @@ import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { ApiError } from '../../../../api/client';
 import { useRecordFormat } from '../../../../shared/format-record';
+import { ProductPhoto } from '../../../../shared/ui/ProductPhoto';
 import { RecordState } from '../../../../shared/ui/RecordState';
 import { productName } from '../../../../shared/product-name';
 import { formatStockCount, sumStockCounts } from '../../../stock/stock-count';
 import { useDispatch, useDispatchScope, type DispatchLine } from '../../dispatch-api';
 import { SupplierPaperwork } from '../../../files/components/SupplierPaperwork';
+import { useProducts } from '../../../catalog/catalog-api';
 import { listOfficeFiles } from '../../../files/files-api';
 import styles from './DispatchDetailPage.module.css';
 
@@ -25,6 +27,7 @@ export default function DispatchDetailPage() {
   const id = useParams().dispatchId ?? '';
   const scope = useDispatchScope();
   const query = useDispatch(scope, id);
+  const catalog = useProducts(!query.isError && Boolean(query.data?.lines.some(line => line.productId)));
   const paperwork = useQuery({
     queryKey: scope.queryKey('dispatch-files', id),
     enabled: Boolean(query.data && !query.isError && scope.warehouseId),
@@ -45,6 +48,7 @@ export default function DispatchDetailPage() {
   if (!query.data) return <><DispatchBackLink /><RecordState state="loading" /></>;
 
   const dispatch = query.data;
+  const photos = new Map(catalog.data?.map(product => [product.id, product.photoUrl]));
   const totalUnits = sumStockCounts(dispatch.lines.map((line) => line.qty));
   const sourceReceipts = dispatch.lines.flatMap((line) => line.allocations.map((allocation, index) => ({
     id: `${line.id}:${allocation.receiptLineId}:${index}`,
@@ -110,9 +114,13 @@ export default function DispatchDetailPage() {
                   <thead><tr>{['product', 'supplier', 'brand', 'cartons', 'units', 'volume', 'weightKg'].map((column) =>
                     <th key={column} scope="col">{t(column)}</th>)}</tr></thead>
                   <tbody>{dispatch.lines.map((line) => <tr key={line.id}>
-                    <td><bdi>{lineProductName(line)}</bdi>
-                      {line.product.modelNo && <span className={styles.secondaryValue}><bdi>{line.product.modelNo}</bdi></span>}
-                    </td>
+                    <td><div className={styles.packingProduct}>
+                      <ProductPhoto photoUrl={line.productId ? photos.get(line.productId) : undefined}
+                        previewName={lineProductName(line)} />
+                      <div><bdi>{lineProductName(line)}</bdi>
+                        {line.product.modelNo && <span className={styles.secondaryValue}><bdi>{line.product.modelNo}</bdi></span>}
+                      </div>
+                    </div></td>
                     <td><bdi>{line.supplierName || '—'}</bdi></td>
                     <td><bdi>{line.brand || '—'}</bdi></td>
                     <td><bdi dir="ltr" className={styles.numeric}>{formatStockCount(line.cartons, format.language)}</bdi></td>
