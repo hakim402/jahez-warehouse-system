@@ -67,8 +67,8 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, deliveryCheck
   });
   const assets = resolve(process.env.OFFICE_BROWSER_DIST ?? join(__dirname, '../dist'));
   let dashboardCursors = 0;
-  let ownerReviewRequests = 0;
-  let delayDashboard = false;
+  let ownerDetailRequests = 0;
+  let delayDetail = false;
   let unauthorizedDashboard = false;
   const requests = { dropNext: null, before: null, commands: [] };
   async function pageFor(account, language = 'en', narrow = false) {
@@ -76,7 +76,7 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, deliveryCheck
     const page = await context.newPage();
     await page.setViewport({ width: narrow ? 390 : 1440, height: 900 });
     await page.evaluateOnNewDocument((auth, locale) => {
-      sessionStorage.setItem('jahez.office.session', JSON.stringify({
+      if (auth) sessionStorage.setItem('jahez.office.session', JSON.stringify({
         session: { ...auth, expiresAt: Date.now() + 3_600_000 }, lastActivity: Date.now(),
       }));
       localStorage.setItem('jahez.office.language', locale);
@@ -89,8 +89,9 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, deliveryCheck
         const dashboard = url.pathname.endsWith('/receipt-reviews/dashboard');
         if (dashboard && url.searchParams.has('after')) dashboardCursors += 1;
         if (dashboard && account === trader) unauthorizedDashboard = true;
-        if (dashboard && account === owner) ownerReviewRequests += 1;
-        if (dashboard && delayDashboard) await delay(650);
+        const detail = /\/warehouses\/[^/]+\/receipt-reviews\/[^/]+$/.test(url.pathname);
+        if (detail && account === owner) ownerDetailRequests += 1;
+        if (detail && delayDetail) await delay(650);
         const body = request.hasPostData() ? await request.fetchPostData() : undefined;
         if (body && (/\/receipt-reviews\/[^/]+\/(return|resolve|approve)$/.test(url.pathname) ||
           deliveryChecks && url.pathname === '/api/v1/exports')) {
@@ -170,14 +171,15 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, deliveryCheck
     }
     await path(page, '/?tab=reviews');
     await present(page, 'Cartons in stock');
-    assert.equal(ownerReviewRequests, 0);
+    await present(page, 'awaiting your action', reviewLink);
+    assert.equal(ownerDetailRequests, 0);
     assert.doesNotMatch(await contents(page), /Review queue|Receiving reviews/);
-    assert.equal(await page.$eval(reviewLink, el => el.textContent.trim()), 'Review queue');
-    delayDashboard = true;
+    assert.equal(await page.$eval(reviewLink + ' > span:first-child', el => el.textContent.trim()), 'Review queue');
+    delayDetail = true;
     await page.click(reviewLink);
     await assertActiveReviewLink(page);
     await page.waitForSelector('.record-skeleton', { timeout: 8_000 });
-    delayDashboard = false;
+    delayDetail = false;
     await present(page, lost.receipt.receiptNo);
     await present(page, 'Assignee unavailable');
     assert.match(await contents(page), /Ningbo Warehouse/);
@@ -245,6 +247,40 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, deliveryCheck
     await click(page, 'Previous page');
     await present(page, 'Showing reviews 41–48', '.table-footer');
 
+    stage = 'Catalog routes and keyboard navigation';
+    const signedOut = await pageFor(null);
+    await path(signedOut, '/catalog/customers');
+    await signedOut.waitForSelector('input[name=phone]');
+    await signedOut.type('input[name=phone]', '0002');
+    await signedOut.type('input[name=password]', password);
+    await signedOut.click('button[type=submit]');
+    await present(signedOut, 'Sample customer', 'tbody');
+    assert.equal(new URL(signedOut.url()).pathname, '/catalog/customers');
+    await signedOut.browserContext().close();
+    await path(page, '/catalog');
+    await present(page, 'Products', 'h1');
+    assert.equal(new URL(page.url()).pathname, '/catalog/products');
+    const catalogLink = kind => 'nav a[href="/catalog/' + kind + '"]';
+    await page.focus(catalogLink('customers'));
+    await page.keyboard.press('Enter');
+    await present(page, 'Sample customer', 'tbody');
+    assert.doesNotMatch(await contents(page, 'tbody'), /Sample supplier/);
+    await page.type('input[type=search]', 'no matching customer');
+    await page.click(catalogLink('suppliers'));
+    await present(page, 'Sample supplier', 'tbody');
+    assert.equal(await page.$eval('input[type=search]', input => input.value), '');
+    await page.reload();
+    await present(page, 'Sample supplier', 'tbody');
+    await page.waitForSelector(catalogLink('suppliers') + '[aria-current=page]');
+    await page.goBack();
+    await present(page, 'Sample customer', 'tbody');
+    await page.goForward();
+    await present(page, 'Sample supplier', 'tbody');
+    await click(page, 'Inventory', 'nav button');
+    await page.click('nav a[href="/inventory?tab=held"]');
+    await page.waitForSelector('nav a[href="/inventory?tab=held"][aria-current=page]');
+    console.log('PASS Catalog redirect, deep links, data isolation between lists, filter reset, reload, history and sidebar keyboard navigation.');
+
     stage = 'trader warehouse scope and quantities';
     const traderPage = await pageFor(trader);
     await path(traderPage, '/?tab=reviews');
@@ -274,7 +310,7 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, deliveryCheck
     await capture(traderPage, 'inventory');
     stage = 'Arabic RTL and Simplified Chinese';
     for (const [language, heading, direction] of [
-      ['ar', 'قائمة المراجعة', 'rtl'], ['zh-Hans', '待审核收货', 'ltr'],
+      ['en', 'Review queue', 'ltr'], ['ar', 'قائمة المراجعة', 'rtl'], ['zh-Hans', '待审核收货', 'ltr'],
     ]) {
       const localized = await pageFor(trader, language, true);
       await path(localized, '/receiving?tab=reviews');
@@ -284,6 +320,18 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, deliveryCheck
       const layout = await localized.evaluate(() => [document.documentElement.dir,
         document.documentElement.scrollWidth <= window.innerWidth]);
       assert.deepEqual(layout, [direction, true]);
+      await localized.click('header button[aria-haspopup=dialog]');
+      const drawer = '[role=dialog] ';
+      const singleLine = await localized.$eval(drawer + reviewLink + ' > span:first-child', el => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return range.getClientRects().length === 1 && el.closest('a').scrollWidth <= el.closest('a').clientWidth;
+      });
+      assert.ok(singleLine, language + ' review queue fits on one line');
+      assert.equal(await localized.$(drawer + 'a[href="/trash"]'), null);
+      await localized.click(drawer + catalogLink('customers'));
+      await localized.waitForSelector('[role=dialog]', { hidden: true });
+      await present(localized, 'Sample customer', 'tbody');
     }
     await path(page, reviewRoute);
     await present(page, 'Review queue', 'h1');

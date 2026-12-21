@@ -6,6 +6,7 @@ import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from "rea
 import { SignInPage } from "../features/auth/pages/sign-in/SignInPage";
 import { DashboardPage } from "../features/dashboard/pages/overview/DashboardPage";
 import { languages, officeLanguage } from "./i18n";
+import { catalogSections } from "../features/catalog/catalog-sections";
 import { OfficeShell } from "./OfficeShell";
 import { queryClient } from "./query-client";
 import { useSession, watchIdleSession } from "./session";
@@ -59,8 +60,10 @@ function RequireSession() {
         {t("loadingSession")}
       </main>
     );
-  return session ? <Outlet /> : <Navigate to="/sign-in" replace
-    state={location.pathname === '/inbox' ? { inboxSearch: location.search } : undefined} />;
+  if (session) return <Outlet />;
+  const catalogPath = location.pathname.replace(/\/$/, '');
+  return <Navigate to="/sign-in" replace state={location.pathname === '/inbox'
+    ? { inboxSearch: location.search } : { catalogPath }} />;
 }
 
 export function App() {
@@ -99,7 +102,9 @@ export function App() {
                 <Route path="dispatch" element={<DispatchHistoryPage />} />
                 <Route path="dispatch/:dispatchId" element={<DispatchDetailPage />} />
                 <Route path="trash" element={session?.user.role === 'owner' ? <TrashPage /> : <Navigate to="/" replace />} />
-                <Route path="catalog" element={<CatalogPage />} />
+                <Route path="catalog" element={<Navigate to={catalogSections[0].to} replace />} />
+                {catalogSections.map(section => <Route key={section.kind} path={section.to}
+                  element={<CatalogPage key={section.kind} section={section} />} />)}
                 <Route path="imports" element={<ImportsPage />} />
                 <Route path="imports/:importId" element={<ImportDetailPage />} />
                 <Route path="reports" element={<ReportsPage />} />

@@ -34,7 +34,7 @@ export function OfficeShell() {
           event.preventDefault();
           document.getElementById('office-content')?.focus();
         }}>{t('skipToContent')}</a>
-      <aside className={styles.sidebar}><OfficeNavigation /></aside>
+      <aside className={styles.sidebar}><OfficeNavigation warehouseId={warehouse.warehouse?.id} /></aside>
       <div className={styles.workspace}>
         <header className={styles.topbar}>
           <Dialog.Root open={drawerOpen} onOpenChange={setDrawerOpen}>
@@ -48,7 +48,7 @@ export function OfficeShell() {
                 <Dialog.Close className={styles.closeDrawer + ' icon-button'} aria-label={t('closeNavigation')}>
                   <X size={20} aria-hidden="true" />
                 </Dialog.Close>
-                <OfficeNavigation onNavigate={() => setDrawerOpen(false)} />
+                <OfficeNavigation warehouseId={warehouse.warehouse?.id} onNavigate={() => setDrawerOpen(false)} />
               </Dialog.Content>
             </Dialog.Portal>
           </Dialog.Root>

@@ -5,7 +5,7 @@ import { useSession } from '../../../../app/session';
 import { languages, type Language } from '../../../../app/i18n';
 import { useRecordFormat } from '../../../../shared/format-record';
 import { DataTable, type RecordColumn } from '../../../../shared/ui/DataTable';
-import { ListTabs, SearchField } from '../../../../shared/ui/ListControls';
+import { SearchField } from '../../../../shared/ui/ListControls';
 import { FilterSelect } from '../../../../shared/ui/FilterSelect';
 import { ProductIdentity } from '../../../../shared/ui/ProductIdentity';
 import { ProductPhoto } from '../../../../shared/ui/ProductPhoto';
@@ -13,20 +13,19 @@ import { RecordState } from '../../../../shared/ui/RecordState';
 import { partyName, productName, productNameFields, useCatalog, type Party, type Product } from '../../catalog-api';
 import { CatalogDeleteDialog } from './CatalogDeleteDialog';
 import { CatalogEditor, catalogAction, type CatalogEditorState } from './CatalogEditor';
+import type { CatalogSection } from '../../catalog-sections';
 import styles from './CatalogPage.module.css';
 
-const kindLabels = { product: 'products', supplier: 'suppliers', customer: 'customers' } as const;
-type Kind = keyof typeof kindLabels;
 type CatalogRow = Product | Party;
 const empty: CatalogRow[] = [];
 const catalogLanguages = Object.keys(languages) as Language[];
 
-export default function CatalogPage() {
+export default function CatalogPage({ section }: { section: CatalogSection }) {
   const { t } = useTranslation();
   const format = useRecordFormat();
   const catalog = useCatalog();
   const { session } = useSession();
-  const [kind, setKind] = useState<Kind>('product');
+  const { kind, label } = section;
   const [search, setSearch] = useState('');
   const [nameLanguage, setNameLanguage] = useState<Language | ''>('');
   const [photoStatus, setPhotoStatus] = useState('');
@@ -97,11 +96,6 @@ export default function CatalogPage() {
       </button>}
     </div>;
   } });
-  const items = (Object.keys(kindLabels) as Kind[]).map((item) => ({
-    id: item, name: t(kindLabels[item]),
-    count: item === 'product' ? catalog.data?.products.length ?? 0 :
-      catalog.data?.parties.filter((party) => party.type === item).length ?? 0,
-  }));
   function clear() {
     setSearch(''); setNameLanguage(''); setPhotoStatus('');
   }
@@ -109,14 +103,12 @@ export default function CatalogPage() {
   return (
     <>
       <div className="workspace-heading">
-        <h1>{t('catalog')}</h1>
+        <div><h1>{t(label)}</h1><span className="muted-text">{t('catalogShared')}</span></div>
         <button type="button" className="button button-primary" onClick={() => setEditor({ kind })}>
           <Plus size={16} aria-hidden="true" />{t(catalogAction[kind].add)}
         </button>
       </div>
       <section className="surface workspace-panel" aria-label={t('catalog')}>
-        <ListTabs items={items} selected={kind} onChange={(item) => { setKind(item); clear(); }}
-          label={t('catalog')} end={t('catalogShared')} />
         <div className="table-toolbar">
           <SearchField label={t(kind === 'product' ? 'searchProducts' : 'searchParties')} value={search} onChange={setSearch} />
           {kind === 'product' && <div className="workspace-actions">
@@ -131,7 +123,7 @@ export default function CatalogPage() {
         </div>
         {catalog.isError ? <RecordState state="error" action={() => { void catalog.refetch(); }} /> :
           !catalog.data ? <RecordState state="loading" /> :
-            filtered.length ? <DataTable key={kind} records={filtered} columns={columns} label={t(kindLabels[kind])} /> :
+            filtered.length ? <DataTable key={kind} records={filtered} columns={columns} label={t(label)} /> :
               records.length ? <RecordState state="noResults" action={clear} /> : <RecordState state="empty" />}
       </section>
       {deleting && <CatalogDeleteDialog record={deleting} queryKey={catalog.queryKey} onClose={() => setDeleting(undefined)} />}

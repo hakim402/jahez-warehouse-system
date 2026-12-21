@@ -1,4 +1,6 @@
 const copy = {
+  officeSection: ['Office', 'المكتب', '办公'],
+  reviewActionCount: ['{{value}} awaiting your action', 'بانتظار إجرائك: {{value}}', '{{value}} 项待你处理'],
   receiptDetails: ['Receipt details', 'تفاصيل الاستلام', '收货详情'],
   refreshFailed: ['Could not refresh. Showing the last loaded data.', 'تعذر التحديث. تُعرض آخر بيانات محملة.', '刷新失败，正在显示上次加载的数据。'],
   dateRangeInvalid: ['The end date must be on or after the start date.', 'يجب أن يكون تاريخ النهاية في تاريخ البداية أو بعده.', '结束日期不能早于开始日期。'],
