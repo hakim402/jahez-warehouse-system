@@ -26,7 +26,7 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
 
   async function receive(warehouseId, brand, cartons) {
     const order = await api('/orders', { status: 201, token: owner.accessToken, json: {
-      warehouseId, supplierId: supplier, customerId: customer, lines: [{ productId: product, brand, cartons, qtyPerCarton: 25 }],
+      warehouseId, supplierId: supplier, customerId: customer, expectedDate: '2026-12-22', lines: [{ productId: product, brand, cartons, qtyPerCarton: 25 }],
     } });
     await api('/orders/' + order.id + '/confirm', { method: 'POST', token: owner.accessToken });
     const receipt = await api('/receipts/confirm', { token: worker.accessToken, json: {
@@ -152,10 +152,10 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
     assert.deepEqual(await page.$$eval(scope + branches, buttons =>
       buttons.map(button => [button.getAttribute('aria-expanded'),
         document.getElementById(button.getAttribute('aria-controls')).hidden])),
-    [['false', true], ['false', true]]);
+    [['false', true]]);
   };
-  const reviewRoute = '/receiving/reviews';
-  const reviewLink = 'nav a[href="/receiving/reviews"]';
+  const reviewRoute = '/review-queue';
+  const reviewLink = 'nav a[href="/review-queue"]';
   const receivingLink = 'nav a[href="/receiving"]';
   const assertActiveReviewLink = async page => {
     await page.waitForSelector(reviewLink + '[aria-current="page"]');
@@ -180,15 +180,12 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
     await path(page, '/?tab=reviews');
     await present(page, 'Cartons in stock');
     await assertCollapsed(page);
-    await click(page, 'Receiving', branches);
-    await page.waitForSelector(reviewLink, { visible: true });
-    await click(page, 'Receiving', branches);
-    await assertCollapsed(page);
-    await click(page, 'Receiving', branches);
+    assert.equal(await page.$('nav a[href^="/receiving?"]'), null);
+    await present(page, 'Receiving', receivingLink);
     await present(page, 'awaiting your action', reviewLink);
     assert.equal(ownerDetailRequests, 0);
     assert.doesNotMatch(await contents(page), /Review queue|Receiving reviews/);
-    assert.equal(await page.$eval(reviewLink + ' > span:first-child', el => el.textContent.trim()), 'Review queue');
+    assert.equal(await page.$eval(reviewLink, el => [...el.childNodes].filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent).join('').trim()), 'Review queue');
     delayDetail = true;
     await page.click(reviewLink);
     await assertActiveReviewLink(page);
@@ -199,10 +196,14 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
     assert.match(await contents(page), /Ningbo Warehouse/);
     assert.match(await contents(page), /Yiwu Warehouse/);
     await capture(page, 'owner-dashboard');
-    const secondaryLink = await page.$eval(`a[href^="/receiving/reviews/${lost.receipt.reviewId}"]`, link => link.getAttribute('href'));
-    assert.equal(secondaryLink, '/receiving/reviews/' + lost.receipt.reviewId + '?warehouseId=' + second);
-    await path(page, secondaryLink);
+    const secondaryLink = await page.$eval(`a[href^="/review-queue/${lost.receipt.reviewId}"]`, link => link.getAttribute('href'));
+    assert.equal(secondaryLink, '/review-queue/' + lost.receipt.reviewId + '?warehouseId=' + second);
+    await path(page, secondaryLink.replace('/review-queue', '/receiving/reviews') + '&tab=history');
     await present(page, lost.receipt.receiptNo, 'h1');
+    assert.equal(new URL(page.url()).pathname, '/review-queue/' + lost.receipt.reviewId);
+    assert.equal(new URL(page.url()).searchParams.get('warehouseId'), second);
+    assert.equal(new URL(page.url()).searchParams.get('tab'), 'history');
+    await page.waitForSelector(reviewLink + '[aria-current="page"]');
     await path(page, reviewRoute);
 
     stage = 'owner unread filter';
@@ -227,7 +228,10 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
     await page.waitForFunction(() => document.querySelectorAll('tbody tr').length === 1);
 
     stage = 'stale reassignment';
-    await click(page, 'Reassign', 'tbody button');
+    const reassignMenu = 'tbody button[id="review-actions-' + lost.receipt.reviewId + '"]';
+    await page.focus(reassignMenu);
+    await page.keyboard.press('Enter');
+    await click(page, 'Reassign', '[role=menuitem]');
     await present(page, 'New assignee', '[role=dialog]');
     await page.waitForSelector('[aria-label="New assignee"]');
     await page.click('[aria-label="New assignee"]');
@@ -271,6 +275,18 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
     await present(signedOut, 'Sample customer', 'tbody');
     assert.equal(new URL(signedOut.url()).pathname, '/catalog/customers');
     await signedOut.browserContext().close();
+    const reviewBookmark = await pageFor(null);
+    await path(reviewBookmark, '/receiving/reviews/' + held.receipt.reviewId + '?warehouseId=' + warehouse + '&tab=history');
+    await reviewBookmark.waitForSelector('input[name=phone]');
+    await reviewBookmark.type('input[name=phone]', '0002');
+    await reviewBookmark.type('input[name=password]', password);
+    await reviewBookmark.click('button[type=submit]');
+    await present(reviewBookmark, held.receipt.receiptNo, 'h1');
+    assert.equal(new URL(reviewBookmark.url()).pathname, '/review-queue/' + held.receipt.reviewId);
+    assert.equal(new URL(reviewBookmark.url()).searchParams.get('warehouseId'), warehouse);
+    assert.equal(new URL(reviewBookmark.url()).searchParams.get('tab'), 'history');
+    await reviewBookmark.browserContext().close();
+
     await path(page, '/catalog');
     await present(page, 'Products', 'h1');
     assert.equal(new URL(page.url()).pathname, '/catalog/products');
@@ -311,7 +327,29 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
     await path(traderPage, '/receiving');
     await present(traderPage, 'Expected deliveries');
     assert.doesNotMatch(await contents(traderPage), /Review queue/);
-    await click(traderPage, 'Receiving', branches);
+    assert.equal(await traderPage.$eval(receivingLink, link => link.getAttribute('aria-current')), 'page');
+    await present(traderPage, held.order.orderNo, 'tbody');
+    await traderPage.type('input[type=search]', 'no-matching-order');
+    await present(traderPage, 'No matching records.', '.record-state');
+    const receivingTabs = 'section[aria-label="Receiving"] .list-tab-group button';
+    await traderPage.click(receivingTabs + ':nth-child(2)');
+    await traderPage.waitForFunction(() => location.search === '?tab=findings');
+    await traderPage.click(receivingTabs + ':nth-child(1)');
+    assert.equal(await traderPage.$eval('input[type=search]', input => input.value), 'no-matching-order');
+    await click(traderPage, 'Clear filters', 'button.clear-filters');
+    await present(traderPage, held.order.orderNo, 'tbody');
+    await traderPage.click('[aria-label="Expected delivery"]');
+    await traderPage.waitForSelector('[role=dialog] input[type=date]');
+    await traderPage.$$eval('[role=dialog] input[type=date]', inputs => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      set.call(inputs[0], '2026-12-23');
+      inputs[0].dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await traderPage.keyboard.press('Escape');
+    await present(traderPage, 'No matching records.', '.record-state');
+    await click(traderPage, 'Clear filters', 'button.clear-filters');
+    await present(traderPage, held.order.orderNo, 'tbody');
+    await capture(traderPage, 'receiving');
     await traderPage.click(reviewLink);
     await assertActiveReviewLink(traderPage);
     await present(traderPage, held.receipt.receiptNo);
@@ -381,16 +419,16 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
       await localized.click('header button[aria-haspopup=dialog]');
       const drawer = '[role=dialog] ';
       await assertCollapsed(localized, drawer);
-      await localized.click(drawer + branches + '[data-in-branch]');
-      const singleLine = await localized.$eval(drawer + reviewLink + ' > span:first-child', el => {
+      const singleLine = await localized.$eval(drawer + reviewLink, el => {
+        const label = [...el.childNodes].find(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
         const range = document.createRange();
-        range.selectNodeContents(el);
-        return range.getClientRects().length === 1 && el.closest('a').scrollWidth <= el.closest('a').clientWidth;
+        range.selectNodeContents(label);
+        return range.getClientRects().length === 1 && el.scrollWidth <= el.clientWidth;
       });
       assert.ok(singleLine, language + ' review queue fits on one line');
       assert.equal(await localized.$(drawer + 'a[href="/trash"]'), null);
       const catalogBranch = await localized.$$(drawer + branches);
-      await catalogBranch[1].click();
+      await catalogBranch[0].click();
       await localized.click(drawer + catalogLink('customers'));
       await localized.waitForSelector('[role=dialog]', { hidden: true });
       await present(localized, 'Sample customer', 'tbody');
@@ -412,12 +450,24 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
           if (language === 'en') await capture(localized, 'inventory-mobile', true);
         }
       }
+      stage = 'Receiving and Review queue cards ' + language;
+      await path(localized, '/receiving');
+      await present(localized, held.order.orderNo, 'main ul');
+      assert.equal(await localized.$('main table'), null);
+      assert.ok(await localized.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      if (language === 'en') await capture(localized, 'receiving-mobile', true);
+      await path(localized, '/receiving/reviews');
+      await present(localized, held.receipt.receiptNo, 'main ul');
+      assert.equal(new URL(localized.url()).pathname, reviewRoute);
+      assert.equal(await localized.$('main table'), null);
+      assert.ok(await localized.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      if (language === 'en') await capture(localized, 'review-queue-mobile', true);
       await localized.browserContext().close();
     }
     await path(page, reviewRoute);
     await present(page, 'Review queue', 'h1');
     stage = 'owner released quantity and empty filter';
-    await click(page, 'More statuses', 'button');
+    await page.click('[aria-label="More statuses"]');
     await click(page, 'Approved', '[role=option]');
     await present(page, released.receipt.receiptNo, 'tbody');
     assert.equal((await page.$$('tbody tr')).length, 1);

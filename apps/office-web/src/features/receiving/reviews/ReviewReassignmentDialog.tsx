@@ -14,7 +14,7 @@ import styles from './Reviews.module.css';
 
 const activeUsers = { search: '', role: '', active: 'true' };
 
-export function ReviewReassignmentDialog({ review, onClose }: { review: DashboardReview; onClose: () => void }) {
+export function ReviewReassignmentDialog({ review, onClose, returnFocus }: { review: DashboardReview; onClose: () => void; returnFocus?: () => HTMLElement | null }) {
   const { t } = useTranslation();
   const { session } = useSession();
   const queryClient = useQueryClient();
@@ -66,7 +66,7 @@ export function ReviewReassignmentDialog({ review, onClose }: { review: Dashboar
     if (validSelection && !busy && !conflict && !finished) save.mutate();
   };
 
-  return <OfficeDialog title={t('reviewReassignTitle')} onClose={onClose} busy={busy}>
+  return <OfficeDialog title={t('reviewReassignTitle')} onClose={onClose} returnFocus={returnFocus} busy={busy}>
     <div className="office-dialog-body">
       <p><strong><bdi>{review.receiptNo}</bdi></strong> · <bdi>{review.warehouseName}</bdi></p>
       {assigneeUnavailable && <p className={styles.callout}>

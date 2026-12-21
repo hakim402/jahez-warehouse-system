@@ -1,8 +1,10 @@
+import { ListFilter as FilterIcon, Warehouse } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useWarehouseScope } from '../../../app/use-warehouse-scope';
 import { useSession } from '../../../app/session';
-import { FilterSelect } from '../../../shared/ui/FilterSelect';
+import { ClearFilters } from '../../../shared/ui/ListControls';
+import { ListFilter, ListFilterBar } from '../../../shared/ui/ListFilterBar';
 import { WarehouseGate } from '../../../shared/ui/WarehouseGate';
 import { QueryState } from '../../../shared/ui/QueryState';
 import { ReviewTable } from './ReviewTable';
@@ -28,7 +30,7 @@ export default function ReviewQueuePage() {
   const scope = useWarehouseScope();
   return <>
     <div className="workspace-heading"><h1>{t('reviewQueue')}</h1></div>
-    <section className="surface workspace-panel">
+    <section className={'surface workspace-panel ' + styles.queuePanel} aria-label={t('reviewQueue')}>
       {session?.user.role === 'owner' ? <OwnerQueue /> : <WarehouseGate scope={scope}>
         {scope.warehouseId && <TraderQueue key={scope.warehouseId} warehouseId={scope.warehouseId} />}
       </WarehouseGate>}
@@ -42,7 +44,9 @@ function TraderQueue({ warehouseId }: { warehouseId: string }) {
   const includes = (row: WarehouseReview) => filter === 'all' || filter === row.status ||
     filter === 'unread' && !row.viewedAt && row.status !== 'approved';
   return <>
-    <div className="table-toolbar"><Filters value={filter} values={queueFilters} onChange={setFilter} /></div>
+    <ListFilterBar><Filters value={filter} values={queueFilters} onChange={setFilter} />
+      {filter !== 'all' && <ClearFilters onClear={() => setFilter('all')} />}
+    </ListFilterBar>
     <ReviewTable key={filter} list={list} mode="queue" include={includes}
       onClear={filter !== 'all' ? () => setFilter('all') : undefined} />
   </>;
@@ -55,23 +59,22 @@ function OwnerQueue() {
   const [filter, setFilter] = useState<ReviewFilter>('open');
   const effectiveWarehouse = options.some(item => item.id === warehouse) ? warehouse : '';
   const list = useDashboardReviews(effectiveWarehouse, filter);
+  const clear = filter !== 'open' || effectiveWarehouse ? () => { setFilter('open'); setWarehouse(''); } : undefined;
 
   return <>
-    <div className={styles.scope}>
-      <span>{t('reviewWarehouse')}</span>
+    <ListFilterBar>
       <QueryState query={assigned}><QueryState query={warehouses}>
-        <FilterSelect label={t('reviewWarehouse')} value={effectiveWarehouse} onChange={setWarehouse}
+        <ListFilter icon={Warehouse} label={t('reviewWarehouse')} value={effectiveWarehouse} onChange={setWarehouse}
           options={[{ value: '', label: t('reviewAllWarehouses') }, ...options.map(item => ({ value: item.id, label: item.name }))]} />
       </QueryState></QueryState>
-    </div>
-    <div className={'table-toolbar ' + styles.filters}>
-      <Filters value={filter} values={ownerFilters} onChange={setFilter} />
-      <FilterSelect label={t('reviewMoreStatuses')} value={moreStatuses.find(item => item === filter) ?? ''}
+      <ListFilter icon={FilterIcon} label={t('reviewMoreStatuses')} value={moreStatuses.find(item => item === filter) ?? ''}
         onChange={value => setFilter(moreStatuses.find(item => item === value) ?? 'open')}
         options={[{ value: '', label: t('reviewMoreStatuses') }, ...moreStatuses.map(item => ({ value: item, label: t('reviewFilter_' + item) }))]} />
-    </div>
+      <Filters value={filter} values={ownerFilters} onChange={setFilter} />
+      {clear && <ClearFilters onClear={clear} />}
+    </ListFilterBar>
     <ReviewTable key={effectiveWarehouse + filter} list={list} mode="owner"
-      onClear={filter !== 'open' || Boolean(effectiveWarehouse) ? () => { setFilter('open'); setWarehouse(''); } : undefined} />
+      onClear={clear} />
   </>;
 }
 

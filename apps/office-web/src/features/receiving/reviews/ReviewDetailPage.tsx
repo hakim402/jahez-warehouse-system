@@ -1,3 +1,4 @@
+import { reviewQueuePath } from './review-paths';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ClipboardList } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -33,7 +34,7 @@ type Section = typeof sections[number]['id'];
 
 function BackLink() {
   const { t } = useTranslation();
-  return <Link className="back-link" to="/receiving/reviews">
+  return <Link className="back-link" to={reviewQueuePath}>
     <ArrowLeft className="rtl-icon" size={15} aria-hidden="true" />{t('reviewQueue')}
   </Link>;
 }

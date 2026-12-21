@@ -9,7 +9,7 @@ async function checkReceiptDocumentsBrowser(api, fixture, accounts, browser, Wor
   const { page, pageFor, path, present, click, capture, requests } = browser;
   const scope = '?warehouseId=' + warehouse;
   const root = '/warehouses/' + warehouse;
-  const location = receipt => '/receiving/reviews/' + receipt.reviewId + scope + '&tab=approval';
+  const location = receipt => '/review-queue/' + receipt.reviewId + scope + '&tab=approval';
   const exportFile = (job, token, status = 200) => api('/exports/' + job.id + '/file', { token, status, binary: true });
   const wait = async (read, ready, label) => {
     const deadline = Date.now() + 45_000;

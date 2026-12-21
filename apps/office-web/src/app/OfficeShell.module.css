@@ -110,7 +110,6 @@
   border-inline-start: 1px solid var(--jahez-border);
 }
 .navChild { min-block-size: 30px; font-size: 13px; }
-.navChild[href="/receiving/reviews"] { white-space: nowrap; }
 .badge {
   margin-inline-start: auto;
   padding: 1px 6px;

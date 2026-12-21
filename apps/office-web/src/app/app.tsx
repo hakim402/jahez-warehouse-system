@@ -2,11 +2,12 @@ import { lazy, useEffect } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Direction } from "radix-ui";
 import { useTranslation } from "react-i18next";
-import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from "react-router";
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router";
 import { SignInPage } from "../features/auth/pages/sign-in/SignInPage";
 import { DashboardPage } from "../features/dashboard/pages/overview/DashboardPage";
 import { languages, officeLanguage } from "./i18n";
 import { catalogSections } from "../features/catalog/catalog-sections";
+import { isReceivingPath, previousReviewQueuePath, reviewQueuePath } from "../features/receiving/reviews/review-paths";
 import { OfficeShell } from "./OfficeShell";
 import { queryClient } from "./query-client";
 import { useSession, watchIdleSession } from "./session";
@@ -63,8 +64,16 @@ function RequireSession() {
     );
   if (session) return <Outlet />;
   const catalogPath = location.pathname.replace(/\/$/, '');
+  const receivingReturn = isReceivingPath(catalogPath) ? { pathname: catalogPath, search: location.search, hash: location.hash } : null;
   return <Navigate to="/sign-in" replace state={location.pathname === '/inbox'
-    ? { inboxSearch: location.search } : { catalogPath }} />;
+    ? { inboxSearch: location.search } : { catalogPath, receivingReturn }} />;
+}
+
+function LegacyReviewRedirect() {
+  const { reviewId } = useParams();
+  const { search, hash } = useLocation();
+  const pathname = reviewId ? reviewQueuePath + '/' + encodeURIComponent(reviewId) : reviewQueuePath;
+  return <Navigate to={{ pathname, search, hash }} replace />;
 }
 
 export function App() {
@@ -96,8 +105,10 @@ export function App() {
                   element={<OrderEditorPage />}
                 />
                 <Route path="receiving" element={<ReceivingPage />} />
-                <Route path="receiving/reviews" element={<ReviewQueuePage />} />
-                <Route path="receiving/reviews/:reviewId" element={<ReviewDetailPage />} />
+                <Route path={reviewQueuePath} element={<ReviewQueuePage />} />
+                <Route path={reviewQueuePath + '/:reviewId'} element={<ReviewDetailPage />} />
+                <Route path={previousReviewQueuePath} element={<LegacyReviewRedirect />} />
+                <Route path={previousReviewQueuePath + '/:reviewId'} element={<LegacyReviewRedirect />} />
                 <Route path="receipts/:receiptId" element={<ReceiptDetailPage />} />
                 <Route path="inventory" element={<InventoryPage />} />
                 <Route path="dispatch" element={<DispatchHistoryPage />} />

@@ -162,11 +162,7 @@ export function reassignReceiptReview(warehouseId: string, reviewId: string, com
   );
 }
 
-export function receiptReviewPath(warehouseId: string, id: string, issueId?: string) {
-  const query = new URLSearchParams({ warehouseId });
-  if (issueId) query.set('issue', issueId);
-  return '/receiving/reviews/' + encodeURIComponent(id) + '?' + query;
-}
+export { receiptReviewPath } from './review-paths';
 
 export function useReceiptReview(warehouseId: string | undefined, id: string) {
   return useQuery({

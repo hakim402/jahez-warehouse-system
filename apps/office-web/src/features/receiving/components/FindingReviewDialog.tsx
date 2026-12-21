@@ -15,10 +15,11 @@ import { ReceiptEvidence } from './ReceiptEvidence';
 import { receiptReviewPath } from '../reviews/review-api';
 import styles from './FindingReviewDialog.module.css';
 
-export function FindingReviewDialog({ finding, scope, onClose }: {
+export function FindingReviewDialog({ finding, scope, onClose, returnFocus }: {
   finding: Finding;
   scope: ReturnType<typeof useWarehouseScope>;
   onClose: () => void;
+  returnFocus?: () => HTMLElement | null;
 }) {
   const { t } = useTranslation();
   const format = useRecordFormat();
@@ -61,7 +62,7 @@ export function FindingReviewDialog({ finding, scope, onClose }: {
     ? t('conflict')
     : mutation.error instanceof ApiError && mutation.error.validationMessage || t('resolveFindingFailed');
   const reviewed = receipt.data?.reviewId;
-  return <OfficeDialog title={t('reviewFinding')} onClose={onClose} busy={mutation.isPending} wide>
+  return <OfficeDialog title={t('reviewFinding')} onClose={onClose} returnFocus={returnFocus} busy={mutation.isPending} wide>
     <div className="office-dialog-body">
       <dl className={styles.details}>
         <div><dt>{t('discrepancyType')}</dt><dd>{t(finding.type)}</dd></div>

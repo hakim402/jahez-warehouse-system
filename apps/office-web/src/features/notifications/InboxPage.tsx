@@ -1,3 +1,4 @@
+import { reviewQueuePath } from '../receiving/reviews/review-paths';
 import { useContext, useEffect, useState } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { Bell, BellOff, BellRing, ChevronRight, CircleCheck, ClipboardList, Clock, Info, MessageSquareReply, PackageCheck, UserCheck } from 'lucide-react';
@@ -90,7 +91,7 @@ export default function InboxPage() {
 
   return <div className={styles.stack}>
     <div className="workspace-heading"><h1>{t('staffInbox')}</h1>
-      <Link className="record-link" to="/receiving/reviews"><ClipboardList size={16} aria-hidden="true" /> {t('reviewQueue')}</Link>
+      <Link className="record-link" to={reviewQueuePath}><ClipboardList size={16} aria-hidden="true" /> {t('reviewQueue')}</Link>
     </div>
     {unavailable && <p role="status" className={styles.notice}><Info size={17} aria-hidden="true" />{t('staffUnavailable')}</p>}
     {selected && <p role="status" className={styles.notice}>{t('loadingRecords')}</p>}

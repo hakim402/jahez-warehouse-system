@@ -1,4 +1,4 @@
-.filters, .chips, .callout {
+.chips, .callout {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -18,25 +18,6 @@
   border-color: var(--jahez-control-border);
   color: var(--jahez-brand-deep);
   font-weight: 700;
-}
-.filters {
-  justify-content: space-between;
-}
-.scope {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding: var(--space-4) var(--space-5);
-  border-block-end: 1px solid var(--jahez-border);
-}
-.scope > :global(.filter-select) {
-  inline-size: auto;
-  min-inline-size: min(100%, 220px);
-}
-.scope > span {
-  font-weight: 650;
 }
 .status, .quantity {
   display: inline-block;
@@ -58,9 +39,6 @@
 .status[data-state='approved'], .quantity[data-state='released'] {
   background: #e3f4ed;
   color: #176249;
-}
-.table :global(.records-table) .alert {
-  color: var(--jahez-danger);
 }
 .table[data-mode='owner'] tr:has([data-assignee-unavailable]) td {
   background: rgb(158 35 56 / 4%);
@@ -124,4 +102,21 @@
 }
 @media (max-width: 600px) {
   .metrics { grid-template-columns: minmax(0, 1fr); }
+}
+
+.queuePanel { min-inline-size: 0; }
+.queuePanel .chips { flex: 1 0 100%; }
+.table[data-mode='owner'] :global(.records-table),
+.table[data-mode='queue'] :global(.records-table) { min-inline-size: 940px; }
+.table .alert { color: var(--jahez-danger); }
+
+@media (max-width: 700px) {
+  .queuePanel {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  .queuePanel .chips { grid-column: 1 / -1; }
 }

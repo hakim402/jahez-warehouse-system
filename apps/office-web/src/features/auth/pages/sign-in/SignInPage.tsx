@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useLocation } from 'react-router';
+import { isReceivingPath } from '../../../receiving/reviews/review-paths';
 import { catalogSections } from '../../../catalog/catalog-sections';
 import { ApiError } from '../../../../api/client';
 import { OfficeAccessError, signIn, useSession } from '../../../../app/session';
@@ -27,6 +28,13 @@ export function SignInPage() {
   if (session) {
     const catalog = catalogSections.find(section => section.to === state?.catalogPath);
     if (catalog || state?.catalogPath === '/catalog') return <Navigate to={catalog?.to ?? catalogSections[0].to} replace />;
+    const back = state?.receivingReturn;
+    if (typeof back?.pathname === 'string' && isReceivingPath(back.pathname)) {
+      return <Navigate to={{
+        pathname: back.pathname, search: typeof back.search === 'string' ? back.search : '',
+        hash: typeof back.hash === 'string' ? back.hash : '',
+      }} replace />;
+    }
     const inbox = typeof state?.inboxSearch === 'string' && /^\?notification=[0-9a-f-]+$/i.test(state.inboxSearch);
     return <Navigate to={inbox ? '/inbox' + state.inboxSearch : '/'} replace />;
   }

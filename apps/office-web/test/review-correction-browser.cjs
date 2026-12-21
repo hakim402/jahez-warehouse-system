@@ -4,7 +4,7 @@ const { readFile, writeFile } = require('node:fs/promises');
 const { join } = require('node:path');
 const { approvalDetails } = require('../../server/test/receipt-approval-fixture.cjs');
 
-const route = ({ warehouseId, receipt }) => '/receiving/reviews/' + receipt.reviewId + '?warehouseId=' + warehouseId;
+const route = ({ warehouseId, receipt }) => '/review-queue/' + receipt.reviewId + '?warehouseId=' + warehouseId;
 const browserDialog = '[role="dialog"]';
 const noteField = browserDialog + ' textarea';
 
@@ -46,7 +46,7 @@ async function checkReviewCorrectionBrowser(api, fixture, accounts, browser, poo
     stage = 'comparison and separate view acknowledgments';
     await path(page, '/receipts/' + held.receipt.id);
     await present(page, held.receipt.receiptNo, 'h1');
-    assert.equal(new URL(page.url()).pathname, '/receiving/reviews/' + held.receipt.reviewId);
+    assert.equal(new URL(page.url()).pathname, '/review-queue/' + held.receipt.reviewId);
     await present(page, 'Original submission', 'table');
     const compare = label => page.$$eval('table tbody tr', (rows, name) => {
       const row = rows.find(item => item.cells[0].textContent === name);
@@ -363,6 +363,25 @@ async function checkReviewCorrectionBrowser(api, fixture, accounts, browser, poo
     assert.equal(legacyDetail.reviewId, undefined);
     assert.equal(legacyDetail.findings.length, 1);
     const legacyFinding = legacyDetail.findings[0];
+    const findingsPath = '/receiving?tab=findings';
+    await path(page, findingsPath);
+    const actionSelector = '#finding-actions-' + legacyFinding.id;
+    await page.waitForSelector(actionSelector);
+    await page.focus(actionSelector);
+    await page.keyboard.press('Enter');
+    await click(page, 'Review finding', '[role=menuitem]');
+    await present(page, legacy.receipt.receiptNo, '[role=dialog]');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(selector => document.activeElement === document.querySelector(selector), {}, actionSelector);
+    const phone = await pageFor(trader, 'en', true);
+    try {
+      await path(phone, findingsPath);
+      await phone.waitForSelector('li ' + actionSelector);
+      assert.equal(await phone.$('main table'), null);
+      assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    } finally {
+      await phone.close();
+    }
     await path(page, '/receipts/' + legacy.receipt.id);
     await present(page, legacy.receipt.receiptNo, 'h1');
     assert.equal(new URL(page.url()).pathname, '/receipts/' + legacy.receipt.id);

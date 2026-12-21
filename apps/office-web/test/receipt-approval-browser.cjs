@@ -18,7 +18,7 @@ async function field(page, label, value, scope = 'main') {
 }
 
 function route(posting) {
-  return '/receiving/reviews/' + posting.receipt.reviewId + '?' + new URLSearchParams({
+  return '/review-queue/' + posting.receipt.reviewId + '?' + new URLSearchParams({
     warehouseId: posting.warehouseId, tab: 'approval',
   });
 }

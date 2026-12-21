@@ -1,2 +1,5 @@
-.progress { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
-.progress progress { inline-size: 88px; block-size: 6px; accent-color: var(--jahez-brand); }
+.deliveries :global(.records-table) { min-inline-size: 860px; }
+.progress { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-variant-numeric: tabular-nums; }
+.progress progress { inline-size: min(88px, 100%); block-size: 6px; accent-color: var(--jahez-brand); }
+.cardStatus { margin-block-start: var(--space-1); }
+.wide { grid-column: 1 / -1; }

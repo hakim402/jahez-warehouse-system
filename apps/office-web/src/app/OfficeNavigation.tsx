@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import {
-  Boxes, ChartNoAxesCombined, ChevronDown, ClipboardList, FileUp, LayoutDashboard,
+  Boxes, ChartNoAxesCombined, ChevronDown, ClipboardCheck, ClipboardList, FileUp, LayoutDashboard,
   Package, PackageCheck, ReceiptText, Settings, Trash2, Truck, type LucideIcon,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -9,6 +9,7 @@ import icon from '../assets/jahez-icon.png';
 import { useImportCounts } from '../features/imports/imports-api';
 import { catalogSections } from '../features/catalog/catalog-sections';
 import { useDashboardReviews, useWarehouseReviews } from '../features/receiving/reviews/review-api';
+import { reviewQueuePath } from '../features/receiving/reviews/review-paths';
 import { useSession } from './session';
 import styles from './OfficeShell.module.css';
 
@@ -18,11 +19,8 @@ type MenuItem = (Destination | Branch) & { icon: LucideIcon };
 
 const warehouseItems: MenuItem[] = [
   { label: 'purchaseOrders', icon: ClipboardList, to: '/orders' },
-  { label: 'receiving', icon: PackageCheck, to: '/receiving', children: [
-    { label: 'expectedDeliveries', to: '/receiving' },
-    { label: 'reviewQueue', to: '/receiving/reviews' },
-    { label: 'discrepancies', to: '/receiving?tab=findings' },
-  ] },
+  { label: 'receiving', icon: PackageCheck, to: '/receiving' },
+  { label: 'reviewQueue', icon: ClipboardCheck, to: reviewQueuePath },
   { label: 'inventory', icon: Boxes, to: '/inventory' },
   { label: 'dispatch', icon: Truck, to: '/dispatch' },
 ];
@@ -57,16 +55,12 @@ function ReviewBadge({ warehouseId }: { warehouseId?: string }) {
 
 type MenuProps = { onNavigate?: () => void; warehouseId?: string };
 
-function MenuBranch({ item, onNavigate, warehouseId }: MenuProps & { item: Branch & { icon: LucideIcon } }) {
+function MenuBranch({ item, onNavigate }: MenuProps & { item: Branch & { icon: LucideIcon } }) {
   const { t } = useTranslation();
-  const { pathname, search } = useLocation();
+  const { pathname } = useLocation();
   const path = pathname.replace(/\/$/, '');
-  const receiptDetail = item.to === '/receiving' && path.startsWith('/receipts/');
-  const inBranch = path === item.to || path.startsWith(item.to + '/') || receiptDetail;
-  const tab = new URLSearchParams(search).get('tab');
-  const selected = item.children.find(child => child.to.includes('?') && child.to === path + '?tab=' + tab)
-    ?? item.children.find(child => child.to !== item.to && (path === child.to || path.startsWith(child.to + '/')))
-    ?? (path === item.to ? item.children[0] : undefined);
+  const inBranch = path === item.to || path.startsWith(item.to + '/');
+  const selected = item.children.find(child => child.to === path);
   const [open, setOpen] = useState(false);
   const id = useId();
   return <div>
@@ -80,7 +74,6 @@ function MenuBranch({ item, onNavigate, warehouseId }: MenuProps & { item: Branc
         className={styles.navItem + ' ' + styles.navChild} onClick={onNavigate}
         aria-current={child === selected ? 'page' : undefined}>
         <span>{t(child.label)}</span>
-        {child.label === 'reviewQueue' && open && <ReviewBadge warehouseId={warehouseId} />}
       </Link>)}
     </div>
   </div>;
@@ -93,6 +86,7 @@ export function OfficeNavigation({ onNavigate, warehouseId }: MenuProps) {
   function link({ label, icon: Icon, to }: MenuItem) {
     return <NavLink key={to} to={to} end={to === '/'} className={styles.navItem} onClick={onNavigate}>
       <Icon size={17} aria-hidden="true" />{t(label)}
+      {to === reviewQueuePath && <ReviewBadge warehouseId={warehouseId} />}
       {to === '/imports' && !counts.isError && Boolean(counts.data?.unopened) && <span className={styles.badge}
         aria-label={t('importUnopenedCount', { count: counts.data!.unopened })}>{counts.data!.unopened}</span>}
     </NavLink>;
@@ -107,7 +101,7 @@ export function OfficeNavigation({ onNavigate, warehouseId }: MenuProps) {
         <div key={group.label} className={styles.navGroup}>
           <h2 className={styles.groupLabel}>{t(group.label)}</h2>
           {group.items.map(item => 'children' in item
-            ? <MenuBranch key={item.to} item={item} onNavigate={onNavigate} warehouseId={warehouseId} />
+            ? <MenuBranch key={item.to} item={item} onNavigate={onNavigate} />
             : link(item))}
         </div>)}
       <div className={styles.navFooter}>
