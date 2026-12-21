@@ -16,9 +16,10 @@ import { OfficeDialog } from '../../../shared/ui/OfficeDialog';
 import actions from '../../../shared/ui/RowActions.module.css';
 import { PrivateFileDialog } from '../../files/components/PrivateFileDialog';
 import { listOfficeFiles, useOfficeFile } from '../../files/files-api';
+import { ImportedRecordLink } from '../components/ImportedRecordLink';
 import { DeliveryNoteAction } from '../components/DeliveryNoteAction';
 import { ImportDialog } from '../components/ImportDialog';
-import { importDetailPath, importedRecordPath, useImportCounts, importKinds, importStatuses, uploadPurpose, useDeliveryNotes, useImports, type InvoiceImport } from '../imports-api';
+import { importDetailPath, useImportCounts, importKinds, importStatuses, uploadPurpose, useDeliveryNotes, useImports, type InvoiceImport } from '../imports-api';
 import styles from './Imports.module.css';
 
 type ImportRow = Pick<InvoiceImport, 'id' | 'sourceFileId' | 'kind' | 'createdAt' | 'committedEntityId'> & {
@@ -119,7 +120,7 @@ function ImportHistory({ scope }: { scope: WarehouseScope }) {
         return <DeliveryNoteAction scope={scope} fileId={item.sourceFileId} action="start" />;
       }
       if (item.status === 'committed' && item.committedEntityId) {
-        return <Link className="button" to={importedRecordPath(item.kind, item.committedEntityId)}>{t('importOpenRecord')}</Link>;
+        return <div className={actions.rowActions}><ImportedRecordLink kind={item.kind} id={item.committedEntityId} /></div>;
       }
       if (item.status === 'attached') return <button className={actions.edit} onClick={() => showFile(item.sourceFileId)}>
         <Eye size={15} aria-hidden="true" />{t('reviewPreview')}</button>;

@@ -7,10 +7,11 @@ import { useOfficeRecordWarehouseScope, type WarehouseScope } from '../../../app
 import { QueryState } from '../../../shared/ui/QueryState';
 import { RecordState } from '../../../shared/ui/RecordState';
 import { WarehouseState } from '../../../shared/ui/WarehouseState';
+import { ImportedRecordLink } from '../components/ImportedRecordLink';
 import { DeliveryNoteAction } from '../components/DeliveryNoteAction';
 import { InvoiceReviewForm } from '../components/InvoiceReviewForm';
 import { InvoiceSource } from '../components/InvoiceSource';
-import { enqueueImport, importDetailPath, importedRecordPath, listImports, useImport, type InvoiceImport } from '../imports-api';
+import { enqueueImport, importDetailPath, listImports, useImport, type InvoiceImport } from '../imports-api';
 import styles from './Imports.module.css';
 
 export default function ImportDetailPage() {
@@ -46,7 +47,7 @@ function ImportDetail({ scope, id }: { scope: WarehouseScope; id: string }) {
             {item.status === 'failed' && <p className="field-error" role="alert">{t(deliveryNote ? 'deliveryNoteFailed' : 'importFailed')}</p>}
             <div className="workspace-actions">
               {item.status === 'committed' && item.committedEntityId &&
-                <Link className="button button-primary" to={importedRecordPath(item.kind, item.committedEntityId)}>{t('importOpenRecord')}</Link>}
+                <ImportedRecordLink kind={item.kind} id={item.committedEntityId} />}
               {item.status === 'failed' && (deliveryNote ? <>
                 <DeliveryNoteAction scope={scope} fileId={item.sourceFileId} importId={item.id} action="retry" />
                 <DeliveryNoteAction scope={scope} fileId={item.sourceFileId} importId={item.id} action="retake" />
