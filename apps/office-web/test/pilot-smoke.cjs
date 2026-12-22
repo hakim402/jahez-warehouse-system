@@ -355,6 +355,19 @@ async function checkOfficeProfiles(api, { owner, trader, worker, other }) {
     await api(photoPath, { token, status: 404 });
   }
   await api(photoPath, { token: trader, form: form(), method: 'PUT', status: 204 });
+  const team = (await api('/users', { token: owner })).users;
+  const traderRow = team.find(user => user.phone === '0002');
+  const workerRow = team.find(user => user.phone === '0003');
+  assert.equal(traderRow.hasPhoto, true);
+  assert.equal(workerRow.hasPhoto, false);
+  const traderPhotoPath = '/users/' + traderRow.id + '/photo';
+  assert.deepEqual(await api(traderPhotoPath, { token: owner, binary: true }), await api(photoPath, { token: trader, binary: true }));
+  await api(traderPhotoPath, { status: 401 });
+  await api(traderPhotoPath, { token: worker, status: 403 });
+  await api(traderPhotoPath, { token: trader, status: 403 });
+  await api(traderPhotoPath, { token: other, status: 404 });
+  await api('/users/' + workerRow.id + '/photo', { token: owner, status: 404 });
+  await api(traderPhotoPath, { token: owner, method: 'DELETE', status: 404 });
   await api(photoPath, { token: owner, method: 'DELETE', status: 204 });
   await api(photoPath, { token: owner, method: 'DELETE', status: 204 });
   await api(photoPath, { token: owner, status: 404 });
@@ -751,6 +764,7 @@ async function main() {
   const profile = process.argv[2] ?? 'international';
   assert.ok(['international', 'cn-mainland'].includes(profile), 'Choose international or cn-mainland');
   const previousVersion = {
+    '--upgrade-managed-user-photos': '0041_optional_invitation_phone',
     '--upgrade-invitation-phone': '0040_owner_managed_sign_in',
     '--upgrade-managed-sign-in': '0039_admin_assigned_worker_email',
     '--upgrade-admin-worker-email': '0038_verified_worker_email',
@@ -846,6 +860,11 @@ async function main() {
     const fixture = await seed(pool, reviewsBrowser || staffBrowser || deliveryBrowser || settingsBrowser || mfaBrowser
       ? '11111111-1111-4111-8111-111111111111' : undefined);
     if (upgrade) {
+      const previousPhoto = previousVersion === '0041_optional_invitation_phone' ? await catalogPhoto() : undefined;
+      if (previousPhoto) {
+        await pool.query(`INSERT INTO office_profile_photos (tenant_id, user_id, extension, image_bytes)
+          SELECT tenant_id, id, 'png', $1 FROM users WHERE phone = '0006'`, [previousPhoto]);
+      }
       if (previousVersion === '0040_owner_managed_sign_in') {
         const token = randomBytes(32).toString('base64url');
         const email = 'legacy-pending-invitation@example.test';
@@ -911,9 +930,13 @@ async function main() {
         partyPhotosMigration, '0027_invoice_intake', '0028_expense_category_trash', '0029_office_profile_photos', '0030_verified_office_email', '0031_office_password_recovery', '0032_account_devices_and_activity', '0033_office_workspace_preferences', '0034_staff_invitations', '0035_owner_mfa',
         '0036_office_staged_sign_in_email', '0037_document_email',
         '0038_verified_worker_email', '0039_admin_assigned_worker_email', '0040_owner_managed_sign_in', '0041_optional_invitation_phone',
+        '0042_managed_user_profile_photos',
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);
+      if (previousPhoto) {
+        assert.deepEqual((await pool.query('SELECT image_bytes FROM office_profile_photos')).rows, [{ image_bytes: previousPhoto }]);
+      }
       if (previousVersion === catalogFieldsMigration) {
         const { rows: [contact] } = await pool.query('SELECT phone, default_whatsapp_number, email FROM parties WHERE id = $1', [fixture.customer]);
         assert.deepEqual(contact, { phone: 'Legacy phone', default_whatsapp_number: fixture.legacyWhatsApp, email: null });

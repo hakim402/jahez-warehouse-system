@@ -6,7 +6,7 @@ import { refreshCurrentSession, signOut, useSession } from '../../../app/session
 import { LabeledField } from '../../../shared/ui/LabeledField';
 import { OfficeDialog } from '../../../shared/ui/OfficeDialog';
 import { QueryState } from '../../../shared/ui/QueryState';
-import { ProfileAvatar } from '../../auth/ProfileAvatar';
+import { ManagedUserAvatar } from './ManagedUserAvatar';
 import { WarehouseAssignmentFields } from './WarehouseAssignmentFields';
 import { UserRoleField } from './UserRoleField';
 import { getManagedUser, resetManagedPassword, saveManagedUser, useAssignmentWarehouses, useSettingsKeys, type ManagedRole, type ManagedUser } from '../settings-api';
@@ -90,7 +90,7 @@ export function UserAccessDialog({ action, onClose, onSaved }: { action: UserAct
       document.getElementById('user-actions-' + initial?.id)}>
     <form onSubmit={save} noValidate><fieldset className={'office-dialog-body ' + styles.fields} disabled={busy}>
       {user && !identity && <div className={styles.accountSummary}>
-        <ProfileAvatar name={user.name} />
+        <ManagedUserAvatar user={user} />
         <div><strong><bdi>{user.name}</bdi></strong>
           <p className="secondary-line">{t(user.role)}{(user.phone || user.signInEmail) && <> · <bdi>{user.phone ?? user.signInEmail}</bdi></>}</p>
         </div>

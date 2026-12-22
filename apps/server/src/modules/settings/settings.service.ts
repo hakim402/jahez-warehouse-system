@@ -2,6 +2,7 @@ import { ConflictException, ForbiddenException, Injectable, NotFoundException, B
 import { PoolClient } from 'pg';
 import { DatabaseService } from '../../platform/database.service';
 import { recordAudit } from '../../platform/audit';
+import { readOfficeProfilePhoto } from '../auth/office-profile.service';
 import { replacePassword, revokeUserSessions } from '../auth/password-write';
 import { normalizeSignInEmail } from '../auth/sign-in-email';
 import { hashPassword } from '../auth/password';
@@ -11,10 +12,11 @@ import * as input from './settings-input';
 
 interface UserRow {
   id: string; name: string; phone: string | null; role: UserRole; active: boolean; version: number; warehouse_ids: string[];
-  suggested_sign_in_email: string | null; verified_sign_in_email: string | null; sign_in_email: string | null;
+  suggested_sign_in_email: string | null; verified_sign_in_email: string | null; sign_in_email: string | null; has_photo: boolean;
 }
 const safeColumns = `u.id, u.name, u.phone, u.role, u.active, u.version, u.suggested_sign_in_email, u.verified_sign_in_email,
   u.sign_in_email,
+  EXISTS (SELECT 1 FROM office_profile_photos p WHERE p.tenant_id = u.tenant_id AND p.user_id = u.id) AS has_photo,
   ARRAY(SELECT m.warehouse_id FROM memberships m WHERE m.tenant_id = u.tenant_id AND m.user_id = u.id ORDER BY m.warehouse_id) AS warehouse_ids`;
 function safeUser(row: UserRow) {
   return { id: row.id, name: row.name, phone: row.phone, role: row.role, active: row.active, version: row.version, warehouseIds: row.warehouse_ids };
@@ -24,7 +26,7 @@ function safeUser(row: UserRow) {
 function managedUser(row: UserRow) {
   return {
     ...safeUser(row), suggestedSignInEmail: row.suggested_sign_in_email,
-    signInEmail: row.sign_in_email,
+    signInEmail: row.sign_in_email, hasPhoto: row.has_photo,
   };
 }
 
@@ -85,7 +87,8 @@ export class SettingsService {
     if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new BadRequestException('Limit must be 1–200');
     return this.owner(actor, false, async (client) => {
       const result = await client.query<UserRow>(`SELECT ${safeColumns} FROM users u WHERE u.tenant_id = $1
-        AND ($2::text = '' OR u.name ILIKE $2 OR u.phone ILIKE $2) AND ($3::text IS NULL OR u.role = $3)
+        AND ($2::text = '' OR u.name ILIKE $2 OR u.phone ILIKE $2 OR u.sign_in_email ILIKE $2)
+        AND ($3::text IS NULL OR u.role = $3)
         AND ($4::boolean IS NULL OR u.active = $4) AND ($5::uuid IS NULL OR u.id > $5)
         ORDER BY u.id LIMIT $6`, [actor.tenantId, search ? '%' + search.replace(/[\\%_]/g, '\\$&') + '%' : '', role, active, cursor, limit + 1]);
       const rows = result.rows.slice(0, limit);
@@ -99,6 +102,10 @@ export class SettingsService {
       if (!result.rows[0]) throw new NotFoundException('User not found');
       return managedUser(result.rows[0]);
     });
+  }
+
+  getUserPhoto(actor: AuthenticatedUser, id: string) {
+    return this.owner(actor, false, client => readOfficeProfilePhoto(client, actor.tenantId, input.uuid(id)));
   }
 
   listWarehouses(actor: AuthenticatedUser) {

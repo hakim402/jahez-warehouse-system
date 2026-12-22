@@ -9,9 +9,8 @@ import { ClearFilters } from '../../../shared/ui/ListControls';
 import { RowMenu } from '../../../shared/ui/RowMenu';
 import { QueryState } from '../../../shared/ui/QueryState';
 import { RecordState } from '../../../shared/ui/RecordState';
-import { ProfileAvatar } from '../../auth/ProfileAvatar';
 import { useAssignmentWarehouses, useManagedUsers, type ManagedUser } from '../settings-api';
-import { StaffInvitations } from './StaffInvitations';
+import { ManagedUserAvatar } from './ManagedUserAvatar';
 import { UserAccessDialog, type UserAction } from './UserAccessDialog';
 import styles from './AccessSettings.module.css';
 
@@ -32,16 +31,18 @@ export function UsersAccessSettings() {
   const clear = () => { setSearch(''); setRole(''); setActive(''); };
   const open = useCallback((action: UserAction) => { setSaved(false); setAction(action); }, []);
   const columns = useMemo<RecordColumn<ManagedUser>[]>(() => [
-    { id: 'user', header: t('name'), cell: ({ row }) => userIdentity(row.original) },
+    { id: 'user', header: t('name'), cell: ({ row }) => <UserIdentity user={row.original} /> },
     { id: 'role', header: t('userRole'), cell: ({ row }) => <span className={styles.badge}>{t(row.original.role)}</span> },
     { id: 'warehouses', header: t('assignedWarehouses'), cell: ({ row }) => <div className={styles.warehouses}>{row.original.warehouseIds.length ? row.original.warehouseIds.map(id => <span className={styles.badge} key={id}><bdi>{names.get(id) ?? t('warehouseUnavailable')}</bdi></span>) : <span className="muted-text">{t('noWarehouseAccess')}</span>}</div> },
     { id: 'status', header: t('status'), cell: ({ row }) => userStatus(row.original.active, t) },
     { id: 'actions', header: t('actions'), cell: ({ row: { original: user } }) => userMenu(user, session?.user.id, open, t) },
   ], [names, open, session?.user.id, t]);
-  return <>
-  <section className="surface" aria-labelledby="users-access-heading">
+  return <section className="surface" aria-labelledby="users-access-heading">
     <div className={styles.heading}>
-      <h2 id="users-access-heading">{t('usersAccess')}</h2>
+      <div>
+        <h2 id="users-access-heading">{t('usersAccess')}</h2>
+        <p className="secondary-line">{t('usersAccessDescription')}</p>
+      </div>
       <button type="button" className="button button-primary" data-user-action="create" onClick={() => open({ mode: 'create' })}>
         <Plus size={16} aria-hidden="true" />{t('addUser')}
       </button>
@@ -58,7 +59,7 @@ export function UsersAccessSettings() {
     {warehouses.isError && <p className="query-warning" role="alert">{t('warehouseUnavailable')} <button className="button" onClick={() => void warehouses.refetch()}>{t('retry')}</button></p>}
     <div className={styles.table}><QueryState query={query}>{records.length ? <DataTable key={[deferredSearch, role, active].join('|')} records={records} columns={columns} label={t('usersAccess')}
       renderCards={items => <ul className={styles.userCards}>{items.map(user => <li key={user.id}>
-        <div className={styles.userCardDetails}>{userIdentity(user)}
+        <div className={styles.userCardDetails}><UserIdentity user={user} />
           <div className={styles.cardMeta}><span className={styles.badge}>{t(user.role)}</span>{userStatus(user.active, t)}</div>
           <p className="secondary-line">{user.warehouseIds.length > 0
             ? user.warehouseIds.map(id => names.get(id) ?? t('warehouseUnavailable')).join(' · ') : t('noWarehouseAccess')}</p>
@@ -66,14 +67,12 @@ export function UsersAccessSettings() {
       </li>)}</ul>} /> : <RecordState state={filtered ? 'noResults' : 'empty'} action={filtered ? clear : undefined} />}</QueryState></div>
     {query.hasNextPage && <div className="table-footer"><span>{t('loadedUsers', { value: new Intl.NumberFormat(i18n.resolvedLanguage).format(records.length) })}</span><button className="button" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>{t(query.isFetchingNextPage ? 'loadingRecords' : 'loadMoreUsers')}</button></div>}
     {action && <UserAccessDialog action={action} onClose={() => setAction(undefined)} onSaved={() => setSaved(true)} />}
-  </section>
-  <StaffInvitations warehouses={warehouses.data?.warehouses} />
-  </>;
+  </section>;
 }
 
-function userIdentity(user: ManagedUser) {
+function UserIdentity({ user }: { user: ManagedUser }) {
   return <div className={styles.identity}>
-    <ProfileAvatar name={user.name} />
+    <ManagedUserAvatar user={user} />
     <div><strong><bdi>{user.name}</bdi></strong>{user.phone && <small><bdi>{user.phone}</bdi></small>}
       {user.signInEmail && <small><bdi>{user.signInEmail}</bdi></small>}</div>
   </div>;

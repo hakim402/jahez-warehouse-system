@@ -1,5 +1,6 @@
 .heading { padding: var(--space-5); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--space-3); border-block-end: 1px solid var(--jahez-border); }
 .heading h2 { font-size: 1.125rem; }
+.heading p { margin-block-start: 4px; }
 .table { min-inline-size: 0; }
 .identity, .accountSummary { display: flex; align-items: center; gap: var(--space-2); min-inline-size: 0; overflow-wrap: anywhere; }
 .identity { --profile-avatar-size: 34px; }
@@ -11,7 +12,16 @@
   background: var(--jahez-lavender);
 }
 .accountSummary > svg { color: var(--jahez-brand-deep); }
-.email { overflow-wrap: anywhere; }
+.invitationIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 34px;
+  block-size: 34px;
+  border-radius: 8px;
+  background: var(--jahez-lavender);
+  color: var(--jahez-brand-deep);
+}
 .warehouses { display: flex; flex-wrap: wrap; gap: 5px; max-inline-size: 260px; }
 .badge { display: inline-block; border: 1px solid var(--jahez-border); border-radius: 7px; padding: 4px 8px; font-size: 12px; background: var(--glass-input); }
 .status {
@@ -28,6 +38,8 @@
 .status::before { content: ''; inline-size: 5px; block-size: 5px; flex: none; border-radius: 50%; background: currentColor; }
 .status[data-active="true"] { color: #125a43; background: #e1f4ec; }
 .status[data-pending="true"] { color: #754808; background: #fff0d7; }
+.status[data-revoked="true"] { color: #a52842; background: #fbeaf0; }
+.status + p[data-delivery="failed"] { color: var(--jahez-danger); }
 .fields { display: grid; gap: var(--space-4); border: 0; margin: 0; min-inline-size: 0; }
 .twoColumns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
 .inviteDialog:global(.office-dialog) { display: flex; flex-direction: column; overflow: hidden; }

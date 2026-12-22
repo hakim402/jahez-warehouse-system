@@ -11,17 +11,18 @@ import { QueryState } from '../../../shared/ui/QueryState';
 import { RecordState } from '../../../shared/ui/RecordState';
 import { RowMenu } from '../../../shared/ui/RowMenu';
 import { changeInvitation, invitationError, invitationKey, type Invitation, useInvitations } from '../invitations-api';
-import type { AssignmentWarehouse } from '../settings-api';
+import { useAssignmentWarehouses } from '../settings-api';
 import { InviteStaffDialog } from './InviteStaffDialog';
 import styles from './AccessSettings.module.css';
 import settingsStyles from './SettingsPage.module.css';
 
 type Action = { row: Invitation; command: 'revoke' | 'resend' };
 
-export function StaffInvitations({ warehouses }: { warehouses?: AssignmentWarehouse[] }) {
+export function StaffInvitations() {
   const { t } = useTranslation();
   const format = useRecordFormat();
   const query = useInvitations();
+  const { data: assignment } = useAssignmentWarehouses();
   const { session } = useSession();
   const sessionId = session?.sessionId;
   const cache = useQueryClient();
@@ -67,16 +68,16 @@ export function StaffInvitations({ warehouses }: { warehouses?: AssignmentWareho
   }
 
   const warehouseNames = (row: Invitation) => row.warehouseIds.map(id =>
-    warehouses?.find(entry => entry.id === id)?.name ?? t('warehouseUnavailable')).join(' · ') || t('noWarehouseAccess');
+    assignment?.warehouses.find(entry => entry.id === id)?.name ?? t('warehouseUnavailable')).join(' · ') || t('noWarehouseAccess');
   const status = (row: Invitation) => <div>
-    <span className={styles.status} data-active={row.status === 'accepted'} data-pending={row.status === 'pending'}>
+    <span className={styles.status} data-active={row.status === 'accepted'} data-pending={row.status === 'pending'} data-revoked={row.status === 'revoked'}>
       {t('invitationStatus_' + row.status)}
     </span>
-    {row.status === 'pending' && <p className="secondary-line">{t('invitationDelivery_' + row.delivery)}</p>}
+    {row.status === 'pending' && <p className="secondary-line" data-delivery={row.delivery}>{t('invitationDelivery_' + row.delivery)}</p>}
   </div>;
   const expires = (row: Invitation) => format.dateTime(row.expiresAt);
   const columns: RecordColumn<Invitation>[] = [
-    { id: 'email', header: t('invitationEmail'), cell: ({ row }) => <strong className={styles.email}><bdi>{row.original.email}</bdi></strong> },
+    { id: 'email', header: t('invitationEmail'), cell: ({ row }) => <InvitationIdentity email={row.original.email} /> },
     { id: 'role', header: t('userRole'), cell: ({ row }) => t(row.original.role) },
     { id: 'warehouses', header: t('assignedWarehouses'), cell: ({ row }) => warehouseNames(row.original) },
     { id: 'status', header: t('status'), cell: ({ row }) => status(row.original) },
@@ -87,7 +88,10 @@ export function StaffInvitations({ warehouses }: { warehouses?: AssignmentWareho
 
   return <section className="surface workspace-panel" aria-labelledby="staff-invitations-heading">
     <div className={styles.heading}>
-      <h2 id="staff-invitations-heading" tabIndex={-1}>{t('staffInvitations')}</h2>
+      <div>
+        <h2 id="staff-invitations-heading" tabIndex={-1}>{t('staffInvitations')}</h2>
+        <p className="secondary-line">{t('staffInvitationsDescription')}</p>
+      </div>
       <button type="button" className="button button-primary" disabled={!available} onClick={() => { setNotice(undefined); setCreating(true); }}>
         <MailPlus size={16} aria-hidden="true" />{t('inviteStaff')}
       </button>
@@ -97,7 +101,7 @@ export function StaffInvitations({ warehouses }: { warehouses?: AssignmentWareho
       {notice && <p className={styles.feedback} role="status">{t(notice)}</p>}
       {rows.length ? <DataTable records={rows} columns={columns} label={t('staffInvitations')}
         renderCards={items => <ul className={styles.userCards}>{items.map(row => <li key={row.id}>
-          <div className={styles.userCardDetails}><strong className={styles.email}><bdi>{row.email}</bdi></strong>
+          <div className={styles.userCardDetails}><InvitationIdentity email={row.email} />
             <p className="secondary-line">{t(row.role)} · {warehouseNames(row)}</p>
             {status(row)}<p className="secondary-line">{t('invitationExpires')} · {expires(row)}</p>
           </div>{commands(row)}
@@ -126,4 +130,11 @@ export function StaffInvitations({ warehouses }: { warehouses?: AssignmentWareho
       </div>
     </OfficeDialog>}
   </section>;
+}
+
+function InvitationIdentity({ email }: { email: string }) {
+  return <div className={styles.identity}>
+    <span className={styles.invitationIcon}><Mail size={16} aria-hidden="true" /></span>
+    <strong><bdi>{email}</bdi></strong>
+  </div>;
 }

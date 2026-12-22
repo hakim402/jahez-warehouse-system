@@ -90,7 +90,7 @@ The browser path covers the Settings navigation, device menu, user actions, expe
 
 ### Account profile and verified email
 
-Run the regional pilot against a fresh database and with `--upgrade-office-profile` to cover the pre-profile schema, profile media access, and owner-managed sign-in. Run `--settings-expense-browser` with the synthetic Office bundle described above to check the Account shortcut, name editing, assigned email display, and email sign-in in Chrome. These checks use disposable accounts and send zero external messages.
+Run the regional pilot against a fresh database and with `--upgrade-office-profile` to cover the pre-profile schema, profile media access, and owner-managed sign-in. Use `--upgrade-managed-user-photos` to verify the 0041 upgrade preserves existing photos. Run `--settings-expense-browser` with the synthetic Office bundle described above to check the Account shortcut, name editing, assigned email display, email sign-in and managed-user photos in desktop tables and phone cards. These checks use disposable accounts and send zero external messages.
 
 Run the pilot with `--upgrade-office-password` to verify upgrading from migration 0030. The pilot checks owner/trader password updates, invalid and expired links, verified-email eligibility and tenant scope, provider failure, concurrent redemption, session revocation, and the existing owner reset. The Settings browser mode also exercises the change dialog and email-reset form in Chrome. Mail and recovery links are simulated locally with a disposable database.
 
@@ -104,7 +104,7 @@ Run the regional pilot with `--upgrade-office-workspace` for an upgrade from mig
 
 ### Staff invitations
 
-Run the regional pilot on a fresh database and with `--upgrade-staff-invitations` for an upgrade from migration 0033. The API checks cover simulated email, email-only invitations, owner and warehouse scoping, replay, link rotation, expiry, revocation, acceptance and sign-in. Run `--upgrade-invitation-phone --staff-invitations-only` to verify that upgrading from 0040 preserves a pending invitation with a phone number. The `--settings-expense-browser` mode also exercises the invitation from Users & access through account activation in Chrome. All invitation messages are captured locally.
+Run the regional pilot on a fresh database and with `--upgrade-staff-invitations` for an upgrade from migration 0033. The API checks cover simulated email, email-only invitations, owner and warehouse scoping, replay, link rotation, expiry, revocation, acceptance and sign-in. Run `--upgrade-invitation-phone --staff-invitations-only` to verify that upgrading from 0040 preserves a pending invitation with a phone number. The `--settings-expense-browser` mode also verifies separate Settings tabs and follows an invitation through account activation in Chrome. All invitation messages are captured locally.
 
 Append `--staff-invitations-only` after the profile or upgrade flag to run the migration and invitation API checks on their own.
 

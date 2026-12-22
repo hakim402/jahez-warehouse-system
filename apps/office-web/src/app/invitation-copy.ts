@@ -1,5 +1,6 @@
 const copy = {
   staffInvitations: ['Staff invitations', 'دعوات الموظفين', '员工邀请'],
+  staffInvitationsDescription: ['Invite staff by email and track acceptance.', 'دعوة الموظفين بالبريد الإلكتروني ومتابعة قبول الدعوات.', '通过邮件邀请员工并跟踪接受状态。'],
   inviteStaff: ['Invite staff', 'دعوة موظف', '邀请员工'],
   invitationEmail: ['Staff email', 'بريد الموظف الإلكتروني', '员工邮箱'],
   invitationPhone: ['Phone number (optional)', 'رقم الهاتف (اختياري)', '电话号码（选填）'],

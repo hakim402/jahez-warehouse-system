@@ -1,8 +1,8 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { authenticatedJson, useSession } from '../../app/session';
+import { authenticatedBlob, authenticatedJson, useSession } from '../../app/session';
 
 export type ManagedRole = 'owner' | 'trader' | 'worker';
-export type ManagedUser = { id: string; name: string; phone: string | null; role: ManagedRole; active: boolean; warehouseIds: string[]; version: number; signInEmail: string | null; suggestedSignInEmail?: string | null };
+export type ManagedUser = { id: string; name: string; phone: string | null; role: ManagedRole; active: boolean; warehouseIds: string[]; version: number; signInEmail: string | null; suggestedSignInEmail?: string | null; hasPhoto?: boolean };
 export type AssignmentWarehouse = { id: string; name: string; code: string };
 export type ReceivingTolerances = { cbmTolerancePercent: string; weightTolerancePercent: string; version: number };
 export type UserMutation = { user: ManagedUser; sessionsRevoked: boolean };
@@ -23,6 +23,16 @@ export function saveTolerances(value: ReceivingTolerances) {
   return authenticatedJson<ReceivingTolerances>('/settings/receiving-tolerances', { method: 'PATCH', json: { cbmTolerancePercent: value.cbmTolerancePercent, weightTolerancePercent: value.weightTolerancePercent, expectedVersion: value.version } });
 }
 export function getManagedUser(id: string) { return authenticatedJson<ManagedUser>('/users/' + encodeURIComponent(id)); }
+export function useManagedUserPhoto(user: ManagedUser) {
+  const { session } = useSession();
+  return useQuery({
+    queryKey: ['managed-user-photo', session?.sessionId, user.id],
+    enabled: session?.user.role === 'owner' && Boolean(user.hasPhoto),
+    queryFn: ({ signal }) => authenticatedBlob('/users/' + encodeURIComponent(user.id) + '/photo', { signal }),
+    gcTime: 0,
+    retry: false,
+  });
+}
 export function saveManagedUser(value: Record<string, unknown>, id?: string) {
   return authenticatedJson<UserMutation>(id ? '/users/' + encodeURIComponent(id) : '/users', { method: id ? 'PATCH' : 'POST', json: value });
 }

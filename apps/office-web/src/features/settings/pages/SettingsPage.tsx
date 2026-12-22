@@ -1,4 +1,4 @@
-import { History, Monitor, PackageCheck, SlidersHorizontal, UserRound, UsersRound } from 'lucide-react';
+import { History, MailPlus, Monitor, PackageCheck, SlidersHorizontal, UserRound, UsersRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useSearchParams } from 'react-router';
 import { useSession } from '../../../app/session';
@@ -9,6 +9,7 @@ import { ChangePasswordSettings } from './ChangePasswordSettings';
 import { OwnerMfaSettings } from './OwnerMfaSettings';
 import { ProfileSettings } from './ProfileSettings';
 import { UsersAccessSettings } from './UsersAccessSettings';
+import { StaffInvitations } from './StaffInvitations';
 import { ReceivingToleranceSettings } from './ReceivingToleranceSettings';
 import { StaffReviewSettings } from '../../notifications/StaffReviewSettings';
 import styles from './SettingsPage.module.css';
@@ -19,6 +20,7 @@ const sections = [
   { key: 'devices', label: 'devicesTab', Icon: Monitor, ownerOnly: false },
   { key: 'activity', label: 'activityTab', Icon: History, ownerOnly: false },
   { key: 'users', label: 'usersAccess', Icon: UsersRound, ownerOnly: true },
+  { key: 'invitations', label: 'staffInvitations', Icon: MailPlus, ownerOnly: true },
   { key: 'receiving', label: 'receiving', Icon: PackageCheck, ownerOnly: true },
 ] as const;
 
@@ -28,6 +30,7 @@ const panels = {
   devices: DeviceSettings,
   activity: AccountActivity,
   users: UsersAccessSettings,
+  invitations: StaffInvitations,
   receiving: ReceivingSettings,
 };
 

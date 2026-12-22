@@ -74,6 +74,7 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
   const logo = await readFile(join(__dirname, '../../server/dist/assets/receipt-documents/voucher-logo.png'));
   photo.set('photo', new Blob([logo], { type: 'image/png' }), 'synthetic-avatar.png');
   await api('/auth/profile/photo', { token, method: 'PUT', form: photo, status: 204 });
+  await api('/auth/profile/photo', { token: trader.accessToken, method: 'PUT', form: photo, status: 204 });
 
   await path(page, '/');
   const accountMenu = 'button[aria-label="Account menu"]';
@@ -140,6 +141,14 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
   await page.keyboard.press('Escape');
   await page.waitForSelector(dialog, { hidden: true });
   await click(page, 'Users & access', nav + ' a');
+  const users = '[aria-labelledby="users-access-heading"]';
+  const managedPhoto = '#user-actions-' + trader.user.id;
+  await page.waitForFunction(selector => {
+    const photo = document.querySelector(selector)?.closest('tr')?.querySelector('img');
+    return photo?.complete && photo.naturalWidth > 0 && photo.src.startsWith('blob:');
+  }, {}, managedPhoto);
+  await page.waitForSelector('#user-actions-' + owner.user.id);
+  assert.equal(await page.$eval('#user-actions-' + owner.user.id, button => button.closest('tr').querySelector('img')), null);
   await page.waitForSelector('button[id^="user-actions-"]');
   await page.click('button[id^="user-actions-"]');
   await click(page, 'Edit user', '[role="menuitem"]');
@@ -148,7 +157,6 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
   await page.waitForFunction(() => document.activeElement.id.startsWith('user-actions-'));
   await capture(page, 'settings-users');
 
-  const users = '[aria-labelledby="users-access-heading"]';
   const testName = 'Synthetic access dialog user';
   await page.click(users + ' [data-user-action=create]');
   await page.waitForSelector(dialog + ' input[placeholder="Name"]');
@@ -170,7 +178,7 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
   assert.equal(created.role, 'worker');
   assert.equal(created.phone, null);
   assert.equal(created.signInEmail, 'pending-worker@example.test');
-  await page.locator(users + ' input[type=search]').fill(testName);
+  await page.locator(users + ' input[type=search]').fill('pending-worker@example.test');
   const menu = '#user-actions-' + created.id;
   const openUserAction = async label => {
     await page.waitForSelector(menu);
@@ -188,6 +196,7 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
   await page.locator(suggestedEmail).fill('pending-office-email@example.test');
   await click(page, 'Save changes', dialog + ' button');
   await page.waitForSelector(dialog, { hidden: true });
+  await page.locator(users + ' input[type=search]').fill('pending-office-email@example.test');
   const readUser = () => api('/users/' + created.id, { token });
   assert.equal((await readUser()).role, 'trader');
   assert.equal((await readUser()).signInEmail, 'pending-office-email@example.test');
@@ -281,6 +290,10 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
       await narrow.waitForSelector(control, { visible: true });
       assert.ok(await narrow.evaluate(() => document.documentElement.scrollWidth <= innerWidth), route + ' ' + language);
       if (route === '/settings?tab=users') {
+        await narrow.waitForFunction(selector => {
+          const photo = document.querySelector(selector)?.closest('li')?.querySelector('img');
+          return photo?.complete && photo.naturalWidth > 0;
+        }, {}, managedPhoto);
         await narrow.click(users + ' [data-user-action=create]');
         await narrow.waitForSelector(dialog + ' [role=combobox]');
         assert.equal(await narrow.$eval(dialog + ' input[name=signInEmail]', input => input.getAttribute('placeholder')), emailLabel);

@@ -13,6 +13,15 @@ interface ProfileRow {
   sign_in_email: string | null;
 }
 
+export async function readOfficeProfilePhoto(client: PoolClient, tenantId: string, userId: string) {
+  const { rows } = await client.query<StoredPhoto>(
+    'SELECT extension, image_bytes AS buffer FROM office_profile_photos WHERE user_id = $1 AND tenant_id = $2',
+    [userId, tenantId],
+  );
+  if (!rows[0]) throw new NotFoundException();
+  return rows[0];
+}
+
 @Injectable()
 export class OfficeProfileService {
   constructor(private readonly database: DatabaseService) {}
@@ -47,14 +56,7 @@ export class OfficeProfileService {
   }
 
   getPhoto(user: AuthenticatedUser) {
-    return this.withProfile(user, async (client) => {
-      const { rows } = await client.query<StoredPhoto>(
-        'SELECT extension, image_bytes AS buffer FROM office_profile_photos WHERE user_id = $1 AND tenant_id = $2',
-        [user.id, user.tenantId],
-      );
-      if (!rows[0]) throw new NotFoundException();
-      return rows[0];
-    });
+    return this.withProfile(user, client => readOfficeProfilePhoto(client, user.tenantId, user.id));
   }
 
   async setPhoto(user: AuthenticatedUser, buffer: Buffer | undefined) {

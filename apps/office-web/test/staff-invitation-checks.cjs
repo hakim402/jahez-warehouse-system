@@ -201,6 +201,8 @@ async function checkStaffInvitations(api, fixture, pool, mail) {
 async function checkInvitationBrowser(page, browser, owner, trader, mail) {
   const { pageFor, path, present, click, capture } = browser;
   const section = '[aria-labelledby=staff-invitations-heading]';
+  const tab = 'main a[href="/settings?tab=invitations"]';
+  const route = '/settings?tab=invitations';
   const dialog = '[role=dialog]';
   const checkLayout = async page => {
     await page.waitForSelector(dialog + ' input[type=checkbox]');
@@ -228,7 +230,9 @@ async function checkInvitationBrowser(page, browser, owner, trader, mail) {
   for (const [locale, label] of [['en','Invite staff'], ['ar','دعوة موظف'], ['zh-Hans','邀请员工']]) {
     const narrow = await pageFor(owner, locale, true);
     await narrow.setViewport({ width: 320, height: 520 });
-    await path(narrow, '/settings?tab=users');
+    await path(narrow, route);
+    assert.equal(await narrow.$eval(tab, link => link.getAttribute('aria-current')), 'page');
+    assert.equal(await narrow.$('[aria-labelledby=users-access-heading]'), null);
     await click(narrow, label, section + ' button');
     await narrow.waitForSelector('[role=dialog] [name=email]', { visible: true });
     assert.equal(await narrow.$eval('[role=dialog] [name=phone]', input => input.required), false);
@@ -241,6 +245,12 @@ async function checkInvitationBrowser(page, browser, owner, trader, mail) {
   }
 
   await path(page, '/settings?tab=users');
+  assert.equal(await page.$(section), null);
+  await page.focus(tab);
+  await page.keyboard.press('Enter');
+  await page.waitForSelector(section);
+  assert.equal(await page.$eval(tab, link => link.getAttribute('aria-current')), 'page');
+  assert.equal(await page.$('[aria-labelledby=users-access-heading]'), null);
   await click(page, 'Invite staff', section + ' button');
   await page.waitForSelector('[role=dialog] [name=email]', { visible: true });
   assert.ok(await checkLayout(page), 'desktop invitation icons and footer');
@@ -268,7 +278,7 @@ async function checkInvitationBrowser(page, browser, owner, trader, mail) {
   await click(recipient, 'Accept staff invitation');
   await present(recipient, 'Invitation accepted');
   await present(recipient, 'Sign in with your invitation email');
-  await path(page, '/settings?tab=users');
+  await path(page, route);
   await present(page, 'Accepted', section);
 
   await path(recipient, '/sign-in');
@@ -302,9 +312,10 @@ async function checkInvitationBrowser(page, browser, owner, trader, mail) {
   await click(page, 'Revoke invitation', dialog + ' button');
   await present(page, 'Revoked', section);
   const denied = await pageFor(trader);
-  await path(denied, '/settings?tab=users');
+  await path(denied, route);
   await present(denied, 'Profile details');
   assert.equal(await denied.$(section), null);
+  assert.equal(await denied.$(tab), null);
   await denied.close();
   console.log('PASS Chrome email-only staff invitation, keyboard focus, acceptance, email sign-in, reused link denial, trader denial and narrow EN/AR/ZH.');
 }
