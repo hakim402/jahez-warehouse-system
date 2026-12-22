@@ -43,23 +43,26 @@ export function InviteStaffDialog({ onClose, onSaved }: {
     } finally { setBusy(false); }
   }
 
-  return <OfficeDialog title={t('inviteStaff')} icon={MailPlus} className={settingsStyles.securityDialog} onClose={onClose} busy={busy}>
+  return <OfficeDialog title={t('inviteStaff')} icon={MailPlus}
+    className={settingsStyles.securityDialog + ' ' + styles.inviteDialog} onClose={onClose} busy={busy}>
     <form onSubmit={submit}>
-      <fieldset className={'office-dialog-body ' + styles.fields} disabled={busy}>
-        <div className={styles.twoColumns}>
-          <LabeledField label={t('invitationEmail')} icon={Mail}>
-            {props => <input {...props} name="email" type="email" dir="ltr" required maxLength={254} />}
-          </LabeledField>
-          <LabeledField label={t('invitationPhone')} icon={Phone} hint={t('invitationPhoneHint')}>
-            {props => <input {...props} name="phone" type="tel" dir="ltr" maxLength={16} />}
-          </LabeledField>
-        </div>
-        <UserRoleField role={role} onChange={setRole} disabled={busy} />
-        <QueryState query={workspace}>
-          <WarehouseAssignmentFields warehouses={warehouses} ids={ids} onChange={setIds} />
-        </QueryState>
-        {error && <p className="field-error" role="alert">{t(error)}</p>}
-      </fieldset>
+      <div className="office-dialog-body">
+        <fieldset className={styles.fields} disabled={busy}>
+          <div className={styles.twoColumns}>
+            <LabeledField label={t('invitationEmail')} icon={Mail}>
+              {props => <input {...props} name="email" type="email" dir="ltr" required maxLength={254} />}
+            </LabeledField>
+            <LabeledField label={t('invitationPhone')} icon={Phone} hint={t('invitationPhoneHint')}>
+              {props => <input {...props} name="phone" type="tel" dir="ltr" maxLength={16} />}
+            </LabeledField>
+          </div>
+          <UserRoleField role={role} onChange={setRole} disabled={busy} />
+          <QueryState query={workspace}>
+            <WarehouseAssignmentFields warehouses={warehouses} ids={ids} onChange={setIds} />
+          </QueryState>
+          {error && <p className="field-error" role="alert">{t(error)}</p>}
+        </fieldset>
+      </div>
       <div className="office-dialog-actions">
         <button type="button" className="button" disabled={busy} onClick={onClose}>{t('cancel')}</button>
         <button type="submit" className="button button-primary"

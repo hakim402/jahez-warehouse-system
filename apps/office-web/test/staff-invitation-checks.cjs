@@ -187,13 +187,38 @@ async function checkStaffInvitations(api, fixture, pool, mail) {
 async function checkInvitationBrowser(page, browser, owner, trader, mail) {
   const { pageFor, path, present, click, capture } = browser;
   const section = '[aria-labelledby=staff-invitations-heading]';
+  const dialog = '[role=dialog]';
+  const checkLayout = async page => {
+    await page.waitForSelector(dialog + ' input[type=checkbox]');
+    return page.$eval(dialog, panel => {
+      const center = element => {
+        const rect = element.getBoundingClientRect();
+        return rect.top + rect.height / 2;
+      };
+      const inputs = [...panel.querySelectorAll('input[name=email], input[name=phone]')];
+      const iconsCentered = inputs.every(input => {
+        const icon = input.parentElement.querySelector('svg');
+        return Math.abs(center(input) - center(icon)) <= 1;
+      });
+      const footer = panel.querySelector('.office-dialog-actions').getBoundingClientRect();
+      const body = panel.querySelector('.office-dialog-body');
+      body.scrollTop = body.scrollHeight;
+      const lastWarehouse = [...body.querySelectorAll('input[type=checkbox]')].at(-1).getBoundingClientRect();
+      const bodyBottom = body.getBoundingClientRect().bottom;
+      body.scrollTop = 0;
+      return iconsCentered && panel.scrollWidth <= panel.clientWidth &&
+        lastWarehouse.bottom <= bodyBottom && bodyBottom <= footer.top &&
+        footer.bottom <= panel.getBoundingClientRect().bottom && footer.bottom <= innerHeight;
+    });
+  };
   for (const [locale, label] of [['en','Invite staff'], ['ar','دعوة موظف'], ['zh-Hans','邀请员工']]) {
     const narrow = await pageFor(owner, locale, true);
-    await narrow.setViewport({ width: 320, height: 844 });
+    await narrow.setViewport({ width: 320, height: 520 });
     await path(narrow, '/settings?tab=users');
     await click(narrow, label, section + ' button');
     await narrow.waitForSelector('[role=dialog] [name=email]', { visible: true });
     assert.equal(await narrow.$eval('[role=dialog] [name=phone]', input => input.required), false);
+    assert.ok(await checkLayout(narrow), locale + ' invitation icons and footer');
     assert.ok(await narrow.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
       document.querySelector('[role=dialog]').getBoundingClientRect().width <= innerWidth), locale);
     assert.equal(await narrow.evaluate(() => document.documentElement.dir), locale === 'ar' ? 'rtl' : 'ltr');
@@ -204,11 +229,11 @@ async function checkInvitationBrowser(page, browser, owner, trader, mail) {
   await path(page, '/settings?tab=users');
   await click(page, 'Invite staff', section + ' button');
   await page.waitForSelector('[role=dialog] [name=email]', { visible: true });
+  assert.ok(await checkLayout(page), 'desktop invitation icons and footer');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.activeElement?.textContent.trim() === 'Invite staff', { timeout: 5000 })
     .catch(cause => { throw new Error('Invitation trigger did not regain focus', { cause }); });
   await page.keyboard.press('Enter');
-  const dialog = '[role=dialog]';
   const email = 'invited-from-browser@example.test';
   await page.locator(dialog + ' [name=email]').fill(email);
   await page.click(dialog + ' fieldset input[type=checkbox]');
