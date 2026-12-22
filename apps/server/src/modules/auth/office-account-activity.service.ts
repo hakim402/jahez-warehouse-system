@@ -34,7 +34,7 @@ export class OfficeAccountActivityService {
            WHERE a.tenant_id = $1 AND a.entity = 'user' AND a.entity_id = $2
              AND a.action IN ('user.created', 'user.updated', 'profile.name_updated', 'profile.photo_updated',
                'profile.photo_removed', 'profile.email_verified', 'user.password_changed', 'user.password_recovered',
-               'user.password_reset', 'auth.other_sessions_revoked')
+               'user.password_reset', 'auth.other_sessions_revoked', 'auth.mfa_enabled', 'auth.mfa_replaced', 'auth.mfa_recovery_used')
            UNION ALL
            SELECT a.id, a.action, a.created_at, s.device_browser, s.device_platform
            FROM auth_sessions s

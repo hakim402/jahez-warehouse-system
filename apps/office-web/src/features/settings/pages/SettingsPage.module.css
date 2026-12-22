@@ -45,3 +45,28 @@
 @media (max-width: 550px) {
   .workspaceFields { grid-template-columns: minmax(0, 1fr); }
 }
+.mfaQr {
+  display: block;
+  margin-inline: auto;
+  max-inline-size: 100%;
+  block-size: auto;
+  border-radius: .75rem;
+}
+
+.recoveryCodes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: .5rem;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.recoveryCodes li {
+  background: var(--surface-muted, #f5f2fc);
+  border-radius: .5rem;
+  padding: .5rem;
+  font-size: .75rem;
+  overflow-wrap: anywhere;
+  text-align: center;
+}

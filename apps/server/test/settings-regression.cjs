@@ -7,6 +7,7 @@ const { runMigrations } = require('../dist/platform/migrator');
 const { DatabaseService } = require('../dist/platform/database.service');
 const { SettingsService } = require('../dist/modules/settings/settings.service');
 const { AuthService } = require('../dist/modules/auth/auth.service');
+const { OwnerMfaService } = require('../dist/modules/auth/owner-mfa.service');
 const { SessionAuthService } = require('../dist/modules/tenancy/session-auth.service');
 const { TenancyService } = require('../dist/modules/tenancy/tenancy.service');
 const { InventoryService } = require('../dist/modules/inventory/inventory.service');
@@ -46,7 +47,7 @@ async function rejects(action, status, code) {
     const appUrl = new URL(dbUrl); appUrl.username = role; appUrl.password = secret;
     const config = { databaseUrl: appUrl.href, databasePoolMax: 10, databaseTimeoutMs: 10000, jwtSecret: randomBytes(32).toString('hex') };
     db = new DatabaseService(config);
-    const settings = new SettingsService(db), auth = new AuthService(db,config), sessions = new SessionAuthService(config,db);
+    const settings = new SettingsService(db), auth = new AuthService(db,new OwnerMfaService(db),config), sessions = new SessionAuthService(config,db);
     const initialTokens = await auth.login({phone:'0001',password:pass,tenantId:tenant});
     const owner = (await sessions.authenticate(initialTokens.accessToken)).user;
     for (const role of ['trader','worker']) {
@@ -100,7 +101,7 @@ async function rejects(action, status, code) {
     const { OwnerGuard } = require('../dist/modules/settings/owner.guard');
     const { SERVER_CONFIG } = require('../dist/platform/server-config');
     class VerificationModule {}
-    Module({ controllers:[SettingsController,UsersController,AuthController], providers:[SettingsService,AuthService,SessionAuthService,AuthGuard,OwnerGuard,
+    Module({ controllers:[SettingsController,UsersController,AuthController], providers:[SettingsService,AuthService,OwnerMfaService,SessionAuthService,AuthGuard,OwnerGuard,
       {provide:SERVER_CONFIG,useValue:config}, {provide:DatabaseService,useValue:{query:db.query.bind(db),withTenant:db.withTenant.bind(db)}}] })(VerificationModule);
     const app=await NestFactory.create(VerificationModule,{logger:false});
     app.setGlobalPrefix('api/v1');await app.listen(0,'127.0.0.1');

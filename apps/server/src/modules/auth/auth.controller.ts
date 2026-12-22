@@ -8,8 +8,15 @@ export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
   @Post('login')
+  @Header('Cache-Control', 'private, no-store')
   login(@Headers('user-agent') userAgent: string | undefined, @Body() body: { phone?: unknown; email?: unknown; password?: unknown; tenantId?: unknown; deviceId?: unknown }) {
     return this.auth.login(body ?? {}, userAgent);
+  }
+
+  @Post('login/mfa')
+  @Header('Cache-Control', 'private, no-store')
+  completeMfa(@Headers('user-agent') userAgent: string | undefined, @Body() body: { challengeToken?: unknown; code?: unknown }) {
+    return this.auth.completeMfa(body?.challengeToken, body?.code, userAgent);
   }
 
   @Post('refresh')

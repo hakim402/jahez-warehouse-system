@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ForbiddenException,
+  HttpException,
   Inject,
   Injectable,
   NotFoundException,
@@ -8,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
 import { sign } from 'jsonwebtoken';
+import type { PoolClient } from 'pg';
 import { recordAudit } from '../../platform/audit';
 import { DatabaseService } from '../../platform/database.service';
 import { SERVER_CONFIG, ServerConfig } from '../../platform/server-config';
@@ -15,6 +17,7 @@ import { AuthenticatedUser, isUuid, UserRole } from '../tenancy/types';
 import { hashPassword, verifyPassword } from './password';
 import { normalizeSignInEmail } from './sign-in-email';
 import { withLockedOfficeAccount } from './office-account-transaction';
+import { OwnerMfaService, type OwnerMfaChallenge } from './owner-mfa.service';
 import { revokeUserSessions } from './password-write';
 import { describeSessionDevice, type DeviceBrowser, type DevicePlatform, sessionDeviceInfo } from './session-device';
 
@@ -29,6 +32,8 @@ interface LoginUserRow {
   role: UserRole;
   password_hash: string | null;
 }
+
+type LockedLoginUser = LoginUserRow & { version: number };
 
 interface SessionRow {
   id: string;
@@ -67,6 +72,7 @@ export interface AuthTokens {
 export class AuthService {
   constructor(
     private readonly database: DatabaseService,
+    private readonly mfa: OwnerMfaService,
     @Inject(SERVER_CONFIG) private readonly config: ServerConfig,
   ) {}
 
@@ -76,7 +82,7 @@ export class AuthService {
     password?: unknown;
     tenantId?: unknown;
     deviceId?: unknown;
-  }, userAgent?: string): Promise<AuthTokens> {
+  }, userAgent?: string): Promise<AuthTokens | OwnerMfaChallenge> {
     const phone = typeof input.phone === 'string' ? input.phone.trim() : '';
     const password = typeof input.password === 'string' ? input.password : '';
     const emailLogin = input.email !== undefined;
@@ -106,43 +112,61 @@ export class AuthService {
       throw new BadRequestException('tenantId is required for this phone');
     }
 
-    let user = users.rows[0];
+    const user = users.rows[0];
     if (!verifyPassword(password, user.password_hash)) throw invalid();
 
     const deviceId =
       typeof input.deviceId === 'string' && input.deviceId.trim().length > 0
         ? input.deviceId.trim()
         : 'unknown';
-    const device = describeSessionDevice(userAgent);
-    const refreshToken = randomBytes(32).toString('hex');
-    const refreshHash = hashToken(refreshToken);
-    const expiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
-
-    const sessionId = await this.database.withTenant(user.tenant_id, user.id, async (client) => {
+    return this.database.withTenant(user.tenant_id, user.id, async client => {
       // Lock the user before inserting a session to serialize password resets and disables.
-      const locked = await client.query<LoginUserRow>(
-        `SELECT id, tenant_id, name, role, password_hash FROM users WHERE id = $1 AND tenant_id = $2 AND active
+      const { rows: [current] } = await client.query<LockedLoginUser>(
+        `SELECT id, tenant_id, name, role, password_hash, version FROM users WHERE id = $1 AND tenant_id = $2 AND active
          AND ($3::text IS NULL OR (verified_sign_in_email = $3 AND role IN ('owner', 'trader'))) FOR UPDATE`,
         [user.id, user.tenant_id, email],
       );
-      if (!locked.rows[0] || !verifyPassword(password, locked.rows[0].password_hash)) throw invalid();
-      user = locked.rows[0];
-      const inserted = await client.query<{ id: string }>(
-        `INSERT INTO auth_sessions (tenant_id, user_id, device_id, refresh_token_hash, expires_at, device_browser, device_platform)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
-         RETURNING id`,
-        [user.tenant_id, user.id, deviceId, refreshHash, expiresAt, device.browser, device.platform],
-      );
-      const id = inserted.rows[0].id;
-      await client.query(
-        `INSERT INTO audit_events (tenant_id, user_id, entity, entity_id, action, after)
-         VALUES ($1, $2, 'auth_session', $3, 'auth.sign_in', $4)`,
-        [user.tenant_id, user.id, id, JSON.stringify({ deviceId })],
-      );
-      return id;
+      if (!current || !verifyPassword(password, current.password_hash)) throw invalid();
+      if (current.role === 'owner') {
+        const challenge = await this.mfa.issueChallenge(client, { id: current.id, tenantId: current.tenant_id }, current.version, deviceId);
+        if (challenge) return challenge;
+      }
+      return this.createSession(client, current, deviceId, userAgent);
     });
+  }
 
-    return this.buildTokens(user, sessionId, refreshToken);
+  async completeMfa(challengeToken: unknown, code: unknown, userAgent?: string) {
+    const owner = await this.mfa.findChallenge(challengeToken);
+    const result = await this.database.withTenant(owner.tenantId, owner.id, async client => {
+      const { rows: [user] } = await client.query<LockedLoginUser>(
+        `SELECT id, tenant_id, name, role, password_hash, version FROM users
+         WHERE id = $1 AND tenant_id = $2 AND active AND role = 'owner' FOR UPDATE`,
+        [owner.id, owner.tenantId],
+      );
+      if (!user) throw new UnauthorizedException({ code: 'MFA_CHALLENGE_INVALID', message: 'Sign in again to verify your authenticator' });
+      const verified = await this.mfa.verifyChallenge(client, owner, user.version, owner.digest, code);
+      if (verified instanceof HttpException) return verified;
+      return this.createSession(client, user, verified.deviceId, userAgent, true);
+    });
+    if (result instanceof HttpException) throw result;
+    return result;
+  }
+
+  private async createSession(client: PoolClient, user: LoginUserRow, deviceId: string, userAgent?: string, mfaVerified = false) {
+    const device = describeSessionDevice(userAgent);
+    const refreshToken = randomBytes(32).toString('hex');
+    const expiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
+    const { rows: [session] } = await client.query<{ id: string }>(
+      `INSERT INTO auth_sessions (tenant_id, user_id, device_id, refresh_token_hash, expires_at, device_browser, device_platform,
+         mfa_verified_at) VALUES ($1, $2, $3, $4, $5, $6, $7, CASE WHEN $8 THEN now() END) RETURNING id`,
+      [user.tenant_id, user.id, deviceId, hashToken(refreshToken), expiresAt, device.browser, device.platform, mfaVerified],
+    );
+    await client.query(
+      `INSERT INTO audit_events (tenant_id, user_id, entity, entity_id, action, after)
+       VALUES ($1, $2, 'auth_session', $3, 'auth.sign_in', $4)`,
+      [user.tenant_id, user.id, session.id, JSON.stringify({ deviceId })],
+    );
+    return this.buildTokens(user, session.id, refreshToken);
   }
 
   async refresh(refreshToken: unknown, userAgent?: string): Promise<AuthTokens> {
@@ -178,8 +202,11 @@ export class AuthService {
         const rotated = await client.query(
           `UPDATE auth_sessions SET refresh_token_hash = $1, last_used_at = now(),
              device_browser = COALESCE(device_browser, $4), device_platform = COALESCE(device_platform, $5)
-           WHERE id = $2 AND refresh_token_hash = $3 AND revoked_at IS NULL AND expires_at > now()`,
-          [nextRefreshHash, session.id, presentedHash, device.browser, device.platform],
+           WHERE id = $2 AND refresh_token_hash = $3 AND revoked_at IS NULL AND expires_at > now()
+             AND (mfa_verified_at IS NOT NULL OR NOT EXISTS (
+               SELECT 1 FROM owner_mfa WHERE tenant_id = $6 AND user_id = $7 AND secret IS NOT NULL
+             ))`,
+          [nextRefreshHash, session.id, presentedHash, device.browser, device.platform, session.tenant_id, session.user_id],
         );
         if (rotated.rowCount === 0) throw new UnauthorizedException('Invalid refresh token');
 

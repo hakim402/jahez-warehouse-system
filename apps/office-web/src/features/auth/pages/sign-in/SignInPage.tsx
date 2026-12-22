@@ -2,15 +2,17 @@ import { useRef, useState, type FormEvent } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useLocation } from 'react-router';
+import type { MfaChallenge } from '../../../../api/auth';
 import { ApiError } from '../../../../api/client';
 import { useWorkspace } from '../../../../app/workspace-preferences';
 import { workspaceReturn } from '../../../../app/workspace-routes';
 import { OfficeAccessError, signIn, useSession } from '../../../../app/session';
 import { LabeledField } from '../../../../shared/ui/LabeledField';
+import { MfaSignInForm } from './MfaSignInForm';
 import { SignInCard } from './SignInCard';
 import styles from './SignInPage.module.css';
 
-type SignInError = 'invalidLogin' | 'officeAccess' | 'unavailableLogin';
+type SignInError = 'invalidLogin' | 'officeAccess' | 'unavailableLogin' | 'mfaRateLimited' | 'mfaUnavailable';
 
 export function SignInPage() {
   const { t } = useTranslation();
@@ -22,6 +24,7 @@ export function SignInPage() {
   const [pending, setPending] = useState(false);
   const [missing, setMissing] = useState({ identifier: false, password: false });
   const [error, setError] = useState<SignInError>();
+  const [challenge, setChallenge] = useState<MfaChallenge>();
 
   const { state } = useLocation();
   if (restoring || session && workspace.isPending) return <main className="session-status" role="status">{t('loadingSession')}</main>;
@@ -50,10 +53,12 @@ export function SignInPage() {
 
     setPending(true);
     try {
-      await signIn(identifier, password);
+      setChallenge(await signIn(identifier, password) || undefined);
     } catch (failure) {
       if (failure instanceof OfficeAccessError) setError('officeAccess');
       else if (failure instanceof ApiError && failure.status === 401) setError('invalidLogin');
+      else if (failure instanceof ApiError && failure.details.code === 'MFA_RATE_LIMITED') setError('mfaRateLimited');
+      else if (failure instanceof ApiError && failure.details.code === 'MFA_UNAVAILABLE') setError('mfaUnavailable');
       else setError('unavailableLogin');
     } finally {
       setPending(false);
@@ -61,6 +66,8 @@ export function SignInPage() {
   }
 
   const VisibilityIcon = showPassword ? EyeOff : Eye;
+
+  if (challenge) return <MfaSignInForm challenge={challenge} onBack={() => setChallenge(undefined)} />;
 
   return (
     <SignInCard title={t('signIn')} help={t('signInHelp')}>

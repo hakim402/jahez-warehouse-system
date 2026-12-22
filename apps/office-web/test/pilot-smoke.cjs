@@ -805,6 +805,7 @@ async function main() {
   const profile = process.argv[2] ?? 'international';
   assert.ok(['international', 'cn-mainland'].includes(profile), 'Choose international or cn-mainland');
   const previousVersion = {
+    '--upgrade-owner-mfa': '0034_staff_invitations',
     '--upgrade-staff-invitations': '0033_office_workspace_preferences',
     '--upgrade-office-workspace': '0032_account_devices_and_activity',
     '--upgrade-office-devices': '0031_office_password_recovery',
@@ -829,9 +830,11 @@ async function main() {
   }[process.argv[3]];
   const upgrade = Boolean(previousVersion);
   const invitationsOnly = process.argv.includes('--staff-invitations-only');
+  const mfaOnly = process.argv.includes('--owner-mfa-only');
   const reviewsBrowser = process.argv[3] === '--review-queue-browser';
   const deliveryBrowser = process.argv[3] === '--delivery-documents-browser';
   const settingsBrowser = process.argv[3] === '--settings-expense-browser';
+  const mfaBrowser = process.argv[3] === '--owner-mfa-browser';
   const staffBrowser = process.argv[3] === '--staff-inbox-browser';
   const admin = new URL(process.env.TEST_ADMIN_DATABASE_URL ?? '');
   assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(admin.hostname), 'This smoke runner requires local PostgreSQL');
@@ -887,7 +890,8 @@ async function main() {
       GRANT UPDATE ON companies, users, parties, products, orders, order_lines, auth_sessions, findings, expense_categories TO "${role}";
       GRANT DELETE ON order_lines TO "${role}";
       GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO "${role}"`);
-    const fixture = await seed(pool, reviewsBrowser || staffBrowser || deliveryBrowser || settingsBrowser ? '11111111-1111-4111-8111-111111111111' : undefined);
+    const fixture = await seed(pool, reviewsBrowser || staffBrowser || deliveryBrowser || settingsBrowser || mfaBrowser
+      ? '11111111-1111-4111-8111-111111111111' : undefined);
     if (upgrade) {
       if (previousVersion === catalogFieldsMigration) {
         fixture.legacyWhatsApp = '+12025550170';
@@ -895,7 +899,7 @@ async function main() {
           ['Legacy phone', fixture.legacyWhatsApp, fixture.customer]);
       }
       await seedHistoricalReceipt(pool, fixture, !previousVersion.startsWith('0013'), previousVersion === documentMigration);
-      if (previousVersion === '0031_office_password_recovery') {
+      if (['0031_office_password_recovery', '0034_staff_invitations'].includes(previousVersion)) {
         const refreshToken = randomBytes(32).toString('hex');
         const deviceId = randomUUID();
         const { rows: [legacy] } = await pool.query(
@@ -903,7 +907,9 @@ async function main() {
            SELECT tenant_id, id, $1, $2, now() + interval '1 day' FROM users WHERE phone = '0001'
            RETURNING id`, [deviceId, createHash('sha256').update(refreshToken).digest('hex')],
         );
-        fixture.legacyOfficeSession = { id: legacy.id, refreshToken, deviceId };
+        const stored = { id: legacy.id, refreshToken, deviceId };
+        if (previousVersion === '0034_staff_invitations') fixture.legacyMfaSession = stored;
+        else fixture.legacyOfficeSession = stored;
       }
       const before = await historicalRecords(pool);
       const applied = await runMigrations(pool, role);
@@ -911,7 +917,7 @@ async function main() {
         '0014_receipt_reviews', '0015_held_receipt_stock_release',
         '0016_receiving_discrepancies_supplier_evidence', '0017_receipt_approval_accountability',
         staffMigration, documentMigration, whatsappMigration, catalogMigration, deleteMigration, trashMigration, catalogFieldsMigration, partyContactsMigration,
-        partyPhotosMigration, '0027_invoice_intake', '0028_expense_category_trash', '0029_office_profile_photos', '0030_verified_office_email', '0031_office_password_recovery', '0032_account_devices_and_activity', '0033_office_workspace_preferences', '0034_staff_invitations',
+        partyPhotosMigration, '0027_invoice_intake', '0028_expense_category_trash', '0029_office_profile_photos', '0030_verified_office_email', '0031_office_password_recovery', '0032_account_devices_and_activity', '0033_office_workspace_preferences', '0034_staff_invitations', '0035_owner_mfa',
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);
@@ -922,6 +928,7 @@ async function main() {
     }
     assert.deepEqual(await runMigrations(pool, role), []);
     assert.equal((await pool.query('SELECT count(*) FROM staff_invitations')).rows[0].count, '0');
+    assert.equal((await pool.query('SELECT count(*) FROM owner_mfa')).rows[0].count, '0');
     assert.equal((await pool.query('SELECT count(*) FROM receipt_whatsapp_deliveries')).rows[0].count, '0');
     if (previousVersion === documentMigration) {
       assert.equal((await pool.query('SELECT count(*) FROM receipt_approvals')).rows[0].count, '1');
@@ -934,6 +941,7 @@ async function main() {
       JWT_SECRET: randomBytes(32).toString('hex'), PORT: '3000',
       DEPLOYMENT_PROFILE: profile, INVOICE_AI_PROVIDER: 'sample',
       ACCOUNT_PASSWORD_RESET_ORIGIN: 'https://office.example.test', STAFF_INVITATION_ORIGIN: 'https://office.example.test',
+      OWNER_MFA_ENCRYPTION_KEY: randomBytes(32).toString('hex'),
       STORAGE_DRIVER: 'local', STORAGE_LOCAL_DIR: storage,
     });
     const waSecret = 'synthetic-whatsapp-signing-key';
@@ -1261,11 +1269,15 @@ async function main() {
       pauseNextDeliveryEnqueue: () => { pauseDeliveryEnqueue = true; },
       setDeliveryExtractionFailure: value => { failDeliveryExtraction = value; },
     };
+    if (mfaOnly) {
+      await require('./owner-mfa-checks.cjs').checkOwnerMfa(makeApi(await api.getUrl()), fixture, pool);
+      return;
+    }
     if (invitationsOnly) {
       await require('./staff-invitation-checks.cjs').checkStaffInvitations(makeApi(await api.getUrl()), fixture, pool, delivery);
       return;
     }
-    if (reviewsBrowser || deliveryBrowser || settingsBrowser) {
+    if (reviewsBrowser || deliveryBrowser || settingsBrowser || mfaBrowser) {
       const { checkReviewQueueBrowser } = require('./review-queue-browser.cjs');
       const origin = await api.getUrl();
       const request = makeApi(origin);
@@ -1275,7 +1287,9 @@ async function main() {
         ) : undefined;
       const checkSettings = settingsBrowser ? (accounts, browser) =>
         require('./expense-category-checks.cjs').checkSettingsBrowser(request, fixture, accounts, browser, delivery, pool) : undefined;
-      await checkReviewQueueBrowser(request, origin, fixture, pool, testDelivery ?? checkSettings);
+      const checkMfa = mfaBrowser ? (accounts, browser) =>
+        require('./owner-mfa-checks.cjs').checkOwnerMfaBrowser(fixture, accounts, browser) : undefined;
+      await checkReviewQueueBrowser(request, origin, fixture, pool, testDelivery ?? checkSettings ?? checkMfa);
       return;
     }
     await require('./expense-category-checks.cjs').checkCategoryTrash(makeApi(await api.getUrl()), fixture, pool);
@@ -1285,6 +1299,7 @@ async function main() {
     await require('./office-device-checks.cjs').checkOfficeDevices(makeApi(await api.getUrl()), fixture, pool, hooks.staff);
     await require('./office-workspace-checks.cjs').checkOfficeWorkspace(makeApi(await api.getUrl()), fixture, pool);
     await require('./staff-invitation-checks.cjs').checkStaffInvitations(makeApi(await api.getUrl()), fixture, pool, delivery);
+    await require('./owner-mfa-checks.cjs').checkOwnerMfa(makeApi(await api.getUrl()), fixture, pool);
     console.log(`PASS ${profile} (${upgrade ? 'upgrade' : 'fresh'}): simulated WhatsApp, customer vouchers and receipt workbooks, staff inbox and simulated push, approval snapshots and accountability, receipt discrepancies, supplier evidence, held receiving and release, receipt reviews, private files, role and warehouse boundaries, purchase and expense imports, delivery-note extraction/retry/review/receiving, XLSX export, receipt live event, and REST catch-up`);
   } finally {
     clients.forEach(client => client.close());

@@ -16,6 +16,7 @@ export type AccountAction =
   | 'user.created' | 'user.updated' | 'profile.name_updated' | 'profile.photo_updated'
   | 'profile.photo_removed' | 'profile.email_verified' | 'user.password_changed'
   | 'user.password_recovered' | 'user.password_reset' | 'auth.other_sessions_revoked'
+  | 'auth.mfa_enabled' | 'auth.mfa_replaced' | 'auth.mfa_recovery_used'
   | 'auth.sign_in' | 'auth.sign_out' | 'auth.session_revoked';
 
 type ActivityPage = {

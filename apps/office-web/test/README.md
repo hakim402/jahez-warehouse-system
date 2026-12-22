@@ -90,3 +90,7 @@ Run the regional pilot with `--upgrade-office-workspace` for an upgrade from mig
 Run the regional pilot on a fresh database and with `--upgrade-staff-invitations` for an upgrade from migration 0033. The API checks cover simulated email, owner and warehouse scoping, replay, link rotation, expiry, revocation, acceptance and sign-in. The `--settings-expense-browser` mode also exercises the invitation from Users & access through account activation in Chrome. All invitation messages are captured locally.
 
 Append `--staff-invitations-only` after the profile or upgrade flag to run the migration and invitation API checks on their own.
+
+### Owner two-step verification
+
+Run the regional pilot with `--owner-mfa-only` and repeat with `--upgrade-owner-mfa --owner-mfa-only` to check migration from 0034. The disposable fixture supplies a synthetic encryption key and exercises owner enrollment, the sign-in challenge before session creation, expired and reused credentials, account-based throttling, password reset, recovery, replacement and session enforcement. For Chrome, use the synthetic Office bundle above and run `international --owner-mfa-browser`. The browser flow exercises the QR and manual key display, keyboard setup, authenticator and recovery sign-in, trader denial and narrow EN/AR/ZH. The fixture uses a local authenticator code generator.

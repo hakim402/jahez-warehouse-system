@@ -14,11 +14,15 @@ import { OfficeAccountActivityService } from './office-account-activity.service'
 import { OfficeProfileService } from './office-profile.service';
 import { OfficeWorkspaceController } from './office-workspace.controller';
 import { OfficeWorkspaceService } from './office-workspace.service';
+import { OwnerMfaController } from './owner-mfa.controller';
+import { OwnerMfaService } from './owner-mfa.service';
 
 @Module({
   imports: [PlatformModule, TenancyModule, JobsModule],
-  controllers: [AuthController, OfficeProfileController, OfficePasswordController, OfficeAccountActivityController, OfficeWorkspaceController],
-  providers: [AuthService, OfficeProfileService, OfficeEmailService, OfficePasswordService, AccountEmailProvider, OfficeAccountActivityService, OfficeWorkspaceService],
+  controllers: [AuthController, OfficeProfileController, OfficePasswordController, OfficeAccountActivityController,
+    OfficeWorkspaceController, OwnerMfaController],
+  providers: [AuthService, OfficeProfileService, OfficeEmailService, OfficePasswordService, AccountEmailProvider,
+    OfficeAccountActivityService, OfficeWorkspaceService, OwnerMfaService],
   exports: [AuthService, AccountEmailProvider],
 })
 export class AuthModule {}

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { isOfficeRole, logIn, logOut, refreshAuth, type AuthSession } from '../api/auth';
+import { completeMfaLogin, isOfficeRole, logIn, logOut, refreshAuth, type AuthSession } from '../api/auth';
 import { ApiError, requestBlob, requestJson, type RequestOptions } from '../api/client';
 import { claimPushSession, clearBrowserPush, pushBinding } from './browser-push';
 import { queryClient } from './query-client';
@@ -85,7 +85,16 @@ export function currentSessionId() {
 export class OfficeAccessError extends Error {}
 
 export async function signIn(identifier: string, password: string) {
-  const session = await logIn(identifier, password);
+  const result = await logIn(identifier, password);
+  if ('status' in result) return result;
+  await publishSignIn(result);
+}
+
+export async function signInWithMfa(challengeToken: string, code: string) {
+  await publishSignIn(await completeMfaLogin(challengeToken, code));
+}
+
+async function publishSignIn(session: AuthSession) {
   if (!isOfficeRole(session.user.role)) {
     void logOut(session.accessToken).catch(() => undefined);
     throw new OfficeAccessError();

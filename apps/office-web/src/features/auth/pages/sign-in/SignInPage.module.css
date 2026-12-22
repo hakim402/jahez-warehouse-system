@@ -83,6 +83,18 @@
 
 .secondaryLink:hover { text-decoration: underline; }
 
+button.secondaryLink {
+  border: 0;
+  background: none;
+  padding: .35rem .5rem;
+  cursor: pointer;
+}
+
+button.secondaryLink:disabled {
+  opacity: .6;
+  cursor: default;
+}
+
 @media (max-width: 540px) {
   .page {
     padding-inline: var(--space-5);

@@ -7,6 +7,7 @@ import { DeviceSettings } from './DeviceSettings';
 import { AccountActivity } from './AccountActivity';
 import { SignInEmailSettings } from './SignInEmailSettings';
 import { ChangePasswordSettings } from './ChangePasswordSettings';
+import { OwnerMfaSettings } from './OwnerMfaSettings';
 import { ProfileSettings } from './ProfileSettings';
 import { UsersAccessSettings } from './UsersAccessSettings';
 import { ReceivingToleranceSettings } from './ReceivingToleranceSettings';
@@ -55,6 +56,7 @@ function AccountSettings() {
     <WorkspaceSettings />
     <SignInEmailSettings />
     <ChangePasswordSettings />
+    <OwnerMfaSettings />
     <DeviceSettings />
     <AccountActivity />
   </>;

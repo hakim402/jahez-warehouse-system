@@ -14,6 +14,8 @@ export type AuthSession = {
   };
 };
 
+export type MfaChallenge = { status: 'mfa_required'; challengeToken: string; expiresIn: number };
+
 export function isOfficeRole(role: AuthSession['user']['role'] | undefined) {
   return role === 'owner' || role === 'trader';
 }
@@ -21,10 +23,14 @@ export function isOfficeRole(role: AuthSession['user']['role'] | undefined) {
 export function logIn(identifier: string, password: string) {
   const tenantId = import.meta.env.VITE_TENANT_ID?.trim() || undefined;
   const identity = identifier.includes('@') ? { email: identifier } : { phone: identifier };
-  return requestJson<AuthSession>('/auth/login', {
+  return requestJson<AuthSession | MfaChallenge>('/auth/login', {
     method: 'POST',
     json: { ...identity, password, tenantId, deviceId: installationId() },
   });
+}
+
+export function completeMfaLogin(challengeToken: string, code: string) {
+  return requestJson<AuthSession>('/auth/login/mfa', { method: 'POST', json: { challengeToken, code } });
 }
 
 export function refreshAuth(refreshToken: string) {

@@ -56,7 +56,10 @@ export class SessionAuthService {
                      THEN $4::uuid END AS warehouse_id
          FROM auth_sessions s
          JOIN users u ON u.id = s.user_id AND u.tenant_id = s.tenant_id
-         WHERE s.id = $1 AND s.user_id = $2 AND s.tenant_id = $3`,
+         WHERE s.id = $1 AND s.user_id = $2 AND s.tenant_id = $3
+           AND (s.mfa_verified_at IS NOT NULL OR NOT EXISTS (
+             SELECT 1 FROM owner_mfa WHERE tenant_id = $3 AND user_id = $2 AND secret IS NOT NULL
+           ))`,
         [user.sessionId, user.id, user.tenantId, warehouseId],
       ),
     );
