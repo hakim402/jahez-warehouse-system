@@ -45,10 +45,13 @@ void main() {
         expect(find.bySemanticsLabel(strings.appName), findsOneWidget);
         expect(find.byType(LanguageSelector), findsOneWidget);
         expect(find.byType(TextButton), findsNWidgets(3));
-        expect(find.byIcon(Icons.phone_outlined), findsOneWidget);
+        expect(find.byIcon(Icons.person_outline), findsOneWidget);
         expect(find.byIcon(Icons.lock_outline), findsOneWidget);
 
-        for (final entry in [(0, strings.phoneNumber), (1, strings.password)]) {
+        for (final entry in [
+          (0, strings.signInIdentifier),
+          (1, strings.password),
+        ]) {
           final node = tester.getSemantics(find.byType(TextField).at(entry.$1));
           expect(node.getSemanticsData().label, contains(entry.$2));
           expect(node.flagsCollection.isTextField, isTrue);
@@ -68,7 +71,7 @@ void main() {
         final session = await _show(tester, locale: Locale(language));
         final strings = _strings(tester);
         await _tap(tester, _submit);
-        expect(find.text(strings.phoneRequired), findsOneWidget);
+        expect(find.text(strings.signInIdentifierRequired), findsOneWidget);
         expect(find.text(strings.passwordRequired), findsOneWidget);
         expect(session.calls, isEmpty);
 
@@ -211,7 +214,7 @@ void main() {
     await tester.enterText(_phone, '   ');
     await tester.enterText(_password, '   ');
     await _tap(tester, _submit);
-    expect(find.text(strings.phoneRequired), findsOneWidget);
+    expect(find.text(strings.signInIdentifierRequired), findsOneWidget);
     expect(find.text(strings.passwordRequired), findsNothing);
     expect(_editable(tester, 1).controller.text, '   ');
     expect(session.calls, isEmpty);
@@ -219,7 +222,7 @@ void main() {
     await tester.enterText(_phone, '  +971501234567  ');
     await tester.enterText(_password, '');
     await _tap(tester, _submit);
-    expect(find.text(strings.phoneRequired), findsNothing);
+    expect(find.text(strings.signInIdentifierRequired), findsNothing);
     expect(find.text(strings.passwordRequired), findsOneWidget);
     expect(session.calls, isEmpty);
 
@@ -236,7 +239,7 @@ void main() {
     tester,
   ) async {
     final session = await _show(tester);
-    expect(find.text(_strings(tester).phoneRequired), findsNothing);
+    expect(find.text(_strings(tester).signInIdentifierRequired), findsNothing);
     await tester.enterText(_phone, '+971501234567');
     await _tap(tester, _submit);
     final originalError = _strings(tester).passwordRequired;
@@ -288,7 +291,7 @@ void main() {
         expect(_editable(tester, 1).controller.text, isEmpty);
         return pending.future;
       };
-      expect(_editable(tester, 0).keyboardType, TextInputType.phone);
+      expect(_editable(tester, 0).keyboardType, TextInputType.emailAddress);
       expect(_editable(tester, 0).textInputAction, TextInputAction.next);
       expect(_editable(tester, 1).textInputAction, TextInputAction.done);
       await tester.enterText(_phone, '+971501234567');

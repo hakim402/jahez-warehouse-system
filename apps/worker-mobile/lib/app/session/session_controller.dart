@@ -160,7 +160,7 @@ class SessionController extends ChangeNotifier {
     _show(SessionPhase.storageBlocked, issue);
   }
 
-  Future<void> signIn(String phone, String password) async {
+  Future<void> signIn(String identifier, String password) async {
     if (_phase != SessionPhase.signedOut) return;
     if (config.apiUri == null) {
       _show(SessionPhase.signedOut, SessionIssue.configuration);
@@ -170,12 +170,20 @@ class SessionController extends ChangeNotifier {
     _show(SessionPhase.signingIn);
     try {
       final installationId = await _store.deviceId();
-      final credentials = await _api.signIn(
-        phone: phone.trim(),
-        password: password,
-        deviceId: installationId,
-        tenantId: config.tenantId,
-      );
+      final login = identifier.trim();
+      final credentials = login.contains('@')
+          ? await _api.signInWithEmail(
+              email: login,
+              password: password,
+              deviceId: installationId,
+              tenantId: config.tenantId,
+            )
+          : await _api.signIn(
+              phone: login,
+              password: password,
+              deviceId: installationId,
+              tenantId: config.tenantId,
+            );
       if (_disposed) return;
       _credentials = credentials;
       _installationId = installationId;
@@ -205,6 +213,26 @@ class SessionController extends ChangeNotifier {
       _show(SessionPhase.signedOut, SessionIssue.unexpected);
     }
   }
+
+  Future<WorkerEmailStatus> getSignInEmail(String scope) =>
+      _warehouseRequest(scope, _api.getSignInEmail, revokeWarehouse: false);
+
+  Future<void> requestSignInEmail(
+    String scope,
+    String email,
+    String password,
+  ) => _warehouseRequest(
+    scope,
+    (token) => _api.requestSignInEmail(token, email, password),
+    revokeWarehouse: false,
+  );
+
+  Future<void> confirmSignInEmail(String scope, String code) =>
+      _warehouseRequest(
+        scope,
+        (token) => _api.confirmSignInEmail(token, code),
+        revokeWarehouse: false,
+      );
 
   bool _allowedWorker(Credentials credentials) =>
       credentials.role == 'worker' &&

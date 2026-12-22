@@ -117,6 +117,9 @@ async function checkStaffInvitations(api, fixture, pool, mail) {
   assert.equal((await accept(linkToken(mail, retry.email), mobilePassword)).role, 'worker');
   assert.equal((await login({ phone: retry.phone }, mobilePassword)).user.role, 'worker');
   await login({ email: retry.email }, mobilePassword, 401);
+  const workerEmail = await api('/auth/login/worker-email', { status: 201,
+    json: { email: retry.email, password: mobilePassword, tenantId: owner.user.tenantId, deviceId: randomUUID() } });
+  assert.equal(workerEmail.user.role, 'worker');
 
   const lost = body(75, fixture.warehouse);
   const lostInvite = await create(lost);

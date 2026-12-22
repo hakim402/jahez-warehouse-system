@@ -805,6 +805,7 @@ async function main() {
   const profile = process.argv[2] ?? 'international';
   assert.ok(['international', 'cn-mainland'].includes(profile), 'Choose international or cn-mainland');
   const previousVersion = {
+    '--upgrade-worker-email': '0037_document_email',
     '--upgrade-document-email': '0035_owner_mfa',
     '--upgrade-owner-mfa': '0034_staff_invitations',
     '--upgrade-staff-invitations': '0033_office_workspace_preferences',
@@ -832,6 +833,7 @@ async function main() {
   const upgrade = Boolean(previousVersion);
   const invitationsOnly = process.argv.includes('--staff-invitations-only');
   const documentEmailOnly = process.argv.includes('--document-email-only');
+  const workerEmailOnly = process.argv.includes('--worker-email-only');
   const mfaOnly = process.argv.includes('--owner-mfa-only');
   const reviewsBrowser = process.argv[3] === '--review-queue-browser';
   const deliveryBrowser = process.argv[3] === '--delivery-documents-browser';
@@ -922,6 +924,7 @@ async function main() {
         staffMigration, documentMigration, whatsappMigration, catalogMigration, deleteMigration, trashMigration, catalogFieldsMigration, partyContactsMigration,
         partyPhotosMigration, '0027_invoice_intake', '0028_expense_category_trash', '0029_office_profile_photos', '0030_verified_office_email', '0031_office_password_recovery', '0032_account_devices_and_activity', '0033_office_workspace_preferences', '0034_staff_invitations', '0035_owner_mfa',
         '0036_office_staged_sign_in_email', '0037_document_email',
+        '0038_verified_worker_email',
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);
@@ -967,9 +970,9 @@ async function main() {
     const { AccountEmailProvider } = server('./dist/modules/auth/account-email.provider');
     const verificationCodes = new Map(), recoveryLinks = new Map(), recoveryAttempts = new Map();
     const invitationLinks = new Map(), invitationAttempts = new Map();
-    let failMail = false;
+    let failMail = false, mailEnabled = true;
     function simulateMail(mail) {
-      Object.defineProperty(mail, 'available', { value: true });
+      Object.defineProperty(mail, 'available', { get: () => mailEnabled });
       mail.send = async (email, subject, text) => {
         const recovery = subject === 'Reset your Jahez Office password';
         const invitation = subject === 'Your Jahez staff invitation';
@@ -988,7 +991,8 @@ async function main() {
     simulateMail(api.get(AccountEmailProvider));
     const delivery = { code: email => verificationCodes.get(email), link: email => recoveryLinks.get(email),
       attempts: email => recoveryAttempts.get(email) ?? 0, invitationLink: email => invitationLinks.get(email),
-      invitationAttempts: email => invitationAttempts.get(email) ?? 0, failOnce: () => { failMail = true; } };
+      invitationAttempts: email => invitationAttempts.get(email) ?? 0, failOnce: () => { failMail = true; },
+      setAvailable: value => { mailEnabled = value; } };
     api.setGlobalPrefix('api/v1');
     api.get(RealtimeService).attach(api.getHttpServer());
     await api.listen(0, '127.0.0.1');
@@ -1296,6 +1300,10 @@ async function main() {
     }
     if (invitationsOnly) {
       await require('./staff-invitation-checks.cjs').checkStaffInvitations(makeApi(await api.getUrl()), fixture, pool, delivery);
+      return;
+    }
+    if (workerEmailOnly) {
+      await require('./worker-email-checks.cjs').checkWorkerEmail(makeApi(await api.getUrl()), fixture, pool, delivery);
       return;
     }
     if (reviewsBrowser || deliveryBrowser || settingsBrowser || mfaBrowser) {

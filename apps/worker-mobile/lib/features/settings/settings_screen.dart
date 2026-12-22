@@ -13,6 +13,7 @@ class SettingsScreen extends StatelessWidget {
     required this.onLocaleChanged,
     required this.onSignOut,
     required this.countDrafts,
+    this.signInEmailAction,
   });
 
   final String warehouseName;
@@ -21,6 +22,7 @@ class SettingsScreen extends StatelessWidget {
   final ValueChanged<Locale> onLocaleChanged;
   final VoidCallback onSignOut;
   final Future<int> Function() countDrafts;
+  final Widget? signInEmailAction;
 
   Future<void> _confirmSignOut(BuildContext context) async {
     int? drafts;
@@ -83,6 +85,10 @@ class SettingsScreen extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         LanguageSelector(locale: locale, onChanged: onLocaleChanged),
+        if (signInEmailAction != null) ...[
+          const SizedBox(height: 18),
+          signInEmailAction!,
+        ],
         const SizedBox(height: 22),
         Semantics(
           header: true,

@@ -13,6 +13,12 @@ export class AuthController {
     return this.auth.login(body ?? {}, userAgent);
   }
 
+  @Post('login/worker-email')
+  @Header('Cache-Control', 'private, no-store')
+  workerEmailLogin(@Headers('user-agent') userAgent: string | undefined, @Body() body: { phone?: unknown; email?: unknown; password?: unknown; tenantId?: unknown; deviceId?: unknown }) {
+    return this.auth.login(body ?? {}, userAgent, true);
+  }
+
   @Post('login/mfa')
   @Header('Cache-Control', 'private, no-store')
   completeMfa(@Headers('user-agent') userAgent: string | undefined, @Body() body: { challengeToken?: unknown; code?: unknown }) {

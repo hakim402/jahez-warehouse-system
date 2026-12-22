@@ -21,10 +21,10 @@ function managedUser(row: UserRow) {
   return { ...safeUser(row), suggestedSignInEmail: row.suggested_sign_in_email, signInEmail: row.verified_sign_in_email };
 }
 
-function suggestedEmail(value: unknown, role: UserRole) {
+function suggestedEmail(value: unknown) {
   if (value === null || value === '' || value === undefined) return null;
   const email = normalizeSignInEmail(value);
-  if (!email || role === 'worker') throw new BadRequestException('Enter a valid Office sign-in email');
+  if (!email) throw new BadRequestException('Enter a valid sign-in email');
   return email;
 }
 
@@ -91,7 +91,7 @@ export class SettingsService {
   createUser(actor: AuthenticatedUser, body: input.SettingsInput) {
     const name = input.text(body.name, 'name', 200), phone = input.text(body.phone, 'phone', 64), role = input.role(body.role);
     const ids = input.warehouses(body.warehouseIds), passwordHash = hashPassword(input.password(body.initialPassword));
-    const email = suggestedEmail(body.suggestedSignInEmail, role);
+    const email = suggestedEmail(body.suggestedSignInEmail);
     return this.owner(actor, true, async client => {
       const user = await createCompanyUser(client, actor, { name, phone, role, passwordHash, warehouseIds: ids, suggestedEmail: email });
       return { user: managedUser(await this.user(client, actor.tenantId, user.id)), sessionsRevoked: false };
@@ -107,8 +107,8 @@ export class SettingsService {
       const role = body.role === undefined ? before.role : input.role(body.role);
       if (body.active !== undefined && typeof body.active !== 'boolean') throw new BadRequestException('Invalid active status');
       const active = body.active === undefined ? before.active : body.active as boolean;
-      const suggestion = body.suggestedSignInEmail === undefined ? before.suggested_sign_in_email : suggestedEmail(body.suggestedSignInEmail, role);
-      const email = role === 'worker' || suggestion === before.verified_sign_in_email ? null : suggestion;
+      const suggestion = body.suggestedSignInEmail === undefined ? before.suggested_sign_in_email : suggestedEmail(body.suggestedSignInEmail);
+      const email = suggestion === before.verified_sign_in_email ? null : suggestion;
       const ids = body.warehouseIds === undefined ? before.warehouse_ids : input.warehouses(body.warehouseIds);
       if (id === actor.id && !active) throw new BadRequestException({ code: 'SELF_DISABLE', message: 'You cannot disable your own account' });
       if (before.active && before.role === 'owner' && (!active || role !== 'owner')) {

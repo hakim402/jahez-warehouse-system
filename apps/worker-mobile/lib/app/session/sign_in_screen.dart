@@ -26,7 +26,7 @@ class SignInScreen extends StatefulWidget {
 class _SignInScreenState extends State<SignInScreen>
     with SingleTickerProviderStateMixin {
   final _form = GlobalKey<FormState>();
-  final _phone = TextEditingController();
+  final _identifier = TextEditingController();
   final _password = TextEditingController();
   late final _entrance = AnimationController(
     vsync: this,
@@ -63,14 +63,14 @@ class _SignInScreenState extends State<SignInScreen>
     FocusScope.of(context).unfocus();
     final password = _password.text;
     _password.clear();
-    await widget.session.signIn(_phone.text, password);
+    await widget.session.signIn(_identifier.text, password);
   }
 
   @override
   void dispose() {
     _fade.dispose();
     _entrance.dispose();
-    _phone.dispose();
+    _identifier.dispose();
     _password.dispose();
     super.dispose();
   }
@@ -185,23 +185,28 @@ class _SignInScreenState extends State<SignInScreen>
             ),
           ),
           const SizedBox(height: 32),
-          ExcludeSemantics(child: Text(strings.phoneNumber, style: labelStyle)),
+          ExcludeSemantics(
+            child: Text(strings.signInIdentifier, style: labelStyle),
+          ),
           const SizedBox(height: 8),
           Semantics(
-            label: strings.phoneNumber,
+            label: strings.signInIdentifier,
             child: TextFormField(
-              controller: _phone,
+              controller: _identifier,
               enabled: !signingIn,
               textDirection: TextDirection.ltr,
-              keyboardType: TextInputType.phone,
+              keyboardType: TextInputType.emailAddress,
+              autofillHints: const [AutofillHints.username],
+              autocorrect: false,
+              enableSuggestions: false,
               textInputAction: TextInputAction.next,
               style: textTheme.bodyLarge,
               decoration: fieldStyle.copyWith(
-                hintText: strings.phoneHint,
-                prefixIcon: const Icon(Icons.phone_outlined, size: 20),
+                hintText: strings.signInIdentifierHint,
+                prefixIcon: const Icon(Icons.person_outline, size: 20),
               ),
               validator: (value) => value == null || value.trim().isEmpty
-                  ? strings.phoneRequired
+                  ? strings.signInIdentifierRequired
                   : null,
             ),
           ),

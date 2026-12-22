@@ -82,10 +82,10 @@ export class AuthService {
     password?: unknown;
     tenantId?: unknown;
     deviceId?: unknown;
-  }, userAgent?: string): Promise<AuthTokens | OwnerMfaChallenge> {
+  }, userAgent?: string, workerEmail = false): Promise<AuthTokens | OwnerMfaChallenge> {
     const phone = typeof input.phone === 'string' ? input.phone.trim() : '';
     const password = typeof input.password === 'string' ? input.password : '';
-    const emailLogin = input.email !== undefined;
+    const emailLogin = workerEmail || input.email !== undefined;
     const email = emailLogin ? normalizeSignInEmail(input.email) : null;
     const invalid = () => new UnauthorizedException(emailLogin ? 'Invalid email or password' : 'Invalid phone or password');
     if (!password || (emailLogin ? !!phone : !phone)) throw new BadRequestException('One sign-in identifier and password are required');
@@ -99,10 +99,9 @@ export class AuthService {
       tenantId = input.tenantId;
     }
 
-    const users = await this.database.query<LoginUserRow>(
-      emailLogin ? 'SELECT * FROM auth_find_verified_office_email($1, $2)' : 'SELECT * FROM auth_find_user($1, $2)',
-      [emailLogin ? email : phone, tenantId],
-    );
+    const lookup = workerEmail ? 'SELECT * FROM auth_find_verified_worker_email($1, $2)' :
+      emailLogin ? 'SELECT * FROM auth_find_verified_office_email($1, $2)' : 'SELECT * FROM auth_find_user($1, $2)';
+    const users = await this.database.query<LoginUserRow>(lookup, [emailLogin ? email : phone, tenantId]);
     if (emailLogin && users.rows.length !== 1) {
       verifyPassword(password, missingEmailPasswordHash);
       throw invalid();
@@ -123,8 +122,9 @@ export class AuthService {
       // Lock the user before inserting a session to serialize password resets and disables.
       const { rows: [current] } = await client.query<LockedLoginUser>(
         `SELECT id, tenant_id, name, role, password_hash, version FROM users WHERE id = $1 AND tenant_id = $2 AND active
-         AND ($3::text IS NULL OR (verified_sign_in_email = $3 AND role IN ('owner', 'trader'))) FOR UPDATE`,
-        [user.id, user.tenant_id, email],
+         AND ($3::text IS NULL OR (verified_sign_in_email = $3 AND
+           CASE WHEN $4::boolean THEN role = 'worker' ELSE role IN ('owner', 'trader') END)) FOR UPDATE`,
+        [user.id, user.tenant_id, email, workerEmail],
       );
       if (!current || !verifyPassword(password, current.password_hash)) throw invalid();
       if (current.role === 'owner') {

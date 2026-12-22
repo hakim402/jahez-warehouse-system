@@ -75,7 +75,7 @@ function userIdentity(user: ManagedUser) {
   return <div className={styles.identity}>
     <ProfileAvatar name={user.name} />
     <div><strong><bdi>{user.name}</bdi></strong><small><bdi>{user.phone}</bdi></small>
-      {user.role !== 'worker' && (user.suggestedSignInEmail || user.signInEmail) &&
+      {(user.suggestedSignInEmail || user.signInEmail) &&
         <small><bdi>{user.suggestedSignInEmail || user.signInEmail}</bdi></small>}</div>
   </div>;
 }

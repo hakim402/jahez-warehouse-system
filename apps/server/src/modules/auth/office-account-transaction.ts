@@ -9,14 +9,20 @@ interface AccountRow {
   password_hash: string | null;
   phone: string;
   verified_sign_in_email: string | null;
+  suggested_sign_in_email: string | null;
+}
+
+async function lockAccount(client: PoolClient, tenantId: string, id: string) {
+  const { rows: [account] } = await client.query<AccountRow>(
+    `SELECT role, active, password_hash, phone, verified_sign_in_email, suggested_sign_in_email
+     FROM users WHERE id = $1 AND tenant_id = $2 FOR UPDATE`, [id, tenantId],
+  );
+  if (account?.active) return account;
 }
 
 export async function lockOfficeAccount(client: PoolClient, tenantId: string, id: string) {
-  const { rows: [account] } = await client.query<AccountRow>(
-    `SELECT role, active, password_hash, phone, verified_sign_in_email
-     FROM users WHERE id = $1 AND tenant_id = $2 FOR UPDATE`, [id, tenantId],
-  );
-  if (account?.active && isOfficeRole(account.role)) return account;
+  const account = await lockAccount(client, tenantId, id);
+  if (account && isOfficeRole(account.role)) return account;
 }
 
 export function withLockedOfficeAccount<T>(
@@ -24,10 +30,27 @@ export function withLockedOfficeAccount<T>(
   user: AuthenticatedUser,
   action: (client: PoolClient, account: AccountRow) => Promise<T>,
 ) {
-  if (!isOfficeRole(user.role)) throw new ForbiddenException();
+  return withLockedAccount(database, user, isOfficeRole, action);
+}
+
+export function withLockedWorkerAccount<T>(
+  database: DatabaseService,
+  user: AuthenticatedUser,
+  action: (client: PoolClient, account: AccountRow) => Promise<T>,
+) {
+  return withLockedAccount(database, user, role => role === 'worker', action);
+}
+
+function withLockedAccount<T>(
+  database: DatabaseService,
+  user: AuthenticatedUser,
+  eligible: (role: string) => boolean,
+  action: (client: PoolClient, account: AccountRow) => Promise<T>,
+) {
+  if (!eligible(user.role)) throw new ForbiddenException();
   return database.withTenant(user.tenantId, user.id, async (client) => {
-    const account = await lockOfficeAccount(client, user.tenantId, user.id);
-    if (!account) throw new ForbiddenException();
+    const account = await lockAccount(client, user.tenantId, user.id);
+    if (!account || !eligible(account.role)) throw new ForbiddenException();
     const session = await client.query(
       `SELECT 1 FROM auth_sessions WHERE id = $1 AND user_id = $2 AND tenant_id = $3
        AND revoked_at IS NULL AND expires_at > now() FOR UPDATE`, [user.sessionId, user.id, user.tenantId],

@@ -167,6 +167,7 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
   await page.waitForSelector(dialog + ' input[placeholder="Name"][aria-invalid=true]');
   await page.locator(dialog + ' input[placeholder="Name"]').fill(testName);
   await page.locator(dialog + ' input[type=tel]').fill('+12025550193');
+  await page.locator(dialog + ' input[name=suggestedSignInEmail]').fill('pending-worker@example.test');
   await page.locator(dialog + ' input[type=password]').fill(fixture.password);
   await page.click(dialog + ' button[aria-label="Show password"]');
   await page.waitForSelector(dialog + ' button[aria-label="Hide password"]');
@@ -177,6 +178,8 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
   await page.waitForSelector(dialog, { hidden: true });
   const created = (await api('/users?search=' + encodeURIComponent(testName), { token })).users[0];
   assert.equal(created.name, testName);
+  assert.equal(created.role, 'worker');
+  assert.equal(created.suggestedSignInEmail, 'pending-worker@example.test');
   await page.locator(users + ' input[type=search]').fill(testName);
   const menu = '#user-actions-' + created.id;
   const openUserAction = async label => {

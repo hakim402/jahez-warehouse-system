@@ -72,7 +72,7 @@ export function UserAccessDialog({ action, onClose, onSaved }: { action: UserAct
         ? await resetManagedPassword(user!.id, password, user!.version)
         : await saveManagedUser(action.mode === 'status' ? { active: !user!.active, expectedVersion: user!.version } : {
           name: name.trim(), phone: phone.trim(), role, warehouseIds: ids,
-          suggestedSignInEmail: role === 'worker' ? null : email.trim() || null,
+          suggestedSignInEmail: email.trim() || null,
           ...(user ? { expectedVersion: user.version } : { initialPassword: password }),
         }, user?.id);
       if (result.user.id === session?.user.id) {
@@ -104,12 +104,12 @@ export function UserAccessDialog({ action, onClose, onSaved }: { action: UserAct
         </LabeledField>
       </div>}
       {identity && <UserRoleField role={role} onChange={setRole} disabled={busy} />}
-      {identity && role !== 'worker' && <LabeledField label={t('signInEmail')} icon={Mail}
-        hint={t('managedSignInEmailHint')} error={errors.email}>
+      {identity && <LabeledField label={t('signInEmail')} icon={Mail}
+        hint={t(role === 'worker' ? 'managedWorkerSignInEmailHint' : 'managedSignInEmailHint')} error={errors.email}>
         {props => <input {...props} name="suggestedSignInEmail" type="email" dir="ltr" maxLength={254}
           value={email} onChange={event => setEmail(event.target.value)} />}
       </LabeledField>}
-      {identity && role !== 'worker' && user?.signInEmail && <p className="muted-text">
+      {identity && user?.signInEmail && <p className="muted-text">
         {t('verifiedEmail')} · <bdi>{user.signInEmail}</bdi>
       </p>}
       {needsPassword && <ManagedPasswordField key={'password-' + user?.version} label={t(action.mode === 'create' ? 'initialPassword' : 'newPassword')}

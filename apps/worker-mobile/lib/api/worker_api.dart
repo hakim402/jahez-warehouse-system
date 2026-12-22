@@ -93,6 +93,19 @@ class Warehouse {
   };
 }
 
+class WorkerEmailStatus {
+  WorkerEmailStatus.fromJson(Map<String, Object?> json)
+    : verified = json['signInEmail'] as String?,
+      suggested = json['suggestedSignInEmail'] as String?,
+      pending = json['pendingEmail'] as String?,
+      available = json['emailAvailable'] as bool;
+
+  final String? verified;
+  final String? suggested;
+  final String? pending;
+  final bool available;
+}
+
 class WorkerApi {
   WorkerApi(this._baseUrl, {this._client});
 
@@ -107,18 +120,67 @@ class WorkerApi {
     required String password,
     required String deviceId,
     required String tenantId,
-  }) async => Credentials.fromJson(
+  }) => _login('/auth/login', {'phone': phone}, password, deviceId, tenantId);
+
+  Future<Credentials> signInWithEmail({
+    required String email,
+    required String password,
+    required String deviceId,
+    required String tenantId,
+  }) => _login(
+    '/auth/login/worker-email',
+    {'email': email},
+    password,
+    deviceId,
+    tenantId,
+  );
+
+  Future<Credentials> _login(
+    String path,
+    Map<String, String> identity,
+    String password,
+    String deviceId,
+    String tenantId,
+  ) async => Credentials.fromJson(
     await _request<Map<String, Object?>>(
       'POST',
-      '/auth/login',
+      path,
       body: {
-        'phone': phone,
+        ...identity,
         'password': password,
         'deviceId': deviceId,
         if (tenantId.isNotEmpty) 'tenantId': tenantId,
       },
     ),
   );
+
+  Future<WorkerEmailStatus> getSignInEmail(String accessToken) async =>
+      WorkerEmailStatus.fromJson(
+        await _request<Map<String, Object?>>(
+          'GET',
+          '/auth/worker-email',
+          accessToken: accessToken,
+        ),
+      );
+
+  Future<void> requestSignInEmail(
+    String accessToken,
+    String email,
+    String password,
+  ) => _request<void>(
+    'POST',
+    '/auth/worker-email/request',
+    accessToken: accessToken,
+    body: {'email': email, 'currentPassword': password},
+  );
+
+  Future<void> confirmSignInEmail(String accessToken, String code) =>
+      _request<void>(
+        'POST',
+        '/auth/worker-email/confirm',
+        accessToken: accessToken,
+        body: {'code': code},
+      );
 
   Future<Credentials> refresh(String refreshToken) async =>
       Credentials.fromJson(

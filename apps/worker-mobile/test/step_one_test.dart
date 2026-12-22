@@ -12,6 +12,8 @@ import 'package:worker_mobile/app/worker_app.dart';
 import 'package:worker_mobile/app/worker_config.dart';
 import 'package:worker_mobile/offline/receiving_store.dart';
 import 'package:worker_mobile/features/settings/settings_screen.dart';
+import 'package:worker_mobile/features/settings/worker_email_action.dart';
+import 'package:worker_mobile/l10n/generated/worker_strings.dart';
 import 'package:worker_mobile/offline/receipt_sync_controller.dart';
 import 'package:worker_mobile/offline/worker_database.dart';
 
@@ -37,6 +39,56 @@ void main() {
       clock: () => clock,
     );
   });
+
+  test('email sign-in keeps the worker identity and installation ID', () async {
+    await session.start();
+    final installation = await store.deviceId();
+    await session.signIn('  worker@example.test  ', 'fixture-password');
+    expect(api.receivedEmail, 'worker@example.test');
+    expect(api.deviceId, installation);
+    expect(session.phase, SessionPhase.ready);
+    expect(session.receivingOwnerScope, contains('fixture-worker'));
+    expect(session.receivingOwnerScope, isNot(contains('@')));
+  });
+
+  testWidgets(
+    'Settings verifies email and hides it when the worker signs out',
+    (tester) async {
+      await tester.runAsync(() async {
+        await session.start();
+        await session.signIn('fixture-worker', 'fixture-password');
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: WorkerStrings.localizationsDelegates,
+          supportedLocales: WorkerStrings.supportedLocales,
+          home: Scaffold(body: WorkerEmailAction(session: session)),
+        ),
+      );
+      await tester.tap(find.text('Sign-in email'));
+      await tester.pumpAndSettle();
+      expect(find.text('suggested@example.test'), findsOneWidget);
+      await tester.enterText(
+        find.byType(TextFormField).last,
+        'fixture-password',
+      );
+      await tester.tap(find.text('Send code'));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter the code sent to'), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField), 'synthetic-code');
+      await tester.tap(find.text('Verify email'));
+      await tester.pumpAndSettle();
+      expect(find.text('Verified email'), findsOneWidget);
+      final scope = session.receivingScope!;
+      await tester.runAsync(session.signOut);
+      await tester.pumpAndSettle();
+      expect(find.text('suggested@example.test'), findsNothing);
+      await expectLater(
+        session.getSignInEmail(scope),
+        throwsA(isA<ApiFailure>()),
+      );
+    },
+  );
 
   test(
     'holds migrated receipts, replays an exact payload and applies its cursor only after refresh',
@@ -264,7 +316,9 @@ void main() {
           findsOneWidget,
         );
         expect(
-          Directionality.of(tester.element(find.text('رقم الهاتف'))),
+          Directionality.of(
+            tester.element(find.text('الهاتف أو البريد الإلكتروني')),
+          ),
           TextDirection.rtl,
         );
 
@@ -351,7 +405,7 @@ void main() {
           WorkerApp(config: _config, api: api, receivingStore: receivingStore),
         );
         await tester.pumpAndSettle();
-        expect(find.text('手机号码'), findsOneWidget);
+        expect(find.text('手机号或邮箱'), findsOneWidget);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
       },
@@ -564,6 +618,9 @@ class _TestApi extends WorkerApi {
   final sentReceipts = <Map<String, Object?>>[];
   String role = 'worker';
   String? deviceId;
+  String? receivedEmail;
+  String? pendingEmail;
+  String? verifiedEmail;
   String? receivedRefreshToken;
   int refreshCount = 0;
   int signOutCount = 0;
@@ -589,6 +646,48 @@ class _TestApi extends WorkerApi {
     this.deviceId = deviceId;
     _id = phone;
     return _credentials('initial');
+  }
+
+  @override
+  Future<Credentials> signInWithEmail({
+    required String email,
+    required String password,
+    required String deviceId,
+    required String tenantId,
+  }) async {
+    receivedEmail = email;
+    return signIn(
+      phone: 'fixture-worker',
+      password: password,
+      deviceId: deviceId,
+      tenantId: tenantId,
+    );
+  }
+
+  @override
+  Future<WorkerEmailStatus> getSignInEmail(String accessToken) async =>
+      WorkerEmailStatus.fromJson({
+        'emailAvailable': true,
+        'suggestedSignInEmail': 'suggested@example.test',
+        'pendingEmail': pendingEmail,
+        'signInEmail': verifiedEmail,
+      });
+
+  @override
+  Future<void> requestSignInEmail(
+    String accessToken,
+    String email,
+    String password,
+  ) async {
+    expect(password, 'fixture-password');
+    pendingEmail = email;
+  }
+
+  @override
+  Future<void> confirmSignInEmail(String accessToken, String code) async {
+    expect(code, 'synthetic-code');
+    verifiedEmail = pendingEmail;
+    pendingEmail = null;
   }
 
   @override

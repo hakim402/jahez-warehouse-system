@@ -5,13 +5,13 @@ import {
 import { photoUpload } from '../../platform/photo-upload';
 import { AuthGuard } from '../tenancy/auth.guard';
 import { AuthenticatedRequest } from '../tenancy/types';
-import { OfficeEmailService } from './office-email.service';
+import { SignInEmailService } from './sign-in-email.service';
 import { OfficeProfileService } from './office-profile.service';
 
 @Controller('auth/profile')
 @UseGuards(AuthGuard)
 export class OfficeProfileController {
-  constructor(private readonly profile: OfficeProfileService, private readonly email: OfficeEmailService) {}
+  constructor(private readonly profile: OfficeProfileService, private readonly email: SignInEmailService) {}
 
   @Get()
   @Header('Cache-Control', 'private, no-store')
