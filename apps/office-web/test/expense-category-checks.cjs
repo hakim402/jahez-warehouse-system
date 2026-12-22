@@ -199,7 +199,7 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
   await click(page, 'Deactivate', dialog + ' button');
   await page.waitForSelector(dialog, { hidden: true });
   assert.equal((await api(categories, { token })).categories.find(category => category.id === used.id).active, false);
-  for (const language of ['en', 'ar', 'zh-Hans']) {
+  for (const [language, emailLabel] of [['en', 'Sign-in email'], ['ar', 'البريد الإلكتروني لتسجيل الدخول'], ['zh-Hans', '登录邮箱']]) {
     const narrow = await pageFor(owner, language, true);
     await narrow.setViewport({ width: 320, height: 844 });
     for (const [route, control] of [
@@ -221,6 +221,13 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
       return Math.abs(width(panel) - width(tabs)) < 1 && Math.abs(width(panel.previousElementSibling) - width(tabs)) < 1;
     }), 'Profile cards should use the full available width in ' + language);
     await capture(narrow, 'settings-profile-' + language);
+    const localizedEmail = 'main button[aria-label="' + emailLabel + '"]';
+    await narrow.click(localizedEmail);
+    await narrow.waitForSelector(dialog + ' input[type=email]', { visible: true });
+    assert.ok(await narrow.$eval(dialog, panel => panel.scrollWidth <= panel.clientWidth), language + ' email dialog overflow');
+    await capture(narrow, 'settings-email-' + language);
+    await narrow.keyboard.press('Escape');
+    await narrow.waitForFunction(selector => document.activeElement.matches(selector), {}, localizedEmail);
     await narrow.close();
   }
   const other = await pageFor(trader);

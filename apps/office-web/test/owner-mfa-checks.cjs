@@ -144,7 +144,7 @@ async function checkOwnerMfa(api, fixture, pool) {
 }
 
 async function checkOwnerMfaBrowser(fixture, { owner, trader }, browser) {
-  const { page, pageFor, path, present, click } = browser;
+  const { page, pageFor, path, present, click, capture } = browser;
   const section = '[aria-labelledby=owner-mfa-heading]';
   const dialog = '[role=dialog]';
   const signIn = async (tab, label) => {
@@ -154,6 +154,22 @@ async function checkOwnerMfaBrowser(fixture, { owner, trader }, browser) {
     await click(tab, label);
   };
 
+  for (const [locale, label] of [
+    ['en', 'Set up authenticator'], ['ar', 'إعداد تطبيق المصادقة'], ['zh-Hans', '设置验证器'],
+  ]) {
+    const narrow = await pageFor(owner, locale, true);
+    await narrow.setViewport({ width: 320, height: 844 });
+    await path(narrow, '/settings');
+    const row = section + ' button[aria-label="' + label + '"]';
+    await narrow.waitForSelector(row);
+    await narrow.click(row);
+    await narrow.waitForSelector(dialog + ' [name=currentPassword]', { visible: true });
+    assert.ok(await narrow.$eval(dialog, panel => panel.scrollWidth <= panel.clientWidth), locale + ' authenticator dialog overflow');
+    await capture(narrow, 'settings-authenticator-' + locale);
+    await narrow.keyboard.press('Escape');
+    await narrow.waitForFunction(selector => document.activeElement.matches(selector), {}, row);
+    await narrow.close();
+  }
   await path(page, '/settings');
   const setupRow = section + ' button[aria-label="Set up authenticator"]';
   await page.waitForSelector(setupRow);

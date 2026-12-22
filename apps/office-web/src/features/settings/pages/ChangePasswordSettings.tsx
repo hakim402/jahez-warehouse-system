@@ -1,4 +1,4 @@
-import { KeyRound } from 'lucide-react';
+import { KeyRound, LockKeyhole } from 'lucide-react';
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { authenticatedJson, currentSessionId, signOut } from '../../../app/session';
@@ -6,6 +6,7 @@ import { LabeledField } from '../../../shared/ui/LabeledField';
 import { OfficeDialog } from '../../../shared/ui/OfficeDialog';
 import { NewPasswordFields, passwordError } from '../../auth/password-fields';
 import { AccountSecurityRow } from './AccountSecurityRow';
+import styles from './SettingsPage.module.css';
 
 export function ChangePasswordSettings() {
   const { t } = useTranslation();
@@ -47,15 +48,15 @@ export function ChangePasswordSettings() {
   return <>
     <AccountSecurityRow icon={KeyRound} title={t('password')} actionLabel={t('changePassword')}
       buttonRef={trigger} onClick={() => { clearErrors(); setOpen(true); }} />
-    {open && <OfficeDialog title={t('changePassword')} busy={pending}
+    {open && <OfficeDialog title={t('changePassword')} icon={KeyRound} className={styles.securityDialog} busy={pending}
       onClose={() => setOpen(false)} returnFocus={() => trigger.current}>
       <form className="office-dialog-body" id={formId} onSubmit={submit} aria-busy={pending}>
-        <p className="muted-text">{t('passwordChangeSignOut')}</p>
-        <LabeledField label={t('currentAccountPassword')}>
+        <p className={styles.dialogNote}>{t('passwordChangeSignOut')}</p>
+        <LabeledField label={t('currentAccountPassword')} icon={LockKeyhole}>
           {attributes => <input {...attributes} name="currentPassword" type="password" autoComplete="current-password"
             maxLength={128} required disabled={pending} onChange={clearErrors} />}
         </LabeledField>
-        <NewPasswordFields disabled={pending} mismatch={mismatch} onEdit={clearErrors} />
+        <NewPasswordFields disabled={pending} mismatch={mismatch} onEdit={clearErrors} withIcons />
         {error && <p className="field-error" role="alert">{t(error)}</p>}
       </form>
       <div className="office-dialog-actions">

@@ -128,7 +128,7 @@ async function checkOfficePasswords(api, fixture, mail, pool) {
 }
 
 async function checkPasswordBrowser(page, fixture, browser, mail, verifiedEmail, owner) {
-  const { pageFor, path, present, click } = browser;
+  const { pageFor, path, present, click, capture } = browser;
   const dialog = '[role="dialog"]';
   const changed = nextPassword();
   const recovered = nextPassword();
@@ -155,6 +155,7 @@ async function checkPasswordBrowser(page, fixture, browser, mail, verifiedEmail,
           (document.querySelector(selector)?.getBoundingClientRect().width ?? 0) <= innerWidth,
       }), dialog);
       assert.deepEqual(layout, { direction: locale === 'ar' ? 'rtl' : 'ltr', fits: true });
+      if (route === '/settings') await capture(narrow, 'settings-password-' + locale);
     }
     await narrow.close();
   }

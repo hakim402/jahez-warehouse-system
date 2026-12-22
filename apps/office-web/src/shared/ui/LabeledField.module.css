@@ -34,6 +34,11 @@
 .withIcon :is(input, select, textarea, button):global(.text-input) {
   padding-inline-start: var(--field-content-start);
 }
+.withIcon input:global(.text-input) { display: block; }
+.withIcon:dir(rtl) input[dir="ltr"]:global(.text-input) {
+  padding-inline-start: var(--field-inline-padding);
+  padding-inline-end: var(--field-content-start);
+}
 
 .icon {
   position: absolute;

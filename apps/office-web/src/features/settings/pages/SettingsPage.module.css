@@ -128,9 +128,43 @@
   .navigation { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-.language { display: grid; min-inline-size: 0; overflow-wrap: anywhere; gap: 4px; font-size: 13px; color: var(--jahez-muted); }
-.emailForm { display: grid; overflow-wrap: anywhere; justify-items: start; gap: var(--space-3); }
-.emailForm > div { inline-size: 100%; min-inline-size: 0; }
+.securityDialog { inline-size: min(480px, calc(100% - 24px)); }
+.securityDialog :global(.office-dialog-heading h2) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.securityDialog :global(.office-dialog-heading h2) svg {
+  box-sizing: content-box;
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--jahez-lavender);
+  color: var(--jahez-brand-deep);
+}
+.securityDialog :global(.office-dialog-heading) button { flex: none; }
+.securityDialog :global(.office-dialog-body), .emailForm { display: grid; gap: var(--space-3); }
+.securityDialog :global(.office-dialog-actions) { flex-wrap: wrap; }
+.dialogNote, .verifiedEmail {
+  padding: var(--space-3);
+  border: 1px solid var(--jahez-border);
+  border-radius: var(--radius-control);
+  background: var(--jahez-lavender);
+  color: var(--jahez-muted);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.verifiedEmail { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-2); }
+.verifiedEmail svg { color: var(--jahez-success); }
+.verifiedEmail strong { display: block; color: var(--jahez-ink); }
+.emailForm { overflow-wrap: anywhere; }
+.emailFollowUp { padding-block-start: var(--space-3); border-block-start: 1px solid var(--jahez-border); }
+.emailFollowUp button { justify-self: end; }
+@media (max-width: 430px) {
+  .securityDialog :global(.office-dialog-heading),
+  .securityDialog :global(.office-dialog-body),
+  .securityDialog :global(.office-dialog-actions) { padding-inline: var(--space-3); }
+}
 
 .device {
   display: grid;
@@ -197,14 +231,17 @@
 .mfaQr {
   display: block;
   margin-inline: auto;
-  max-inline-size: 100%;
+  inline-size: min(176px, 100%);
   block-size: auto;
-  border-radius: .75rem;
+  padding: var(--space-2);
+  border: 1px solid var(--jahez-border);
+  border-radius: var(--radius-control);
+  background: var(--jahez-white);
 }
 
 .recoveryCodes {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: .5rem;
   list-style: none;
   padding: 0;
@@ -212,7 +249,8 @@
 }
 
 .recoveryCodes li {
-  background: var(--surface-muted, #f5f2fc);
+  background: var(--jahez-lavender);
+  border: 1px solid var(--jahez-border);
   border-radius: .5rem;
   padding: .5rem;
   font-size: .75rem;

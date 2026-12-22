@@ -1,4 +1,4 @@
-import { ShieldCheck } from 'lucide-react';
+import { KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -82,27 +82,27 @@ export function OwnerMfaSettings() {
           setOpen(true);
         }} />
     </QueryState>
-    {open && <OfficeDialog title={codes ? t('mfaRecoveryCodes') : title} busy={busy}
+    {open && <OfficeDialog title={codes ? t('mfaRecoveryCodes') : title} icon={ShieldCheck} className={styles.securityDialog} busy={busy}
       onClose={close} returnFocus={() => trigger.current}>
       {codes ? <div className="office-dialog-body">
-        <p>{t('mfaSaveCodes')}</p>
+        <p className={styles.dialogNote}>{t('mfaSaveCodes')}</p>
         <ul className={styles.recoveryCodes} aria-label={t('mfaRecoveryCodes')} dir="ltr">
           {codes.map(code => <li key={code}><code>{code}</code></li>)}
         </ul>
       </div> : <form id={formId} className="office-dialog-body" onSubmit={submit}>
         {setup ? <>
-          <p>{t('mfaScanHelp')}</p>
+          <p className={styles.dialogNote}>{t('mfaScanHelp')}</p>
           <img src={setup.qrCode} className={styles.mfaQr} alt={t('mfaQr')} width={192} height={192} />
-          <LabeledField label={t('mfaManualKey')}>
+          <LabeledField label={t('mfaManualKey')} icon={KeyRound}>
             {attrs => <input {...attrs} value={setup.secret} dir="ltr" readOnly spellCheck={false} />}
           </LabeledField>
-          <LabeledField label={t('mfaAuthenticatorCode')}>
+          <LabeledField label={t('mfaAuthenticatorCode')} icon={ShieldCheck}>
             {attrs => <input {...attrs} key="mfa-otp" name="code" dir="ltr" type="text" inputMode="numeric" autoComplete="one-time-code"
               maxLength={6} required disabled={busy} autoFocus onChange={() => setError(undefined)} />}
           </LabeledField>
         </> : <>
-          <p>{t(replacing ? 'mfaReplacementHelp' : 'mfaSetupHelp')}</p>
-          <LabeledField label={t('currentAccountPassword')}>
+          <p className={styles.dialogNote}>{t(replacing ? 'mfaReplacementHelp' : 'mfaSetupHelp')}</p>
+          <LabeledField label={t('currentAccountPassword')} icon={LockKeyhole}>
             {attrs => <input {...attrs} key="mfa-password" name="currentPassword" type="password" autoComplete="current-password"
               maxLength={128} required disabled={busy} onChange={() => setError(undefined)} />}
           </LabeledField>
