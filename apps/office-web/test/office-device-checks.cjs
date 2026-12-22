@@ -121,15 +121,33 @@ async function checkOfficeDevices(api, fixture, pool, staff) {
 }
 
 async function checkDeviceBrowser(api, page, fixture, browser, owner, pool) {
-  const { pageFor, path, present, click } = browser;
+  const { pageFor, path, present, click, capture } = browser;
   const domain = '[aria-labelledby=account-devices-heading]';
   const activity = '[aria-labelledby=account-activity-heading]';
   const nav = 'nav[aria-label="Settings"] a';
+  async function assertIdentityLayout(tab, row) {
+    const label = await tab.waitForFunction(selector =>
+      [...document.querySelectorAll(selector + ' bdi')].find(node => node.textContent.includes('Microsoft Edge')), {}, row);
+    assert.ok(await label.evaluate(name => {
+      const icon = name.parentElement.previousElementSibling;
+      if (!(icon instanceof SVGElement)) return false;
+      const iconBounds = icon.getBoundingClientRect();
+      const nameBounds = name.getBoundingClientRect();
+      const gap = document.documentElement.dir === 'rtl'
+        ? iconBounds.left - nameBounds.right : nameBounds.left - iconBounds.right;
+      return iconBounds.width === 18 && gap >= 4 &&
+        iconBounds.top < nameBounds.bottom && nameBounds.top < iconBounds.bottom;
+    }), 'The device icon and name should sit next to each other');
+    await label.dispose();
+  }
+
   await login(api, fixture.password, '0001', randomUUID(), edgeUA);
   await seedActivity(pool, owner.user, 25);
   await path(page, '/settings?tab=devices');
   await present(page, 'Microsoft Edge on Windows', domain);
   await present(page, 'Current session', domain);
+  await assertIdentityLayout(page, domain + ' tbody tr');
+  await capture(page, 'settings-devices-desktop');
   await click(page, 'Activity', nav);
   await page.waitForSelector(activity + ' tbody tr');
   assert.equal((await page.$$(activity + ' tbody tr')).length, 20);
@@ -171,12 +189,15 @@ async function checkDeviceBrowser(api, page, fixture, browser, owner, pool) {
   assert.ok(!(await shared.$eval(activity, item => item.textContent)).includes('Other sessions signed out'));
   await shared.close();
 
+  await login(api, fixture.password, '0001', randomUUID(), edgeUA);
   for (const locale of ['en', 'ar', 'zh-Hans']) {
     const narrow = await pageFor(owner, locale, true);
     await narrow.setViewport({ width: 320, height: 844 });
     await path(narrow, '/settings?tab=devices');
     await narrow.waitForSelector(domain + ' li');
+    await assertIdentityLayout(narrow, domain + ' li');
     assert.ok(await narrow.evaluate(() => document.documentElement.scrollWidth <= innerWidth), locale);
+    await capture(narrow, 'settings-devices-' + locale);
     await path(narrow, '/settings?tab=activity');
     await narrow.waitForSelector(activity + ' li');
     assert.ok(await narrow.evaluate(() => document.documentElement.scrollWidth <= innerWidth), locale);

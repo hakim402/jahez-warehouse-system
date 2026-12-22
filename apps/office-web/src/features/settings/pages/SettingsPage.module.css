@@ -134,6 +134,27 @@
 .emailForm { display: grid; overflow-wrap: anywhere; justify-items: start; gap: var(--space-3); }
 .emailForm > div { inline-size: 100%; min-inline-size: 0; }
 
+.device {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.device svg { color: var(--jahez-brand-deep); }
+.current { display: block; color: var(--jahez-success); font-size: 12px; font-weight: 600; }
+.cards { display: grid; gap: var(--space-2); list-style: none; margin: 0; padding: var(--space-2); }
+.cards li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--jahez-border);
+  border-radius: 10px;
+  background: var(--jahez-white);
+}
+.cards p { margin-block-start: 4px; }
 .cards li.activityCard { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .activityCard time { color: var(--jahez-muted); font-size: 13px; }
 .securityHeading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-4) var(--space-5); }
