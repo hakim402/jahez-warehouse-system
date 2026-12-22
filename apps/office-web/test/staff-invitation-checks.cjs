@@ -136,7 +136,7 @@ async function checkStaffInvitations(api, fixture, pool, mail) {
 }
 
 async function checkInvitationBrowser(page, browser, owner, trader, mail) {
-  const { pageFor, path, present, click } = browser;
+  const { pageFor, path, present, click, capture } = browser;
   const section = '[aria-labelledby=staff-invitations-heading]';
   for (const [locale, label] of [['en','Invite staff'], ['ar','دعوة موظف'], ['zh-Hans','邀请员工']]) {
     const narrow = await pageFor(owner, locale, true);
@@ -147,6 +147,7 @@ async function checkInvitationBrowser(page, browser, owner, trader, mail) {
     assert.ok(await narrow.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
       document.querySelector('[role=dialog]').getBoundingClientRect().width <= innerWidth), locale);
     assert.equal(await narrow.evaluate(() => document.documentElement.dir), locale === 'ar' ? 'rtl' : 'ltr');
+    await capture(narrow, 'settings-invite-' + locale);
     await narrow.close();
   }
 
@@ -194,6 +195,23 @@ async function checkInvitationBrowser(page, browser, owner, trader, mail) {
   await click(recipient, 'Sign in');
   await recipient.waitForSelector('[aria-label="Account menu"]');
   await recipient.close();
+  const pending = 'pending-browser-invitation@example.test';
+  await click(page, 'Invite staff', section + ' button');
+  await page.locator(dialog + ' [name=email]').fill(pending);
+  await page.locator(dialog + ' [name=phone]').fill('+12025550192');
+  await page.click(dialog + ' fieldset input[type=checkbox]');
+  await click(page, 'Send invitation', dialog + ' button');
+  const menu = section + ' button[aria-label="Actions for ' + pending + '"]';
+  await page.waitForSelector(menu);
+  await page.click(menu);
+  await click(page, 'Resend invitation', '[role=menuitem]');
+  await present(page, pending, dialog);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(selector => document.activeElement.matches(selector), {}, menu);
+  await page.click(menu);
+  await click(page, 'Revoke invitation', '[role=menuitem]');
+  await click(page, 'Revoke invitation', dialog + ' button');
+  await present(page, 'Revoked', section);
   const denied = await pageFor(trader);
   await path(denied, '/settings?tab=users');
   await present(denied, 'Profile details');

@@ -1,3 +1,4 @@
+import { Mail, MailPlus, Phone } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useWorkspace } from '../../../app/workspace-preferences';
@@ -7,7 +8,9 @@ import { QueryState } from '../../../shared/ui/QueryState';
 import { invitationError, inviteStaff, type Invitation } from '../invitations-api';
 import type { ManagedRole } from '../settings-api';
 import { WarehouseAssignmentFields } from './WarehouseAssignmentFields';
+import { UserRoleField } from './UserRoleField';
 import styles from './AccessSettings.module.css';
+import settingsStyles from './SettingsPage.module.css';
 
 export function InviteStaffDialog({ onClose, onSaved }: {
   onClose: () => void;
@@ -40,20 +43,18 @@ export function InviteStaffDialog({ onClose, onSaved }: {
     } finally { setBusy(false); }
   }
 
-  return <OfficeDialog title={t('inviteStaff')} onClose={onClose} busy={busy}>
+  return <OfficeDialog title={t('inviteStaff')} icon={MailPlus} className={settingsStyles.securityDialog} onClose={onClose} busy={busy}>
     <form onSubmit={submit}>
       <fieldset className={'office-dialog-body ' + styles.fields} disabled={busy}>
-        <LabeledField label={t('invitationEmail')}>
-          {props => <input {...props} name="email" type="email" dir="ltr" required maxLength={254} />}
-        </LabeledField>
-        <LabeledField label={t('phone')} hint={t('invitationPhoneHint')}>
-          {props => <input {...props} name="phone" type="tel" dir="ltr" required maxLength={16} />}
-        </LabeledField>
-        <LabeledField label={t('userRole')} control="native">
-          {props => <select {...props} value={role} onChange={event => setRole(event.target.value as ManagedRole)}>
-            {(['owner', 'trader', 'worker'] as const).map(item => <option value={item} key={item}>{t(item)}</option>)}
-          </select>}
-        </LabeledField>
+        <div className={styles.twoColumns}>
+          <LabeledField label={t('invitationEmail')} icon={Mail}>
+            {props => <input {...props} name="email" type="email" dir="ltr" required maxLength={254} />}
+          </LabeledField>
+          <LabeledField label={t('phone')} icon={Phone} hint={t('invitationPhoneHint')}>
+            {props => <input {...props} name="phone" type="tel" dir="ltr" required maxLength={16} />}
+          </LabeledField>
+        </div>
+        <UserRoleField role={role} onChange={setRole} disabled={busy} />
         <QueryState query={workspace}>
           <WarehouseAssignmentFields warehouses={warehouses} ids={ids} onChange={setIds} />
         </QueryState>

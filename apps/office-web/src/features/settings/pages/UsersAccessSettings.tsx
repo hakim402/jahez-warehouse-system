@@ -1,5 +1,5 @@
 import { useCallback, useDeferredValue, useMemo, useState } from 'react';
-import { KeyRound, ListFilter as StatusIcon, Pencil, Shield, Plus, UserRound, UserRoundCheck, UserRoundX } from 'lucide-react';
+import { KeyRound, ListFilter as StatusIcon, Pencil, Shield, Plus, UserRoundCheck, UserRoundX } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import { useSession } from '../../../app/session';
@@ -9,6 +9,7 @@ import { ClearFilters } from '../../../shared/ui/ListControls';
 import { RowMenu } from '../../../shared/ui/RowMenu';
 import { QueryState } from '../../../shared/ui/QueryState';
 import { RecordState } from '../../../shared/ui/RecordState';
+import { ProfileAvatar } from '../../auth/ProfileAvatar';
 import { useAssignmentWarehouses, useManagedUsers, type ManagedUser } from '../settings-api';
 import { StaffInvitations } from './StaffInvitations';
 import { UserAccessDialog, type UserAction } from './UserAccessDialog';
@@ -31,15 +32,20 @@ export function UsersAccessSettings() {
   const clear = () => { setSearch(''); setRole(''); setActive(''); };
   const open = useCallback((action: UserAction) => { setSaved(false); setAction(action); }, []);
   const columns = useMemo<RecordColumn<ManagedUser>[]>(() => [
-    { id: 'user', header: t('name'), cell: ({ row: { original: user } }) => <div className={styles.identity}><span className={styles.avatar}><UserRound size={18} aria-hidden="true" /></span><span><strong><bdi>{user.name}</bdi></strong><small><bdi>{user.phone}</bdi></small></span></div> },
+    { id: 'user', header: t('name'), cell: ({ row }) => userIdentity(row.original) },
     { id: 'role', header: t('userRole'), cell: ({ row }) => <span className={styles.badge}>{t(row.original.role)}</span> },
     { id: 'warehouses', header: t('assignedWarehouses'), cell: ({ row }) => <div className={styles.warehouses}>{row.original.warehouseIds.length ? row.original.warehouseIds.map(id => <span className={styles.badge} key={id}><bdi>{names.get(id) ?? t('warehouseUnavailable')}</bdi></span>) : <span className="muted-text">{t('noWarehouseAccess')}</span>}</div> },
-    { id: 'status', header: t('status'), cell: ({ row }) => <span className={styles.status} data-active={row.original.active}>{t(row.original.active ? 'active' : 'inactive')}</span> },
+    { id: 'status', header: t('status'), cell: ({ row }) => userStatus(row.original.active, t) },
     { id: 'actions', header: t('actions'), cell: ({ row: { original: user } }) => userMenu(user, session?.user.id, open, t) },
   ], [names, open, session?.user.id, t]);
   return <>
-  <section className={'surface ' + styles.usersCard}>
-    <div className={styles.heading}><div><h2>{t('usersAccess')}</h2><p className="muted-text">{t('usersAccessHint')}</p></div><button className="button button-primary" data-user-action="create" onClick={() => open({ mode: 'create' })}><Plus size={16} aria-hidden="true" />{t('addUser')}</button></div>
+  <section className="surface" aria-labelledby="users-access-heading">
+    <div className={styles.heading}>
+      <h2 id="users-access-heading">{t('usersAccess')}</h2>
+      <button type="button" className="button button-primary" data-user-action="create" onClick={() => open({ mode: 'create' })}>
+        <Plus size={16} aria-hidden="true" />{t('addUser')}
+      </button>
+    </div>
     <ListFilterBar>
       <ListSearch label={t('userSearch')} value={search} onChange={setSearch} />
       <ListFilter icon={Shield} label={t('userRole')} value={role} onChange={setRole}
@@ -52,8 +58,8 @@ export function UsersAccessSettings() {
     {warehouses.isError && <p className="query-warning" role="alert">{t('warehouseUnavailable')} <button className="button" onClick={() => void warehouses.refetch()}>{t('retry')}</button></p>}
     <div className={styles.table}><QueryState query={query}>{records.length ? <DataTable key={[deferredSearch, role, active].join('|')} records={records} columns={columns} label={t('usersAccess')}
       renderCards={items => <ul className={styles.userCards}>{items.map(user => <li key={user.id}>
-        <div><strong><bdi>{user.name}</bdi></strong><p className="secondary-line"><bdi>{user.phone}</bdi></p>
-          <p className="secondary-line">{t(user.role)} · {t(user.active ? 'active' : 'inactive')}</p>
+        <div className={styles.userCardDetails}>{userIdentity(user)}
+          <div className={styles.cardMeta}><span className={styles.badge}>{t(user.role)}</span>{userStatus(user.active, t)}</div>
           <p className="secondary-line">{user.warehouseIds.length > 0
             ? user.warehouseIds.map(id => names.get(id) ?? t('warehouseUnavailable')).join(' · ') : t('noWarehouseAccess')}</p>
         </div>{userMenu(user, session?.user.id, open, t)}
@@ -63,6 +69,19 @@ export function UsersAccessSettings() {
   </section>
   <StaffInvitations warehouses={warehouses.data?.warehouses} />
   </>;
+}
+
+function userIdentity(user: ManagedUser) {
+  return <div className={styles.identity}>
+    <ProfileAvatar name={user.name} />
+    <div><strong><bdi>{user.name}</bdi></strong><small><bdi>{user.phone}</bdi></small>
+      {user.role !== 'worker' && (user.suggestedSignInEmail || user.signInEmail) &&
+        <small><bdi>{user.suggestedSignInEmail || user.signInEmail}</bdi></small>}</div>
+  </div>;
+}
+
+function userStatus(active: boolean, t: ReturnType<typeof useTranslation>['t']) {
+  return <span className={styles.status} data-active={active}>{t(active ? 'active' : 'inactive')}</span>;
 }
 
 function userMenu(user: ManagedUser, currentUserId: string | undefined, open: (action: UserAction) => void,

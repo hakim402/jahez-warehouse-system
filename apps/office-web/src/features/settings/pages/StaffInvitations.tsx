@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { MailPlus, MailX, Send } from 'lucide-react';
+import { Mail, MailPlus, MailX, Send } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import { currentSessionId, useSession } from '../../../app/session';
@@ -14,6 +14,7 @@ import { changeInvitation, invitationError, invitationKey, type Invitation, useI
 import type { AssignmentWarehouse } from '../settings-api';
 import { InviteStaffDialog } from './InviteStaffDialog';
 import styles from './AccessSettings.module.css';
+import settingsStyles from './SettingsPage.module.css';
 
 type Action = { row: Invitation; command: 'revoke' | 'resend' };
 
@@ -68,12 +69,14 @@ export function StaffInvitations({ warehouses }: { warehouses?: AssignmentWareho
   const warehouseNames = (row: Invitation) => row.warehouseIds.map(id =>
     warehouses?.find(entry => entry.id === id)?.name ?? t('warehouseUnavailable')).join(' · ') || t('noWarehouseAccess');
   const status = (row: Invitation) => <div>
-    <span className={styles.status} data-active={row.status === 'accepted'}>{t('invitationStatus_' + row.status)}</span>
+    <span className={styles.status} data-active={row.status === 'accepted'} data-pending={row.status === 'pending'}>
+      {t('invitationStatus_' + row.status)}
+    </span>
     {row.status === 'pending' && <p className="secondary-line">{t('invitationDelivery_' + row.delivery)}</p>}
   </div>;
   const expires = (row: Invitation) => format.dateTime(row.expiresAt);
   const columns: RecordColumn<Invitation>[] = [
-    { id: 'email', header: t('invitationEmail'), cell: ({ row }) => <bdi>{row.original.email}</bdi> },
+    { id: 'email', header: t('invitationEmail'), cell: ({ row }) => <strong className={styles.email}><bdi>{row.original.email}</bdi></strong> },
     { id: 'role', header: t('userRole'), cell: ({ row }) => t(row.original.role) },
     { id: 'warehouses', header: t('assignedWarehouses'), cell: ({ row }) => warehouseNames(row.original) },
     { id: 'status', header: t('status'), cell: ({ row }) => status(row.original) },
@@ -94,7 +97,7 @@ export function StaffInvitations({ warehouses }: { warehouses?: AssignmentWareho
       {notice && <p className={styles.feedback} role="status">{t(notice)}</p>}
       {rows.length ? <DataTable records={rows} columns={columns} label={t('staffInvitations')}
         renderCards={items => <ul className={styles.userCards}>{items.map(row => <li key={row.id}>
-          <div><strong><bdi>{row.email}</bdi></strong>
+          <div className={styles.userCardDetails}><strong className={styles.email}><bdi>{row.email}</bdi></strong>
             <p className="secondary-line">{t(row.role)} · {warehouseNames(row)}</p>
             {status(row)}<p className="secondary-line">{t('invitationExpires')} · {expires(row)}</p>
           </div>{commands(row)}
@@ -106,11 +109,14 @@ export function StaffInvitations({ warehouses }: { warehouses?: AssignmentWareho
       </div>}
     </QueryState>
     {creating && <InviteStaffDialog onClose={() => setCreating(false)} onSaved={result => { refresh(result); setCreating(false); }} />}
-    {action && <OfficeDialog title={t(commandLabel)} busy={busy} onClose={() => setAction(undefined)}
+    {action && <OfficeDialog title={t(commandLabel)} icon={action.command === 'revoke' ? MailX : Send}
+      className={settingsStyles.securityDialog} busy={busy} onClose={() => setAction(undefined)}
       returnFocus={() => document.getElementById('invitation-actions-' + action.row.id) ?? document.getElementById('staff-invitations-heading')}>
       <div className="office-dialog-body">
-        <strong><bdi>{action.row.email}</bdi></strong>
-        <p>{t(action.command === 'revoke' ? 'revokeInvitationHelp' : 'resendInvitationHelp')}</p>
+        <div className={styles.accountSummary}><Mail size={18} aria-hidden="true" />
+          <strong><bdi>{action.row.email}</bdi></strong>
+        </div>
+        <p className={styles.note}>{t(action.command === 'revoke' ? 'revokeInvitationHelp' : 'resendInvitationHelp')}</p>
         {error && <p className="field-error" role="alert">{t(error)}</p>}
       </div>
       <div className="office-dialog-actions">

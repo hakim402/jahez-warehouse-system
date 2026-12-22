@@ -1,3 +1,4 @@
+import { Eye, EyeOff, KeyRound, Mail, Pencil, Phone, ShieldCheck, UserRound, UserRoundCheck, UserRoundPlus, UserRoundX } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -5,10 +6,13 @@ import { refreshCurrentSession, signOut, useSession } from '../../../app/session
 import { LabeledField } from '../../../shared/ui/LabeledField';
 import { OfficeDialog } from '../../../shared/ui/OfficeDialog';
 import { QueryState } from '../../../shared/ui/QueryState';
+import { ProfileAvatar } from '../../auth/ProfileAvatar';
 import { WarehouseAssignmentFields } from './WarehouseAssignmentFields';
+import { UserRoleField } from './UserRoleField';
 import { getManagedUser, resetManagedPassword, saveManagedUser, useAssignmentWarehouses, useSettingsKeys, type ManagedRole, type ManagedUser } from '../settings-api';
 import { settingsFailure } from '../settings-error';
 import styles from './AccessSettings.module.css';
+import settingsStyles from './SettingsPage.module.css';
 
 export type UserAction = { mode: 'create' } | { mode: 'edit' | 'reset' | 'status'; user: ManagedUser };
 export function UserAccessDialog({ action, onClose, onSaved }: { action: UserAction; onClose: () => void; onSaved: () => void }) {
@@ -31,7 +35,11 @@ export function UserAccessDialog({ action, onClose, onSaved }: { action: UserAct
   const [busy, setBusy] = useState(false);
   const identity = action.mode === 'create' || action.mode === 'edit';
   const needsPassword = action.mode === 'create' || action.mode === 'reset';
+  const disabling = action.mode === 'status' && user?.active;
+  const icon = action.mode === 'create' ? UserRoundPlus : action.mode === 'edit' ? Pencil :
+    action.mode === 'reset' ? KeyRound : disabling ? UserRoundX : UserRoundCheck;
   const title = action.mode === 'create' ? 'addUser' : action.mode === 'edit' ? 'editUser' : action.mode === 'reset' ? 'resetPassword' : user?.active ? 'disableUser' : 'reactivateUser';
+  const submitLabel = action.mode === 'create' ? 'createUser' : action.mode === 'edit' ? 'staffSave' : title;
 
   async function reload() {
     if (!user || busy) return;
@@ -76,16 +84,27 @@ export function UserAccessDialog({ action, onClose, onSaved }: { action: UserAct
     } catch (error) { setFailure(settingsFailure(error, t)); }
     finally { setBusy(false); }
   }
-  return <OfficeDialog title={t(title)} onClose={onClose} busy={busy} returnFocus={() =>
+  return <OfficeDialog title={t(title)} icon={icon} className={settingsStyles.securityDialog}
+    onClose={onClose} busy={busy} returnFocus={() =>
     action.mode === 'create' ? document.querySelector('button[data-user-action="create"]') :
       document.getElementById('user-actions-' + initial?.id)}>
     <form onSubmit={save} noValidate><fieldset className={'office-dialog-body ' + styles.fields} disabled={busy}>
-      {user && !identity && <div><strong>{user.name}</strong><p className="muted-text"><bdi>{user.phone}</bdi></p></div>}
-      {identity && <><div className={styles.twoColumns}>
-        <LabeledField label={t('name')} error={errors.name}>{props => <input {...props} autoComplete="off" maxLength={200} value={name} onChange={event => setName(event.target.value)} />}</LabeledField>
-        <LabeledField label={t('phone')} error={errors.phone}>{props => <input {...props} type="tel" autoComplete="off" maxLength={64} value={phone} onChange={event => setPhone(event.target.value)} />}</LabeledField>
-      </div><LabeledField control="native" label={t('userRole')}>{props => <select {...props} value={role} onChange={event => setRole(event.target.value as ManagedRole)}>{(['owner', 'trader', 'worker'] as const).map(value => <option key={value} value={value}>{t(value)}</option>)}</select>}</LabeledField></>}
-      {identity && role !== 'worker' && <LabeledField label={t('signInEmail')}
+      {user && !identity && <div className={styles.accountSummary}>
+        <ProfileAvatar name={user.name} />
+        <div><strong><bdi>{user.name}</bdi></strong>
+          <p className="secondary-line">{t(user.role)} · <bdi>{user.phone}</bdi></p>
+        </div>
+      </div>}
+      {identity && <div className={styles.twoColumns}>
+        <LabeledField label={t('name')} icon={UserRound} error={errors.name}>
+          {props => <input {...props} autoComplete="off" maxLength={200} value={name} onChange={event => setName(event.target.value)} />}
+        </LabeledField>
+        <LabeledField label={t('phone')} icon={Phone} error={errors.phone}>
+          {props => <input {...props} type="tel" dir="ltr" autoComplete="off" maxLength={64} value={phone} onChange={event => setPhone(event.target.value)} />}
+        </LabeledField>
+      </div>}
+      {identity && <UserRoleField role={role} onChange={setRole} disabled={busy} />}
+      {identity && role !== 'worker' && <LabeledField label={t('signInEmail')} icon={Mail}
         hint={t('managedSignInEmailHint')} error={errors.email}>
         {props => <input {...props} name="suggestedSignInEmail" type="email" dir="ltr" maxLength={254}
           value={email} onChange={event => setEmail(event.target.value)} />}
@@ -93,13 +112,43 @@ export function UserAccessDialog({ action, onClose, onSaved }: { action: UserAct
       {identity && role !== 'worker' && user?.signInEmail && <p className="muted-text">
         {t('verifiedEmail')} · <bdi>{user.signInEmail}</bdi>
       </p>}
-      {needsPassword && <LabeledField label={t(action.mode === 'create' ? 'initialPassword' : 'newPassword')} error={errors.password} hint={t('passwordRules')}>{props => <input {...props} type="password" autoComplete="new-password" minLength={12} maxLength={128} value={password} onChange={event => setPassword(event.target.value)} />}</LabeledField>}
-      {action.mode === 'reset' && <LabeledField label={t('repeatPassword')} error={errors.repeat}>{props => <input {...props} type="password" autoComplete="new-password" maxLength={128} value={repeat} onChange={event => setRepeat(event.target.value)} />}</LabeledField>}
+      {needsPassword && <ManagedPasswordField key={'password-' + user?.version} label={t(action.mode === 'create' ? 'initialPassword' : 'newPassword')}
+        error={errors.password} hint={t('passwordRules')} value={password} onChange={setPassword} />}
+      {action.mode === 'reset' && <ManagedPasswordField key={'repeat-' + user?.version} label={t('repeatPassword')}
+        error={errors.repeat} value={repeat} onChange={setRepeat} confirm />}
       {identity && <QueryState query={warehouses}>
         <WarehouseAssignmentFields warehouses={warehouses.data?.warehouses ?? []} ids={ids} onChange={setIds} />
       </QueryState>}
-      <p className={styles.note}>{t(action.mode === 'reset' ? 'resetSessionNote' : action.mode === 'status' ? user?.active ? 'disableNote' : 'reactivateNote' : 'permissionSessionNote')}</p>
+      {action.mode !== 'create' && <p className={styles.note}>{t(action.mode === 'reset' ? 'resetSessionNote' :
+        action.mode === 'status' ? disabling ? 'disableNote' : 'reactivateNote' : 'permissionSessionNote')}</p>}
       {failure && <div role="alert" className={styles.failure}><p>{failure.message}</p>{failure.stale && <button type="button" className="button" onClick={() => void reload()}>{t('reloadLatest')}</button>}{!failure.stale && identity && <button type="button" className="button" onClick={() => void warehouses.refetch()}>{t('retry')}</button>}</div>}
-    </fieldset><div className="office-dialog-actions"><button type="button" className="button" disabled={busy} onClick={onClose}>{t('cancel')}</button><button className="button button-primary" disabled={busy || Boolean(failure?.stale) || (identity && (!warehouses.data || warehouses.isError))}>{t(busy ? 'saving' : action.mode === 'status' || action.mode === 'reset' ? title : 'save')}</button></div></form>
+    </fieldset><div className="office-dialog-actions">
+      <button type="button" className="button" disabled={busy} onClick={onClose}>{t('cancel')}</button>
+      <button type="submit" className={'button ' + (disabling ? 'button-danger' : 'button-primary')}
+        disabled={busy || Boolean(failure?.stale) || (identity && (!warehouses.data || warehouses.isError))}>
+        {t(busy ? 'saving' : submitLabel)}
+      </button>
+    </div></form>
   </OfficeDialog>;
+}
+
+function ManagedPasswordField({ label, value, onChange, error, hint, confirm = false }: {
+  label: string; value: string; onChange: (value: string) => void; error?: string; hint?: string; confirm?: boolean;
+}) {
+  const { t } = useTranslation();
+  const [visible, setVisible] = useState(false);
+  const Icon = visible ? EyeOff : Eye;
+  return <div className={styles.passwordField}>
+    <LabeledField label={label} icon={confirm ? ShieldCheck : KeyRound} error={error} hint={hint}>
+      {props => <>
+        <input {...props} type={visible ? 'text' : 'password'} autoComplete="new-password" autoCapitalize="none"
+          autoCorrect="off" spellCheck={false} maxLength={128}
+          minLength={confirm ? undefined : 12} value={value} onChange={event => onChange(event.target.value)} />
+        <button type="button" className={'icon-button ' + styles.passwordToggle} aria-controls={props.id}
+          aria-label={t(visible ? 'hidePassword' : 'showPassword')} onClick={() => setVisible(current => !current)}>
+          <Icon size={16} aria-hidden="true" />
+        </button>
+      </>}
+    </LabeledField>
+  </div>;
 }
