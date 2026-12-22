@@ -94,7 +94,7 @@ export class OwnerMfaService {
       }
 
       const secret = generateSecret();
-      const uri = generateURI({ issuer: 'Jahez Office', label: account.verified_sign_in_email ?? account.phone, secret });
+      const uri = generateURI({ issuer: 'Jahez Office', label: account.sign_in_email ?? account.phone ?? actor.id, secret });
       await client.query(
         `INSERT INTO owner_mfa (user_id, tenant_id, setup_session_id, setup_secret, setup_expires_at)
          VALUES ($1, $2, $3, $4, now() + interval '10 minutes')

@@ -5,7 +5,6 @@ import { useSession } from '../../../app/session';
 import { WorkspaceSettings } from './WorkspaceSettings';
 import { DeviceSettings } from './DeviceSettings';
 import { AccountActivity } from './AccountActivity';
-import { SignInEmailSettings } from './SignInEmailSettings';
 import { ChangePasswordSettings } from './ChangePasswordSettings';
 import { OwnerMfaSettings } from './OwnerMfaSettings';
 import { ProfileSettings } from './ProfileSettings';
@@ -66,7 +65,6 @@ function ProfileTab() {
     <ProfileSettings />
     <section className={'surface ' + styles.securityPanel} aria-labelledby="sign-in-security-heading">
       <h2 className="panel-heading" id="sign-in-security-heading">{t('signInSecurity')}</h2>
-      <SignInEmailSettings />
       <ChangePasswordSettings />
       <OwnerMfaSettings />
     </section>

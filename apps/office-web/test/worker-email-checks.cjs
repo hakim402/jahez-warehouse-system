@@ -1,105 +1,116 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 
-async function checkWorkerEmail(api, fixture, pool, mail) {
-  const login = phone => api('/auth/login', { status: 201,
-    json: { phone, password: fixture.password, deviceId: randomUUID() } });
-  const [owner, trader, worker, otherTenant] = await Promise.all(['0001', '0002', '0003', '0004'].map(login));
-  const ownerToken = owner.accessToken;
-  const emailLogin = (email, status, {
-    tenantId = worker.user.tenantId, endpoint = '/auth/login/worker-email',
-    deviceId = randomUUID(), password = fixture.password,
-  } = {}) => api(endpoint, { status, json: { email, password, tenantId, deviceId } });
-  const readUser = id => api('/users/' + id, { token: ownerToken });
-  const updateUser = (id, version, changes, status = 200, token = ownerToken) => api('/users/' + id, {
-    token, method: 'PATCH', status, json: { expectedVersion: version, ...changes },
+async function checkManagedSignIn(api, fixture, pool, mail) {
+  const login = (identity, status = 201, worker = false) => api(worker ? '/auth/login/worker-email' : '/auth/login', {
+    status, json: { password: fixture.password, deviceId: randomUUID(), ...identity },
   });
-  const addWorker = (phone, email, status = 201) => api('/users', {
-    token: ownerToken, status, json: { name: 'Synthetic email worker', phone, role: 'worker',
-      initialPassword: fixture.password, warehouseIds: [fixture.warehouse], suggestedSignInEmail: email },
+  const [owner, trader, worker, other] = await Promise.all(['0001', '0002', '0003', '0004'].map(phone => login({ phone })));
+  const tenantId = owner.user.tenantId;
+  const read = id => api('/users/' + id, { token: owner.accessToken });
+  const save = (user, changes, status = 200, token = owner.accessToken) => api('/users/' + user.id, {
+    token, status, method: 'PATCH', json: { expectedVersion: user.version, ...changes },
   });
+  const add = (changes, status = 201, token = owner.accessToken) => api('/users', { token, status, json: {
+    name: 'Synthetic staff account', role: 'trader', warehouseIds: [fixture.warehouse],
+    initialPassword: fixture.password, ...changes,
+  } });
+  const emailLogin = (email, status = 201, worker = false) => login({ email, tenantId }, status, worker);
 
   mail.setAvailable(false);
   if (fixture.legacyWorkerEmails) {
     const { suggested, verified, duplicate } = fixture.legacyWorkerEmails;
-    assert.equal((await readUser(worker.user.id)).workerSignInEmail, suggested);
-    assert.equal((await emailLogin(suggested, 201)).user.id, worker.user.id);
-    assert.equal((await emailLogin(verified, 201)).user.id, (await login('0005')).user.id);
-    await emailLogin(duplicate, 401);
-    const duplicates = await pool.query('SELECT worker_sign_in_email FROM users WHERE suggested_sign_in_email = $1', [duplicate]);
-    assert.deepEqual(duplicates.rows, [{ worker_sign_in_email: null }, { worker_sign_in_email: null }]);
+    assert.equal((await emailLogin(suggested, 201, true)).user.id, worker.user.id);
+    assert.equal((await emailLogin(verified, 201, true)).user.id, (await login({ phone: '0005' })).user.id);
+    await emailLogin(duplicate, 401, true);
+  }
+  if (fixture.legacyOfficeEmails) {
+    const { staged, verified, conflict } = fixture.legacyOfficeEmails;
+    assert.equal((await emailLogin(verified)).user.id, owner.user.id);
+    assert.equal((await emailLogin(staged)).user.id, trader.user.id);
+    assert.equal((await read((await login({ phone: '0006' })).user.id)).suggestedSignInEmail, conflict);
+    assert.equal((await emailLogin(conflict, 201, true)).user.id, worker.user.id);
+    const migrated = await pool.query('SELECT verified_sign_in_email FROM users WHERE id = $1', [trader.user.id]);
+    assert.equal(migrated.rows[0].verified_sign_in_email, null);
+    const recovery = await pool.query(
+      'SELECT id FROM auth_find_recovery_account(sha256($1::text::bytea), $2)', [verified, tenantId],
+    );
+    assert.deepEqual(recovery.rows, [{ id: owner.user.id }]);
   }
 
-  const email = 'warehouse-worker@example.test';
-  const original = await readUser(worker.user.id);
-  const changes = { suggestedSignInEmail: email.toUpperCase() };
-  await updateUser(worker.user.id, original.version, changes, 403, trader.accessToken);
-  await updateUser(worker.user.id, original.version, changes, 404, otherTenant.accessToken);
-  const assigned = (await updateUser(worker.user.id, original.version, changes)).user;
-  assert.equal(assigned.workerSignInEmail, email);
-  assert.equal(assigned.signInEmail, null);
-  assert.equal(assigned.suggestedSignInEmail, null);
-  assert.equal(mail.code(email), undefined);
-
+  assert.equal((await add({}, 400)).code, 'SIGN_IN_IDENTIFIER_REQUIRED');
+  await add({ signInEmail: 'bad-email' }, 400);
+  await add({ signInEmail: 'blocked@example.test' }, 403, trader.accessToken);
+  const staffEmail = 'trader-login@example.test';
+  const { user: staff } = await add({ signInEmail: staffEmail.toUpperCase() });
+  assert.equal(staff.phone, null);
+  assert.equal(staff.signInEmail, staffEmail);
+  const staffLogin = await emailLogin(staffEmail);
+  assert.equal(staffLogin.user.id, staff.id);
+  assert.equal((await api('/auth/profile', { token: staffLogin.accessToken })).signInEmail, staffEmail);
   const deviceId = randomUUID();
-  const signedIn = await emailLogin(email.toUpperCase(), 201, { deviceId });
-  assert.deepEqual(signedIn.user, worker.user);
-  const { rows: [session] } = await pool.query('SELECT device_id FROM auth_sessions WHERE id = $1', [signedIn.sessionId]);
+  const deviceLogin = await login({ email: staffEmail, tenantId, deviceId });
+  const { rows: [session] } = await pool.query('SELECT device_id FROM auth_sessions WHERE id = $1', [deviceLogin.sessionId]);
   assert.equal(session.device_id, deviceId);
-  await emailLogin(email, 401, { password: 'wrong-password' });
-  await emailLogin(email, 401, { tenantId: otherTenant.user.tenantId });
-  await emailLogin(email, 401, { endpoint: '/auth/login' });
-  assert.deepEqual((await login('0003')).user, worker.user);
+  await login({ email: staffEmail, tenantId, password: 'wrong' }, 401);
+  await login({ email: staffEmail, tenantId: other.user.tenantId }, 401);
+  await emailLogin(staffEmail, 401, true);
+  assert.equal((await add({ signInEmail: staffEmail, role: 'worker' }, 409)).code, 'EMAIL_CONFLICT');
+  await save(staff, { signInEmail: null }, 400);
+  await save(staff, { signInEmail: null }, 404, other.accessToken);
+  await save(staff, { signInEmail: null }, 403, staffLogin.accessToken);
+  const newEmail = 'updated-trader@example.test';
+  const { user: updated } = await save(staff, { signInEmail: newEmail, phone: '0040-trader' });
+  await emailLogin(staffEmail, 401);
+  assert.equal((await emailLogin(newEmail)).user.id, staff.id);
+  assert.equal((await login({ phone: '0040-trader' })).user.id, staff.id);
+  const { user: disabled } = await save(updated, { active: false });
+  await emailLogin(newEmail, 401);
+  const { user: enabled } = await save(disabled, { active: true });
+  const { user: converted } = await save(enabled, { role: 'worker', phone: null });
+  assert.equal(converted.signInEmail, newEmail);
+  assert.equal((await emailLogin(newEmail, 201, true)).user.id, staff.id);
+  await emailLogin(newEmail, 401);
+  const { user: promoted } = await save(converted, { role: 'trader' });
+  assert.equal((await emailLogin(newEmail)).user.id, promoted.id);
+
+  const { user: emailWorker } = await add({ role: 'worker', signInEmail: 'new-worker@example.test' });
+  assert.equal((await emailLogin(emailWorker.signInEmail, 201, true)).user.id, emailWorker.id);
+  const { user: phoneWorker } = await add({ role: 'worker', phone: '0040-worker' });
+  assert.equal((await login({ phone: phoneWorker.phone })).user.id, phoneWorker.id);
+  const { user: bothWorker } = await save(phoneWorker, { signInEmail: 'both-worker@example.test' });
+  assert.equal((await emailLogin(bothWorker.signInEmail, 201, true)).user.id, bothWorker.id);
+  assert.equal((await login({ phone: bothWorker.phone })).user.id, bothWorker.id);
   await api('/auth/worker-email', { token: worker.accessToken, status: 404 });
-  await api('/auth/profile/email/request', { token: worker.accessToken, status: 403,
-    json: { email, currentPassword: fixture.password } });
 
-  const duplicate = await addWorker('0039-duplicated', email, 409);
-  assert.equal(duplicate.code, 'EMAIL_CONFLICT');
-  const officeEmail = 'office-only@example.test';
-  await pool.query('UPDATE users SET verified_sign_in_email = $1 WHERE id = $2', [officeEmail, owner.user.id]);
-  assert.equal((await addWorker('0039-duplicated-office', officeEmail, 409)).code, 'EMAIL_CONFLICT');
-  await emailLogin(officeEmail, 401);
-  assert.equal((await emailLogin(officeEmail, 201, { endpoint: '/auth/login' })).user.id, owner.user.id);
+  const createdOwnerEmail = 'new-owner@example.test';
+  const { user: createdOwner } = await add({ role: 'owner', signInEmail: createdOwnerEmail });
+  assert.equal((await emailLogin(createdOwnerEmail)).user.id, createdOwner.id);
+  const self = await read(owner.user.id);
+  const ownEmail = 'own-owner@example.test';
+  const { user: assignedOwner } = await save(self, { signInEmail: ownEmail });
+  assert.equal((await emailLogin(ownEmail)).user.id, assignedOwner.id);
+  assert.equal((await login({ phone: self.phone })).user.id, assignedOwner.id);
+  for (const action of ['request', 'confirm']) {
+    await api('/auth/profile/email/' + action, {
+      token: owner.accessToken, status: 404, json: { email: ownEmail, currentPassword: fixture.password },
+    });
+  }
 
-  const createdEmail = 'new-worker@example.test';
-  const created = (await addWorker('0039-new', createdEmail)).user;
-  assert.equal(created.workerSignInEmail, createdEmail);
-  assert.equal((await emailLogin(createdEmail, 201)).user.id, created.id);
-
-  const editedEmail = 'corrected-worker@example.test';
-  const edited = (await updateUser(worker.user.id, assigned.version, { suggestedSignInEmail: editedEmail })).user;
-  await emailLogin(email, 401);
-  assert.equal((await emailLogin(editedEmail, 201)).user.id, worker.user.id);
-  const disabled = (await updateUser(worker.user.id, edited.version, { active: false })).user;
-  await emailLogin(editedEmail, 401);
-  const enabled = (await updateUser(worker.user.id, disabled.version, { active: true })).user;
-  await emailLogin(editedEmail, 201);
-
-  const promoted = (await updateUser(worker.user.id, enabled.version, { role: 'trader' })).user;
-  assert.equal(promoted.suggestedSignInEmail, editedEmail);
-  assert.equal(promoted.workerSignInEmail, null);
-  await emailLogin(editedEmail, 401);
-  await emailLogin(editedEmail, 401, { endpoint: '/auth/login' });
-  const cleared = (await updateUser(created.id, created.version, { suggestedSignInEmail: null })).user;
-  assert.equal(cleared.workerSignInEmail, null);
-  await emailLogin(createdEmail, 401);
-  await login('0039-new');
-
+  const { user: sameEmail } = await api('/users', { token: other.accessToken, status: 201, json: {
+    role: 'trader', name: 'Other company staff', warehouseIds: [], initialPassword: fixture.password, signInEmail: staffEmail,
+  } });
+  assert.equal((await login({ email: staffEmail, tenantId: other.user.tenantId })).user.id, sameEmail.id);
+  const recoveryEligible = address => pool.query(
+    'SELECT * FROM auth_find_recovery_account(sha256($1::text::bytea), $2)', [address, tenantId],
+  );
+  assert.equal((await recoveryEligible(newEmail)).rowCount, 0);
+  if (fixture.legacyOfficeEmails) {
+    assert.equal((await recoveryEligible(fixture.legacyOfficeEmails.verified)).rowCount, 0);
+  }
   mail.setAvailable(true);
-  const request = (token, target) => api('/auth/profile/email/request', { token, status: 204,
-    json: { email: target, currentPassword: fixture.password } });
-  const confirm = (token, target, status) => api('/auth/profile/email/confirm', { token, status, json: { code: mail.code(target) } });
-  const availableWorker = (await addWorker('0039-reserved', createdEmail)).user;
-  assert.equal(availableWorker.workerSignInEmail, createdEmail);
-  await request(trader.accessToken, createdEmail);
-  await confirm(trader.accessToken, createdEmail, 409);
-  const promotedSession = await login('0003');
-  await request(promotedSession.accessToken, editedEmail);
-  await confirm(promotedSession.accessToken, editedEmail, 204);
-  await emailLogin(editedEmail, 201, { endpoint: '/auth/login' });
 
-  console.log('PASS admin-assigned worker email, login without mail, password and device binding, account edits, duplicate rejection, and Office verification isolation.');
+  console.log('PASS owner-managed Office and Worker sign-in: email-only, phone-only, both, role changes, isolation, and no verification.');
 }
 
-module.exports = { checkWorkerEmail };
+module.exports = { checkManagedSignIn };

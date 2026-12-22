@@ -8,17 +8,13 @@ const profilePath = '/auth/profile';
 
 export type OfficeProfile = {
   name: string;
-  phone: string;
+  phone: string | null;
   role: 'owner' | 'trader';
   hasPhoto: boolean;
   signInEmail: string | null;
-  suggestedSignInEmail?: string;
-  pendingEmail: string | null;
-  emailAvailable: boolean;
 };
 
-type Change = { name: string } | { photo: File | null } |
-  { email: string; currentPassword: string } | { code: string };
+type Change = { name: string } | { photo: File | null };
 
 export function useOfficeProfile() {
   const { session } = useSession();
@@ -45,11 +41,7 @@ export function useUpdateOfficeProfile() {
   const cache = useQueryClient();
   return useMutation({
     mutationFn: async (change: Change) => {
-      if ('email' in change) {
-        await authenticatedJson(profilePath + '/email/request', { method: 'POST', json: change });
-      } else if ('code' in change) {
-        await authenticatedJson(profilePath + '/email/confirm', { method: 'POST', json: change });
-      } else if ('name' in change) {
+      if ('name' in change) {
         await authenticatedJson(profilePath, { method: 'PATCH', json: change });
       } else if (change.photo) {
         const photo = await optimizePhoto(change.photo, 512);
@@ -65,7 +57,7 @@ export function useUpdateOfficeProfile() {
       if (currentSessionId() !== sessionId) return;
       await Promise.all([
         cache.invalidateQueries({ queryKey: ['office-profile', sessionId] }),
-        'email' in change ? undefined : cache.invalidateQueries({ queryKey: accountActivityKey(sessionId) }),
+        cache.invalidateQueries({ queryKey: accountActivityKey(sessionId) }),
       ]);
       if ('photo' in change) {
         if (change.photo) await cache.invalidateQueries({ queryKey: ['office-profile-photo', sessionId] });

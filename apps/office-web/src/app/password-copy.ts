@@ -10,7 +10,7 @@ const copy = {
   passwordUpdateFailed: ['Could not update your password. Try again.', 'تعذّر تحديث كلمة المرور. حاول مرة أخرى.', '无法更新密码，请重试。'],
   forgotPassword: ['Forgot password?', 'هل نسيت كلمة المرور؟', '忘记密码？'],
   forgotPasswordTitle: ['Forgot password', 'نسيت كلمة المرور', '找回密码'],
-  passwordRecoveryHelp: ['Enter your verified sign-in email. If you need help, contact your company owner.', 'أدخل بريدك الإلكتروني المُتحقق منه لتسجيل الدخول. إذا احتجت إلى مساعدة، فتواصل مع مالك الشركة.', '请输入已验证的登录邮箱。如需帮助，请联系公司所有者。'],
+  passwordRecoveryHelp: ['Enter your sign-in email. If you need help, contact your company owner.', 'أدخل بريدك الإلكتروني لتسجيل الدخول. إذا احتجت إلى مساعدة، فتواصل مع مالك الشركة.', '请输入登录邮箱。如需帮助，请联系公司所有者。'],
   passwordRecoveryAccepted: ['If this email is eligible for recovery, you’ll receive a reset link when email delivery is available.', 'إذا كان هذا البريد مؤهلاً للاسترداد، فسيصلك رابط إعادة التعيين عند توفر إرسال البريد الإلكتروني.', '如果此邮箱符合找回条件，邮件服务可用时您将收到重置链接。'],
   passwordRecoveryFailed: ['Could not request a reset link. Try again.', 'تعذّر طلب رابط إعادة التعيين. حاول مرة أخرى.', '无法申请重置链接，请重试。'],
   sendPasswordReset: ['Send reset link', 'إرسال رابط إعادة التعيين', '发送重置链接'],

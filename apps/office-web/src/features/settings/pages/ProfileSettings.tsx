@@ -68,9 +68,9 @@ export function ProfileSettings() {
               {attributes => <input {...attributes} autoComplete="name" value={name} maxLength={120}
                 required disabled={update.isPending} onChange={event => setDraft(event.target.value)} />}
             </LabeledField>
-            <LabeledField label={t('profileSignInPhone')}>
-              {attributes => <input {...attributes} type="tel" dir="ltr" value={profile.phone} readOnly />}
-            </LabeledField>
+            {profile.phone && <LabeledField label={t('profileSignInPhone')}>
+              {attributes => <input {...attributes} type="tel" dir="ltr" value={profile.phone ?? ''} readOnly />}
+            </LabeledField>}
             <div className={styles.profileFormActions}>
               {!photoOpen && update.isError && <p className="field-error" role="alert">{t('profileSaveFailed')}</p>}
               {!photoOpen && update.isPending && <p className="muted-text" role="status">{t('saving')}</p>}

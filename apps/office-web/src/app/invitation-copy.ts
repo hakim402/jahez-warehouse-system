@@ -29,7 +29,7 @@ const copy = {
   invitationLinkInvalid: ['This invitation link is invalid, expired, or already used. Contact your company owner if you need a new invitation.', 'رابط الدعوة غير صالح أو منتهي الصلاحية أو مستخدم بالفعل. تواصل مع مالك الشركة إذا احتجت إلى دعوة جديدة.', '此邀请链接无效、已过期或已使用。如需新邀请，请联系公司所有者。'],
   acceptInvitation: ['Accept staff invitation', 'قبول دعوة الموظف', '接受员工邀请'],
   invitationAcceptedTitle: ['Invitation accepted', 'تم قبول الدعوة', '已接受邀请'],
-  invitationOfficeNext: ['Sign in with your verified email or the phone number in the invitation.', 'سجّل الدخول بالبريد المؤكّد أو رقم الهاتف المذكور في الدعوة.', '请使用已验证的邮箱或邀请中的电话号码登录。'],
+  invitationOfficeNext: ['Sign in with the email in the invitation or the phone number in the invitation.', 'سجّل الدخول بالبريد المذكور في الدعوة أو رقم الهاتف المذكور في الدعوة.', '请使用邀请中的邮箱或邀请中的电话号码登录。'],
   invitationWorkerNext: ['Open Jahez Worker Mobile and sign in with the phone number in the invitation.', 'افتح تطبيق جاهز للعمال وسجّل الدخول برقم الهاتف المذكور في الدعوة.', '打开 Jahez Worker Mobile，使用邀请中的电话号码登录。'],
   invitationSwitchAccount: ['Sign out and sign in again', 'تسجيل الخروج ثم الدخول مجددًا', '退出后重新登录'],
 } as const;

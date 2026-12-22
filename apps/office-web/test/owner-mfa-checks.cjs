@@ -74,7 +74,7 @@ async function checkOwnerMfa(api, fixture, pool) {
   assert.equal((await getSession(token)).length, 1);
 
   const ownerEmail = 'mfa-owner@example.test';
-  await pool.query('UPDATE users SET verified_sign_in_email = $1 WHERE id = $2', [ownerEmail, id]);
+  await pool.query('UPDATE users SET verified_sign_in_email = $1, sign_in_email = $1 WHERE id = $2', [ownerEmail, id]);
   const phoneChallenge = await login();
   assert.deepEqual(Object.keys(phoneChallenge).sort(), ['challengeToken', 'expiresIn', 'status']);
   assert.equal(phoneChallenge.status, 'mfa_required');

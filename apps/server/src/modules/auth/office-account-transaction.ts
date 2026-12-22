@@ -7,13 +7,14 @@ interface AccountRow {
   active: boolean;
   role: string;
   password_hash: string | null;
-  phone: string;
+  phone: string | null;
+  sign_in_email: string | null;
   verified_sign_in_email: string | null;
 }
 
 export async function lockOfficeAccount(client: PoolClient, tenantId: string, id: string) {
   const { rows: [account] } = await client.query<AccountRow>(
-    `SELECT role, active, password_hash, phone, verified_sign_in_email
+    `SELECT role, active, password_hash, phone, sign_in_email, verified_sign_in_email
      FROM users WHERE id = $1 AND tenant_id = $2 FOR UPDATE`, [id, tenantId],
   );
   if (account?.active && isOfficeRole(account.role)) return account;

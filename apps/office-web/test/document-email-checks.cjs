@@ -9,34 +9,6 @@ async function checkDocumentEmail(api, fixture, pool, hooks) {
     api('/auth/login', { status: 201, json: { phone, password } })));
   assert.equal((await pool.query('SELECT count(*)::int AS count FROM document_email_deliveries')).rows[0].count, 0);
   const token = owner.accessToken;
-  const accountEmail = 'office-email-test@example.test';
-  const phone = '+12025550181';
-  const added = await api('/users', { token, status: 201, json: {
-    name: 'Synthetic Office email account', role: 'trader', phone, initialPassword: password,
-    warehouseIds: [warehouse], suggestedSignInEmail: accountEmail.toUpperCase(),
-  } });
-  assert.equal(added.user.suggestedSignInEmail, accountEmail);
-  assert.equal(added.user.signInEmail, null);
-  const login = (identity, status = 201) => api('/auth/login', {
-    status, json: { ...identity, password, tenantId: owner.user.tenantId },
-  });
-  await login({ email: accountEmail }, 401);
-  await api('/users', { token: trader.accessToken, status: 403 });
-  const staff = await login({ phone });
-  assert.equal((await api('/auth/profile', { token: staff.accessToken })).suggestedSignInEmail, accountEmail);
-  await api('/auth/profile/email/request', { token: staff.accessToken, status: 204,
-    json: { email: accountEmail, currentPassword: password } });
-  await api('/auth/profile/email/confirm', { token: staff.accessToken, status: 204, json: { code: hooks.code(accountEmail) } });
-  await login({ email: accountEmail });
-  const verified = await api('/users/' + added.user.id, { token });
-  assert.equal(verified.suggestedSignInEmail, null);
-  assert.equal(verified.signInEmail, accountEmail);
-  const edit = await api('/users/' + added.user.id, { token, method: 'PATCH',
-    json: { expectedVersion: verified.version, suggestedSignInEmail: 'email-replacement@example.test' } });
-  assert.equal(edit.user.signInEmail, accountEmail);
-  await login({ email: 'email-replacement@example.test' }, 401);
-  await login({ email: accountEmail });
-
   const root = '/warehouses/' + warehouse;
   const receiptPath = receipt => root + '/receipts/' + receipt.id + '/email';
   const order = await api('/orders', { status: 201, token, json: { warehouseId: warehouse, supplierId: supplier,
@@ -142,7 +114,7 @@ async function checkDocumentEmail(api, fixture, pool, hooks) {
   const supplierMessages = hooks.sent.filter(row => row.to === 'supplier@example.test');
   assert.equal(supplierMessages.length, 1);
   assert.deepEqual(supplierMessages[0].bytes, await api('/exports/' + workbook.id + '/file', { token, binary: true }));
-  console.log('PASS staff email staging and verification, Office phone/email login, automatic partial receipts, exact PDF, signed callbacks, lost-response idempotency, tenant and worker denial, and supplier workbook email.');
+  console.log('PASS automatic partial receipts, exact PDF, signed callbacks, lost-response idempotency, tenant and worker denial, and supplier workbook email.');
 }
 
 function simulatedEmail(secret, Webhook, origin) {

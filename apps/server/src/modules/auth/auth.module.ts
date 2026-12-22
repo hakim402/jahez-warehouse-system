@@ -3,7 +3,6 @@ import { PlatformModule } from '../../platform/platform.module';
 import { JobsModule } from '../jobs/jobs.module';
 import { TenancyModule } from '../tenancy/tenancy.module';
 import { AccountEmailProvider } from './account-email.provider';
-import { SignInEmailService } from './sign-in-email.service';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { OfficePasswordController } from './office-password.controller';
@@ -21,7 +20,7 @@ import { OwnerMfaService } from './owner-mfa.service';
   imports: [PlatformModule, TenancyModule, JobsModule],
   controllers: [AuthController, OfficeProfileController, OfficePasswordController, OfficeAccountActivityController,
     OfficeWorkspaceController, OwnerMfaController],
-  providers: [AuthService, OfficeProfileService, SignInEmailService, OfficePasswordService, AccountEmailProvider,
+  providers: [AuthService, OfficeProfileService, OfficePasswordService, AccountEmailProvider,
     OfficeAccountActivityService, OfficeWorkspaceService, OwnerMfaService],
   exports: [AuthService, AccountEmailProvider],
 })

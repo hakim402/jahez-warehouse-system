@@ -341,7 +341,7 @@ async function checkOfficeProfiles(api, { owner, trader, worker, other }) {
   await api(path, { token: owner, method: 'PATCH', json: changes, status: 204 });
   assert.deepEqual(await api(path, { token: owner }), {
     name: 'Synthetic office owner', phone: '0001', role: 'owner', hasPhoto: false,
-    signInEmail: null, pendingEmail: null, emailAvailable: true,
+    signInEmail: null,
   });
   await api(photoPath, { token: owner, form: form(Buffer.from('unreadable')), method: 'PUT', status: 400 });
   await api(photoPath, { token: owner, form: form(), method: 'PUT', status: 204 });
@@ -361,60 +361,6 @@ async function checkOfficeProfiles(api, { owner, trader, worker, other }) {
   assert.equal((await api(path, { token: trader })).hasPhoto, true);
   await api(photoPath, { token: trader, method: 'DELETE', status: 204 });
   console.log('PASS Office profile name, role preservation, owner and trader photos, upload validation, replay and account isolation.');
-}
-
-async function checkVerifiedOfficeEmail(api, fixture, delivery, pool) {
-  const password = fixture.password;
-  const path = '/auth/profile/email';
-  const login = (identity, status = 201) => api('/auth/login', { json: { password, ...identity }, status });
-  const [owner, trader, worker, other, secondSession] = await Promise.all(
-    ['0001', '0002', '0003', '0004', '0001'].map(phone => login({ phone })),
-  );
-  const email = 'owner@example.test';
-  const start = (token, email, currentPassword = password, status = 204) =>
-    api(path + '/request', { token, json: { email, currentPassword }, status });
-  const verify = (token, code, status = 204) => api(path + '/confirm', { token, json: { code }, status });
-  await start(worker.accessToken, email, password, 403);
-  await start(owner.accessToken, email, 'wrong', 400);
-  await start(owner.accessToken, 'owner@example.test/path', password, 400);
-  await start(owner.accessToken, ' OWNER@EXAMPLE.TEST ');
-  const code = delivery.code(email);
-  assert.ok(code);
-  await start(owner.accessToken, email, password, 429);
-  await login({ email }, 401);
-  await verify(trader.accessToken, code, 400);
-  await verify(secondSession.accessToken, code, 400);
-  await verify(owner.accessToken, code);
-  await verify(owner.accessToken, code, 400);
-  assert.equal((await login({ email: 'OWNER@example.test' })).user.id, owner.user.id);
-  await login({ email, tenantId: other.user.tenantId }, 401);
-  await login({ email, password: 'wrong' }, 401);
-  await start(trader.accessToken, email);
-  await verify(trader.accessToken, delivery.code(email), 409);
-  await start(other.accessToken, email);
-  await verify(other.accessToken, delivery.code(email));
-  await login({ email }, 401);
-  assert.equal((await login({ email, tenantId: owner.user.tenantId })).user.id, owner.user.id);
-  assert.equal((await login({ email, tenantId: other.user.tenantId })).user.id, other.user.id);
-
-  const change = 'new-email@example.test';
-  await start(owner.accessToken, change);
-  await pool.query("UPDATE office_email_verifications SET expires_at = now() - interval '1 second' WHERE user_id = $1", [owner.user.id]);
-  await verify(owner.accessToken, delivery.code(change), 400);
-  await pool.query("UPDATE office_email_verifications SET issued_at = now() - interval '2 minutes' WHERE user_id = $1", [owner.user.id]);
-  delivery.failOnce();
-  await start(owner.accessToken, change, password, 503);
-  await pool.query("UPDATE office_email_verifications SET issued_at = now() - interval '2 minutes' WHERE user_id = $1", [owner.user.id]);
-  await start(owner.accessToken, change);
-  const replay = delivery.code(change);
-  const outcomes = await Promise.all([
-    verify(owner.accessToken, replay, [204, 400]), verify(owner.accessToken, replay, [204, 400]),
-  ]);
-  assert.equal(outcomes.filter(result => result === undefined).length, 1);
-  await login({ email, tenantId: owner.user.tenantId }, 401);
-  assert.equal((await login({ email: change })).user.id, owner.user.id);
-  assert.equal((await login({ phone: '0001' })).user.id, owner.user.id);
-  console.log('PASS verified email: simulated mail, throttle, expiry, single use, active session, same-company conflicts and legacy phone.');
 }
 
 async function runWorkflows(origin, fixture, clients, hooks) {
@@ -805,6 +751,7 @@ async function main() {
   const profile = process.argv[2] ?? 'international';
   assert.ok(['international', 'cn-mainland'].includes(profile), 'Choose international or cn-mainland');
   const previousVersion = {
+    '--upgrade-managed-sign-in': '0039_admin_assigned_worker_email',
     '--upgrade-admin-worker-email': '0038_verified_worker_email',
     '--upgrade-worker-email': '0037_document_email',
     '--upgrade-document-email': '0035_owner_mfa',
@@ -834,7 +781,7 @@ async function main() {
   const upgrade = Boolean(previousVersion);
   const invitationsOnly = process.argv.includes('--staff-invitations-only');
   const documentEmailOnly = process.argv.includes('--document-email-only');
-  const workerEmailOnly = process.argv.includes('--worker-email-only');
+  const managedSignInOnly = process.argv.includes('--managed-sign-in-only') || process.argv.includes('--worker-email-only');
   const mfaOnly = process.argv.includes('--owner-mfa-only');
   const reviewsBrowser = process.argv[3] === '--review-queue-browser';
   const deliveryBrowser = process.argv[3] === '--delivery-documents-browser';
@@ -898,6 +845,16 @@ async function main() {
     const fixture = await seed(pool, reviewsBrowser || staffBrowser || deliveryBrowser || settingsBrowser || mfaBrowser
       ? '11111111-1111-4111-8111-111111111111' : undefined);
     if (upgrade) {
+      if (previousVersion === '0039_admin_assigned_worker_email') {
+        const staged = 'legacy-office-staged@example.test';
+        const verified = 'legacy-office-verified@example.test';
+        const conflict = 'legacy-worker-conflict@example.test';
+        fixture.legacyOfficeEmails = { staged, verified, conflict };
+        await pool.query("UPDATE users SET suggested_sign_in_email = $1 WHERE phone = '0002'", [staged]);
+        await pool.query("UPDATE users SET verified_sign_in_email = $1 WHERE phone = '0001'", [verified]);
+        await pool.query("UPDATE users SET worker_sign_in_email = $1 WHERE phone = '0003'", [conflict]);
+        await pool.query("UPDATE users SET suggested_sign_in_email = $1 WHERE phone = '0006'", [conflict]);
+      }
       if (previousVersion === '0038_verified_worker_email') {
         const suggested = 'legacy-assigned@example.test';
         const verified = 'legacy-verified@example.test';
@@ -939,7 +896,7 @@ async function main() {
         staffMigration, documentMigration, whatsappMigration, catalogMigration, deleteMigration, trashMigration, catalogFieldsMigration, partyContactsMigration,
         partyPhotosMigration, '0027_invoice_intake', '0028_expense_category_trash', '0029_office_profile_photos', '0030_verified_office_email', '0031_office_password_recovery', '0032_account_devices_and_activity', '0033_office_workspace_preferences', '0034_staff_invitations', '0035_owner_mfa',
         '0036_office_staged_sign_in_email', '0037_document_email',
-        '0038_verified_worker_email', '0039_admin_assigned_worker_email',
+        '0038_verified_worker_email', '0039_admin_assigned_worker_email', '0040_owner_managed_sign_in',
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);
@@ -983,7 +940,7 @@ async function main() {
     const { ExtractionService } = server('./dist/modules/invoice-ingestion/extraction.service');
     api = await NestFactory.create(AppModule, { logger: ["error"], abortOnError: false, rawBody: true });
     const { AccountEmailProvider } = server('./dist/modules/auth/account-email.provider');
-    const verificationCodes = new Map(), recoveryLinks = new Map(), recoveryAttempts = new Map();
+    const recoveryLinks = new Map(), recoveryAttempts = new Map();
     const invitationLinks = new Map(), invitationAttempts = new Map();
     let failMail = false, mailEnabled = true;
     function simulateMail(mail) {
@@ -1000,11 +957,10 @@ async function main() {
         const content = text.split('\n\n')[1];
         if (recovery) recoveryLinks.set(email, content);
         else if (invitation) invitationLinks.set(email, content);
-        else if (content) verificationCodes.set(email, content);
       };
     }
     simulateMail(api.get(AccountEmailProvider));
-    const delivery = { code: email => verificationCodes.get(email), link: email => recoveryLinks.get(email),
+    const delivery = { link: email => recoveryLinks.get(email),
       attempts: email => recoveryAttempts.get(email) ?? 0, invitationLink: email => invitationLinks.get(email),
       invitationAttempts: email => invitationAttempts.get(email) ?? 0, failOnce: () => { failMail = true; },
       setAvailable: value => { mailEnabled = value; } };
@@ -1122,7 +1078,7 @@ async function main() {
       fake.install(api.get(DocumentEmailProvider));
       fake.install(worker.get(DocumentEmailProvider));
       await checkDocumentEmail(makeApi(origin), fixture, pool, {
-        ...fake, code: delivery.code, sweep: () => worker.get(DocumentEmailService).sweep(),
+        ...fake, sweep: () => worker.get(DocumentEmailService).sweep(),
       });
       return;
     }
@@ -1317,8 +1273,8 @@ async function main() {
       await require('./staff-invitation-checks.cjs').checkStaffInvitations(makeApi(await api.getUrl()), fixture, pool, delivery);
       return;
     }
-    if (workerEmailOnly) {
-      await require('./worker-email-checks.cjs').checkWorkerEmail(makeApi(await api.getUrl()), fixture, pool, delivery);
+    if (managedSignInOnly) {
+      await require('./worker-email-checks.cjs').checkManagedSignIn(makeApi(await api.getUrl()), fixture, pool, delivery);
       return;
     }
     if (reviewsBrowser || deliveryBrowser || settingsBrowser || mfaBrowser) {
@@ -1338,7 +1294,7 @@ async function main() {
     }
     await require('./expense-category-checks.cjs').checkCategoryTrash(makeApi(await api.getUrl()), fixture, pool);
     await runWorkflows(await api.getUrl(), fixture, clients, hooks);
-    await checkVerifiedOfficeEmail(makeApi(await api.getUrl()), fixture, delivery, pool);
+    await require('./worker-email-checks.cjs').checkManagedSignIn(makeApi(await api.getUrl()), fixture, pool, delivery);
     await require('./office-password-checks.cjs').checkOfficePasswords(makeApi(await api.getUrl()), fixture, delivery, pool);
     await require('./office-device-checks.cjs').checkOfficeDevices(makeApi(await api.getUrl()), fixture, pool, hooks.staff);
     await require('./office-workspace-checks.cjs').checkOfficeWorkspace(makeApi(await api.getUrl()), fixture, pool);

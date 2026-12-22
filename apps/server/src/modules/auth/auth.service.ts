@@ -99,9 +99,9 @@ export class AuthService {
       tenantId = input.tenantId;
     }
 
-    const lookup = workerEmail ? 'SELECT * FROM auth_find_worker_sign_in_email($1, $2)' :
-      emailLogin ? 'SELECT * FROM auth_find_verified_office_email($1, $2)' : 'SELECT * FROM auth_find_user($1, $2)';
-    const users = await this.database.query<LoginUserRow>(lookup, [emailLogin ? email : phone, tenantId]);
+    const users = emailLogin
+      ? await this.database.query<LoginUserRow>('SELECT * FROM auth_find_sign_in_email($1, $2, $3)', [email, tenantId, workerEmail])
+      : await this.database.query<LoginUserRow>('SELECT * FROM auth_find_user($1, $2)', [phone, tenantId]);
     if (emailLogin && users.rows.length !== 1) {
       verifyPassword(password, missingEmailPasswordHash);
       throw invalid();
@@ -119,13 +119,14 @@ export class AuthService {
         ? input.deviceId.trim()
         : 'unknown';
     return this.database.withTenant(user.tenant_id, user.id, async client => {
-      // Lock the user before inserting a session to serialize password resets and disables.
+      // Recheck the identifier and password under the user lock before creating a session.
       const { rows: [current] } = await client.query<LockedLoginUser>(
         `SELECT id, tenant_id, name, role, password_hash, version FROM users WHERE id = $1 AND tenant_id = $2 AND active
-         AND ($3::text IS NULL OR CASE WHEN $4::boolean
-           THEN role = 'worker' AND worker_sign_in_email = $3
-           ELSE role IN ('owner', 'trader') AND verified_sign_in_email = $3 END) FOR UPDATE`,
-        [user.id, user.tenant_id, email, workerEmail],
+         AND CASE WHEN $3::text IS NULL THEN phone = $5
+           ELSE sign_in_email = $3 AND
+             CASE WHEN $4::boolean THEN role = 'worker' ELSE role IN ('owner', 'trader') END
+         END FOR UPDATE`,
+        [user.id, user.tenant_id, email, workerEmail, phone],
       );
       if (!current || !verifyPassword(password, current.password_hash)) throw invalid();
       if (current.role === 'owner') {

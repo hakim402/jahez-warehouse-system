@@ -178,7 +178,7 @@ export class StaffInvitationsService {
       await this.assertAvailable(client, invite.tenant_id, invite.email, invite.phone);
       const user = await createCompanyUser(client, { id: invite.invited_by, tenantId: invite.tenant_id }, {
         name, phone: invite.phone, role: invite.role, passwordHash: hashPassword(password),
-        verifiedEmail: invite.email, warehouseIds: invite.warehouse_ids,
+        email: invite.email, recoveryEmail: invite.email, warehouseIds: invite.warehouse_ids,
       });
       await client.query(
         'UPDATE staff_invitations SET accepted_at = now(), accepted_user_id = $3 WHERE tenant_id = $1 AND id = $2',
@@ -227,7 +227,7 @@ export class StaffInvitationsService {
 
   private async assertAvailable(client: PoolClient, tenantId: string, email: string, phone: string) {
     const existing = await client.query(
-      'SELECT 1 FROM users WHERE tenant_id = $1 AND (COALESCE(worker_sign_in_email, verified_sign_in_email) = $2 OR phone = $3) LIMIT 1',
+      'SELECT 1 FROM users WHERE tenant_id = $1 AND (sign_in_email = $2 OR phone = $3) LIMIT 1',
       [tenantId, email, phone],
     );
     if (existing.rowCount) throw this.accountConflict();

@@ -10,11 +10,11 @@ import { assignUserWarehouses, createCompanyUser, ensureUserWarehouses } from '.
 import * as input from './settings-input';
 
 interface UserRow {
-  id: string; name: string; phone: string; role: UserRole; active: boolean; version: number; warehouse_ids: string[];
-  suggested_sign_in_email: string | null; verified_sign_in_email: string | null; worker_sign_in_email: string | null;
+  id: string; name: string; phone: string | null; role: UserRole; active: boolean; version: number; warehouse_ids: string[];
+  suggested_sign_in_email: string | null; verified_sign_in_email: string | null; sign_in_email: string | null;
 }
 const safeColumns = `u.id, u.name, u.phone, u.role, u.active, u.version, u.suggested_sign_in_email, u.verified_sign_in_email,
-  u.worker_sign_in_email,
+  u.sign_in_email,
   ARRAY(SELECT m.warehouse_id FROM memberships m WHERE m.tenant_id = u.tenant_id AND m.user_id = u.id ORDER BY m.warehouse_id) AS warehouse_ids`;
 function safeUser(row: UserRow) {
   return { id: row.id, name: row.name, phone: row.phone, role: row.role, active: row.active, version: row.version, warehouseIds: row.warehouse_ids };
@@ -24,16 +24,30 @@ function safeUser(row: UserRow) {
 function managedUser(row: UserRow) {
   return {
     ...safeUser(row), suggestedSignInEmail: row.suggested_sign_in_email,
-    signInEmail: row.role === 'worker' ? null : row.verified_sign_in_email,
-    workerSignInEmail: row.worker_sign_in_email,
+    signInEmail: row.sign_in_email,
   };
 }
 
-function suggestedEmail(value: unknown) {
+function signInEmail(value: unknown) {
   if (value === null || value === '' || value === undefined) return null;
   const email = normalizeSignInEmail(value);
   if (!email) throw new BadRequestException('Enter a valid sign-in email');
   return email;
+}
+
+function signInPhone(value: unknown) {
+  return value === null || value === '' || value === undefined ? null : input.text(value, 'phone', 64);
+}
+
+function requireIdentifier(phone: string | null, email: string | null) {
+  if (!phone && !email) {
+    throw new BadRequestException({ code: 'SIGN_IN_IDENTIFIER_REQUIRED', message: 'Enter a phone number or sign-in email' });
+  }
+}
+
+function requestedEmail(body: input.SettingsInput) {
+  // Keep accepting the field used by the previous Office release.
+  return body.signInEmail === undefined ? body.suggestedSignInEmail : body.signInEmail;
 }
 
 @Injectable()
@@ -103,11 +117,12 @@ export class SettingsService {
     await recordAudit(client, { tenantId: actor.tenantId, userId: actor.id, entity: 'user', entityId: id, action, before, after });
   }
   createUser(actor: AuthenticatedUser, body: input.SettingsInput) {
-    const name = input.text(body.name, 'name', 200), phone = input.text(body.phone, 'phone', 64), role = input.role(body.role);
+    const name = input.text(body.name, 'name', 200), phone = signInPhone(body.phone), role = input.role(body.role);
     const ids = input.warehouses(body.warehouseIds), passwordHash = hashPassword(input.password(body.initialPassword));
-    const email = suggestedEmail(body.suggestedSignInEmail);
+    const email = signInEmail(requestedEmail(body));
+    requireIdentifier(phone, email);
     return this.owner(actor, true, async client => {
-      const user = await createCompanyUser(client, actor, { name, phone, role, passwordHash, warehouseIds: ids, suggestedEmail: email });
+      const user = await createCompanyUser(client, actor, { name, phone, role, passwordHash, warehouseIds: ids, email });
       return { user: managedUser(await this.user(client, actor.tenantId, user.id)), sessionsRevoked: false };
     });
   }
@@ -117,24 +132,16 @@ export class SettingsService {
     return this.owner(actor, true, async (client) => {
       const before = await this.user(client, actor.tenantId, id, expected);
       const name = body.name === undefined ? before.name : input.text(body.name, 'name', 200);
-      const phone = body.phone === undefined ? before.phone : input.text(body.phone, 'phone', 64);
+      const phone = body.phone === undefined ? before.phone : signInPhone(body.phone);
       const role = body.role === undefined ? before.role : input.role(body.role);
       if (body.active !== undefined && typeof body.active !== 'boolean') throw new BadRequestException('Invalid active status');
       const active = body.active === undefined ? before.active : body.active as boolean;
-      const emailProvided = body.suggestedSignInEmail !== undefined;
-      const savedEmail = before.worker_sign_in_email ?? before.suggested_sign_in_email;
-      let suggestion = emailProvided ? suggestedEmail(body.suggestedSignInEmail) : savedEmail;
-      let workerEmail: string | null = null;
-      let verifiedEmail = before.role === 'worker' ? null : before.verified_sign_in_email;
-      if (role === 'worker') {
-        if (emailProvided) workerEmail = suggestion;
-        else if (before.role === 'worker') workerEmail = before.worker_sign_in_email;
-        else workerEmail = verifiedEmail ?? suggestion;
-        if (emailProvided || workerEmail) suggestion = null;
-        verifiedEmail = null;
-      } else if (suggestion === verifiedEmail) {
-        suggestion = null;
-      }
+      const emailInput = requestedEmail(body);
+      const email = emailInput === undefined ? before.sign_in_email : signInEmail(emailInput);
+      requireIdentifier(phone, email);
+      const suggestion = emailInput === undefined ? before.suggested_sign_in_email : null;
+      // An owner assignment provides a login identifier. Only the existing proven mailbox stays eligible for recovery.
+      const recoveryEmail = role !== 'worker' && email === before.verified_sign_in_email ? before.verified_sign_in_email : null;
       const ids = body.warehouseIds === undefined ? before.warehouse_ids : input.warehouses(body.warehouseIds);
       if (id === actor.id && !active) throw new BadRequestException({ code: 'SELF_DISABLE', message: 'You cannot disable your own account' });
       if (before.active && before.role === 'owner' && (!active || role !== 'owner')) {
@@ -145,9 +152,10 @@ export class SettingsService {
       const accessChanged = ids.join(',') !== before.warehouse_ids.join(',');
       await client.query(
         `UPDATE users SET name = $1, phone = $2, role = $3, active = $4, suggested_sign_in_email = $5,
-           verified_sign_in_email = $6, worker_sign_in_email = $7, version = version + 1
+           verified_sign_in_email = $6, sign_in_email = $7,
+           worker_sign_in_email = CASE WHEN $3 = 'worker' THEN $7 ELSE NULL END, version = version + 1
          WHERE id = $8 AND tenant_id = $9`,
-        [name, phone, role, active, suggestion, verifiedEmail, workerEmail, id, actor.tenantId],
+        [name, phone, role, active, suggestion, recoveryEmail, email, id, actor.tenantId],
       );
       if (accessChanged) {
         await client.query('DELETE FROM memberships WHERE tenant_id = $1 AND user_id = $2', [actor.tenantId, id]);
@@ -157,7 +165,7 @@ export class SettingsService {
       if (sessionsRevoked) await revokeUserSessions(client, actor.tenantId, id);
       const updated = await this.user(client, actor.tenantId, id);
       await this.audit(client, actor, id, 'user.updated', safeUser(before), {
-        ...safeUser(updated), ...(workerEmail !== before.worker_sign_in_email && { workerSignInEmailChanged: true }),
+        ...safeUser(updated), ...(email !== before.sign_in_email && { signInEmailChanged: true }),
       });
       return { user: managedUser(updated), sessionsRevoked };
     });

@@ -70,12 +70,11 @@ node apps/office-web/test/pilot-smoke.cjs international --upgrade-document-email
 
 The focused runs use synthetic recipients and an in-process email provider. They verify staged and verified sign-in email, exact voucher and workbook attachments, receipt replay, signed callbacks, ambiguous outcomes and migration compatibility. The document browser checks verify customer and supplier WhatsApp chat URLs without opening an external chat. The Settings browser check covers the owner-managed sign-in email field.
 
-Worker sign-in checks use the same disposable setup. The suite disables mail for worker sign-in, then uses the simulated provider to verify the Office boundary.
+Owner-managed sign-in checks use the same disposable setup. The suite disables mail and tests email-only, phone-only, and both identifiers across worker, trader, and owner accounts.
 
 ```sh
-node apps/office-web/test/pilot-smoke.cjs international --worker-email-only
-node apps/office-web/test/pilot-smoke.cjs international --upgrade-worker-email --worker-email-only
-node apps/office-web/test/pilot-smoke.cjs international --upgrade-admin-worker-email --worker-email-only
+node apps/office-web/test/pilot-smoke.cjs international --managed-sign-in-only
+node apps/office-web/test/pilot-smoke.cjs international --upgrade-managed-sign-in --managed-sign-in-only
 ```
 
 ### Settings and expense category Trash checks
@@ -91,7 +90,7 @@ The browser path covers the Settings navigation, device menu, user actions, expe
 
 ### Account profile and verified email
 
-Run the regional pilot against a fresh database and with `--upgrade-office-profile` to cover the pre-profile schema, profile media access, and verified email with simulated delivery. Run `--settings-expense-browser` with the synthetic Office bundle described above to check the Account shortcut, name editing, verification and email sign-in in Chrome. These checks use disposable accounts and send zero external messages.
+Run the regional pilot against a fresh database and with `--upgrade-office-profile` to cover the pre-profile schema, profile media access, and owner-managed sign-in. Run `--settings-expense-browser` with the synthetic Office bundle described above to check the Account shortcut, name editing, assigned email display, and email sign-in in Chrome. These checks use disposable accounts and send zero external messages.
 
 Run the pilot with `--upgrade-office-password` to verify upgrading from migration 0030. The pilot checks owner/trader password updates, invalid and expired links, verified-email eligibility and tenant scope, provider failure, concurrent redemption, session revocation, and the existing owner reset. The Settings browser mode also exercises the change dialog and email-reset form in Chrome. Mail and recovery links are simulated locally with a disposable database.
 

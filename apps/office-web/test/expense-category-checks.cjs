@@ -68,7 +68,6 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
   const dialog = '[role="dialog"]';
   const nav = 'nav[aria-label="Settings"]';
   const avatar = 'main button[aria-label="Change photo"]';
-  const emailRow = 'main button[aria-label="Sign-in email"]';
   const securityPanel = 'main section[aria-labelledby="sign-in-security-heading"]';
   const token = owner.accessToken;
   const photo = new FormData();
@@ -118,20 +117,11 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
   await present(page, 'Profile browser owner', '[role="menu"]');
   await page.keyboard.press('Escape');
   const email = 'browser-owner@example.test';
-  await page.click(emailRow);
-  await page.locator('input[placeholder="New sign-in email"]').fill(email);
-  await page.locator('input[placeholder="Current password"]').fill(fixture.password);
-  await click(page, 'Send verification code', dialog + ' button');
-  await page.waitForSelector(dialog + ' input[placeholder="Verification code"]');
-  await page.keyboard.press('Escape');
-  await page.waitForFunction(selector => document.activeElement.matches(selector), {}, emailRow);
-  await page.keyboard.press('Enter');
-  assert.equal(await page.$eval(dialog + ' input[placeholder="Current password"]', input => input.value), '');
-  await page.locator('input[placeholder="Verification code"]').fill(delivery.code(email));
-  await click(page, 'Verify email', dialog + ' button');
-  await present(page, 'Verified email', dialog);
-  await page.keyboard.press('Escape');
-  await present(page, email, emailRow);
+  const currentOwner = await api('/users/' + owner.user.id, { token });
+  await api('/users/' + owner.user.id, { token, method: 'PATCH',
+    json: { expectedVersion: currentOwner.version, signInEmail: email } });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  assert.equal(await page.$('main button[aria-label="Sign-in email"]'), null);
   await present(page, email, 'main section[aria-label="Profile details"]');
   await capture(page, 'settings-profile-tabs');
   const newTab = await pageFor(undefined);
@@ -166,8 +156,7 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
   await click(page, 'Create user', dialog + ' button');
   await page.waitForSelector(dialog + ' input[placeholder="Name"][aria-invalid=true]');
   await page.locator(dialog + ' input[placeholder="Name"]').fill(testName);
-  await page.locator(dialog + ' input[type=tel]').fill('+12025550193');
-  await page.locator(dialog + ' input[name=suggestedSignInEmail]').fill('pending-worker@example.test');
+  await page.locator(dialog + ' input[name=signInEmail]').fill('pending-worker@example.test');
   await page.locator(dialog + ' input[type=password]').fill(fixture.password);
   await page.click(dialog + ' button[aria-label="Show password"]');
   await page.waitForSelector(dialog + ' button[aria-label="Hide password"]');
@@ -179,7 +168,8 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
   const created = (await api('/users?search=' + encodeURIComponent(testName), { token })).users[0];
   assert.equal(created.name, testName);
   assert.equal(created.role, 'worker');
-  assert.equal(created.workerSignInEmail, 'pending-worker@example.test');
+  assert.equal(created.phone, null);
+  assert.equal(created.signInEmail, 'pending-worker@example.test');
   await page.locator(users + ' input[type=search]').fill(testName);
   const menu = '#user-actions-' + created.id;
   const openUserAction = async label => {
@@ -191,7 +181,7 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
   await openUserAction('Edit user');
   await page.click(dialog + ' [role=combobox]');
   await click(page, 'Trader', '[role=option]');
-  const suggestedEmail = dialog + ' input[name=suggestedSignInEmail]';
+  const suggestedEmail = dialog + ' input[name=signInEmail]';
   await page.locator(suggestedEmail).fill('invalid-email');
   await click(page, 'Save changes', dialog + ' button');
   await page.waitForSelector(suggestedEmail + '[aria-invalid=true]');
@@ -200,8 +190,7 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
   await page.waitForSelector(dialog, { hidden: true });
   const readUser = () => api('/users/' + created.id, { token });
   assert.equal((await readUser()).role, 'trader');
-  assert.equal((await readUser()).suggestedSignInEmail, 'pending-office-email@example.test');
-  assert.equal((await readUser()).signInEmail, null);
+  assert.equal((await readUser()).signInEmail, 'pending-office-email@example.test');
   await openUserAction('Reset password');
   await capture(page, 'settings-reset-user');
   const resetPassword = 'Synthetic reset password 42!';
@@ -212,7 +201,7 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
   await page.locator(dialog + ' input[placeholder="Repeat new password"]').fill(resetPassword);
   await click(page, 'Reset password', dialog + ' button');
   await page.waitForSelector(dialog, { hidden: true });
-  await api('/auth/login', { status: 201, json: { phone: created.phone, password: resetPassword } });
+  await api('/auth/login', { status: 201, json: { email: 'pending-office-email@example.test', password: resetPassword } });
   await openUserAction('Disable account');
   assert.ok(await page.$(dialog + ' button.button-danger'));
   await click(page, 'Disable account', dialog + ' button');
@@ -294,6 +283,7 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
       if (route === '/settings?tab=users') {
         await narrow.click(users + ' [data-user-action=create]');
         await narrow.waitForSelector(dialog + ' [role=combobox]');
+        assert.equal(await narrow.$eval(dialog + ' input[name=signInEmail]', input => input.getAttribute('placeholder')), emailLabel);
         assert.ok(await narrow.$eval(dialog, panel => panel.scrollWidth <= panel.clientWidth), language + ' user dialog overflow');
         await capture(narrow, 'settings-add-user-' + language);
         await narrow.keyboard.press('Escape');
@@ -307,13 +297,7 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
       return Math.abs(width(panel) - width(tabs)) < 1 && Math.abs(width(panel.previousElementSibling) - width(tabs)) < 1;
     }), 'Profile cards should use the full available width in ' + language);
     await capture(narrow, 'settings-profile-' + language);
-    const localizedEmail = 'main button[aria-label="' + emailLabel + '"]';
-    await narrow.click(localizedEmail);
-    await narrow.waitForSelector(dialog + ' input[type=email]', { visible: true });
-    assert.ok(await narrow.$eval(dialog, panel => panel.scrollWidth <= panel.clientWidth), language + ' email dialog overflow');
-    await capture(narrow, 'settings-email-' + language);
-    await narrow.keyboard.press('Escape');
-    await narrow.waitForFunction(selector => document.activeElement.matches(selector), {}, localizedEmail);
+    assert.equal(await narrow.$('main button[aria-label="' + emailLabel + '"]'), null);
     await narrow.close();
   }
   const other = await pageFor(trader);
@@ -329,8 +313,9 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
   await require('./office-device-checks.cjs').checkDeviceBrowser(api, page, fixture, browser, owner, pool);
   await require('./office-workspace-checks.cjs').checkWorkspaceBrowser(api, page, fixture, browser, owner, trader, pool);
   await require('./staff-invitation-checks.cjs').checkInvitationBrowser(page, browser, owner, trader, delivery);
+  await pool.query('UPDATE users SET verified_sign_in_email = $1 WHERE id = $2', [email, owner.user.id]);
   await require('./office-password-checks.cjs').checkPasswordBrowser(page, fixture, browser, delivery, email, owner);
-  console.log('PASS Profile Tabs, avatar dialog and removal, name save, read-only phone, resumed email verification and sign-in, owner and trader links, expense category lifecycle, and narrow EN/AR/ZH.');
+  console.log('PASS Profile Tabs, avatar dialog and removal, name save, read-only phone, owner-managed email-only creation and sign-in, owner and trader links, expense category lifecycle, and narrow EN/AR/ZH.');
 }
 
 module.exports = { checkCategoryTrash, checkSettingsBrowser };

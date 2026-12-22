@@ -24,7 +24,7 @@ async function checkOfficePasswords(api, fixture, mail, pool) {
   const request = (email, tenantId) => api(recoveryPath, { json: { email, tenantId }, status: 202 });
   const reset = (token, newPassword, status = 204) => api(resetPath, { json: { token, newPassword }, status });
   const setEmail = (session, email) =>
-    pool.query('UPDATE users SET verified_sign_in_email = $1 WHERE id = $2', [email, session.user.id]);
+    pool.query('UPDATE users SET verified_sign_in_email = $1, sign_in_email = $1 WHERE id = $2', [email, session.user.id]);
   const getToken = async email => {
     const link = new URL(await until(() => mail.link(email)));
     assert.equal(link.origin, 'https://office.example.test');

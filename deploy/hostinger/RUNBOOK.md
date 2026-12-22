@@ -45,9 +45,9 @@ In mode-600 `config/production.env`, set `WHATSAPP_GRAPH_VERSION`, `WHATSAPP_BUS
 
 After separate authorization, recreate the API and worker together when enabling or rotating configuration. Verify the queue and minute sweep, the signed callback, and the approved PDF on the authorized test number. A hold needs office review and explicit retry. An uncertain attempt needs a signed status or documented confirmation of nonacceptance before any resend.
 
-## Activate Hostinger sign-in verification email
+## Configure Hostinger account email
 
-Use the `info@jahez.online` Hostinger Email mailbox for Office sign-in verification. Worker Mobile uses the sign-in address saved by an owner in Users & access and the worker's current password. After approval for the release, configure these values in mode-600 `config/production.env` on the VPS:
+Phone and email sign-in use the credentials saved in Users & access. Account email transport is used for separately authorized invitations and eligible password recovery. Configure these values in mode-600 `config/production.env` on the VPS:
 
 ```dotenv
 ACCOUNT_EMAIL_PROVIDER=hostinger
@@ -55,14 +55,12 @@ ACCOUNT_EMAIL_SMTP_USER=info@jahez.online
 ACCOUNT_EMAIL_SMTP_PASSWORD='ENTER_THE_MAILBOX_PASSWORD_PRIVATELY'
 ```
 
-The account provider authenticates to `smtp.hostinger.com` on port `465` with implicit TLS and certificate verification. Use the full mailbox address and its mailbox password. Enter the password through a private terminal editor on the VPS. Single quotes preserve literal characters in the Compose environment file. Keep account recovery and invitation origins unset for verification-only activation. Leave `DOCUMENT_EMAIL_ENABLED=false` and `WHATSAPP_ENABLED=false`.
-
-Recreate the API and worker together. Check the effective configuration without printing credentials, then request a verification code from an Office account signed in by phone using an authorized test mailbox. Verify the code in the same session and test email/password sign-in. Use a separate address for each account in the same company.
+The account provider authenticates to `smtp.hostinger.com` on port `465` with implicit TLS and certificate verification. Enter the mailbox password through a private terminal editor on the VPS. Single quotes preserve literal characters in the Compose environment file. Account recovery and staff invitations have separate origin settings. Leave those origins unset until each feature is authorized. Document email and automated WhatsApp use separate activation flags.
 
 ## Prepare a separate Resend email activation
 
 Leave `DOCUMENT_EMAIL_ENABLED=false` for a simulated release. After separate authorization, verify the sending domain in Resend and set `ACCOUNT_EMAIL_FROM` to `Jahez <info@jahez.online>` in the private production environment. Set `ACCOUNT_EMAIL_RESEND_KEY` to a sending key scoped to the verified domain. If the account transport should also use Resend, set `ACCOUNT_EMAIL_PROVIDER=resend`. Set `ACCOUNT_PASSWORD_RESET_ORIGIN` and `STAFF_INVITATION_ORIGIN` to `https://office.jahez.online` for approved recovery and invitation mail.
 
-Register `https://api.jahez.online/api/v1/webhooks/resend` for `email.delivered`, `email.bounced`, `email.failed` and `email.suppressed`. Store its signing secret in `DOCUMENT_EMAIL_WEBHOOK_SECRET`. Keep credentials, addresses, message payloads and attachments out of routine logs. Recreate the API and worker together and confirm that the `document.email` queue is registered. Set `DOCUMENT_EMAIL_ENABLED=true` only for the authorized delivery phase. Use an approved test mailbox to verify a sign-in code, recovery, an invitation, the exact approved voucher attachment, the requested supplier workbook and signed delivery callbacks. Existing approved deliveries do not acquire email attempts automatically.
+Register `https://api.jahez.online/api/v1/webhooks/resend` for `email.delivered`, `email.bounced`, `email.failed` and `email.suppressed`. Store its signing secret in `DOCUMENT_EMAIL_WEBHOOK_SECRET`. Keep credentials, addresses, message payloads and attachments out of routine logs. Recreate the API and worker together and confirm that the `document.email` queue is registered. Set `DOCUMENT_EMAIL_ENABLED=true` only for the authorized delivery phase. Use an approved test mailbox to verify recovery, an invitation, the exact approved voucher attachment, the requested supplier workbook and signed delivery callbacks. Existing approved deliveries do not acquire email attempts automatically.
 
 Manual customer and supplier WhatsApp sharing works through the signed-in WhatsApp Business app. Keep `WHATSAPP_ENABLED=false` for this workflow. Staff download the private document, open the saved recipient's chat and attach the file there.

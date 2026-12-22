@@ -25,7 +25,7 @@ export function UserAccessDialog({ action, onClose, onSaved }: { action: UserAct
   const [user, setUser] = useState(initial);
   const [name, setName] = useState(initial?.name ?? '');
   const [phone, setPhone] = useState(initial?.phone ?? '');
-  const [email, setEmail] = useState(initial?.workerSignInEmail ?? initial?.suggestedSignInEmail ?? initial?.signInEmail ?? '');
+  const [email, setEmail] = useState(initial?.signInEmail ?? initial?.suggestedSignInEmail ?? '');
   const [role, setRole] = useState<ManagedRole>(initial?.role ?? 'worker');
   const [ids, setIds] = useState(initial?.warehouseIds ?? []);
   const [password, setPassword] = useState('');
@@ -46,8 +46,8 @@ export function UserAccessDialog({ action, onClose, onSaved }: { action: UserAct
     setBusy(true);
     try {
       const latest = await getManagedUser(user.id);
-      setUser(latest); setName(latest.name); setPhone(latest.phone); setRole(latest.role); setIds(latest.warehouseIds);
-      setEmail(latest.workerSignInEmail ?? latest.suggestedSignInEmail ?? latest.signInEmail ?? '');
+      setUser(latest); setName(latest.name); setPhone(latest.phone ?? ''); setRole(latest.role); setIds(latest.warehouseIds);
+      setEmail(latest.signInEmail ?? latest.suggestedSignInEmail ?? '');
       setPassword(''); setRepeat(''); setErrors({}); setFailure(undefined);
       await warehouses.refetch();
     } catch (error) { setFailure(settingsFailure(error, t)); }
@@ -58,8 +58,8 @@ export function UserAccessDialog({ action, onClose, onSaved }: { action: UserAct
     if (busy) return;
     const invalid: Record<string, string> = {};
     if (identity && !name.trim()) invalid.name = t('requiredValue');
-    if (identity && !phone.trim()) invalid.phone = t('requiredValue');
-    const emailInput = event.currentTarget.elements.namedItem('suggestedSignInEmail');
+    if (identity && !phone.trim() && !email.trim()) invalid.phone = t('managedSignInIdentifierRequired');
+    const emailInput = event.currentTarget.elements.namedItem('signInEmail');
     if (emailInput instanceof HTMLInputElement && !emailInput.validity.valid) invalid.email = t('managedSignInEmailInvalid');
     if (needsPassword && (password.length < 12 || password.length > 128)) invalid.password = t('passwordLength');
     if (action.mode === 'reset' && repeat !== password) invalid.repeat = t('passwordMismatch');
@@ -71,8 +71,8 @@ export function UserAccessDialog({ action, onClose, onSaved }: { action: UserAct
       const result = action.mode === 'reset'
         ? await resetManagedPassword(user!.id, password, user!.version)
         : await saveManagedUser(action.mode === 'status' ? { active: !user!.active, expectedVersion: user!.version } : {
-          name: name.trim(), phone: phone.trim(), role, warehouseIds: ids,
-          suggestedSignInEmail: email.trim() || null,
+          name: name.trim(), phone: phone.trim() || null, role, warehouseIds: ids,
+          signInEmail: email.trim() || null,
           ...(user ? { expectedVersion: user.version } : { initialPassword: password }),
         }, user?.id);
       if (result.user.id === session?.user.id) {
@@ -92,7 +92,7 @@ export function UserAccessDialog({ action, onClose, onSaved }: { action: UserAct
       {user && !identity && <div className={styles.accountSummary}>
         <ProfileAvatar name={user.name} />
         <div><strong><bdi>{user.name}</bdi></strong>
-          <p className="secondary-line">{t(user.role)} · <bdi>{user.phone}</bdi></p>
+          <p className="secondary-line">{t(user.role)}{(user.phone || user.signInEmail) && <> · <bdi>{user.phone ?? user.signInEmail}</bdi></>}</p>
         </div>
       </div>}
       {identity && <div className={styles.twoColumns}>
@@ -105,13 +105,10 @@ export function UserAccessDialog({ action, onClose, onSaved }: { action: UserAct
       </div>}
       {identity && <UserRoleField role={role} onChange={setRole} disabled={busy} />}
       {identity && <LabeledField label={t('signInEmail')} icon={Mail}
-        hint={t(role === 'worker' ? 'managedWorkerSignInEmailHint' : 'managedSignInEmailHint')} error={errors.email}>
-        {props => <input {...props} name="suggestedSignInEmail" type="email" dir="ltr" maxLength={254}
+        hint={t('managedSignInEmailHint')} error={errors.email}>
+        {props => <input {...props} name="signInEmail" type="email" dir="ltr" maxLength={254}
           value={email} onChange={event => setEmail(event.target.value)} />}
       </LabeledField>}
-      {identity && user?.signInEmail && <p className="muted-text">
-        {t('verifiedEmail')} · <bdi>{user.signInEmail}</bdi>
-      </p>}
       {needsPassword && <ManagedPasswordField key={'password-' + user?.version} label={t(action.mode === 'create' ? 'initialPassword' : 'newPassword')}
         error={errors.password} hint={t('passwordRules')} value={password} onChange={setPassword} />}
       {action.mode === 'reset' && <ManagedPasswordField key={'repeat-' + user?.version} label={t('repeatPassword')}

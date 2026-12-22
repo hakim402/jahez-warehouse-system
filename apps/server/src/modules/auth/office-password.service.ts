@@ -78,7 +78,7 @@ export class OfficePasswordService implements OnModuleInit {
     const { id, tenant_id: tenantId } = identity;
     await this.database.withTenant(tenantId, id, async (client) => {
       const account = await lockOfficeAccount(client, tenantId, id);
-      if (!account?.verified_sign_in_email) throw this.invalidLink();
+      if (!account?.verified_sign_in_email || account.verified_sign_in_email !== account.sign_in_email) throw this.invalidLink();
       const valid = await client.query(
         `SELECT 1 FROM office_password_resets WHERE tenant_id = $1 AND user_id = $2
          AND token_digest = $3 AND expires_at > clock_timestamp()`, [tenantId, id, tokenDigest],
@@ -110,7 +110,7 @@ export class OfficePasswordService implements OnModuleInit {
     const mailbox = await this.database.withTenant(identity.tenant_id, identity.id, async (client) => {
       const account = await lockOfficeAccount(client, identity.tenant_id, identity.id);
       const email = account?.verified_sign_in_email;
-      if (!email || !digest(email).equals(key)) return;
+      if (!email || email !== account.sign_in_email || !digest(email).equals(key)) return;
       const issued = await client.query(
         `INSERT INTO office_password_resets (tenant_id, user_id, token_digest, issued_at, expires_at)
          VALUES ($1, $2, $3, now(), now() + make_interval(mins => $4))
