@@ -97,7 +97,7 @@
 .securityRow:hover:not(:disabled) { background: var(--jahez-lavender); }
 .securityRow:focus-visible { outline-offset: -3px; }
 .securityRow:disabled { cursor: default; }
-.securityIcon {
+.securityIcon, .activityIcon {
   display: grid;
   inline-size: 34px;
   aspect-ratio: 1;
@@ -155,8 +155,29 @@
   background: var(--jahez-white);
 }
 .cards p { margin-block-start: 4px; }
+.activityPanel { --activity-icon-size: 32px; }
+.activityPanel :global(.records-table) :is(th, td):first-child { inline-size: 42%; }
+.activityPanel :global(.records-table) :is(th, td):last-child { inline-size: 28%; }
+.activityPanel :global(.records-table) td { overflow-wrap: anywhere; }
+.activityEvent {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.activityIcon { inline-size: var(--activity-icon-size); }
+.activityEvent strong { font-weight: 600; }
+.activityDetail, .activityTime { color: var(--jahez-muted); font-size: 13px; }
+.activityTime { font-variant-numeric: tabular-nums; }
 .cards li.activityCard { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-.activityCard time { color: var(--jahez-muted); font-size: 13px; }
+.activityCardDetails {
+  display: grid;
+  gap: 2px;
+  padding-inline-start: calc(var(--activity-icon-size) + var(--space-2));
+  overflow-wrap: anywhere;
+}
+.activityFooter { display: flex; justify-content: flex-end; }
 .securityHeading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-4) var(--space-5); }
 .securityHeading :global(.panel-heading) { padding: 0; margin: 0; }
 .securityStatus { padding: 0 var(--space-5) var(--space-2); }

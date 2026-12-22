@@ -121,7 +121,7 @@ async function checkOfficeDevices(api, fixture, pool, staff) {
 }
 
 async function checkDeviceBrowser(api, page, fixture, browser, owner, pool) {
-  const { pageFor, path, present, click, capture } = browser;
+  const { pageFor, path, present, click, capture, requests } = browser;
   const domain = '[aria-labelledby=account-devices-heading]';
   const activity = '[aria-labelledby=account-activity-heading]';
   const nav = 'nav[aria-label="Settings"] a';
@@ -148,10 +148,25 @@ async function checkDeviceBrowser(api, page, fixture, browser, owner, pool) {
   await present(page, 'Current session', domain);
   await assertIdentityLayout(page, domain + ' tbody tr');
   await capture(page, 'settings-devices-desktop');
-  await click(page, 'Activity', nav);
+  let resumeActivity;
+  const pausedActivity = new Promise(resolve => { resumeActivity = resolve; });
+  requests.before = { path: '/auth/activity', run: () => pausedActivity };
+  try {
+    await click(page, 'Activity', nav);
+    await page.waitForSelector(activity + ' .record-skeleton', { visible: true });
+  } finally {
+    resumeActivity();
+  }
   await page.waitForSelector(activity + ' tbody tr');
   assert.equal((await page.$$(activity + ' tbody tr')).length, 20);
-  await click(page, 'Load more activity', activity + ' button');
+  await present(page, 'Microsoft Edge on Windows', activity + ' tbody');
+  assert.ok(await page.$$eval(activity + ' tbody tr', rows => rows.every(row =>
+    row.querySelector('td:first-child svg') && row.querySelector('time[datetime]')) &&
+    rows.some(row => row.cells[0].textContent === 'Display name updated' && row.cells[1].textContent === 'Profile')));
+  await capture(page, 'settings-activity-desktop');
+  await present(page, 'Load older activity', activity + ' button');
+  await page.focus(activity + ' button');
+  await page.keyboard.press('Enter');
   await page.waitForFunction(selector => document.querySelectorAll(selector + ' tbody tr').length > 20, {}, activity);
   await click(page, 'Devices', nav);
   await click(page, 'Sign out other sessions', domain + ' button');
@@ -200,8 +215,17 @@ async function checkDeviceBrowser(api, page, fixture, browser, owner, pool) {
     await capture(narrow, 'settings-devices-' + locale);
     await path(narrow, '/settings?tab=activity');
     await narrow.waitForSelector(activity + ' li');
+    assert.ok(await narrow.$eval(activity + ' li', card => {
+      const title = card.querySelector('strong').getBoundingClientRect();
+      const detail = card.querySelector('bdi').getBoundingClientRect();
+      const icon = card.querySelector('svg').getBoundingClientRect();
+      const edge = document.documentElement.dir === 'rtl' ? 'right' : 'left';
+      return icon.width === 16 && Math.abs(title[edge] - detail[edge]) < 1 &&
+        Boolean(card.querySelector('time[datetime]'));
+    }), 'Activity details should align below the event name in ' + locale);
     assert.ok(await narrow.evaluate(() => document.documentElement.scrollWidth <= innerWidth), locale);
     assert.equal(await narrow.evaluate(() => document.documentElement.dir), locale === 'ar' ? 'rtl' : 'ltr');
+    await capture(narrow, 'settings-activity-' + locale);
     await narrow.close();
   }
   console.log('PASS Chrome device labels, other-session confirmation and focus, activity pagination, shared-browser account isolation and 320 px EN/AR/ZH.');
