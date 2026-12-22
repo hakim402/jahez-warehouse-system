@@ -7,12 +7,13 @@ import { Link, Navigate, useSearchParams } from 'react-router';
 import { signOut, useSession } from '../../../app/session';
 import { useRecordFormat } from '../../../shared/format-record';
 import { DataTable, type RecordColumn } from '../../../shared/ui/DataTable';
-import { LanguageMenu } from '../../../shared/ui/LanguageMenu';
 import { OfficeDialog } from '../../../shared/ui/OfficeDialog';
 import { QueryState } from '../../../shared/ui/QueryState';
 import { RecordState } from '../../../shared/ui/RecordState';
 import { RowMenu } from '../../../shared/ui/RowMenu';
 import { revokeOfficeSession, useOfficeSessions } from '../settings-api';
+import { SignInEmailSettings } from './SignInEmailSettings';
+import { ProfileSettings } from './ProfileSettings';
 import { UsersAccessSettings } from './UsersAccessSettings';
 import { ReceivingToleranceSettings } from './ReceivingToleranceSettings';
 import { StaffReviewSettings } from '../../notifications/StaffReviewSettings';
@@ -94,13 +95,8 @@ function AccountSettings() {
     { id: 'actions', header: t('actions'), cell: ({ row }) => actions(row.original) },
   ];
   return <>
-    <section className={'surface ' + styles.account}>
-      <h2 className="sr-only">{t('myAccount')}</h2>
-      <div className={styles.device}><span className={styles.avatar}><UserRound size={22} aria-hidden="true" /></span>
-        <div><strong>{session?.user.name}</strong><p className="muted-text">{session && t(session.user.role)}</p></div>
-      </div>
-      <div className={styles.language}><span>{t('language')}</span><LanguageMenu /></div>
-    </section>
+    <ProfileSettings key={session?.sessionId} />
+    <SignInEmailSettings key={'email-' + session?.sessionId} />
     <section className="surface workspace-panel"><h2 className="panel-heading">{t('activeSessions')}</h2>
       <QueryState query={query}>{sessions.length
         ? <DataTable records={sessions} columns={columns} label={t('activeSessions')}

@@ -18,11 +18,12 @@ export function isOfficeRole(role: AuthSession['user']['role'] | undefined) {
   return role === 'owner' || role === 'trader';
 }
 
-export function logIn(phone: string, password: string) {
+export function logIn(identifier: string, password: string) {
   const tenantId = import.meta.env.VITE_TENANT_ID?.trim() || undefined;
+  const identity = identifier.includes('@') ? { email: identifier } : { phone: identifier };
   return requestJson<AuthSession>('/auth/login', {
     method: 'POST',
-    json: { phone, password, tenantId, deviceId: installationId() },
+    json: { ...identity, password, tenantId, deviceId: installationId() },
   });
 }
 

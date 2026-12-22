@@ -16,11 +16,11 @@ type SignInError = 'invalidLogin' | 'officeAccess' | 'unavailableLogin';
 export function SignInPage() {
   const { t } = useTranslation();
   const { session, restoring } = useSession();
-  const phoneInput = useRef<HTMLInputElement>(null);
+  const identifierInput = useRef<HTMLInputElement>(null);
   const passwordInput = useRef<HTMLInputElement>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [pending, setPending] = useState(false);
-  const [missing, setMissing] = useState({ phone: false, password: false });
+  const [missing, setMissing] = useState({ identifier: false, password: false });
   const [error, setError] = useState<SignInError>();
 
   const { state } = useLocation();
@@ -48,18 +48,18 @@ export function SignInPage() {
     event.preventDefault();
     if (pending) return;
 
-    const phone = phoneInput.current?.value.trim() ?? '';
+    const identifier = identifierInput.current?.value.trim() ?? '';
     const password = passwordInput.current?.value ?? '';
-    setMissing({ phone: !phone, password: !password });
+    setMissing({ identifier: !identifier, password: !password });
     setError(undefined);
-    if (!phone || !password) {
-      (phone ? passwordInput : phoneInput).current?.focus();
+    if (!identifier || !password) {
+      (identifier ? passwordInput : identifierInput).current?.focus();
       return;
     }
 
     setPending(true);
     try {
-      await signIn(phone, password);
+      await signIn(identifier, password);
     } catch (failure) {
       if (failure instanceof OfficeAccessError) setError('officeAccess');
       else if (failure instanceof ApiError && failure.status === 401) setError('invalidLogin');
@@ -81,9 +81,9 @@ export function SignInPage() {
           <p>{t('signInHelp')}</p>
         </header>
         <form className={styles.form} onSubmit={submit} noValidate aria-busy={pending}>
-          <LabeledField label={t('phone')} placeholder={t('phonePlaceholder')} error={missing.phone ? t('phoneRequired') : undefined}>
-            {attributes => <input {...attributes} ref={phoneInput} name="phone" type="tel"
-              dir="ltr" autoComplete="username" required onChange={() => clearFieldError('phone')} />}
+          <LabeledField label={t('signInIdentifier')} placeholder={t('signInIdentifier')} error={missing.identifier ? t('signInIdentifierRequired') : undefined}>
+            {attributes => <input {...attributes} ref={identifierInput} name="identifier" type="text"
+              dir="ltr" autoComplete="username" autoCapitalize="none" spellCheck={false} required onChange={() => clearFieldError('identifier')} />}
           </LabeledField>
           <LabeledField label={t('password')} placeholder={t('passwordPlaceholder')}
             error={missing.password ? t('passwordRequired') : undefined}>

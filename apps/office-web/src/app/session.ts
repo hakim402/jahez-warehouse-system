@@ -84,8 +84,8 @@ export function currentSessionId() {
 
 export class OfficeAccessError extends Error {}
 
-export async function signIn(phone: string, password: string) {
-  const session = await logIn(phone, password);
+export async function signIn(identifier: string, password: string) {
+  const session = await logIn(identifier, password);
   if (!isOfficeRole(session.user.role)) {
     void logOut(session.accessToken).catch(() => undefined);
     throw new OfficeAccessError();

@@ -8,7 +8,7 @@ export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
   @Post('login')
-  login(@Body() body: { phone?: unknown; password?: unknown; tenantId?: unknown; deviceId?: unknown }) {
+  login(@Body() body: { phone?: unknown; email?: unknown; password?: unknown; tenantId?: unknown; deviceId?: unknown }) {
     return this.auth.login(body ?? {});
   }
 

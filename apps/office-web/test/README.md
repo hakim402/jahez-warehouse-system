@@ -70,3 +70,7 @@ node apps/office-web/test/pilot-smoke.cjs cn-mainland --upgrade-expense-category
 ```
 
 The browser path covers the Settings navigation, device menu, user actions, expense category creation and editing, Trash and restoration, deactivating referenced categories, trader access and narrow EN/AR/ZH views. The normal pilot and upgrade runs exercise category retention, other-warehouse references, role and tenant isolation, concurrent expense creation and restore conflicts.
+
+### Account profile and verified email
+
+Run the regional pilot against a fresh database and with `--upgrade-office-profile` to cover the pre-profile schema, profile media access, and verified email with simulated delivery. Run `--settings-expense-browser` with the synthetic Office bundle described above to check the Account shortcut, name editing, verification and email sign-in in Chrome. These checks use disposable accounts and send zero external messages.

@@ -11,8 +11,10 @@ import { sign } from 'jsonwebtoken';
 import { DatabaseService } from '../../platform/database.service';
 import { SERVER_CONFIG, ServerConfig } from '../../platform/server-config';
 import { AuthenticatedUser, isUuid, UserRole } from '../tenancy/types';
-import { verifyPassword } from './password';
+import { hashPassword, verifyPassword } from './password';
+import { normalizeSignInEmail } from './sign-in-email';
 
+const missingEmailPasswordHash = hashPassword(randomBytes(32).toString('hex'));
 const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -64,15 +66,18 @@ export class AuthService {
 
   async login(input: {
     phone?: unknown;
+    email?: unknown;
     password?: unknown;
     tenantId?: unknown;
     deviceId?: unknown;
   }): Promise<AuthTokens> {
     const phone = typeof input.phone === 'string' ? input.phone.trim() : '';
     const password = typeof input.password === 'string' ? input.password : '';
-    if (!phone || !password) {
-      throw new BadRequestException('Phone and password are required');
-    }
+    const emailLogin = input.email !== undefined;
+    const email = emailLogin ? normalizeSignInEmail(input.email) : null;
+    const invalid = () => new UnauthorizedException(emailLogin ? 'Invalid email or password' : 'Invalid phone or password');
+    if (!password || (emailLogin ? !!phone : !phone)) throw new BadRequestException('One sign-in identifier and password are required');
+    if (emailLogin && !email) throw invalid();
 
     let tenantId: string | null = null;
     if (input.tenantId !== undefined && input.tenantId !== null && input.tenantId !== '') {
@@ -83,20 +88,20 @@ export class AuthService {
     }
 
     const users = await this.database.query<LoginUserRow>(
-      'SELECT * FROM auth_find_user($1, $2)',
-      [phone, tenantId],
+      emailLogin ? 'SELECT * FROM auth_find_verified_office_email($1, $2)' : 'SELECT * FROM auth_find_user($1, $2)',
+      [emailLogin ? email : phone, tenantId],
     );
-    if (users.rows.length === 0) {
-      throw new UnauthorizedException('Invalid phone or password');
+    if (emailLogin && users.rows.length !== 1) {
+      verifyPassword(password, missingEmailPasswordHash);
+      throw invalid();
     }
+    if (users.rows.length === 0) throw invalid();
     if (users.rows.length > 1) {
       throw new BadRequestException('tenantId is required for this phone');
     }
 
     let user = users.rows[0];
-    if (!verifyPassword(password, user.password_hash)) {
-      throw new UnauthorizedException('Invalid phone or password');
-    }
+    if (!verifyPassword(password, user.password_hash)) throw invalid();
 
     const deviceId =
       typeof input.deviceId === 'string' && input.deviceId.trim().length > 0
@@ -109,8 +114,11 @@ export class AuthService {
     const sessionId = await this.database.withTenant(user.tenant_id, user.id, async (client) => {
       // Lock the user before inserting a session to serialize password resets and disables.
       const locked = await client.query<LoginUserRow>(
-        'SELECT id, tenant_id, name, role, password_hash FROM users WHERE id = $1 AND tenant_id = $2 AND active FOR UPDATE', [user.id, user.tenant_id]);
-      if (!locked.rows[0] || !verifyPassword(password, locked.rows[0].password_hash)) throw new UnauthorizedException('Invalid phone or password');
+        `SELECT id, tenant_id, name, role, password_hash FROM users WHERE id = $1 AND tenant_id = $2 AND active
+         AND ($3::text IS NULL OR (verified_sign_in_email = $3 AND role IN ('owner', 'trader'))) FOR UPDATE`,
+        [user.id, user.tenant_id, email],
+      );
+      if (!locked.rows[0] || !verifyPassword(password, locked.rows[0].password_hash)) throw invalid();
       user = locked.rows[0];
       const inserted = await client.query<{ id: string }>(
         `INSERT INTO auth_sessions (tenant_id, user_id, device_id, refresh_token_hash, expires_at)

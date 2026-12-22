@@ -61,11 +61,38 @@ async function checkCategoryTrash(api, fixture, pool) {
   console.log('PASS expense category owner and tenant scope, external-warehouse reference protection, restore conflict, expiry and concurrent expense creation.');
 }
 
-async function checkSettingsBrowser(api, fixture, { owner, trader }, browser) {
+async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, delivery) {
   const { page, pageFor, path, present, click, capture } = browser;
   const dialog = '[role="dialog"]';
   const nav = 'nav[aria-label="Settings"]';
-  await path(page, '/settings');
+  await path(page, '/');
+  const accountMenu = 'button[aria-label="Account menu"]';
+  await page.waitForSelector(accountMenu);
+  await page.focus(accountMenu);
+  await page.keyboard.press('Enter');
+  await click(page, 'My account', '[role="menuitem"]');
+  await present(page, 'My account');
+  await page.locator('input[placeholder="Display name"]').fill('Profile browser owner');
+  await click(page, 'Save', 'main button');
+  await present(page, 'Profile saved.');
+  await page.click(accountMenu);
+  await present(page, 'Profile browser owner', '[role="menu"]');
+  await page.keyboard.press('Escape');
+  const email = 'browser-owner@example.test';
+  await page.locator('input[placeholder="New sign-in email"]').fill(email);
+  await page.locator('input[placeholder="Current password"]').fill(fixture.password);
+  await click(page, 'Send verification code', 'main button');
+  await page.waitForSelector('input[placeholder="Verification code"]');
+  await page.locator('input[placeholder="Verification code"]').fill(delivery.code(email));
+  await click(page, 'Verify email', 'main button');
+  await present(page, 'Verified email');
+  const newTab = await pageFor(undefined);
+  await path(newTab, '/sign-in');
+  await newTab.locator('[name="identifier"]').fill(email);
+  await newTab.locator('[name="password"]').fill(fixture.password);
+  await click(newTab, 'Sign in');
+  await newTab.waitForSelector(accountMenu);
+  await newTab.close();
   await present(page, 'Active sessions');
   await page.waitForSelector('button[id^="session-actions-"]');
   await page.click('button[id^="session-actions-"]');
@@ -146,7 +173,7 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser) {
   await path(other, '/settings?tab=users');
   await present(other, 'Active sessions');
   assert.equal(await other.$(nav), null);
-  console.log('PASS Settings links and session actions, user menu focus, expense category create/edit/Trash/restore, in-use deactivation, trader denial and narrow EN/AR/ZH.');
+  console.log('PASS profile shortcut, display name, simulated verification and email sign-in, Settings links and session actions, user menu focus, expense category create/edit/Trash/restore, in-use deactivation, trader denial and narrow EN/AR/ZH.');
 }
 
 module.exports = { checkCategoryTrash, checkSettingsBrowser };

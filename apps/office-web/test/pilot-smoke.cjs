@@ -322,6 +322,101 @@ async function checkPartyPhotos(api, { owner, trader, worker, other, trash }) {
   assert.deepEqual(await api(changed.photoUrl.slice('/api/v1'.length), { token: trader, binary: true }), replacement);
 }
 
+async function checkOfficeProfiles(api, { owner, trader, worker, other }) {
+  const path = '/auth/profile';
+  const photoPath = path + '/photo';
+  const image = await catalogPhoto('webp', 800, 600);
+  function form(bytes = image) {
+    const data = new FormData();
+    data.set('photo', new Blob([bytes], { type: 'image/webp' }), 'synthetic.webp');
+    return data;
+  }
+
+  await api(path, { status: 401 });
+  await api(path, { token: worker, status: 403 });
+  await api(photoPath, { token: worker, form: form(), method: 'PUT', status: 403 });
+  assert.equal((await api(path, { token: owner })).name, 'owner');
+  await api(path, { token: owner, method: 'PATCH', json: { name: ' ' }, status: 400 });
+  const changes = { name: ' Synthetic office owner ', role: 'worker', phone: 'ignored' };
+  await api(path, { token: owner, method: 'PATCH', json: changes, status: 204 });
+  assert.deepEqual(await api(path, { token: owner }), {
+    name: 'Synthetic office owner', phone: '0001', role: 'owner', hasPhoto: false,
+    signInEmail: null, pendingEmail: null, emailAvailable: true,
+  });
+  await api(photoPath, { token: owner, form: form(Buffer.from('unreadable')), method: 'PUT', status: 400 });
+  await api(photoPath, { token: owner, form: form(), method: 'PUT', status: 204 });
+  await api(photoPath, { token: owner, form: form(), method: 'PUT', status: 204 });
+  assert.equal((await api(path, { token: owner })).hasPhoto, true);
+  const metadata = await sharp(await api(photoPath, { token: owner, binary: true })).metadata();
+  assert.equal(metadata.width, 512);
+  assert.equal(metadata.height, 384);
+  for (const token of [trader, other]) {
+    assert.equal((await api(path, { token })).hasPhoto, false);
+    await api(photoPath, { token, status: 404 });
+  }
+  await api(photoPath, { token: trader, form: form(), method: 'PUT', status: 204 });
+  await api(photoPath, { token: owner, method: 'DELETE', status: 204 });
+  await api(photoPath, { token: owner, method: 'DELETE', status: 204 });
+  await api(photoPath, { token: owner, status: 404 });
+  assert.equal((await api(path, { token: trader })).hasPhoto, true);
+  await api(photoPath, { token: trader, method: 'DELETE', status: 204 });
+  console.log('PASS Office profile name, role preservation, owner and trader photos, upload validation, replay and account isolation.');
+}
+
+async function checkVerifiedOfficeEmail(api, fixture, delivery, pool) {
+  const password = fixture.password;
+  const path = '/auth/profile/email';
+  const login = (identity, status = 201) => api('/auth/login', { json: { password, ...identity }, status });
+  const [owner, trader, worker, other, secondSession] = await Promise.all(
+    ['0001', '0002', '0003', '0004', '0001'].map(phone => login({ phone })),
+  );
+  const email = 'owner@example.test';
+  const start = (token, email, currentPassword = password, status = 204) =>
+    api(path + '/request', { token, json: { email, currentPassword }, status });
+  const verify = (token, code, status = 204) => api(path + '/confirm', { token, json: { code }, status });
+  await start(worker.accessToken, email, password, 403);
+  await start(owner.accessToken, email, 'wrong', 400);
+  await start(owner.accessToken, 'owner@example.test/path', password, 400);
+  await start(owner.accessToken, ' OWNER@EXAMPLE.TEST ');
+  const code = delivery.code(email);
+  assert.ok(code);
+  await start(owner.accessToken, email, password, 429);
+  await login({ email }, 401);
+  await verify(trader.accessToken, code, 400);
+  await verify(secondSession.accessToken, code, 400);
+  await verify(owner.accessToken, code);
+  await verify(owner.accessToken, code, 400);
+  assert.equal((await login({ email: 'OWNER@example.test' })).user.id, owner.user.id);
+  await login({ email, tenantId: other.user.tenantId }, 401);
+  await login({ email, password: 'wrong' }, 401);
+  await start(trader.accessToken, email);
+  await verify(trader.accessToken, delivery.code(email), 409);
+  await start(other.accessToken, email);
+  await verify(other.accessToken, delivery.code(email));
+  await login({ email }, 401);
+  assert.equal((await login({ email, tenantId: owner.user.tenantId })).user.id, owner.user.id);
+  assert.equal((await login({ email, tenantId: other.user.tenantId })).user.id, other.user.id);
+
+  const change = 'new-email@example.test';
+  await start(owner.accessToken, change);
+  await pool.query("UPDATE office_email_verifications SET expires_at = now() - interval '1 second' WHERE user_id = $1", [owner.user.id]);
+  await verify(owner.accessToken, delivery.code(change), 400);
+  await pool.query("UPDATE office_email_verifications SET issued_at = now() - interval '2 minutes' WHERE user_id = $1", [owner.user.id]);
+  delivery.failOnce();
+  await start(owner.accessToken, change, password, 503);
+  await pool.query("UPDATE office_email_verifications SET issued_at = now() - interval '2 minutes' WHERE user_id = $1", [owner.user.id]);
+  await start(owner.accessToken, change);
+  const replay = delivery.code(change);
+  const outcomes = await Promise.all([
+    verify(owner.accessToken, replay, [204, 400]), verify(owner.accessToken, replay, [204, 400]),
+  ]);
+  assert.equal(outcomes.filter(result => result === undefined).length, 1);
+  await login({ email, tenantId: owner.user.tenantId }, 401);
+  assert.equal((await login({ email: change })).user.id, owner.user.id);
+  assert.equal((await login({ phone: '0001' })).user.id, owner.user.id);
+  console.log('PASS verified email: simulated mail, throttle, expiry, single use, active session, same-company conflicts and legacy phone.');
+}
+
 async function runWorkflows(origin, fixture, clients, hooks) {
   const api = makeApi(origin);
   const { warehouse, unassigned, supplier, customer, product, password } = fixture;
@@ -329,6 +424,7 @@ async function runWorkflows(origin, fixture, clients, hooks) {
   const login = async phone => (await auth(phone)).accessToken;
   const [owner, trader, worker, other] = await Promise.all(['0001', '0002', '0003', '0004'].map(login));
   const scope = '?warehouseId=' + warehouse;
+  await checkOfficeProfiles(api, { owner, trader, worker, other });
   await checkCatalogPhotos(api, { owner, trader, worker, other });
   await checkTrash(api, { owner, trader, other, trash: hooks.trash });
   await checkCatalogFields(api, { owner, trader, worker, other }, fixture);
@@ -709,6 +805,8 @@ async function main() {
   const profile = process.argv[2] ?? 'international';
   assert.ok(['international', 'cn-mainland'].includes(profile), 'Choose international or cn-mainland');
   const previousVersion = {
+    '--upgrade-office-email': '0029_office_profile_photos',
+    '--upgrade-office-profile': '0028_expense_category_trash',
     '--upgrade-expense-category-trash': '0027_invoice_intake',
     '--upgrade-invoice-intake': '0026_catalog_party_photos',
     '--upgrade-reviews': '0013_delivery_note_imports',
@@ -798,7 +896,7 @@ async function main() {
         '0014_receipt_reviews', '0015_held_receipt_stock_release',
         '0016_receiving_discrepancies_supplier_evidence', '0017_receipt_approval_accountability',
         staffMigration, documentMigration, whatsappMigration, catalogMigration, deleteMigration, trashMigration, catalogFieldsMigration, partyContactsMigration,
-        partyPhotosMigration, '0027_invoice_intake', '0028_expense_category_trash',
+        partyPhotosMigration, '0027_invoice_intake', '0028_expense_category_trash', '0029_office_profile_photos', '0030_verified_office_email',
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);
@@ -835,6 +933,20 @@ async function main() {
     const { JobsService } = server('./dist/modules/jobs/jobs.service');
     const { ExtractionService } = server('./dist/modules/invoice-ingestion/extraction.service');
     api = await NestFactory.create(AppModule, { logger: ["error"], abortOnError: false, rawBody: true });
+    const { AccountEmailProvider } = server('./dist/modules/auth/account-email.provider');
+    const mail = api.get(AccountEmailProvider);
+    const verificationCodes = new Map();
+    let failMail = false;
+    Object.defineProperty(mail, 'available', { value: true });
+    mail.send = async (email, subject, text) => {
+      if (failMail) {
+        failMail = false;
+        throw new (server('@nestjs/common').ServiceUnavailableException)();
+      }
+      const code = text.split('\n\n')[1];
+      if (code) verificationCodes.set(email, code);
+    };
+    const delivery = { code: email => verificationCodes.get(email), failOnce: () => { failMail = true; } };
     api.setGlobalPrefix('api/v1');
     api.get(RealtimeService).attach(api.getHttpServer());
     await api.listen(0, '127.0.0.1');
@@ -1129,12 +1241,13 @@ async function main() {
           request, fixture, accounts, browser, Workbook, hooks.whatsapp,
         ) : undefined;
       const checkSettings = settingsBrowser ? (accounts, browser) =>
-        require('./expense-category-checks.cjs').checkSettingsBrowser(request, fixture, accounts, browser) : undefined;
+        require('./expense-category-checks.cjs').checkSettingsBrowser(request, fixture, accounts, browser, delivery) : undefined;
       await checkReviewQueueBrowser(request, origin, fixture, pool, testDelivery ?? checkSettings);
       return;
     }
     await require('./expense-category-checks.cjs').checkCategoryTrash(makeApi(await api.getUrl()), fixture, pool);
     await runWorkflows(await api.getUrl(), fixture, clients, hooks);
+    await checkVerifiedOfficeEmail(makeApi(await api.getUrl()), fixture, delivery, pool);
     console.log(`PASS ${profile} (${upgrade ? 'upgrade' : 'fresh'}): simulated WhatsApp, customer vouchers and receipt workbooks, staff inbox and simulated push, approval snapshots and accountability, receipt discrepancies, supplier evidence, held receiving and release, receipt reviews, private files, role and warehouse boundaries, purchase and expense imports, delivery-note extraction/retry/review/receiving, XLSX export, receipt live event, and REST catch-up`);
   } finally {
     clients.forEach(client => client.close());

@@ -4,9 +4,17 @@
 .navigation a svg { flex: none; }
 .navigation a:is(:hover,[aria-current=page]) { background: var(--jahez-lavender); color: var(--jahez-brand-deep); }
 .content { min-inline-size: 0; display: grid; gap: var(--space-4); }
-.account { padding: var(--space-5); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3); }
-.avatar { display: grid; place-items: center; inline-size: 42px; block-size: 42px; flex: none; border-radius: 10px; background: var(--jahez-lavender); color: var(--jahez-brand-deep); }
-.language { display: grid; gap: 4px; font-size: 13px; color: var(--jahez-muted); }
+.account { padding: var(--space-5); display: grid; gap: var(--space-3); }
+.account h2 { margin: 0; }
+.accountIdentity { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3); }
+.accountIdentity .device { --profile-avatar-size: 46px; --profile-avatar-font: 16px; }
+.profileActions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.profileForm { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--space-2); max-inline-size: 36rem; }
+@media (max-width: 430px) {
+  .profileForm { grid-template-columns: minmax(0, 1fr); }
+  .profileForm button { justify-self: start; }
+}
+.language { display: grid; min-inline-size: 0; overflow-wrap: anywhere; gap: 4px; font-size: 13px; color: var(--jahez-muted); }
 .device { display: flex; align-items: center; gap: var(--space-2); min-inline-size: 0; overflow-wrap: anywhere; }
 .device svg { flex: none; color: var(--jahez-brand-deep); }
 .current { display: block; color: var(--jahez-success); font-size: 12px; font-weight: 600; }
@@ -22,3 +30,5 @@
   .navigation a { font-size: 12px; padding-inline: 4px; gap: 4px; }
   .navigation a svg { inline-size: 13px; }
 }
+.emailForm { display: grid; overflow-wrap: anywhere; justify-items: start; gap: var(--space-2); max-inline-size: 36rem; }
+.emailForm > div { inline-size: 100%; min-inline-size: 0; }

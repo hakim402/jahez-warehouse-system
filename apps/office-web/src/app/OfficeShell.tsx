@@ -1,8 +1,10 @@
 import { Suspense, useState } from 'react';
-import { Bell, CircleUserRound, LogOut, Menu, X } from 'lucide-react';
+import { Bell, LogOut, Menu, UserRound, X } from 'lucide-react';
 import { Dialog, DropdownMenu } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
-import { NavLink, Outlet } from 'react-router';
+import { Link, NavLink, Outlet } from 'react-router';
+import { ProfileAvatar } from '../features/auth/ProfileAvatar';
+import { useOfficeProfile } from '../features/auth/office-profile';
 import { inboxItems, useInbox } from '../features/notifications/inbox-api';
 import { BrowserAlertsContext, useBrowserAlerts } from '../features/notifications/use-browser-alerts';
 import { LanguageMenu } from '../shared/ui/LanguageMenu';
@@ -17,6 +19,7 @@ export function OfficeShell() {
   const { t } = useTranslation();
   const { session } = useSession();
   const warehouse = useActiveWarehouse();
+  const { query: profile, photoUrl } = useOfficeProfile();
   const inbox = useInbox();
   const browserAlerts = useBrowserAlerts();
   const unopened = inboxItems(inbox.data?.pages).some(item => !item.openedAt);
@@ -24,7 +27,8 @@ export function OfficeShell() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   if (!session) return null;
 
-  const { name, role } = session.user;
+  const { role } = session.user;
+  const name = profile.data?.name ?? session.user.name;
 
   return (
     <BrowserAlertsContext.Provider value={browserAlerts}>
@@ -64,13 +68,16 @@ export function OfficeShell() {
             <LanguageMenu />
             <DropdownMenu.Root>
               <DropdownMenu.Trigger className={styles.profileTrigger + ' icon-button'} aria-label={t('accountMenu')}>
-                <CircleUserRound size={26} strokeWidth={1.6} aria-hidden="true" />
+                <ProfileAvatar name={name} photoUrl={photoUrl} />
               </DropdownMenu.Trigger>
               <DropdownMenu.Portal>
                 <DropdownMenu.Content className="menu-content" align="end" sideOffset={8}>
                   <DropdownMenu.Label className="menu-label">
                     <bdi>{name}</bdi> · {t(role)}
                   </DropdownMenu.Label>
+                  <DropdownMenu.Item className="menu-item" asChild>
+                    <Link to="/settings"><UserRound size={16} aria-hidden="true" />{t('myAccount')}</Link>
+                  </DropdownMenu.Item>
                   <DropdownMenu.Item className="menu-item" onSelect={() => void signOut()}>
                     <LogOut size={16} aria-hidden="true" />{t('signOut')}
                   </DropdownMenu.Item>

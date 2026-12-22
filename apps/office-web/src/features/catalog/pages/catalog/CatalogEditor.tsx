@@ -10,7 +10,7 @@ import { isUploadedProductPhoto, ProductPhoto } from '../../../../shared/ui/Prod
 import uploadStyles from '../../../files/components/InvoiceField.module.css';
 import { OfficeDialog } from '../../../../shared/ui/OfficeDialog';
 import { saveCatalogRecord, type Party, type PartyKind, type Product } from '../../catalog-api';
-import { canUploadCatalogPhoto, catalogPhotoAccept, optimizeCatalogPhoto } from '../../catalog-photo';
+import { canUploadPhoto, photoAccept, optimizePhoto } from '../../../../shared/files/optimize-photo';
 import styles from './CatalogPage.module.css';
 
 export type CatalogEditorState = { kind: 'product'; record?: Product } | { kind: PartyKind; record?: Party };
@@ -58,12 +58,12 @@ export function CatalogEditor({ editor, queryKey, onClose, returnFocus }: {
   async function selectPhoto(file: File | undefined) {
     if (!file) return;
     const selection = ++photoSelection.current;
-    const valid = canUploadCatalogPhoto(file);
+    const valid = canUploadPhoto(file);
     setPreparingPhoto(valid);
     setErrors(previous => ({ ...previous, photo: valid ? '' : 'productPhotoInvalid' }));
     if (!valid) return;
 
-    const upload = await optimizeCatalogPhoto(file);
+    const upload = await optimizePhoto(file);
     if (selection !== photoSelection.current) return;
     setPhoto({ original: file, upload });
     setPreparingPhoto(false);
@@ -152,7 +152,7 @@ export function CatalogEditor({ editor, queryKey, onClose, returnFocus }: {
           <div className={styles.fullField + ' ' + styles.photoFields}>
             <LabeledField control="custom" hiddenLabel label={t(photoLabels[editor.kind])} error={errors.photo && t(errors.photo)}>
               {(props) => <div>
-                <input {...props} ref={photoInput} className={uploadStyles.fileInput} type="file" accept={catalogPhotoAccept}
+                <input {...props} ref={photoInput} className={uploadStyles.fileInput} type="file" accept={photoAccept}
                   onChange={event => { selectPhoto(event.currentTarget.files?.[0]); event.currentTarget.value = ''; }} />
                 <label htmlFor={props.id} className={uploadStyles.dropzone + ' ' + styles.photoDropzone} data-drag={draggingPhoto || undefined}
                   onDragOver={event => { event.preventDefault(); if (!mutation.isPending) setDraggingPhoto(true); }}

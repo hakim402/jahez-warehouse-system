@@ -1,0 +1,14 @@
+.avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--profile-avatar-size, 30px);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--jahez-lavender);
+  color: var(--jahez-brand-deep);
+  font-size: var(--profile-avatar-font, 12px);
+  font-weight: 700;
+}
+.avatar img { inline-size: 100%; block-size: 100%; object-fit: cover; }
