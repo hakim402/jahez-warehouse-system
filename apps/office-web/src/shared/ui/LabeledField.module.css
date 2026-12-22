@@ -9,6 +9,7 @@
   z-index: 1;
   inset-block-start: 5px;
   inset-inline: var(--field-inline-padding);
+  inset-inline-start: var(--field-content-start, var(--field-inline-padding));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -26,6 +27,22 @@
   min-inline-size: 0;
   min-block-size: 52px;
   padding-block: 21px 6px;
+}
+
+.withIcon { --field-content-start: calc(var(--field-inline-padding) + 16px + var(--space-2)); }
+
+.withIcon :is(input, select, textarea, button):global(.text-input) {
+  padding-inline-start: var(--field-content-start);
+}
+
+.icon {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 50%;
+  inset-inline-start: var(--field-inline-padding);
+  transform: translateY(-50%);
+  color: var(--jahez-muted);
+  pointer-events: none;
 }
 
 .control :is(input, textarea):global(.text-input):placeholder-shown {

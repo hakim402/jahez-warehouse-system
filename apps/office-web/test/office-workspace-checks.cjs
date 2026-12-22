@@ -70,7 +70,7 @@ async function checkOfficeWorkspace(api, fixture, pool) {
 }
 
 async function checkWorkspaceBrowser(api, page, fixture, browser, owner, trader, pool) {
-  const { pageFor, path, present, click } = browser;
+  const { pageFor, path, present, click, capture, requests } = browser;
   const preferences = '[aria-labelledby=workspace-preferences-heading]';
   const switcher = 'button[aria-label="Switch warehouse"]';
   const primary = 'Yiwu Warehouse';
@@ -91,13 +91,49 @@ async function checkWorkspaceBrowser(api, page, fixture, browser, owner, trader,
   await page.reload({ waitUntil: 'domcontentloaded' });
   await present(page, secondary, switcher);
 
-  await page.click(preferences + ' [aria-label="Default warehouse"]');
+  const warehouse = preferences + ' [aria-label="Default warehouse"]';
+  const comboboxes = preferences + ' [role=combobox]';
+  await page.waitForSelector(warehouse);
+  await capture(page, 'settings-preferences-desktop');
+  assert.ok(await page.$$eval(comboboxes, controls => {
+    const [first, second, third, fourth] = controls.map(control => control.getBoundingClientRect());
+    return controls.length === 4 && first.top === second.top && third.top === fourth.top &&
+      Math.abs(first.width - second.width) < 1 && Math.abs(first.height - fourth.height) < 1 &&
+      controls.every(control => {
+        const label = control.parentElement.querySelector('label');
+        const icon = control.parentElement.querySelector(':scope > svg');
+        const value = control.querySelector(':scope > span');
+        if (label?.htmlFor !== control.id || !icon || !value) return false;
+        const input = control.getBoundingClientRect();
+        const leading = icon.getBoundingClientRect();
+        return label.getBoundingClientRect().top < value.getBoundingClientRect().top &&
+          leading.right < value.getBoundingClientRect().left &&
+          Math.abs(leading.top + leading.height / 2 - (input.top + input.height / 2)) < 1;
+      });
+  }), 'The four Preferences controls should share the inset field layout');
+  const alerts = preferences + ' [aria-label="Browser alerts"]';
+  assert.match(await page.$eval(alerts, control =>
+    document.getElementById(control.getAttribute('aria-describedby'))?.textContent ?? ''), /inbox/);
+  await page.focus(warehouse);
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('[role=listbox]', { visible: true });
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(selector => document.activeElement.matches(selector), {}, warehouse);
+  await page.keyboard.press('Enter');
   await click(page, secondary, '[role=option]');
   await page.click(preferences + ' [aria-label="Start page"]');
   await click(page, 'Inventory', '[role=option]');
-  await page.click(preferences + ' [aria-label="Browser alerts"]');
+  await page.click(alerts);
   await click(page, 'Off on all browsers', '[role=option]');
-  await click(page, 'Save preferences', preferences + ' button');
+  let resumeSave;
+  const pausedSave = new Promise(resolve => { resumeSave = resolve; });
+  requests.before = { path: endpoint, run: () => pausedSave };
+  try {
+    await click(page, 'Save preferences', preferences + ' button');
+    await page.waitForFunction(selector => [...document.querySelectorAll(selector)].every(control => control.disabled), {}, comboboxes);
+  } finally {
+    resumeSave();
+  }
   await present(page, 'Preferences saved.', preferences);
   assert.equal((await api(endpoint, { token: owner.accessToken })).defaultWarehouseId, fixture.unassigned);
 
@@ -154,7 +190,20 @@ async function checkWorkspaceBrowser(api, page, fixture, browser, owner, trader,
     const narrow = await pageFor(owner, locale, true);
     await narrow.setViewport({ width: 320, height: 844 });
     await path(narrow, '/settings?tab=preferences');
-    await narrow.waitForSelector(preferences + ' [role=combobox]', { visible: true });
+    await narrow.waitForSelector(comboboxes, { visible: true });
+    await capture(narrow, 'settings-preferences-' + locale);
+    const first = await narrow.$(comboboxes);
+    await first.focus();
+    await narrow.keyboard.press('Enter');
+    await narrow.waitForSelector('[role=listbox]', { visible: true });
+    assert.ok(await narrow.$eval('[role=listbox]', (menu, selector) => {
+      const popup = menu.getBoundingClientRect();
+      const trigger = document.querySelector(selector).getBoundingClientRect();
+      return popup.left >= 0 && popup.right <= innerWidth && Math.abs(popup.width - trigger.width) < 2;
+    }, comboboxes), locale + ' dropdown alignment');
+    await capture(narrow, 'settings-preferences-open-' + locale);
+    await narrow.keyboard.press('Escape');
+    await narrow.waitForFunction(selector => document.activeElement === document.querySelector(selector), {}, comboboxes);
     assert.ok(await narrow.evaluate(() => document.documentElement.scrollWidth <= innerWidth), locale + ' overflow');
     assert.equal(await narrow.evaluate(() => document.documentElement.dir), locale === 'ar' ? 'rtl' : 'ltr');
     await narrow.close();

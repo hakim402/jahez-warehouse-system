@@ -1,3 +1,4 @@
+import type { LucideIcon } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
 import styles from './LabeledField.module.css';
 
@@ -9,13 +10,14 @@ type FieldAttributes = {
   'aria-describedby'?: string;
 };
 
-export function LabeledField({ label, error, hint, hiddenLabel, control = 'text', placeholder, children }: {
+export function LabeledField({ label, error, hint, hiddenLabel, control = 'text', placeholder, icon: Icon, children }: {
   label: string;
   error?: string;
   hint?: string;
   hiddenLabel?: boolean;
   control?: 'text' | 'native' | 'custom';
   placeholder?: string;
+  icon?: LucideIcon;
   children: (attributes: FieldAttributes) => ReactNode;
 }) {
   const id = useId();
@@ -30,7 +32,11 @@ export function LabeledField({ label, error, hint, hiddenLabel, control = 'text'
   });
   return (
     <div className="field">
-      {inset ? <div className={styles.control}>{name}{input}</div> : <>{name}{input}</>}
+      {inset ? <div className={Icon ? styles.control + ' ' + styles.withIcon : styles.control}>
+        {Icon && <Icon className={styles.icon} size={16} aria-hidden="true" />}
+        {name}
+        {input}
+      </div> : <>{name}{input}</>}
       {hint && <span id={hintId} className={styles.hint}>{hint}</span>}
       {error && <span id={errorId} className="field-error">{error}</span>}
     </div>

@@ -4,17 +4,19 @@ import { useTranslation } from 'react-i18next';
 
 const emptyValue = '__filter_all__';
 
-export function FilterSelect({ id, label, value, onChange, options }: {
+export function FilterSelect({ id, label, value, onChange, options, disabled, 'aria-describedby': description }: {
   id?: string;
   label: string;
   value: string;
   onChange: (value: string) => void;
   options: { value: string; label: string; lang?: string }[];
+  disabled?: boolean;
+  'aria-describedby'?: string;
 }) {
   const { i18n } = useTranslation();
   return <Select.Root value={value || emptyValue} onValueChange={(next) => onChange(next === emptyValue ? '' : next)}
-    dir={i18n.dir()}>
-    <Select.Trigger id={id} className="text-input filter-select" aria-label={label}>
+    disabled={disabled} dir={i18n.dir()}>
+    <Select.Trigger id={id} className="text-input filter-select" aria-label={label} aria-describedby={description}>
       <Select.Value /><Select.Icon><ChevronDown size={15} aria-hidden="true" /></Select.Icon>
     </Select.Trigger>
     <Select.Portal>

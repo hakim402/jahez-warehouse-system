@@ -44,6 +44,7 @@ export default function SettingsPage() {
   const available = sections.filter(section => !section.ownerOnly || owner);
   const selected = available.find(section => section.key === tab)?.key ?? 'profile';
   const Panel = panels[selected];
+  const compact = selected === 'profile' || selected === 'preferences';
 
   return <>
     <div className="workspace-heading"><h1>{t('settings')}</h1></div>
@@ -53,7 +54,7 @@ export default function SettingsPage() {
         <Icon size={17} aria-hidden="true" />{t(label)}
       </Link>)}
     </nav>
-    <div className={selected === 'profile' ? styles.content + ' ' + styles.profileContent : styles.content}>
+    <div className={compact ? styles.content + ' ' + styles.personalContent : styles.content}>
       <Panel key={session.sessionId} />
     </div>
   </>;
