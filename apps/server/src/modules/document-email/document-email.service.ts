@@ -1,0 +1,183 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
+import type { PoolClient } from 'pg';
+import { recordAudit } from '../../platform/audit';
+import { DatabaseService } from '../../platform/database.service';
+import type { StorageDriver } from '../../platform/server-config';
+import { StorageService } from '../../platform/storage.service';
+import { normalizeSignInEmail } from '../auth/sign-in-email';
+import { JobsService } from '../jobs/jobs.service';
+import { type AuthenticatedUser, isOfficeRole, isUuid } from '../tenancy/types';
+import { DocumentEmailProvider, type EmailOutcome } from './document-email.provider';
+
+type Claim = { id: string; lease: string; send_key: string; recipient: string; kind: string;
+  storage_provider: StorageDriver; object_key: string; file_name: string };
+type OfficeDelivery = { status: string; reason: string | null; recipient: string | null;
+  documentStatus: string; canRecover: boolean };
+
+@Injectable()
+export class DocumentEmailService implements OnModuleInit {
+  constructor(private readonly database: DatabaseService, private readonly jobs: JobsService,
+    private readonly storage: StorageService, private readonly provider: DocumentEmailProvider) {}
+
+  onModuleInit() {
+    this.jobs.register('document.email', () => this.sweep());
+    this.jobs.registerSchedule('document.email', '* * * * *', {});
+  }
+
+  async recordApproval(client: PoolClient, actor: AuthenticatedUser, warehouse: string, job: string, address: string | null | undefined) {
+    await this.insert(client, actor, warehouse, job, address ?? null);
+  }
+
+  private async insert(client: PoolClient, actor: AuthenticatedUser, warehouse: string, job: string, recipient: string | null) {
+    const reason = !recipient ? 'missing_email' : !this.provider.available ? 'sending_disabled' : null;
+    const inserted = await client.query(
+      `INSERT INTO document_email_deliveries(tenant_id,warehouse_id,document_job_id,recipient,status,reason)
+       VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (document_job_id) DO NOTHING RETURNING id`,
+      [actor.tenantId, warehouse, job, recipient, reason ? 'held' : 'queued', reason],
+    );
+    return Boolean(inserted.rowCount);
+  }
+
+  async sweep() {
+    if (!this.provider.available) return;
+    for (let index = 0; index < 10; index += 1) {
+      const { rows: [job] } = await this.database.query<Claim>('SELECT * FROM claim_document_email()');
+      if (!job) break;
+      let outcome: EmailOutcome;
+      try {
+        const stream = await this.storage.providerFor(job.storage_provider).get(job.object_key);
+        const chunks: Buffer[] = [];
+        let size = 0;
+        for await (const chunk of stream) {
+          const bytes = Buffer.from(chunk);
+          size += bytes.length;
+          if (size > 20 * 1024 * 1024) break;
+          chunks.push(bytes);
+        }
+        const attachment = Buffer.concat(chunks);
+        const valid = job.kind === 'receipt_voucher' ? attachment.subarray(0, 5).toString() === '%PDF-' :
+          attachment.subarray(0, 2).toString() === 'PK';
+        if (size > 20 * 1024 * 1024 || !valid) outcome = { status: 'failed', reason: 'document_invalid' };
+        else if (!this.provider.available) outcome = { status: 'queued', reason: 'sending_disabled' };
+        else outcome = await this.provider.send(job.recipient, job.kind, job.file_name, attachment, job.send_key);
+      } catch {
+        outcome = { status: 'queued', reason: 'document_unavailable' };
+      }
+      await this.database.query('SELECT finish_document_email($1,$2,$3,$4,$5)', [
+        job.id, job.lease, outcome.status, outcome.status === 'accepted' ? null : outcome.reason,
+        outcome.status === 'accepted' ? outcome.id : null,
+      ]);
+    }
+  }
+
+  async recordEvent(provider: string, status: 'delivered' | 'failed') {
+    await this.database.query('SELECT record_document_email_event($1,$2)', [provider, status]);
+  }
+
+  receiptStatus(actor: AuthenticatedUser, warehouse: string, receipt: string) {
+    return this.office(actor, warehouse, receipt, async client => {
+      const job = await this.receiptJob(client, warehouse, receipt);
+      return this.status(client, job);
+    });
+  }
+
+  recoverReceipt(actor: AuthenticatedUser, warehouse: string, receipt: string, value: unknown) {
+    const recipient = this.recipient(value);
+    return this.office(actor, warehouse, receipt, async client => {
+      await this.requireSending();
+      const job = await this.receiptJob(client, warehouse, receipt);
+      const updated = await client.query(
+        `UPDATE document_email_deliveries SET status = 'queued', recipient = $2, reason = NULL,
+           first_attempt_at = NULL, lease = NULL, send_key = gen_random_uuid(), due_at = now(), updated_at = now()
+         WHERE document_job_id = $1 AND status IN ('held','failed') AND provider_id IS NULL
+           AND (first_attempt_at IS NULL OR reason = 'provider_rejected') RETURNING id`, [job, recipient],
+      );
+      if (!updated.rowCount) throw new ConflictException('This email cannot be retried');
+      await recordAudit(client, { tenantId: actor.tenantId, userId: actor.id, entity: 'receipt',
+        entityId: receipt, action: 'document_email.requeued' });
+      return this.status(client, job);
+    });
+  }
+
+  supplierStatus(actor: AuthenticatedUser, warehouse: string, order: string, job: string) {
+    return this.office(actor, warehouse, order, async client => {
+      await this.supplierJob(client, warehouse, order, job);
+      return this.status(client, job);
+    });
+  }
+
+  sendSupplier(actor: AuthenticatedUser, warehouse: string, order: string, job: string, value: unknown) {
+    const recipient = this.recipient(value);
+    return this.office(actor, warehouse, order, async client => {
+      await this.requireSending();
+      const document = await this.supplierJob(client, warehouse, order, job);
+      if (document.status !== 'completed') throw new ConflictException('Purchase order workbook is not ready');
+      if (recipient !== normalizeSignInEmail(document.email)) throw new ConflictException('Confirm the current supplier email in Catalog');
+      const before = await this.status(client, job);
+      if (before.status === 'not_requested' && await this.insert(client, actor, warehouse, job, recipient)) {
+        await recordAudit(client, { tenantId: actor.tenantId, userId: actor.id, entity: 'order',
+          entityId: order, action: 'document_email.requested' });
+      }
+      const delivery = await this.status(client, job);
+      if (delivery.recipient !== recipient) {
+        throw new ConflictException('This workbook already has a delivery recipient');
+      }
+      return delivery;
+    });
+  }
+
+  private async status(client: PoolClient, job: string) {
+    const { rows: [value] } = await client.query<OfficeDelivery>(
+      `SELECT COALESCE(d.status, 'not_requested') AS status, d.reason, d.recipient, j.status AS "documentStatus",
+         COALESCE(d.status IN ('held','failed') AND d.provider_id IS NULL
+           AND (d.first_attempt_at IS NULL OR d.reason = 'provider_rejected'), false) AS "canRecover"
+       FROM export_jobs j LEFT JOIN document_email_deliveries d ON d.document_job_id = j.id WHERE j.id = $1`, [job],
+    );
+    if (!value) throw new NotFoundException('Document not found');
+    return { ...value, sendingEnabled: this.provider.available };
+  }
+
+  private async receiptJob(client: PoolClient, warehouse: string, receipt: string) {
+    const { rows: [job] } = await client.query<{ id: string }>(
+      "SELECT id FROM export_jobs WHERE warehouse_id = $1 AND approval_receipt_id = $2 AND kind = 'receipt_voucher'",
+      [warehouse, receipt],
+    );
+    if (!job) throw new NotFoundException('Receipt voucher not found');
+    return job.id;
+  }
+
+  private async supplierJob(client: PoolClient, warehouse: string, order: string, job: string) {
+    if (!isUuid(job)) throw new BadRequestException('Invalid workbook');
+    const { rows: [document] } = await client.query<{ status: string; email: string | null }>(
+      `SELECT j.status, p.email FROM export_jobs j JOIN orders o ON o.id = $2 AND o.warehouse_id = j.warehouse_id
+       JOIN parties p ON p.id = o.supplier_id AND p.tenant_id = j.tenant_id
+       WHERE j.id = $3 AND j.warehouse_id = $1 AND j.kind = 'purchase_order'
+         AND j.filters->>'orderId' = o.id::text AND o.status IN ('ready','partly_received','received')`,
+      [warehouse, order, job],
+    );
+    if (!document) throw new NotFoundException('Purchase order workbook not found');
+    return document;
+  }
+
+  private office<T>(actor: AuthenticatedUser, warehouse: string, record: string, run: (client: PoolClient) => Promise<T>) {
+    if (!isOfficeRole(actor.role)) throw new ForbiddenException('Office access required');
+    if (!isUuid(warehouse) || !isUuid(record)) throw new BadRequestException('Invalid document scope');
+    return this.database.withTenant(actor.tenantId, actor.id, async client => {
+      const { rows } = await client.query<{ allowed: boolean }>(
+        "SELECT app_has_warehouse_access($1) AND app_current_user_role() IN ('owner','trader') AS allowed", [warehouse],
+      );
+      if (!rows[0]?.allowed) throw new ForbiddenException('Warehouse access required');
+      return run(client);
+    });
+  }
+
+  private recipient(value: unknown) {
+    const email = normalizeSignInEmail(value);
+    if (!email) throw new BadRequestException('Enter a valid recipient email');
+    return email;
+  }
+
+  private requireSending() {
+    if (!this.provider.available) throw new ServiceUnavailableException('Document email is disabled');
+  }
+}

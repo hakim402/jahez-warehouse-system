@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { normalizeSignInEmail } from '../auth/sign-in-email';
 
 const evidencePurposes = ['receipt_photo', 'piece_photo', 'damage_photo', 'supplier_receipt', 'supplier_invoice'] as const;
 const currencies = new Set(Intl.supportedValuesOf('currency'));
@@ -14,13 +15,20 @@ export function requestedEvidence(value: unknown): string[] | undefined {
 
 export function approvalDetails(value: unknown) {
   const input = fields(value, [
-    'customerName', 'whatsAppNumber', 'sender', 'recipient', 'receivingArea', 'shippingMark', 'customerNotes', 'pricing',
+    'customerName', 'customerEmail', 'whatsAppNumber', 'sender', 'recipient', 'receivingArea', 'shippingMark', 'customerNotes', 'pricing',
   ]);
-  const whatsAppNumber = text(input.whatsAppNumber, 'whatsAppNumber');
-  if (!/^\+[1-9]\d{6,14}$/.test(whatsAppNumber)) {
+  const email = input.customerEmail == null || input.customerEmail === '' ? null : normalizeSignInEmail(input.customerEmail);
+  if (!email && input.customerEmail != null && input.customerEmail !== '') {
+    throw new BadRequestException('Enter a valid customer email or leave it blank');
+  }
+  const whatsAppNumber = email && (input.whatsAppNumber == null || input.whatsAppNumber === '') ? '' :
+    text(input.whatsAppNumber, 'whatsAppNumber');
+  if (whatsAppNumber && !/^\+[1-9]\d{6,14}$/.test(whatsAppNumber)) {
     throw new BadRequestException('whatsAppNumber must use international E.164 format');
   }
   return {
+    // Preserve the old serialized approval input for replay when the optional field was omitted.
+    ...(input.customerEmail !== undefined && { customerEmail: email }),
     customerName: text(input.customerName, 'customerName'), whatsAppNumber,
     sender: text(input.sender, 'sender'), recipient: text(input.recipient, 'recipient'),
     receivingArea: text(input.receivingArea, 'receivingArea'), shippingMark: text(input.shippingMark, 'shippingMark'),

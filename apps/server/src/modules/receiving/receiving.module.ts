@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { PlatformModule } from '../../platform/platform.module';
 import { WhatsAppModule } from '../customer-whatsapp/whatsapp.module';
+import { DocumentEmailModule } from '../document-email/document-email.module';
 import { ExportsModule } from '../exports/exports.module';
 import { InventoryModule } from '../inventory/inventory.module';
 import { RealtimeModule } from '../realtime/realtime.module';
@@ -16,7 +17,7 @@ import { ReceivingController } from './receiving.controller';
 import { ReceivingService } from './receiving.service';
 
 @Module({
-  imports: [PlatformModule, TenancyModule, InventoryModule, RealtimeModule, StaffNotificationsModule, ExportsModule, WhatsAppModule],
+  imports: [PlatformModule, TenancyModule, InventoryModule, RealtimeModule, StaffNotificationsModule, ExportsModule, WhatsAppModule, DocumentEmailModule],
   controllers: [ReceivingController, FindingsController, ReceiptReviewsController, ReceiptReviewDashboardController],
   providers: [ReceivingService, FindingsService, ReceiptReviewsService, ReceiptReleaseService, ReceiptReviewDashboard],
   exports: [ReceivingService],

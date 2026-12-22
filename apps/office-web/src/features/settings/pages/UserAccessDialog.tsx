@@ -21,6 +21,7 @@ export function UserAccessDialog({ action, onClose, onSaved }: { action: UserAct
   const [user, setUser] = useState(initial);
   const [name, setName] = useState(initial?.name ?? '');
   const [phone, setPhone] = useState(initial?.phone ?? '');
+  const [email, setEmail] = useState(initial?.suggestedSignInEmail ?? initial?.signInEmail ?? '');
   const [role, setRole] = useState<ManagedRole>(initial?.role ?? 'worker');
   const [ids, setIds] = useState(initial?.warehouseIds ?? []);
   const [password, setPassword] = useState('');
@@ -38,6 +39,7 @@ export function UserAccessDialog({ action, onClose, onSaved }: { action: UserAct
     try {
       const latest = await getManagedUser(user.id);
       setUser(latest); setName(latest.name); setPhone(latest.phone); setRole(latest.role); setIds(latest.warehouseIds);
+      setEmail(latest.suggestedSignInEmail ?? latest.signInEmail ?? '');
       setPassword(''); setRepeat(''); setErrors({}); setFailure(undefined);
       await warehouses.refetch();
     } catch (error) { setFailure(settingsFailure(error, t)); }
@@ -49,6 +51,8 @@ export function UserAccessDialog({ action, onClose, onSaved }: { action: UserAct
     const invalid: Record<string, string> = {};
     if (identity && !name.trim()) invalid.name = t('requiredValue');
     if (identity && !phone.trim()) invalid.phone = t('requiredValue');
+    const emailInput = event.currentTarget.elements.namedItem('suggestedSignInEmail');
+    if (emailInput instanceof HTMLInputElement && !emailInput.validity.valid) invalid.email = t('managedSignInEmailInvalid');
     if (needsPassword && (password.length < 12 || password.length > 128)) invalid.password = t('passwordLength');
     if (action.mode === 'reset' && repeat !== password) invalid.repeat = t('passwordMismatch');
     setErrors(invalid);
@@ -60,6 +64,7 @@ export function UserAccessDialog({ action, onClose, onSaved }: { action: UserAct
         ? await resetManagedPassword(user!.id, password, user!.version)
         : await saveManagedUser(action.mode === 'status' ? { active: !user!.active, expectedVersion: user!.version } : {
           name: name.trim(), phone: phone.trim(), role, warehouseIds: ids,
+          suggestedSignInEmail: role === 'worker' ? null : email.trim() || null,
           ...(user ? { expectedVersion: user.version } : { initialPassword: password }),
         }, user?.id);
       if (result.user.id === session?.user.id) {
@@ -80,6 +85,14 @@ export function UserAccessDialog({ action, onClose, onSaved }: { action: UserAct
         <LabeledField label={t('name')} error={errors.name}>{props => <input {...props} autoComplete="off" maxLength={200} value={name} onChange={event => setName(event.target.value)} />}</LabeledField>
         <LabeledField label={t('phone')} error={errors.phone}>{props => <input {...props} type="tel" autoComplete="off" maxLength={64} value={phone} onChange={event => setPhone(event.target.value)} />}</LabeledField>
       </div><LabeledField control="native" label={t('userRole')}>{props => <select {...props} value={role} onChange={event => setRole(event.target.value as ManagedRole)}>{(['owner', 'trader', 'worker'] as const).map(value => <option key={value} value={value}>{t(value)}</option>)}</select>}</LabeledField></>}
+      {identity && role !== 'worker' && <LabeledField label={t('signInEmail')}
+        hint={t('managedSignInEmailHint')} error={errors.email}>
+        {props => <input {...props} name="suggestedSignInEmail" type="email" dir="ltr" maxLength={254}
+          value={email} onChange={event => setEmail(event.target.value)} />}
+      </LabeledField>}
+      {identity && role !== 'worker' && user?.signInEmail && <p className="muted-text">
+        {t('verifiedEmail')} · <bdi>{user.signInEmail}</bdi>
+      </p>}
       {needsPassword && <LabeledField label={t(action.mode === 'create' ? 'initialPassword' : 'newPassword')} error={errors.password} hint={t('passwordRules')}>{props => <input {...props} type="password" autoComplete="new-password" minLength={12} maxLength={128} value={password} onChange={event => setPassword(event.target.value)} />}</LabeledField>}
       {action.mode === 'reset' && <LabeledField label={t('repeatPassword')} error={errors.repeat}>{props => <input {...props} type="password" autoComplete="new-password" maxLength={128} value={repeat} onChange={event => setRepeat(event.target.value)} />}</LabeledField>}
       {identity && <QueryState query={warehouses}>

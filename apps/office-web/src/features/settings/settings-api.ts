@@ -2,7 +2,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { authenticatedJson, useSession } from '../../app/session';
 
 export type ManagedRole = 'owner' | 'trader' | 'worker';
-export type ManagedUser = { id: string; name: string; phone: string; role: ManagedRole; active: boolean; warehouseIds: string[]; version: number };
+export type ManagedUser = { id: string; name: string; phone: string; role: ManagedRole; active: boolean; warehouseIds: string[]; version: number; signInEmail?: string | null; suggestedSignInEmail?: string | null };
 export type AssignmentWarehouse = { id: string; name: string; code: string };
 export type ReceivingTolerances = { cbmTolerancePercent: string; weightTolerancePercent: string; version: number };
 export type UserMutation = { user: ManagedUser; sessionsRevoked: boolean };

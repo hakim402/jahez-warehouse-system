@@ -54,7 +54,7 @@ export class OfficeEmailService {
       if (!pending) throw this.invalidCode();
       try {
         await client.query(
-          'UPDATE users SET verified_sign_in_email = $1 WHERE id = $2 AND tenant_id = $3',
+          'UPDATE users SET verified_sign_in_email = $1, suggested_sign_in_email = NULL, version = version + 1 WHERE id = $2 AND tenant_id = $3',
           [pending.email, user.id, user.tenantId],
         );
       } catch (error) {

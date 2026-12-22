@@ -56,8 +56,8 @@ export function SignInEmailSettings() {
 
   return <>
     <AccountSecurityRow icon={Mail} title={t('signInEmail')} detail={profile.signInEmail
-      ? <bdi>{profile.signInEmail}</bdi> : t(profile.pendingEmail ? 'emailVerificationPending' : 'emailNotSet')}
-      actionLabel={t('signInEmail')} buttonRef={trigger} onClick={() => setOpen(true)} />
+      ? <bdi>{profile.signInEmail}</bdi> : t(profile.pendingEmail || profile.suggestedSignInEmail ? 'emailVerificationPending' : 'emailNotSet')}
+      actionLabel={t('signInEmail')} buttonRef={trigger} onClick={() => { setEmail(profile.suggestedSignInEmail ?? ''); setOpen(true); }} />
     {open && <OfficeDialog title={t('signInEmail')} icon={Mail} className={styles.securityDialog} busy={busy}
       onClose={close} returnFocus={() => trigger.current}>
       <div className="office-dialog-body">

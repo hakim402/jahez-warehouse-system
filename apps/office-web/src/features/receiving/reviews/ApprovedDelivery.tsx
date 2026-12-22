@@ -8,6 +8,7 @@ import { RecordState } from '../../../shared/ui/RecordState';
 import { useApprovalDocuments, useApprovalSnapshot } from './approval-api';
 import { useExportHistory } from '../../reports/exports-api';
 import { ExportDocument } from '../../reports/components/ExportDocuments';
+import { DocumentSharing } from '../../reports/components/DocumentSharing';
 import { WhatsAppDelivery } from './WhatsAppDelivery';
 import type { ReceiptReview } from './review-api';
 import styles from './ReceiptApproval.module.css';
@@ -62,11 +63,14 @@ export function ApprovedDelivery({ review, scope, remaining, active }: {
             reference={approved.receiptNo} job={voucher.isError ? undefined : voucher.data} loading={voucher.isPending}
             unavailable={voucher.isError && !voucherMissing}
             reload={voucher.isError && !voucherMissing && !denied(voucher.error) ? () => { void voucher.refetch(); } : undefined} />
+          {active && !voucher.isError && voucher.data &&
+            <DocumentSharing scope={scope} kind="receipt" recordId={review.receiptId} reference={approved.receiptNo}
+              job={voucher.data} number={approved.whatsAppNumber} email={approved.customerEmail} />}
           <ExportDocument scope={scope} kind="approved_receipt" recordId={review.receiptId} title={t('reportApprovedExcel')}
             job={workbook} loading={exports.isPending} unavailable={exports.isError}
             reload={exports.isError && !denied(exports.error) ? () => { void exports.refetch(); } : undefined} />
         </section>
-        {active && <WhatsAppDelivery review={review} customer={approved.customerName} number={approved.whatsAppNumber}
+        {active && approved.whatsAppNumber && <WhatsAppDelivery review={review} customer={approved.customerName} number={approved.whatsAppNumber}
           receiptNo={approved.receiptNo} query={delivery}
           update={status => cache.setQueryData(scope.queryKey('receipt-approval-delivery', review.receiptId), status)} />}
       </div>

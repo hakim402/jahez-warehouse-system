@@ -66,6 +66,8 @@ async function checkReceiptDocumentsBrowser(api, fixture, accounts, browser, Wor
     await target.waitForSelector('[role="dialog"]', { hidden: true });
     await target.waitForFunction(text => document.activeElement?.textContent.trim() === text, {}, label);
   };
+  await api('/parties/' + supplier, { token: owner.accessToken, method: 'PATCH',
+    json: { defaultWhatsAppNumber: '+12025550192', email: 'supplier@example.test' } });
   const { order, receipt } = await approve('STEP95-PRICED', 1, 16, 25, {
     whatsAppNumber: '+12025550187', customerNotes: 'Customer-facing note فقط',
     pricing: { decision: 'priced', currency: 'USD', ratePerCbm: '19.99' },
@@ -88,6 +90,12 @@ async function checkReceiptDocumentsBrowser(api, fixture, accounts, browser, Wor
   const pdfDownload = page.waitForResponse(result => result.url().endsWith('/exports/' + pdf.id + '/file') && result.ok());
   await click(page, 'Download PDF');
   await pdfDownload;
+  await click(page, 'Share on WhatsApp');
+  const chat = new URL(await page.$eval('[role=dialog] a[href^="https://wa.me/"]', link => link.href));
+  assert.equal(chat.pathname, '/12025550187');
+  assert.match(chat.searchParams.get('text'), new RegExp(receipt.receiptNo));
+  assert.ok(!chat.href.includes('blob:') && !chat.href.includes('/exports/'));
+  await page.keyboard.press('Escape');
   await capture(page, 'documents-approved-delivery');
 
   const traderPage = await pageFor(trader);
@@ -95,7 +103,8 @@ async function checkReceiptDocumentsBrowser(api, fixture, accounts, browser, Wor
   await path(wrongWarehouse, location(receipt));
   await wrongWarehouse.waitForFunction(() => {
     const message = document.querySelector('.record-state')?.textContent;
-    return message?.includes('This receipt is unavailable') || message?.includes('does not have access to the configured warehouse');
+    return ['This receipt is unavailable', 'does not have access to the configured warehouse',
+      'Ask your administrator to set the warehouse'].some(label => message?.includes(label));
   }).catch(async cause => { await capture(wrongWarehouse, 'documents-denied'); throw cause; });
   assert.equal(await wrongWarehouse.$('iframe[src^="blob:"]'), null);
   await wrongWarehouse.close();
@@ -111,6 +120,13 @@ async function checkReceiptDocumentsBrowser(api, fixture, accounts, browser, Wor
   const orderDownload = traderPage.waitForResponse(result => result.url().endsWith('/exports/' + orderJob.id + '/file') && result.ok());
   await click(traderPage, 'Download Excel');
   await orderDownload;
+  await click(traderPage, 'Share on WhatsApp');
+  const supplierChat = new URL(await traderPage.$eval('[role=dialog] a[href^="https://wa.me/"]', link => link.href));
+  assert.equal(supplierChat.pathname, '/12025550192');
+  assert.ok(supplierChat.searchParams.get('text').includes(order.orderNo));
+  assert.ok(!supplierChat.href.includes('/exports/'));
+  await capture(traderPage, 'documents-supplier-whatsapp');
+  await traderPage.keyboard.press('Escape');
 
   await path(traderPage, '/reports' + scope + '&kind=goods_received');
   await traderPage.waitForSelector('input[type="date"]');

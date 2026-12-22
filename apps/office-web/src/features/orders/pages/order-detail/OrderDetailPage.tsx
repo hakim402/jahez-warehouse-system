@@ -1,3 +1,4 @@
+import { DocumentSharing } from '../../../reports/components/DocumentSharing';
 import { PurchaseOrderExcel } from '../../../reports/components/ExportDocuments';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, Pencil, XCircle } from 'lucide-react';
@@ -117,6 +118,9 @@ export default function OrderDetailPage() {
               deposit={<OrderAmount currency={order.currency} amount={order.deposit} />} total={order.totalAmount} currency={order.currency} />
             {workbook.details && <section className={'surface workspace-panel ' + styles.workbook} aria-label={t('reportOrderExcel')}>
               {workbook.details}{workbook.feedback}
+              {workbook.job && order.status !== 'draft' && order.status !== 'cancelled' &&
+                <DocumentSharing key={workbook.job.id} scope={recordScope} kind="order" recordId={id}
+                  reference={order.orderNo} job={workbook.job} number={supplier?.defaultWhatsAppNumber} email={supplier?.email} />}
             </section>}
           </aside>
           <OrderLineItems lines={order.lines} products={products} />

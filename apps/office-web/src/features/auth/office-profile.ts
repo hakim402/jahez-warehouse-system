@@ -12,6 +12,7 @@ export type OfficeProfile = {
   role: 'owner' | 'trader';
   hasPhoto: boolean;
   signInEmail: string | null;
+  suggestedSignInEmail?: string;
   pendingEmail: string | null;
   emailAvailable: boolean;
 };

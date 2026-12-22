@@ -54,7 +54,7 @@ export function VoucherFileDialog({ scope, job, reference, close }: {
   </OfficeDialog>;
 }
 
-type ExportDocumentLayout = (parts: { details?: ReactNode; actions?: ReactNode; feedback?: ReactNode }) => ReactNode;
+type ExportDocumentLayout = (parts: { details?: ReactNode; actions?: ReactNode; feedback?: ReactNode; job?: ExportJob }) => ReactNode;
 
 export function ExportDocument({ scope, kind, recordId, title, reference, job, loading, unavailable, reload, layout, primaryDownload }: {
   scope: WarehouseScope; kind: Extract<ReportKind, 'approved_receipt' | 'purchase_order' | 'receipt_voucher'>;
@@ -102,7 +102,7 @@ export function ExportDocument({ scope, kind, recordId, title, reference, job, l
       ? 'loadFailed' : download.error ? 'documentDownloadError' : 'reportSubmitError')}</p>}
   </>;
   return <>
-    {layout ? layout({ details, actions, feedback }) : <div className={styles.document}>{details}{actions}{feedback}</div>}
+    {layout ? layout({ details, actions, feedback, job: unavailable ? undefined : job }) : <div className={styles.document}>{details}{actions}{feedback}</div>}
     {preview && pdf && job && status === 'completed' && <VoucherFileDialog scope={scope} job={job}
       reference={reference ?? job.fileName ?? title} close={() => setPreview(false)} />}
   </>;

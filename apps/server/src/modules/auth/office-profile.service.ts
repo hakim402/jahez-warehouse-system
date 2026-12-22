@@ -12,6 +12,7 @@ interface ProfileRow {
   role: string;
   has_photo: boolean;
   verified_sign_in_email: string | null;
+  suggested_sign_in_email: string | null;
   pending_email: string | null;
 }
 
@@ -22,7 +23,7 @@ export class OfficeProfileService {
   get(user: AuthenticatedUser) {
     return this.withProfile(user, async (client) => {
       const { rows } = await client.query<ProfileRow>(
-        `SELECT name, phone, role, verified_sign_in_email, EXISTS (
+        `SELECT name, phone, role, verified_sign_in_email, suggested_sign_in_email, EXISTS (
            SELECT 1 FROM office_profile_photos p WHERE p.user_id = users.id
          ) AS has_photo, (
            SELECT email FROM office_email_verifications WHERE user_id = users.id AND session_id = $3 AND expires_at > now()
@@ -34,6 +35,7 @@ export class OfficeProfileService {
       return {
         name: profile.name, phone: profile.phone, role: profile.role, hasPhoto: profile.has_photo,
         signInEmail: profile.verified_sign_in_email, pendingEmail: profile.pending_email, emailAvailable: this.email.available,
+        ...(profile.suggested_sign_in_email && { suggestedSignInEmail: profile.suggested_sign_in_email }),
       };
     });
   }

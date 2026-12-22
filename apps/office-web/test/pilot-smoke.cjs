@@ -805,6 +805,7 @@ async function main() {
   const profile = process.argv[2] ?? 'international';
   assert.ok(['international', 'cn-mainland'].includes(profile), 'Choose international or cn-mainland');
   const previousVersion = {
+    '--upgrade-document-email': '0035_owner_mfa',
     '--upgrade-owner-mfa': '0034_staff_invitations',
     '--upgrade-staff-invitations': '0033_office_workspace_preferences',
     '--upgrade-office-workspace': '0032_account_devices_and_activity',
@@ -830,6 +831,7 @@ async function main() {
   }[process.argv[3]];
   const upgrade = Boolean(previousVersion);
   const invitationsOnly = process.argv.includes('--staff-invitations-only');
+  const documentEmailOnly = process.argv.includes('--document-email-only');
   const mfaOnly = process.argv.includes('--owner-mfa-only');
   const reviewsBrowser = process.argv[3] === '--review-queue-browser';
   const deliveryBrowser = process.argv[3] === '--delivery-documents-browser';
@@ -898,7 +900,8 @@ async function main() {
         await pool.query('UPDATE parties SET phone = $1, default_whatsapp_number = $2 WHERE id = $3',
           ['Legacy phone', fixture.legacyWhatsApp, fixture.customer]);
       }
-      await seedHistoricalReceipt(pool, fixture, !previousVersion.startsWith('0013'), previousVersion === documentMigration);
+      await seedHistoricalReceipt(pool, fixture, !previousVersion.startsWith('0013'),
+        [documentMigration, '0035_owner_mfa'].includes(previousVersion));
       if (['0031_office_password_recovery', '0034_staff_invitations'].includes(previousVersion)) {
         const refreshToken = randomBytes(32).toString('hex');
         const deviceId = randomUUID();
@@ -918,6 +921,7 @@ async function main() {
         '0016_receiving_discrepancies_supplier_evidence', '0017_receipt_approval_accountability',
         staffMigration, documentMigration, whatsappMigration, catalogMigration, deleteMigration, trashMigration, catalogFieldsMigration, partyContactsMigration,
         partyPhotosMigration, '0027_invoice_intake', '0028_expense_category_trash', '0029_office_profile_photos', '0030_verified_office_email', '0031_office_password_recovery', '0032_account_devices_and_activity', '0033_office_workspace_preferences', '0034_staff_invitations', '0035_owner_mfa',
+        '0036_office_staged_sign_in_email', '0037_document_email',
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);
@@ -930,7 +934,8 @@ async function main() {
     assert.equal((await pool.query('SELECT count(*) FROM staff_invitations')).rows[0].count, '0');
     assert.equal((await pool.query('SELECT count(*) FROM owner_mfa')).rows[0].count, '0');
     assert.equal((await pool.query('SELECT count(*) FROM receipt_whatsapp_deliveries')).rows[0].count, '0');
-    if (previousVersion === documentMigration) {
+    assert.equal((await pool.query('SELECT count(*) FROM document_email_deliveries')).rows[0].count, '0');
+    if ([documentMigration, '0035_owner_mfa'].includes(previousVersion)) {
       assert.equal((await pool.query('SELECT count(*) FROM receipt_approvals')).rows[0].count, '1');
     }
     assert.equal((await pool.query('SELECT count(*) FROM warehouses WHERE receipt_review_enabled')).rows[0].count, '0');
@@ -946,7 +951,8 @@ async function main() {
     });
     const waSecret = 'synthetic-whatsapp-signing-key';
     Object.assign(process.env, { WHATSAPP_ENABLED: 'false', WHATSAPP_APP_SECRET: waSecret,
-      WHATSAPP_VERIFY_TOKEN: 'synthetic-verify', WHATSAPP_PHONE_NUMBER_ID: '123456', WHATSAPP_BUSINESS_ACCOUNT_ID: '123999' });
+      WHATSAPP_VERIFY_TOKEN: 'synthetic-verify', WHATSAPP_PHONE_NUMBER_ID: '123456', WHATSAPP_BUSINESS_ACCOUNT_ID: '123999',
+      DOCUMENT_EMAIL_ENABLED: 'false' });
     const { WhatsAppProvider } = server('./dist/modules/customer-whatsapp/whatsapp-provider');
     const { WhatsAppDeliveryService } = server('./dist/modules/customer-whatsapp/whatsapp-delivery.service');
     const { StorageService } = server('./dist/platform/storage.service');
@@ -1086,6 +1092,21 @@ async function main() {
       return waResponses.get(payload.reference)?.shift() ?? { status: 'accepted', messageId: 'wamid.' + payload.attemptId };
     };
     await worker.get(JobsService).startConsuming();
+    if (documentEmailOnly) {
+      const { checkDocumentEmail, simulatedEmail } = require('./document-email-checks.cjs');
+      const { DocumentEmailProvider } = server('./dist/modules/document-email/document-email.provider');
+      const { DocumentEmailService } = server('./dist/modules/document-email/document-email.service');
+      const secret = 'whsec_' + randomBytes(32).toString('base64');
+      process.env.DOCUMENT_EMAIL_WEBHOOK_SECRET = secret;
+      const origin = await api.getUrl();
+      const fake = simulatedEmail(secret, server('svix').Webhook, origin);
+      fake.install(api.get(DocumentEmailProvider));
+      fake.install(worker.get(DocumentEmailProvider));
+      await checkDocumentEmail(makeApi(origin), fixture, pool, {
+        ...fake, code: delivery.code, sweep: () => worker.get(DocumentEmailService).sweep(),
+      });
+      return;
+    }
     if (staffBrowser) {
       const { checkStaffInboxBrowser } = require('./staff-inbox-browser.cjs');
       const origin = await api.getUrl();

@@ -6,6 +6,8 @@ const copy = {
   receivingTolerances: ['Receiving tolerances', 'حدود تفاوت الاستلام', '收货容差'],
   toleranceHint: ['Set the allowed difference between expected and received measurements.', 'حدد الفرق المسموح بين القياسات المتوقعة والمستلمة.', '设置预计与实际收货测量值之间的允许差异。'],
   addUser: ['Add user', 'إضافة مستخدم', '添加用户'],
+  managedSignInEmailHint: ['The user signs in by phone and verifies this email in My profile. An existing verified email stays active until then.', 'يسجل المستخدم الدخول بالهاتف ويتحقق من البريد في ملفه الشخصي. يبقى البريد المؤكد السابق فعالاً حتى ذلك الحين.', '用户先用手机登录，在个人资料中验证此邮箱。在验证完成前，现有的已验证邮箱仍可使用。'],
+  managedSignInEmailInvalid: ['Enter a valid email address.', 'أدخل عنوان بريد إلكتروني صالحًا.', '请输入有效的电子邮箱地址。'],
   editUser: ['Edit user', 'تعديل المستخدم', '编辑用户'],
   resetPassword: ['Reset password', 'إعادة تعيين كلمة المرور', '重置密码'],
   disableUser: ['Disable account', 'تعطيل الحساب', '停用账户'],

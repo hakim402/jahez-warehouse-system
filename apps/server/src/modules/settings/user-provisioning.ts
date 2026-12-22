@@ -18,13 +18,13 @@ export async function assignUserWarehouses(client: PoolClient, actor: CompanyAct
 }
 
 export async function createCompanyUser(client: PoolClient, actor: CompanyActor, account: {
-  name: string; phone: string; role: UserRole; passwordHash: string; warehouseIds: string[]; verifiedEmail?: string;
+  name: string; phone: string; role: UserRole; passwordHash: string; warehouseIds: string[]; verifiedEmail?: string; suggestedEmail?: string | null;
 }) {
   await ensureUserWarehouses(client, actor.tenantId, account.warehouseIds);
   const { rows: [user] } = await client.query<{ id: string; version: number; active: boolean }>(
-    `INSERT INTO users (tenant_id, name, phone, role, password_hash, created_by, verified_sign_in_email)
-     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, version, active`,
-    [actor.tenantId, account.name, account.phone, account.role, account.passwordHash, actor.id, account.verifiedEmail ?? null],
+    `INSERT INTO users (tenant_id, name, phone, role, password_hash, created_by, verified_sign_in_email, suggested_sign_in_email)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, version, active`,
+    [actor.tenantId, account.name, account.phone, account.role, account.passwordHash, actor.id, account.verifiedEmail ?? null, account.suggestedEmail ?? null],
   );
   await assignUserWarehouses(client, actor, user.id, account.warehouseIds);
   const safe = {

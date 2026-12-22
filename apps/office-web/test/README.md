@@ -59,6 +59,16 @@ OFFICE_BROWSER_DIST="$test_dist" node apps/office-web/test/pilot-smoke.cjs inter
 
 This runs the Office UI in Chrome with the real API, export worker and private storage. It compares the order and approved receipt workbooks, checks voucher access and same-job retry, and exercises consent, owner reconciliation and a separate retry using a simulated WhatsApp provider. The runner does not contact WhatsApp or test browser push.
 
+### Office sign-in email and automatic document email
+
+Use the same disposable PostgreSQL URL and build setup.
+
+```sh
+node apps/office-web/test/pilot-smoke.cjs international --document-email-only
+node apps/office-web/test/pilot-smoke.cjs international --upgrade-document-email --document-email-only
+```
+
+The focused runs use synthetic recipients and an in-process email provider. They verify staged and verified sign-in email, exact voucher and workbook attachments, receipt replay, signed callbacks, ambiguous outcomes and migration compatibility. The document browser checks verify customer and supplier WhatsApp chat URLs without opening an external chat. The Settings browser check covers the owner-managed sign-in email field.
 
 ### Settings and expense category Trash checks
 

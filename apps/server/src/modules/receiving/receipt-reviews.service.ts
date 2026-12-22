@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { PoolClient } from 'pg';
 import { DatabaseService } from '../../platform/database.service';
 import { WhatsAppDeliveryService } from '../customer-whatsapp/whatsapp-delivery.service';
+import { DocumentEmailService } from '../document-email/document-email.service';
 import { ExportsService } from '../exports/exports.service';
 import { StaffNotificationsService } from '../staff-notifications/staff-notifications.service';
 import { TenancyService } from '../tenancy/tenancy.service';
@@ -34,6 +35,7 @@ export class ReceiptReviewsService {
     private readonly release: ReceiptReleaseService,
     private readonly exports: ExportsService,
     private readonly whatsapp: WhatsAppDeliveryService,
+    private readonly email: DocumentEmailService,
   ) {}
 
   list(user: AuthenticatedUser, warehouse: string, after?: string) {
@@ -270,7 +272,10 @@ export class ReceiptReviewsService {
       await lockCatalog(client, actor.tenantId);
       const snapshot = await recordReceiptApproval(client, next, released, change.approval, actor.id);
       const voucher = await this.exports.queueReceiptDocument(client, actor, review.warehouse_id, review.receipt_id, 'receipt_voucher');
-      await this.whatsapp.recordApproval(client, actor, review.warehouse_id, review.receipt_id, voucher.id, snapshot.whatsAppNumber);
+      if (snapshot.whatsAppNumber) {
+        await this.whatsapp.recordApproval(client, actor, review.warehouse_id, review.receipt_id, voucher.id, snapshot.whatsAppNumber);
+      }
+      await this.email.recordApproval(client, actor, review.warehouse_id, voucher.id, change.approval.customerEmail);
     }
     await recordReview(client, actor, next, action, issueId, action === 'reassigned' || action === 'replied' ? assignee : null, change.note, {
       ...(change.requiredEvidence !== undefined ? { requiredEvidence: change.requiredEvidence } : {}),

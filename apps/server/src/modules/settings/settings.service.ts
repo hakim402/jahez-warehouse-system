@@ -3,16 +3,29 @@ import { PoolClient } from 'pg';
 import { DatabaseService } from '../../platform/database.service';
 import { recordAudit } from '../../platform/audit';
 import { replacePassword, revokeUserSessions } from '../auth/password-write';
+import { normalizeSignInEmail } from '../auth/sign-in-email';
 import { hashPassword } from '../auth/password';
 import { AuthenticatedUser, UserRole } from '../tenancy/types';
 import { assignUserWarehouses, createCompanyUser, ensureUserWarehouses } from './user-provisioning';
 import * as input from './settings-input';
 
-interface UserRow { id: string; name: string; phone: string; role: UserRole; active: boolean; version: number; warehouse_ids: string[] }
-const safeColumns = `u.id, u.name, u.phone, u.role, u.active, u.version,
+interface UserRow { id: string; name: string; phone: string; role: UserRole; active: boolean; version: number; warehouse_ids: string[]; suggested_sign_in_email: string | null; verified_sign_in_email: string | null }
+const safeColumns = `u.id, u.name, u.phone, u.role, u.active, u.version, u.suggested_sign_in_email, u.verified_sign_in_email,
   ARRAY(SELECT m.warehouse_id FROM memberships m WHERE m.tenant_id = u.tenant_id AND m.user_id = u.id ORDER BY m.warehouse_id) AS warehouse_ids`;
 function safeUser(row: UserRow) {
   return { id: row.id, name: row.name, phone: row.phone, role: row.role, active: row.active, version: row.version, warehouseIds: row.warehouse_ids };
+}
+
+
+function managedUser(row: UserRow) {
+  return { ...safeUser(row), suggestedSignInEmail: row.suggested_sign_in_email, signInEmail: row.verified_sign_in_email };
+}
+
+function suggestedEmail(value: unknown, role: UserRole) {
+  if (value === null || value === '' || value === undefined) return null;
+  const email = normalizeSignInEmail(value);
+  if (!email || role === 'worker') throw new BadRequestException('Enter a valid Office sign-in email');
+  return email;
 }
 
 @Injectable()
@@ -48,7 +61,7 @@ export class SettingsService {
         AND ($4::boolean IS NULL OR u.active = $4) AND ($5::uuid IS NULL OR u.id > $5)
         ORDER BY u.id LIMIT $6`, [actor.tenantId, search ? '%' + search.replace(/[\\%_]/g, '\\$&') + '%' : '', role, active, cursor, limit + 1]);
       const rows = result.rows.slice(0, limit);
-      return { users: rows.map(safeUser), nextCursor: result.rows.length > limit ? rows.at(-1)!.id : null };
+      return { users: rows.map(managedUser), nextCursor: result.rows.length > limit ? rows.at(-1)!.id : null };
     });
   }
 
@@ -56,7 +69,7 @@ export class SettingsService {
     return this.owner(actor, false, async client => {
       const result = await client.query<UserRow>(`SELECT ${safeColumns} FROM users u WHERE u.id = $1 AND u.tenant_id = $2`, [input.uuid(id), actor.tenantId]);
       if (!result.rows[0]) throw new NotFoundException('User not found');
-      return safeUser(result.rows[0]);
+      return managedUser(result.rows[0]);
     });
   }
 
@@ -78,10 +91,11 @@ export class SettingsService {
   createUser(actor: AuthenticatedUser, body: input.SettingsInput) {
     const name = input.text(body.name, 'name', 200), phone = input.text(body.phone, 'phone', 64), role = input.role(body.role);
     const ids = input.warehouses(body.warehouseIds), passwordHash = hashPassword(input.password(body.initialPassword));
-    return this.owner(actor, true, async client => ({
-      user: await createCompanyUser(client, actor, { name, phone, role, passwordHash, warehouseIds: ids }),
-      sessionsRevoked: false,
-    }));
+    const email = suggestedEmail(body.suggestedSignInEmail, role);
+    return this.owner(actor, true, async client => {
+      const user = await createCompanyUser(client, actor, { name, phone, role, passwordHash, warehouseIds: ids, suggestedEmail: email });
+      return { user: managedUser(await this.user(client, actor.tenantId, user.id)), sessionsRevoked: false };
+    });
   }
 
   updateUser(actor: AuthenticatedUser, id: string, body: input.SettingsInput) {
@@ -93,6 +107,8 @@ export class SettingsService {
       const role = body.role === undefined ? before.role : input.role(body.role);
       if (body.active !== undefined && typeof body.active !== 'boolean') throw new BadRequestException('Invalid active status');
       const active = body.active === undefined ? before.active : body.active as boolean;
+      const suggestion = body.suggestedSignInEmail === undefined ? before.suggested_sign_in_email : suggestedEmail(body.suggestedSignInEmail, role);
+      const email = role === 'worker' || suggestion === before.verified_sign_in_email ? null : suggestion;
       const ids = body.warehouseIds === undefined ? before.warehouse_ids : input.warehouses(body.warehouseIds);
       if (id === actor.id && !active) throw new BadRequestException({ code: 'SELF_DISABLE', message: 'You cannot disable your own account' });
       if (before.active && before.role === 'owner' && (!active || role !== 'owner')) {
@@ -101,16 +117,16 @@ export class SettingsService {
       }
       await ensureUserWarehouses(client, actor.tenantId, ids);
       const accessChanged = ids.join(',') !== before.warehouse_ids.join(',');
-      await client.query('UPDATE users SET name = $1, phone = $2, role = $3, active = $4, version = version + 1 WHERE id = $5 AND tenant_id = $6', [name, phone, role, active, id, actor.tenantId]);
+      await client.query('UPDATE users SET name = $1, phone = $2, role = $3, active = $4, suggested_sign_in_email = $5, version = version + 1 WHERE id = $6 AND tenant_id = $7', [name, phone, role, active, email, id, actor.tenantId]);
       if (accessChanged) {
         await client.query('DELETE FROM memberships WHERE tenant_id = $1 AND user_id = $2', [actor.tenantId, id]);
         await assignUserWarehouses(client, actor, id, ids);
       }
       const sessionsRevoked = accessChanged || role !== before.role || active !== before.active;
       if (sessionsRevoked) await revokeUserSessions(client, actor.tenantId, id);
-      const user = safeUser(await this.user(client, actor.tenantId, id));
-      await this.audit(client, actor, id, 'user.updated', safeUser(before), user);
-      return { user, sessionsRevoked };
+      const updated = await this.user(client, actor.tenantId, id);
+      await this.audit(client, actor, id, 'user.updated', safeUser(before), safeUser(updated));
+      return { user: managedUser(updated), sessionsRevoked };
     });
   }
 
@@ -120,7 +136,7 @@ export class SettingsService {
       await this.user(client, actor.tenantId, id, expected);
       await replacePassword(client, actor.tenantId, id, passwordHash);
       await this.audit(client, actor, id, 'user.password_reset', undefined, { sessionsRevoked: true });
-      return { user: safeUser(await this.user(client, actor.tenantId, id)), sessionsRevoked: true };
+      return { user: managedUser(await this.user(client, actor.tenantId, id)), sessionsRevoked: true };
     });
   }
 

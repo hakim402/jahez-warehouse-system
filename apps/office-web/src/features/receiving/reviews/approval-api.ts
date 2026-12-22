@@ -9,7 +9,7 @@ export const approvalRate = /^\d{1,9}(\.\d{1,4})?$/;
 export const approvalCurrencies = Intl.supportedValuesOf('currency');
 
 export type VoucherContact = {
-  customerName: string; whatsAppNumber: string; sender: string; recipient: string;
+  customerName: string; customerEmail?: string | null; whatsAppNumber: string; sender: string; recipient: string;
   receivingArea: string; shippingMark: string; customerNotes: string;
 };
 export type ApprovalInput = VoucherContact & {

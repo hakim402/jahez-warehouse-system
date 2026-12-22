@@ -48,7 +48,7 @@ export function ReceiptApproval(props: ApprovalProps) {
   const supplier = parties.find(party => party.id === order.supplierId);
   return <ApprovalWorkspace {...props} remaining={remaining} products={catalog.data?.products ?? []}
     initialContact={{
-      customerName: partyName(customer, format.language), whatsAppNumber: customer?.defaultWhatsAppNumber ?? '',
+      customerEmail: customer?.email ?? '', customerName: partyName(customer, format.language), whatsAppNumber: customer?.defaultWhatsAppNumber ?? '',
       sender: partyName(supplier, format.language), recipient: '', receivingArea: props.scope.active.warehouse?.name ?? '',
       shippingMark: customer?.shippingMark ?? '', customerNotes: '',
     }} />;
@@ -101,12 +101,15 @@ function ApprovalWorkspace({
   const checks = approvalChecks(base, files);
   const ready = checks.evidenceReady && !checks.issues.length && !checks.missing.length && lines.length > 0;
   const number = contact.whatsAppNumber.trim();
+  const customerEmail = contact.customerEmail?.trim() ?? '';
+  const emailInvalid = Boolean(customerEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(customerEmail));
+  const numberInvalid = number ? !internationalNumber.test(number) : !customerEmail || emailInvalid;
   const price = Number(pricing.rate);
   const validRate = approvalRate.test(pricing.rate) && price > 0;
   const knownCbm = totals.cbm !== null;
   const priced = pricing.decision === 'priced';
   const validPricing = pricing.decision === 'unpriced' || priced && approvalCurrencies.includes(pricing.currency) && validRate && knownCbm;
-  const invalidContact = contactFields.find(([key]) => key === 'whatsAppNumber' ? !internationalNumber.test(number) : !contact[key].trim());
+  const invalidContact = contactFields.find(([key]) => key === 'whatsAppNumber' ? numberInvalid : !contact[key].trim());
   const estimatedTotal = priced && knownCbm && validRate ? totals.cbm! * price : null;
   const charges = priced && pricing.currency && estimatedTotal !== null
     ? { rate: pricing.currency + ' ' + pricing.rate, estimate: pricing.currency + ' ' + format.amount(estimatedTotal) } : undefined;
@@ -121,9 +124,9 @@ function ApprovalWorkspace({
     if (busy) return;
     if (attempt) { submit.mutate(attempt); return; }
     setSubmitted(true);
-    if (stale || !ready || invalidContact || !validPricing) return;
+    if (stale || !ready || invalidContact || emailInvalid || !validPricing) return;
     const approval: ApprovalInput = {
-      customerName: contact.customerName.trim(), whatsAppNumber: number, sender: contact.sender.trim(),
+      customerEmail: customerEmail || null, customerName: contact.customerName.trim(), whatsAppNumber: number, sender: contact.sender.trim(),
       recipient: contact.recipient.trim(), receivingArea: contact.receivingArea.trim(),
       shippingMark: contact.shippingMark.trim(), customerNotes: contact.customerNotes.trim(),
       pricing: priced ? { decision: 'priced', currency: pricing.currency, ratePerCbm: pricing.rate } : { decision: 'unpriced' },
@@ -151,26 +154,31 @@ function ApprovalWorkspace({
         errorCode === 'APPROVAL_CBM_REQUIRED' ? t('approvalCbmRequired') :
           submit.error instanceof ApiError && [403, 404].includes(submit.error.status) ? t('approvalAssignedOnly') : t('approvalError')
     }</p>}
-    {submitted && (invalidContact || !validPricing) && <p className="field-error" role="alert">{t('approvalCheckFields')}</p>}
+    {submitted && (invalidContact || emailInvalid || !validPricing) && <p className="field-error" role="alert">{t('approvalCheckFields')}</p>}
     <div className={styles.columns}>
       <div className={styles.stack}>
         <section className={'surface workspace-panel ' + styles.panel}>
           <h2>{t('approvalCustomerDetails')}</h2>
           <div className={styles.fields}>
             {contactFields.map(([key, label]) => <LabeledField key={key} label={t(label)} error={submitted &&
-              (key === 'whatsAppNumber' ? !internationalNumber.test(number) : !contact[key].trim())
+              (key === 'whatsAppNumber' ? numberInvalid : !contact[key].trim())
               ? t(key === 'whatsAppNumber' ? 'approvalNumberError' : 'required') : undefined}>
-              {attrs => <input {...attrs} value={contact[key]} required maxLength={key === 'whatsAppNumber' ? 16 : 200}
+              {attrs => <input {...attrs} value={contact[key]} required={key !== 'whatsAppNumber' || !customerEmail} maxLength={key === 'whatsAppNumber' ? 16 : 200}
                 type={key === 'whatsAppNumber' ? 'tel' : 'text'} dir={key === 'whatsAppNumber' ? 'ltr' : 'auto'} disabled={locked}
                 onChange={event => setContact({ ...contact, [key]: event.target.value })} />}
             </LabeledField>)}
+            <LabeledField label={t('approvalCustomerEmail')} hint={t('approvalCustomerEmailHelp')}
+              error={submitted && emailInvalid ? t('approvalCheckFields') : undefined}>
+              {attrs => <input {...attrs} type="email" dir="ltr" maxLength={254} value={contact.customerEmail ?? ''}
+                disabled={locked} onChange={event => setContact({ ...contact, customerEmail: event.target.value })} />}
+            </LabeledField>
             <div className={styles.wide}><LabeledField label={t('approvalCustomerNotes')} hint={t('optional')}>
               {attrs => <textarea {...attrs} value={contact.customerNotes} maxLength={2000} rows={2} disabled={locked}
                 onChange={event => setContact({ ...contact, customerNotes: event.target.value })} />}
             </LabeledField></div>
           </div>
         </section>
-        <ApprovalConsent review={review} number={number} customer={contact.customerName} active={active} canRecord={!locked} />
+        {number && <ApprovalConsent review={review} number={number} customer={contact.customerName} active={active} canRecord={!locked} />}
         <section className={'surface workspace-panel ' + styles.panel}>
           <h2>{t('approvalCharges')}</h2>
           <fieldset className={styles.choices} disabled={locked}>
