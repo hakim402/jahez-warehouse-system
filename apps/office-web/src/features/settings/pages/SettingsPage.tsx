@@ -1,4 +1,4 @@
-import { PackageCheck, UserRound, UsersRound } from 'lucide-react';
+import { History, Monitor, PackageCheck, SlidersHorizontal, UserRound, UsersRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useSearchParams } from 'react-router';
 import { useSession } from '../../../app/session';
@@ -15,10 +15,22 @@ import { StaffReviewSettings } from '../../notifications/StaffReviewSettings';
 import styles from './SettingsPage.module.css';
 
 const sections = [
-  { key: 'account', label: 'account', Icon: UserRound },
-  { key: 'users', label: 'usersAccess', Icon: UsersRound },
-  { key: 'receiving', label: 'receiving', Icon: PackageCheck },
+  { key: 'profile', label: 'myProfile', Icon: UserRound, ownerOnly: false },
+  { key: 'preferences', label: 'preferencesTab', Icon: SlidersHorizontal, ownerOnly: false },
+  { key: 'devices', label: 'devicesTab', Icon: Monitor, ownerOnly: false },
+  { key: 'activity', label: 'activityTab', Icon: History, ownerOnly: false },
+  { key: 'users', label: 'usersAccess', Icon: UsersRound, ownerOnly: true },
+  { key: 'receiving', label: 'receiving', Icon: PackageCheck, ownerOnly: true },
 ] as const;
+
+const panels = {
+  profile: ProfileTab,
+  preferences: WorkspaceSettings,
+  devices: DeviceSettings,
+  activity: AccountActivity,
+  users: UsersAccessSettings,
+  receiving: ReceivingSettings,
+};
 
 export default function SettingsPage() {
   const { t } = useTranslation();
@@ -29,35 +41,40 @@ export default function SettingsPage() {
   const tab = params.get('tab');
   if (owner && tab === 'categories') return <Navigate to="/expenses/categories" replace />;
   if (owner && (tab === 'tolerances' || tab === 'receiving-notifications')) return <Navigate to="/settings?tab=receiving" replace />;
-  const selected = owner && (tab === 'users' || tab === 'receiving') ? tab : 'account';
+  const available = sections.filter(section => !section.ownerOnly || owner);
+  const selected = available.find(section => section.key === tab)?.key ?? 'profile';
+  const Panel = panels[selected];
 
   return <>
     <div className="workspace-heading"><h1>{t('settings')}</h1></div>
-    <div className={owner ? styles.layout : undefined}>
-      {owner && <nav className={'surface ' + styles.navigation} aria-label={t('settings')}>
-        {sections.map(({ key, label, Icon }) => <Link key={key} to={key === 'account' ? '/settings' : '/settings?tab=' + key}
-          aria-current={selected === key ? 'page' : undefined}>
-          <Icon size={17} aria-hidden="true" />{t(label)}
-        </Link>)}
-      </nav>}
-      <div className={styles.content}>
-        {selected === 'users' ? <UsersAccessSettings /> : selected === 'receiving' ? <>
-          <ReceivingToleranceSettings />
-          <StaffReviewSettings />
-        </> : <AccountSettings key={session.sessionId} />}
-      </div>
+    <nav className={'surface ' + styles.navigation} aria-label={t('settings')}>
+      {available.map(({ key, label, Icon }) => <Link key={key} to={key === 'profile' ? '/settings' : '/settings?tab=' + key}
+        aria-current={selected === key ? 'page' : undefined}>
+        <Icon size={17} aria-hidden="true" />{t(label)}
+      </Link>)}
+    </nav>
+    <div className={styles.content}>
+      <Panel key={session.sessionId} />
     </div>
   </>;
 }
 
-function AccountSettings() {
+function ProfileTab() {
+  const { t } = useTranslation();
   return <>
     <ProfileSettings />
-    <WorkspaceSettings />
-    <SignInEmailSettings />
-    <ChangePasswordSettings />
-    <OwnerMfaSettings />
-    <DeviceSettings />
-    <AccountActivity />
+    <section className={'surface ' + styles.securityPanel} aria-labelledby="sign-in-security-heading">
+      <h2 className="panel-heading" id="sign-in-security-heading">{t('signInSecurity')}</h2>
+      <SignInEmailSettings />
+      <ChangePasswordSettings />
+      <OwnerMfaSettings />
+    </section>
+  </>;
+}
+
+function ReceivingSettings() {
+  return <>
+    <ReceivingToleranceSettings />
+    <StaffReviewSettings />
   </>;
 }

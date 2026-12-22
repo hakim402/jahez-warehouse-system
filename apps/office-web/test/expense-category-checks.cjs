@@ -1,5 +1,7 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
+const { readFile } = require('node:fs/promises');
+const { join } = require('node:path');
 
 const categories = '/expense-categories';
 const expenseBody = (warehouseId, categoryId) => ({
@@ -65,27 +67,67 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
   const { page, pageFor, path, present, click, capture } = browser;
   const dialog = '[role="dialog"]';
   const nav = 'nav[aria-label="Settings"]';
+  const avatar = 'main button[aria-label="Change photo"]';
+  const emailRow = 'main button[aria-label="Sign-in email"]';
+  const token = owner.accessToken;
+  const photo = new FormData();
+  const logo = await readFile(join(__dirname, '../../server/dist/assets/receipt-documents/voucher-logo.png'));
+  photo.set('photo', new Blob([logo], { type: 'image/png' }), 'synthetic-avatar.png');
+  await api('/auth/profile/photo', { token, method: 'PUT', form: photo, status: 204 });
+
   await path(page, '/');
   const accountMenu = 'button[aria-label="Account menu"]';
   await page.waitForSelector(accountMenu);
   await page.focus(accountMenu);
   await page.keyboard.press('Enter');
   await click(page, 'My account', '[role="menuitem"]');
-  await present(page, 'My account');
+  await present(page, 'Profile details');
+  await page.waitForSelector(avatar + ' img', { visible: true });
+  assert.equal(await page.$eval('input[placeholder="Sign-in phone"]', input => input.readOnly), true);
+  assert.ok(await page.evaluate(selector => {
+    const bounds = element => element.getBoundingClientRect();
+    const button = bounds(document.querySelector(selector));
+    const profile = bounds(document.querySelector('main section[aria-label="Profile details"]'));
+    const name = bounds(document.querySelector('input[placeholder="Display name"]'));
+    const phone = bounds(document.querySelector('input[placeholder="Sign-in phone"]'));
+    return Math.abs(button.left + button.width / 2 - (profile.left + profile.width / 2)) < 2 &&
+      Math.abs(name.width - phone.width) < 2 && name.top === phone.top;
+  }, avatar));
+  await page.focus(avatar);
+  await page.keyboard.press('Enter');
+  await present(page, 'Choose photo', dialog);
+  const [chooser] = await Promise.all([page.waitForFileChooser(), click(page, 'Choose photo', dialog + ' button')]);
+  await chooser.cancel();
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(selector => document.activeElement.matches(selector), {}, avatar);
+  await page.keyboard.press('Enter');
+  await click(page, 'Remove photo', dialog + ' button');
+  await page.waitForSelector(avatar + ' img', { hidden: true });
+  await page.waitForSelector(dialog, { hidden: true });
+  await page.waitForFunction(selector => document.activeElement.matches(selector), {}, avatar);
   await page.locator('input[placeholder="Display name"]').fill('Profile browser owner');
-  await click(page, 'Save', 'main button');
+  await click(page, 'Save profile', 'main button');
   await present(page, 'Profile saved.');
   await page.click(accountMenu);
   await present(page, 'Profile browser owner', '[role="menu"]');
   await page.keyboard.press('Escape');
   const email = 'browser-owner@example.test';
+  await page.click(emailRow);
   await page.locator('input[placeholder="New sign-in email"]').fill(email);
   await page.locator('input[placeholder="Current password"]').fill(fixture.password);
-  await click(page, 'Send verification code', 'main button');
-  await page.waitForSelector('input[placeholder="Verification code"]');
+  await click(page, 'Send verification code', dialog + ' button');
+  await page.waitForSelector(dialog + ' input[placeholder="Verification code"]');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(selector => document.activeElement.matches(selector), {}, emailRow);
+  await page.keyboard.press('Enter');
+  assert.equal(await page.$eval(dialog + ' input[placeholder="Current password"]', input => input.value), '');
   await page.locator('input[placeholder="Verification code"]').fill(delivery.code(email));
-  await click(page, 'Verify email', 'main button');
-  await present(page, 'Verified email');
+  await click(page, 'Verify email', dialog + ' button');
+  await present(page, 'Verified email', dialog);
+  await page.keyboard.press('Escape');
+  await present(page, email, emailRow);
+  await present(page, email, 'main section[aria-label="Profile details"]');
+  await capture(page, 'settings-profile-tabs');
   const newTab = await pageFor(undefined);
   await path(newTab, '/sign-in');
   await newTab.locator('[name="identifier"]').fill(email);
@@ -93,6 +135,7 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
   await click(newTab, 'Sign in');
   await newTab.waitForSelector(accountMenu);
   await newTab.close();
+  await click(page, 'Devices', nav + ' a');
   await present(page, 'Active sessions');
   await page.waitForSelector('button[id^="session-actions-"]');
   await page.click('button[id^="session-actions-"]');
@@ -139,7 +182,6 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
   await page.waitForSelector(action('Browser edited category'));
   await capture(page, 'expense-categories');
 
-  const token = owner.accessToken;
   const used = await api(categories, { token, status: 201, json: { name: 'Browser used category' } });
   await api('/expenses', { token, status: 201, json: expenseBody(fixture.warehouse, used.id) });
   await page.reload();
@@ -155,7 +197,8 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
     const narrow = await pageFor(owner, language, true);
     await narrow.setViewport({ width: 320, height: 844 });
     for (const [route, control] of [
-      ['/settings', 'button[id^="session-actions-"]'],
+      ['/settings?tab=account', 'main button[aria-haspopup=dialog]'],
+      ['/settings?tab=devices', 'button[id^="session-actions-"]'],
       ['/settings?tab=users', 'button[id^="user-actions-"]'],
       ['/settings?tab=receiving', 'main form select'],
       ['/expenses/categories', 'button[id^="expense-category-"]:not(#expense-category-add)'],
@@ -164,6 +207,9 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
       await narrow.waitForSelector(control, { visible: true });
       assert.ok(await narrow.evaluate(() => document.documentElement.scrollWidth <= innerWidth), route + ' ' + language);
     }
+    await path(narrow, '/settings');
+    await narrow.waitForSelector('main section[aria-label] img, main button[aria-haspopup=dialog]');
+    await capture(narrow, 'settings-profile-' + language);
     await narrow.close();
   }
   const other = await pageFor(trader);
@@ -171,13 +217,16 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
   await other.waitForFunction(() => location.pathname === '/expenses');
   assert.equal(await other.$('a[href="/expenses/categories"]'), null);
   await path(other, '/settings?tab=users');
+  await present(other, 'Profile details');
+  assert.equal(await other.$(nav + ' a[href="/settings?tab=users"]'), null);
+  assert.equal(await other.$(nav + ' a[href="/settings?tab=receiving"]'), null);
+  await click(other, 'Devices', nav + ' a');
   await present(other, 'Active sessions');
-  assert.equal(await other.$(nav), null);
   await require('./office-device-checks.cjs').checkDeviceBrowser(api, page, fixture, browser, owner, pool);
   await require('./office-workspace-checks.cjs').checkWorkspaceBrowser(api, page, fixture, browser, owner, trader, pool);
   await require('./staff-invitation-checks.cjs').checkInvitationBrowser(page, browser, owner, trader, delivery);
   await require('./office-password-checks.cjs').checkPasswordBrowser(page, fixture, browser, delivery, email, owner);
-  console.log('PASS profile shortcut, display name, simulated verification and email sign-in, Settings links and session actions, user menu focus, expense category create/edit/Trash/restore, in-use deactivation, trader denial and narrow EN/AR/ZH.');
+  console.log('PASS Profile Tabs, avatar dialog and removal, name save, read-only phone, resumed email verification and sign-in, owner and trader links, expense category lifecycle, and narrow EN/AR/ZH.');
 }
 
 module.exports = { checkCategoryTrash, checkSettingsBrowser };

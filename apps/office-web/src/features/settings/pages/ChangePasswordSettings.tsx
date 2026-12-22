@@ -5,7 +5,7 @@ import { authenticatedJson, currentSessionId, signOut } from '../../../app/sessi
 import { LabeledField } from '../../../shared/ui/LabeledField';
 import { OfficeDialog } from '../../../shared/ui/OfficeDialog';
 import { NewPasswordFields, passwordError } from '../../auth/password-fields';
-import styles from './SettingsPage.module.css';
+import { AccountSecurityRow } from './AccountSecurityRow';
 
 export function ChangePasswordSettings() {
   const { t } = useTranslation();
@@ -44,13 +44,9 @@ export function ChangePasswordSettings() {
     }
   }
 
-  return <section className={'surface ' + styles.account}>
-    <div className={styles.accountIdentity}>
-      <h2 className="panel-heading">{t('accountPassword')}</h2>
-      <button ref={trigger} type="button" className="button" onClick={() => { clearErrors(); setOpen(true); }}>
-        <KeyRound size={16} aria-hidden="true" />{t('changePassword')}
-      </button>
-    </div>
+  return <>
+    <AccountSecurityRow icon={KeyRound} title={t('password')} actionLabel={t('changePassword')}
+      buttonRef={trigger} onClick={() => { clearErrors(); setOpen(true); }} />
     {open && <OfficeDialog title={t('changePassword')} busy={pending}
       onClose={() => setOpen(false)} returnFocus={() => trigger.current}>
       <form className="office-dialog-body" id={formId} onSubmit={submit} aria-busy={pending}>
@@ -69,5 +65,5 @@ export function ChangePasswordSettings() {
         </button>
       </div>
     </OfficeDialog>}
-  </section>;
+  </>;
 }

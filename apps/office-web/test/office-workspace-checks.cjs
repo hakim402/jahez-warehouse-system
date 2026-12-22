@@ -82,7 +82,7 @@ async function checkWorkspaceBrowser(api, page, fixture, browser, owner, trader,
     await click(tab, 'Sign in');
   };
 
-  await path(page, '/settings');
+  await path(page, '/settings?tab=preferences');
   await present(page, primary, switcher);
   await page.focus(switcher);
   await page.keyboard.press('Enter');
@@ -153,7 +153,7 @@ async function checkWorkspaceBrowser(api, page, fixture, browser, owner, trader,
   for (const locale of ['en', 'ar', 'zh-Hans']) {
     const narrow = await pageFor(owner, locale, true);
     await narrow.setViewport({ width: 320, height: 844 });
-    await path(narrow, '/settings');
+    await path(narrow, '/settings?tab=preferences');
     await narrow.waitForSelector(preferences + ' [role=combobox]', { visible: true });
     assert.ok(await narrow.evaluate(() => document.documentElement.scrollWidth <= innerWidth), locale + ' overflow');
     assert.equal(await narrow.evaluate(() => document.documentElement.dir), locale === 'ar' ? 'rtl' : 'ltr');

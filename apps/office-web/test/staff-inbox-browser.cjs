@@ -94,8 +94,8 @@ async function checkStaffInboxBrowser(api, upstream, fixture, pool) {
   const capture = (page, name) => process.env.OFFICE_BROWSER_ARTIFACTS
     ? page.screenshot({path: join(process.env.OFFICE_BROWSER_ARTIFACTS, name + '.png'), fullPage: true}) : undefined;
   async function signIn(page, phone) {
-    await page.waitForSelector('input[name=phone]');
-    await page.type('input[name=phone]', phone);
+    await page.waitForSelector('input[name=identifier]');
+    await page.type('input[name=identifier]', phone);
     await page.type('input[type=password]', password);
     await page.click('button[type=submit]');
     await page.waitForSelector('header a[href="/inbox"]');
@@ -188,7 +188,7 @@ async function checkStaffInboxBrowser(api, upstream, fixture, pool) {
     await go(other, '/sign-in');
     await signIn(other, '0002');
     await go(other, '/settings?tab=receiving-notifications');
-    await text(other, 'My account');
+    await text(other, 'Profile details');
     assert.equal(await other.$$('main select').then(result => result.length), 0);
     await go(other, '/inbox');
     await text(other, 'No notifications yet.');

@@ -16,16 +16,18 @@ const isCardLayout = () => cardLayout.matches;
 
 export type RecordColumn<T extends { id: string }> = ColumnDef<typeof features, T>;
 
-export function DataTable<T extends { id: string }>({ records, columns, label, footer, renderCards }: {
+export function DataTable<T extends { id: string }>({ records, columns, label, footer, renderCards, paginate = true }: {
   records: T[];
   columns: RecordColumn<T>[];
   label: string;
   footer?: ReactNode;
   renderCards?: (records: readonly T[]) => ReactNode;
+  paginate?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const table = useTable({
     features, data: records, columns, getRowId: (row) => row.id,
+    manualPagination: !paginate,
     initialState: { pagination: { pageIndex: 0, pageSize } },
   });
   const { pageIndex } = table.state.pagination;
@@ -63,7 +65,7 @@ export function DataTable<T extends { id: string }>({ records, columns, label, f
           </tbody>
         </table>
       </div>}
-      {footer ?? <div className="table-footer">
+      {footer ?? (paginate && <div className="table-footer">
         <span aria-live="polite">{t('showingRecords', {
           first: number.format(pageIndex * pageSize + 1),
           last: number.format(Math.min((pageIndex + 1) * pageSize, records.length)),
@@ -83,7 +85,7 @@ export function DataTable<T extends { id: string }>({ records, columns, label, f
               onClick={() => table.nextPage()}><Next size={14} aria-hidden="true" /></button>
           </nav>
         )}
-      </div>}
+      </div>)}
     </>
   );
 }

@@ -8,6 +8,7 @@ import { OfficeDialog } from '../../../shared/ui/OfficeDialog';
 import { QueryState } from '../../../shared/ui/QueryState';
 import { accountActivityKey, officeSessionsKey } from '../../auth/account-security-api';
 import { beginMfaSetup, confirmMfaSetup, mfaError, mfaKey, useMfaStatus, type MfaSetup } from '../../auth/owner-mfa-api';
+import { AccountSecurityRow } from './AccountSecurityRow';
 import styles from './SettingsPage.module.css';
 
 export function OwnerMfaSettings() {
@@ -65,22 +66,21 @@ export function OwnerMfaSettings() {
     }
   }
 
-  return <section className={'surface ' + styles.account} aria-labelledby="owner-mfa-heading">
-    <h2 id="owner-mfa-heading" className="panel-heading">{t('mfaHeading')}</h2>
+  return <div role="group" aria-labelledby="owner-mfa-heading">
     <QueryState query={query}>
-      <div className={styles.accountIdentity}>
-        <div>
-          <strong>{t(status?.enabled ? 'mfaEnabled' : 'mfaOff')}</strong>
-          {status?.enabled && <p className="secondary-line">
+      <AccountSecurityRow icon={ShieldCheck} title={<span id="owner-mfa-heading">{t('mfaHeading')}</span>}
+        detail={<>
+          {t(status?.enabled ? 'mfaEnabled' : 'mfaOff')}
+          {status?.enabled && <span className={styles.securityDetail}>
             {t('mfaCodesRemaining', { value: number.format(status.recoveryCodesRemaining) })}
-          </p>}
-          {!status?.available && <p className="secondary-line">{t('mfaUnavailable')}</p>}
-        </div>
-        <button ref={trigger} type="button" className="button" disabled={!status?.available} onClick={() => {
+          </span>}
+          {!status?.available && <span className={styles.securityDetail}>{t('mfaUnavailable')}</span>}
+        </>}
+        actionLabel={t(status?.enabled ? 'mfaReplace' : 'mfaSetUp')} buttonRef={trigger}
+        disabled={!status?.available} onClick={() => {
           setReplacing(Boolean(status?.enabled));
           setOpen(true);
-        }}><ShieldCheck size={16} aria-hidden="true" />{t(status?.enabled ? 'mfaReplace' : 'mfaSetUp')}</button>
-      </div>
+        }} />
     </QueryState>
     {open && <OfficeDialog title={codes ? t('mfaRecoveryCodes') : title} busy={busy}
       onClose={close} returnFocus={() => trigger.current}>
@@ -118,5 +118,5 @@ export function OwnerMfaSettings() {
         </button>}
       </div>
     </OfficeDialog>}
-  </section>;
+  </div>;
 }

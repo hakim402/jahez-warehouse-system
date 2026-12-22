@@ -143,7 +143,11 @@ async function checkPasswordBrowser(page, fixture, browser, mail, verifiedEmail,
       ['/settings', dialog + ' [name=currentPassword]'],
     ]) {
       await path(narrow, route);
-      if (route === '/settings') await click(narrow, changeLabel, 'main button');
+      if (route === '/settings') {
+        const row = 'main button[aria-label="' + changeLabel + '"]';
+        await narrow.waitForSelector(row);
+        await narrow.click(row);
+      }
       await narrow.waitForSelector(field, { visible: true });
       const layout = await narrow.evaluate(selector => ({
         direction: document.documentElement.dir,
@@ -156,10 +160,13 @@ async function checkPasswordBrowser(page, fixture, browser, mail, verifiedEmail,
   }
 
   await path(page, '/settings');
-  await click(page, 'Change password', 'main button');
+  const row = 'main button[aria-label="Change password"]';
+  await page.waitForSelector(row);
+  await page.focus(row);
+  await page.keyboard.press('Enter');
   await page.waitForSelector(dialog + ' [name=currentPassword]');
   await page.keyboard.press('Escape');
-  await page.waitForFunction(() => document.activeElement.textContent.includes('Change password'));
+  await page.waitForFunction(selector => document.activeElement.matches(selector), {}, row);
   await page.keyboard.press('Enter');
   await page.locator(dialog + ' [name=currentPassword]').fill('incorrect');
   await page.locator(dialog + ' [name=newPassword]').fill(changed);

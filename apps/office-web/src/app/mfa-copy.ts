@@ -1,5 +1,5 @@
 const copy: Record<string, readonly [string, string, string]> = {
-  mfaHeading: ['Two-step verification', 'التحقق بخطوتين', '两步验证'],
+  mfaHeading: ['Two-factor authentication', 'المصادقة الثنائية', '双重认证'],
   mfaEnabled: ['Authenticator enabled', 'تم تفعيل تطبيق المصادقة', '验证器已启用'],
   mfaOff: ['Off', 'متوقف', '已关闭'],
   mfaSetUp: ['Set up authenticator', 'إعداد تطبيق المصادقة', '设置验证器'],

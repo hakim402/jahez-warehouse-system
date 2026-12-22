@@ -196,7 +196,7 @@ async function checkInvitationBrowser(page, browser, owner, trader, mail) {
   await recipient.close();
   const denied = await pageFor(trader);
   await path(denied, '/settings?tab=users');
-  await present(denied, 'Active sessions');
+  await present(denied, 'Profile details');
   assert.equal(await denied.$(section), null);
   await denied.close();
   console.log('PASS Chrome staff invitation, keyboard focus, acceptance, verified email sign-in, reused link denial, trader denial and narrow EN/AR/ZH.');

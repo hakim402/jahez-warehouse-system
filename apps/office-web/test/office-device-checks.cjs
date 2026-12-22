@@ -124,14 +124,18 @@ async function checkDeviceBrowser(api, page, fixture, browser, owner, pool) {
   const { pageFor, path, present, click } = browser;
   const domain = '[aria-labelledby=account-devices-heading]';
   const activity = '[aria-labelledby=account-activity-heading]';
+  const nav = 'nav[aria-label="Settings"] a';
   await login(api, fixture.password, '0001', randomUUID(), edgeUA);
   await seedActivity(pool, owner.user, 25);
-  await path(page, '/settings');
+  await path(page, '/settings?tab=devices');
   await present(page, 'Microsoft Edge on Windows', domain);
   await present(page, 'Current session', domain);
-  await page.waitForSelector(activity + ' li');
+  await click(page, 'Activity', nav);
+  await page.waitForSelector(activity + ' tbody tr');
+  assert.equal((await page.$$(activity + ' tbody tr')).length, 20);
   await click(page, 'Load more activity', activity + ' button');
-  await page.waitForFunction(selector => document.querySelectorAll(selector + ' li').length > 20, {}, activity);
+  await page.waitForFunction(selector => document.querySelectorAll(selector + ' tbody tr').length > 20, {}, activity);
+  await click(page, 'Devices', nav);
   await click(page, 'Sign out other sessions', domain + ' button');
   await page.waitForSelector('[role=dialog]');
   await page.keyboard.press('Escape');
@@ -139,9 +143,10 @@ async function checkDeviceBrowser(api, page, fixture, browser, owner, pool) {
   await page.keyboard.press('Enter');
   await click(page, 'Sign out other sessions', '[role=dialog] button');
   await present(page, 'Other sessions signed out (', domain);
-  await present(page, 'Other sessions signed out', activity);
   await page.waitForFunction(() => document.activeElement.id === 'account-devices-heading');
-  assert.equal(new URL(page.url()).pathname, '/settings');
+  assert.equal(new URL(page.url()).searchParams.get('tab'), 'devices');
+  await click(page, 'Activity', nav);
+  await present(page, 'Other sessions signed out', activity);
 
   const shared = await pageFor(undefined);
   async function signIn(phone) {
@@ -152,7 +157,7 @@ async function checkDeviceBrowser(api, page, fixture, browser, owner, pool) {
   }
   await path(shared, '/sign-in');
   await signIn('0001');
-  await path(shared, '/settings');
+  await path(shared, '/settings?tab=activity');
   await present(shared, 'Other sessions signed out', activity);
   const installation = await shared.evaluate(() => localStorage.getItem('jahez.office.installation'));
   assert.ok(installation);
@@ -160,8 +165,8 @@ async function checkDeviceBrowser(api, page, fixture, browser, owner, pool) {
   await click(shared, 'Sign out', '[role=menuitem]');
   await shared.waitForSelector('[name=identifier]');
   await signIn('0002');
-  await path(shared, '/settings');
-  await shared.waitForSelector(activity + ' li');
+  await path(shared, '/settings?tab=activity');
+  await shared.waitForSelector(activity + ' tbody tr');
   assert.equal(await shared.evaluate(() => localStorage.getItem('jahez.office.installation')), installation);
   assert.ok(!(await shared.$eval(activity, item => item.textContent)).includes('Other sessions signed out'));
   await shared.close();
@@ -169,8 +174,10 @@ async function checkDeviceBrowser(api, page, fixture, browser, owner, pool) {
   for (const locale of ['en', 'ar', 'zh-Hans']) {
     const narrow = await pageFor(owner, locale, true);
     await narrow.setViewport({ width: 320, height: 844 });
-    await path(narrow, '/settings');
+    await path(narrow, '/settings?tab=devices');
     await narrow.waitForSelector(domain + ' li');
+    assert.ok(await narrow.evaluate(() => document.documentElement.scrollWidth <= innerWidth), locale);
+    await path(narrow, '/settings?tab=activity');
     await narrow.waitForSelector(activity + ' li');
     assert.ok(await narrow.evaluate(() => document.documentElement.scrollWidth <= innerWidth), locale);
     assert.equal(await narrow.evaluate(() => document.documentElement.dir), locale === 'ar' ? 'rtl' : 'ltr');

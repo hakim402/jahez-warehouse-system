@@ -155,10 +155,13 @@ async function checkOwnerMfaBrowser(fixture, { owner, trader }, browser) {
   };
 
   await path(page, '/settings');
-  await click(page, 'Set up authenticator', section + ' button');
+  const setupRow = section + ' button[aria-label="Set up authenticator"]';
+  await page.waitForSelector(setupRow);
+  await page.focus(setupRow);
+  await page.keyboard.press('Enter');
   await page.waitForSelector(dialog + ' [name=currentPassword]');
   await page.keyboard.press('Escape');
-  await page.waitForFunction(() => document.activeElement?.textContent.trim() === 'Set up authenticator', { timeout: 5000 });
+  await page.waitForFunction(selector => document.activeElement.matches(selector), { timeout: 5000 }, setupRow);
   await page.keyboard.press('Enter');
   await page.locator(dialog + ' [name=currentPassword]').fill('incorrect');
   await click(page, 'Continue', dialog + ' button');
@@ -214,7 +217,7 @@ async function checkOwnerMfaBrowser(fixture, { owner, trader }, browser) {
 
   const denied = await pageFor(trader);
   await path(denied, '/settings');
-  await present(denied, 'Active sessions');
+  await present(denied, 'Profile details');
   assert.equal(await denied.$(section), null);
   await denied.close();
   console.log('PASS Chrome owner MFA: keyboard setup, QR and manual key, single display of recovery codes, authenticator and recovery sign-in, owner-only settings, and narrow English, Arabic RTL and Chinese.');
