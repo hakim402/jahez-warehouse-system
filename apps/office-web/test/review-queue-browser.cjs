@@ -105,7 +105,8 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
         }
         const response = await fetch(origin + url.pathname + url.search, {
           method: request.method(), body,
-          headers: { authorization: request.headers().authorization ?? '', 'content-type': 'application/json' },
+          headers: { authorization: request.headers().authorization ?? '', 'user-agent': request.headers()['user-agent'] ?? '',
+            'content-type': 'application/json' },
         });
         if (response.ok && requests.dropNext && url.pathname === '/api/v1' + requests.dropNext) {
           requests.dropNext = null;

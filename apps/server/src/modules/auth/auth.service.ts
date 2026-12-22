@@ -8,11 +8,15 @@ import {
 } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
 import { sign } from 'jsonwebtoken';
+import { recordAudit } from '../../platform/audit';
 import { DatabaseService } from '../../platform/database.service';
 import { SERVER_CONFIG, ServerConfig } from '../../platform/server-config';
 import { AuthenticatedUser, isUuid, UserRole } from '../tenancy/types';
 import { hashPassword, verifyPassword } from './password';
 import { normalizeSignInEmail } from './sign-in-email';
+import { withLockedOfficeAccount } from './office-account-transaction';
+import { revokeUserSessions } from './password-write';
+import { describeSessionDevice, type DeviceBrowser, type DevicePlatform, sessionDeviceInfo } from './session-device';
 
 const missingEmailPasswordHash = hashPassword(randomBytes(32).toString('hex'));
 const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
@@ -40,6 +44,8 @@ interface SessionListRow {
   device_id: string;
   created_at: Date;
   last_used_at: Date | null;
+  device_browser: DeviceBrowser | null;
+  device_platform: DevicePlatform | null;
   expires_at: Date;
 }
 
@@ -70,7 +76,7 @@ export class AuthService {
     password?: unknown;
     tenantId?: unknown;
     deviceId?: unknown;
-  }): Promise<AuthTokens> {
+  }, userAgent?: string): Promise<AuthTokens> {
     const phone = typeof input.phone === 'string' ? input.phone.trim() : '';
     const password = typeof input.password === 'string' ? input.password : '';
     const emailLogin = input.email !== undefined;
@@ -107,6 +113,7 @@ export class AuthService {
       typeof input.deviceId === 'string' && input.deviceId.trim().length > 0
         ? input.deviceId.trim()
         : 'unknown';
+    const device = describeSessionDevice(userAgent);
     const refreshToken = randomBytes(32).toString('hex');
     const refreshHash = hashToken(refreshToken);
     const expiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
@@ -121,10 +128,10 @@ export class AuthService {
       if (!locked.rows[0] || !verifyPassword(password, locked.rows[0].password_hash)) throw invalid();
       user = locked.rows[0];
       const inserted = await client.query<{ id: string }>(
-        `INSERT INTO auth_sessions (tenant_id, user_id, device_id, refresh_token_hash, expires_at)
-         VALUES ($1, $2, $3, $4, $5)
+        `INSERT INTO auth_sessions (tenant_id, user_id, device_id, refresh_token_hash, expires_at, device_browser, device_platform)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          RETURNING id`,
-        [user.tenant_id, user.id, deviceId, refreshHash, expiresAt],
+        [user.tenant_id, user.id, deviceId, refreshHash, expiresAt, device.browser, device.platform],
       );
       const id = inserted.rows[0].id;
       await client.query(
@@ -138,7 +145,7 @@ export class AuthService {
     return this.buildTokens(user, sessionId, refreshToken);
   }
 
-  async refresh(refreshToken: unknown): Promise<AuthTokens> {
+  async refresh(refreshToken: unknown, userAgent?: string): Promise<AuthTokens> {
     if (typeof refreshToken !== 'string' || refreshToken.length === 0) {
       throw new BadRequestException('Refresh token is required');
     }
@@ -155,6 +162,7 @@ export class AuthService {
     const nextRefreshToken = randomBytes(32).toString('hex');
     const nextRefreshHash = hashToken(nextRefreshToken);
     const presentedHash = hashToken(refreshToken);
+    const device = describeSessionDevice(userAgent);
 
     const user = await this.database.withTenant(
       session.tenant_id,
@@ -168,9 +176,10 @@ export class AuthService {
         const found = users.rows[0];
         if (!found) throw new UnauthorizedException('Invalid refresh token');
         const rotated = await client.query(
-          `UPDATE auth_sessions SET refresh_token_hash = $1, last_used_at = now()
+          `UPDATE auth_sessions SET refresh_token_hash = $1, last_used_at = now(),
+             device_browser = COALESCE(device_browser, $4), device_platform = COALESCE(device_platform, $5)
            WHERE id = $2 AND refresh_token_hash = $3 AND revoked_at IS NULL AND expires_at > now()`,
-          [nextRefreshHash, session.id, presentedHash],
+          [nextRefreshHash, session.id, presentedHash, device.browser, device.platform],
         );
         if (rotated.rowCount === 0) throw new UnauthorizedException('Invalid refresh token');
 
@@ -188,10 +197,11 @@ export class AuthService {
 
   async logout(user: AuthenticatedUser): Promise<void> {
     await this.database.withTenant(user.tenantId, user.id, async (client) => {
-      await client.query(
+      const revoked = await client.query(
         'UPDATE auth_sessions SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL',
         [user.sessionId, user.id],
       );
+      if (!revoked.rowCount) return;
       await client.query(
         `INSERT INTO audit_events (tenant_id, user_id, entity, entity_id, action)
          VALUES ($1, $2, 'auth_session', $3, 'auth.sign_out')`,
@@ -203,19 +213,31 @@ export class AuthService {
   async listSessions(user: AuthenticatedUser) {
     return this.database.withTenant(user.tenantId, user.id, async (client) => {
       const sessions = await client.query<SessionListRow>(
-        `SELECT id, device_id, created_at, last_used_at, expires_at
+        `SELECT id, device_id, device_browser, device_platform, created_at, last_used_at, expires_at
          FROM auth_sessions
-         WHERE user_id = $1 AND revoked_at IS NULL
-         ORDER BY created_at DESC`,
-        [user.id],
+         WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now()
+         ORDER BY (id = $2) DESC, created_at DESC, id DESC`,
+        [user.id, user.sessionId],
       );
       return sessions.rows.map((row) => ({
         id: row.id,
         deviceId: row.device_id,
+        device: sessionDeviceInfo(row),
         createdAt: row.created_at,
         lastUsedAt: row.last_used_at,
         expiresAt: row.expires_at,
       }));
+    });
+  }
+
+  revokeOtherSessions(user: AuthenticatedUser) {
+    return withLockedOfficeAccount(this.database, user, async (client) => {
+      const revokedCount = await revokeUserSessions(client, user.tenantId, user.id, user.sessionId);
+      if (revokedCount) {
+        await recordAudit(client, { tenantId: user.tenantId, userId: user.id, entity: 'user',
+          entityId: user.id, action: 'auth.other_sessions_revoked', after: { revokedCount } });
+      }
+      return { revokedCount };
     });
   }
 
@@ -240,9 +262,8 @@ export class AuthService {
         throw new ForbiddenException('Session revocation denied');
       }
 
-      if (session.revoked_at === null) {
-        await client.query('UPDATE auth_sessions SET revoked_at = now() WHERE id = $1', [sessionId]);
-      }
+      const revoked = await client.query('UPDATE auth_sessions SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL', [sessionId]);
+      if (!revoked.rowCount) return;
       await client.query(
         `INSERT INTO audit_events (tenant_id, user_id, entity, entity_id, action, after)
          VALUES ($1, $2, 'auth_session', $3, 'auth.session_revoked', $4)`,

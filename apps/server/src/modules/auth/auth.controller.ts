@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Headers, HttpCode, HttpStatus, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '../tenancy/auth.guard';
 import { AuthenticatedRequest } from '../tenancy/types';
 import { AuthService } from './auth.service';
@@ -8,13 +8,13 @@ export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
   @Post('login')
-  login(@Body() body: { phone?: unknown; email?: unknown; password?: unknown; tenantId?: unknown; deviceId?: unknown }) {
-    return this.auth.login(body ?? {});
+  login(@Headers('user-agent') userAgent: string | undefined, @Body() body: { phone?: unknown; email?: unknown; password?: unknown; tenantId?: unknown; deviceId?: unknown }) {
+    return this.auth.login(body ?? {}, userAgent);
   }
 
   @Post('refresh')
-  refresh(@Body() body: { refreshToken?: unknown }) {
-    return this.auth.refresh(body?.refreshToken);
+  refresh(@Headers('user-agent') userAgent: string | undefined, @Body() body: { refreshToken?: unknown }) {
+    return this.auth.refresh(body?.refreshToken, userAgent);
   }
 
   @Post('logout')
@@ -26,9 +26,17 @@ export class AuthController {
   }
 
   @Get('sessions')
+  @Header('Cache-Control', 'private, no-store')
   @UseGuards(AuthGuard)
   listSessions(@Req() request: AuthenticatedRequest) {
     return this.auth.listSessions(request.user!);
+  }
+
+  @Post('sessions/revoke-others')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(AuthGuard)
+  revokeOthers(@Req() request: AuthenticatedRequest) {
+    return this.auth.revokeOtherSessions(request.user!);
   }
 
   @Delete('sessions/:id')

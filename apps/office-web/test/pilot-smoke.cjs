@@ -1,6 +1,6 @@
 // Local integration smoke. Each run owns a fresh database, role, and private storage directory.
 const assert = require('node:assert/strict');
-const { createHmac, randomBytes, randomUUID } = require('node:crypto');
+const { createHash, createHmac, randomBytes, randomUUID } = require('node:crypto');
 const { copyFile, mkdir, mkdtemp, readdir, readFile, rm } = require('node:fs/promises');
 const { createRequire } = require('node:module');
 const { tmpdir } = require('node:os');
@@ -40,10 +40,10 @@ async function poll(read, ready, label, timeout = 25_000) {
 }
 
 function makeApi(origin) {
-  return async function request(path, { token, json, form, method, status = 200, binary = false } = {}) {
+  return async function request(path, { token, json, form, method, status = 200, binary = false, headers = {} } = {}) {
     const response = await fetch(origin + '/api/v1' + path, {
       method: method ?? (json || form ? 'POST' : 'GET'),
-      headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(json ? { 'Content-Type': 'application/json' } : {}) },
+      headers: { ...headers, ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(json ? { 'Content-Type': 'application/json' } : {}) },
       body: json ? JSON.stringify(json) : form,
       signal: AbortSignal.timeout(8_000),
     });
@@ -805,6 +805,7 @@ async function main() {
   const profile = process.argv[2] ?? 'international';
   assert.ok(['international', 'cn-mainland'].includes(profile), 'Choose international or cn-mainland');
   const previousVersion = {
+    '--upgrade-office-devices': '0031_office_password_recovery',
     '--upgrade-office-password': '0030_verified_office_email',
     '--upgrade-office-email': '0029_office_profile_photos',
     '--upgrade-office-profile': '0028_expense_category_trash',
@@ -891,13 +892,23 @@ async function main() {
           ['Legacy phone', fixture.legacyWhatsApp, fixture.customer]);
       }
       await seedHistoricalReceipt(pool, fixture, !previousVersion.startsWith('0013'), previousVersion === documentMigration);
+      if (previousVersion === '0031_office_password_recovery') {
+        const refreshToken = randomBytes(32).toString('hex');
+        const deviceId = randomUUID();
+        const { rows: [legacy] } = await pool.query(
+          `INSERT INTO auth_sessions (tenant_id, user_id, device_id, refresh_token_hash, expires_at)
+           SELECT tenant_id, id, $1, $2, now() + interval '1 day' FROM users WHERE phone = '0001'
+           RETURNING id`, [deviceId, createHash('sha256').update(refreshToken).digest('hex')],
+        );
+        fixture.legacyOfficeSession = { id: legacy.id, refreshToken, deviceId };
+      }
       const before = await historicalRecords(pool);
       const applied = await runMigrations(pool, role);
       const expected = [
         '0014_receipt_reviews', '0015_held_receipt_stock_release',
         '0016_receiving_discrepancies_supplier_evidence', '0017_receipt_approval_accountability',
         staffMigration, documentMigration, whatsappMigration, catalogMigration, deleteMigration, trashMigration, catalogFieldsMigration, partyContactsMigration,
-        partyPhotosMigration, '0027_invoice_intake', '0028_expense_category_trash', '0029_office_profile_photos', '0030_verified_office_email', '0031_office_password_recovery',
+        partyPhotosMigration, '0027_invoice_intake', '0028_expense_category_trash', '0029_office_profile_photos', '0030_verified_office_email', '0031_office_password_recovery', '0032_account_devices_and_activity',
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);
@@ -1250,7 +1261,7 @@ async function main() {
           request, fixture, accounts, browser, Workbook, hooks.whatsapp,
         ) : undefined;
       const checkSettings = settingsBrowser ? (accounts, browser) =>
-        require('./expense-category-checks.cjs').checkSettingsBrowser(request, fixture, accounts, browser, delivery) : undefined;
+        require('./expense-category-checks.cjs').checkSettingsBrowser(request, fixture, accounts, browser, delivery, pool) : undefined;
       await checkReviewQueueBrowser(request, origin, fixture, pool, testDelivery ?? checkSettings);
       return;
     }
@@ -1258,6 +1269,7 @@ async function main() {
     await runWorkflows(await api.getUrl(), fixture, clients, hooks);
     await checkVerifiedOfficeEmail(makeApi(await api.getUrl()), fixture, delivery, pool);
     await require('./office-password-checks.cjs').checkOfficePasswords(makeApi(await api.getUrl()), fixture, delivery, pool);
+    await require('./office-device-checks.cjs').checkOfficeDevices(makeApi(await api.getUrl()), fixture, pool, hooks.staff);
     console.log(`PASS ${profile} (${upgrade ? 'upgrade' : 'fresh'}): simulated WhatsApp, customer vouchers and receipt workbooks, staff inbox and simulated push, approval snapshots and accountability, receipt discrepancies, supplier evidence, held receiving and release, receipt reviews, private files, role and warehouse boundaries, purchase and expense imports, delivery-note extraction/retry/review/receiving, XLSX export, receipt live event, and REST catch-up`);
   } finally {
     clients.forEach(client => client.close());

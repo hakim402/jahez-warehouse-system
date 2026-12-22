@@ -9,12 +9,14 @@ import { AuthService } from './auth.service';
 import { OfficePasswordController } from './office-password.controller';
 import { OfficePasswordService } from './office-password.service';
 import { OfficeProfileController } from './office-profile.controller';
+import { OfficeAccountActivityController } from './office-account-activity.controller';
+import { OfficeAccountActivityService } from './office-account-activity.service';
 import { OfficeProfileService } from './office-profile.service';
 
 @Module({
   imports: [PlatformModule, TenancyModule, JobsModule],
-  controllers: [AuthController, OfficeProfileController, OfficePasswordController],
-  providers: [AuthService, OfficeProfileService, OfficeEmailService, OfficePasswordService, AccountEmailProvider],
+  controllers: [AuthController, OfficeProfileController, OfficePasswordController, OfficeAccountActivityController],
+  providers: [AuthService, OfficeProfileService, OfficeEmailService, OfficePasswordService, AccountEmailProvider, OfficeAccountActivityService],
   exports: [AuthService],
 })
 export class AuthModule {}

@@ -76,3 +76,7 @@ The browser path covers the Settings navigation, device menu, user actions, expe
 Run the regional pilot against a fresh database and with `--upgrade-office-profile` to cover the pre-profile schema, profile media access, and verified email with simulated delivery. Run `--settings-expense-browser` with the synthetic Office bundle described above to check the Account shortcut, name editing, verification and email sign-in in Chrome. These checks use disposable accounts and send zero external messages.
 
 Run the pilot with `--upgrade-office-password` to verify upgrading from migration 0030. The pilot checks owner/trader password updates, invalid and expired links, verified-email eligibility and tenant scope, provider failure, concurrent redemption, session revocation, and the existing owner reset. The Settings browser mode also exercises the change dialog and email-reset form in Chrome. Mail and recovery links are simulated locally with a disposable database.
+
+### Active devices and account activity
+
+Run the regional pilot with `--upgrade-office-devices` for an upgrade from migration 0031 and without the upgrade flag for a fresh database. The account checks verify preserved legacy sessions, device labels on refresh, concurrent bulk revocation, retained current session, revoked push targets, account isolation, and pagination with identical audit timestamps. The Settings browser mode covers the confirmation, activity paging, shared-browser account switching, and narrow English, Arabic RTL and Simplified Chinese.

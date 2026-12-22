@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { authenticatedBlob, authenticatedForm, authenticatedJson, currentSessionId, useSession } from '../../app/session';
 import { useBlobUrl } from '../files/use-blob-url';
+import { accountActivityKey } from './account-security-api';
 import { optimizePhoto } from '../../shared/files/optimize-photo';
 
 const profilePath = '/auth/profile';
@@ -61,7 +62,10 @@ export function useUpdateOfficeProfile() {
     },
     onSuccess: async (_, change) => {
       if (currentSessionId() !== sessionId) return;
-      await cache.invalidateQueries({ queryKey: ['office-profile', sessionId] });
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: ['office-profile', sessionId] }),
+        'email' in change ? undefined : cache.invalidateQueries({ queryKey: accountActivityKey(sessionId) }),
+      ]);
       if ('photo' in change) {
         if (change.photo) await cache.invalidateQueries({ queryKey: ['office-profile-photo', sessionId] });
         else cache.removeQueries({ queryKey: ['office-profile-photo', sessionId] });
