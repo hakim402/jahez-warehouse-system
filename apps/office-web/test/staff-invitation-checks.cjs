@@ -59,6 +59,12 @@ async function checkStaffInvitations(api, fixture, pool, mail) {
   assert.equal(mail.invitationAttempts(first.email), 1);
   assert.ok(!('token' in one) && !('tokenDigest' in one));
   const token = linkToken(mail, first.email);
+  const officeMessage = mail.invitationMessage(first.email);
+  assert.equal(officeMessage.subject, 'Your Jahez Office invitation');
+  assert.ok(officeMessage.html.includes('You’re invited to join Jahez Office'));
+  assert.ok(officeMessage.html.includes('Synthetic pilot'));
+  assert.ok(officeMessage.html.includes(`href="${mail.invitationLink(first.email)}"`));
+  assert.ok(officeMessage.text.includes(first.phone));
   const stored = await pool.query("SELECT encode(token_digest,'hex') AS digest FROM staff_invitations WHERE id = $1", [one.id]);
   assert.equal(stored.rows[0].digest, createHash('sha256').update(token).digest('hex'));
   await create({ ...first, role: 'worker' }, ownerToken, 409);
@@ -153,9 +159,17 @@ async function checkStaffInvitations(api, fixture, pool, mail) {
 
   const emailWorker = { ...body(78, fixture.warehouse, 'worker'), phone: null };
   const workerInvite = await create(emailWorker);
+  const workerMessage = mail.invitationMessage(emailWorker.email);
+  assert.equal(workerMessage.subject, 'Your Jahez Worker Mobile invitation');
+  assert.ok(workerMessage.html.includes('You’re invited to join the warehouse team'));
+  assert.ok(workerMessage.html.includes('open Jahez Worker Mobile and sign in'));
+  assert.ok(workerMessage.text.includes('with this email address and the password you create.'));
+  const expiryLine = workerMessage.text.split('\n').find(line => line.startsWith('Expires '));
+  assert.match(expiryLine, /China time$/);
   await pool.query("UPDATE staff_invitations SET sent_at = now() - interval '2 minutes' WHERE id = $1", [workerInvite.id]);
   const originalLink = linkToken(mail, emailWorker.email);
   assert.equal((await command(workerInvite.id, 'resend')).phone, null);
+  assert.ok(mail.invitationMessage(emailWorker.email).text.includes(expiryLine));
   await accept(originalLink, password(), 400);
   const workerPassword = password();
   assert.equal((await accept(linkToken(mail, emailWorker.email), workerPassword)).role, 'worker');

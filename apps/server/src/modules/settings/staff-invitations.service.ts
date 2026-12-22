@@ -13,6 +13,7 @@ import { hashPassword, validateNewPassword } from '../auth/password';
 import { normalizeSignInEmail } from '../auth/sign-in-email';
 import { AuthenticatedUser, type UserRole } from '../tenancy/types';
 import * as input from './settings-input';
+import { renderStaffInvitationEmail } from './staff-invitation-email';
 import { createCompanyUser } from './user-provisioning';
 
 const digest = (token: string) => createHash('sha256').update(token).digest();
@@ -85,7 +86,7 @@ export class StaffInvitationsService {
     }
     const operationId = input.uuid(body.clientOperationId);
     const token = randomBytes(32).toString('base64url');
-    const result = await this.ownerWrite(actor, async client => {
+    const result = await this.ownerWrite(actor, async (client, company) => {
       const { rows: [previous] } = await client.query<Invitation>(
         `SELECT ${projection} FROM staff_invitations WHERE tenant_id = $1 AND invited_by = $2 AND operation_id = $3`,
         [actor.tenantId, actor.id, operationId],
@@ -118,17 +119,17 @@ export class StaffInvitationsService {
         [actor.tenantId, actor.id, operationId, email, phone, role, warehouseIds, digest(token)],
       );
       await this.audit(client, actor.tenantId, actor.id, invitation.id, 'staff_invitation.created');
-      return { invitation, link };
+      return { invitation, link, company };
     });
     if (!result.link) return view(result.invitation);
-    return this.deliver(actor, result.invitation, result.link, token);
+    return this.deliver(actor, result.invitation, result.company, result.link, token);
   }
 
   async resend(actor: AuthenticatedUser, idValue: unknown) {
     const id = input.uuid(idValue);
     const token = randomBytes(32).toString('base64url');
     const link = this.deliveryLink(token);
-    const invite = await this.ownerWrite(actor, async client => {
+    const { invite, company } = await this.ownerWrite(actor, async (client, company) => {
       const previous = await this.get(client, actor.tenantId, id);
       if (status(previous) !== 'pending') throw this.invalidLink();
       await this.assertIssuer(client, previous);
@@ -141,9 +142,9 @@ export class StaffInvitationsService {
       );
       if (!next) throw new HttpException('Wait one minute before resending', HttpStatus.TOO_MANY_REQUESTS);
       await this.audit(client, actor.tenantId, actor.id, id, 'staff_invitation.resent');
-      return next;
+      return { invite: next, company };
     });
-    return this.deliver(actor, invite, link, token);
+    return this.deliver(actor, invite, company, link, token);
   }
 
   revoke(actor: AuthenticatedUser, idValue: unknown) {
@@ -199,19 +200,22 @@ export class StaffInvitationsService {
     });
   }
 
-  private ownerWrite<T>(actor: AuthenticatedUser, action: (client: PoolClient) => Promise<T>) {
+  private ownerWrite<T>(actor: AuthenticatedUser, action: (client: PoolClient, company: string) => Promise<T>) {
     if (actor.role !== 'owner') throw new ForbiddenException('Owner access required');
     return this.database.withTenant(actor.tenantId, actor.id, async client => {
-      await this.lockCompany(client, actor.tenantId);
+      const company = await this.lockCompany(client, actor.tenantId);
       return withLockedOfficeAccount(this.database, actor, (locked, user) => {
         if (user.role !== 'owner') throw new ForbiddenException('Owner access required');
-        return action(locked);
+        return action(locked, company ?? '');
       });
     });
   }
 
   private async lockCompany(client: PoolClient, tenant: string) {
-    await client.query('SELECT id FROM companies WHERE id = $1 FOR NO KEY UPDATE', [tenant]);
+    const { rows: [company] } = await client.query<{ name: string }>(
+      'SELECT name FROM companies WHERE id = $1 FOR NO KEY UPDATE', [tenant],
+    );
+    return company?.name;
   }
 
   private async assertIssuer(client: PoolClient, invite: Invitation) {
@@ -256,14 +260,13 @@ export class StaffInvitationsService {
     return link;
   }
 
-  private async deliver(actor: AuthenticatedUser, invite: Invitation, link: URL, token: string) {
+  private async deliver(actor: AuthenticatedUser, invite: Invitation, company: string, link: URL, token: string) {
     let delivery: Invitation['delivery'] = 'sent';
     try {
-      const app = invite.role === 'worker' ? 'Jahez Worker Mobile' : 'Jahez Office';
-      const identifier = invite.phone ? `this email address or ${invite.phone}` : 'this email address';
-      await this.mail.send(invite.email, 'Your Jahez staff invitation',
-        `You were invited to join Jahez as a ${invite.role}. Open this link before it expires to set up your account:\n\n${link.href}\n\n` +
-        `Sign in to ${app} with ${identifier} and the password you set.`);
+      const { subject, text, markup } = await renderStaffInvitationEmail({
+        company, role: invite.role, phone: invite.phone, expiresAt: invite.expires_at, link,
+      });
+      await this.mail.send(invite.email, subject, text, markup);
     } catch {
       delivery = 'failed';
     }

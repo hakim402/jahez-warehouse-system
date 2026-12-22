@@ -6,6 +6,11 @@ type AccountMailConfig =
   | { provider: 'hostinger'; user: string; password: string }
   | { provider: 'resend'; apiKey: string; sender: string };
 
+export type AccountEmailMarkup = {
+  html: string;
+  inlineImages: { filename: string; content: Buffer; contentType: string; cid: string }[];
+};
+
 function accountMailConfig(): AccountMailConfig | undefined {
   const provider = process.env.ACCOUNT_EMAIL_PROVIDER?.trim() || 'resend';
   if (provider === 'hostinger') {
@@ -26,7 +31,7 @@ export class AccountEmailProvider {
     return Boolean(accountMailConfig());
   }
 
-  async send(to: string, subject: string, message: string) {
+  async send(to: string, subject: string, message: string, markup?: AccountEmailMarkup) {
     const config = accountMailConfig();
     if (!config) throw new ServiceUnavailableException('Account email is unavailable');
     try {
@@ -43,8 +48,10 @@ export class AccountEmailProvider {
           disableFileAccess: true,
           disableUrlAccess: true,
         });
-        const info = await smtp.sendMail({ from: { name: 'Jahez', address: config.user },
-          to: { name: '', address: to }, subject, text: message });
+        const info = await smtp.sendMail({
+          from: { name: 'Jahez', address: config.user }, to: { name: '', address: to }, subject, text: message,
+          ...(markup && { html: markup.html, attachments: markup.inlineImages }),
+        });
         if (info.accepted.length > 0) return;
         throw new Error('SMTP did not accept the recipient');
       }
@@ -53,7 +60,16 @@ export class AccountEmailProvider {
       const response = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + config.apiKey, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ from: config.sender, to: [to], subject, text: message }),
+        body: JSON.stringify({
+          from: config.sender, to: [to], subject, text: message,
+          ...(markup && {
+            html: markup.html,
+            attachments: markup.inlineImages.map(image => ({
+              filename: image.filename, content: image.content.toString('base64'),
+              content_type: image.contentType, content_id: image.cid,
+            })),
+          }),
+        }),
         redirect: 'error',
         signal: AbortSignal.timeout(8_000),
       });

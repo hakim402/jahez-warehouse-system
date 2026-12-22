@@ -955,27 +955,28 @@ async function main() {
     api = await NestFactory.create(AppModule, { logger: ["error"], abortOnError: false, rawBody: true });
     const { AccountEmailProvider } = server('./dist/modules/auth/account-email.provider');
     const recoveryLinks = new Map(), recoveryAttempts = new Map();
-    const invitationLinks = new Map(), invitationAttempts = new Map();
+    const invitationMessages = new Map(), invitationAttempts = new Map();
     let failMail = false, mailEnabled = true;
     function simulateMail(mail) {
       Object.defineProperty(mail, 'available', { get: () => mailEnabled });
-      mail.send = async (email, subject, text) => {
+      mail.send = async (email, subject, text, markup) => {
         const recovery = subject === 'Reset your Jahez Office password';
-        const invitation = subject === 'Your Jahez staff invitation';
+        const invitation = subject === 'Your Jahez Office invitation' || subject === 'Your Jahez Worker Mobile invitation';
         if (invitation) invitationAttempts.set(email, (invitationAttempts.get(email) ?? 0) + 1);
         if (recovery) recoveryAttempts.set(email, (recoveryAttempts.get(email) ?? 0) + 1);
         if (failMail) {
           failMail = false;
           throw new (server('@nestjs/common').ServiceUnavailableException)();
         }
-        const content = text.split('\n\n')[1];
-        if (recovery) recoveryLinks.set(email, content);
-        else if (invitation) invitationLinks.set(email, content);
+        if (recovery) recoveryLinks.set(email, text.split('\n\n')[1]);
+        else if (invitation) invitationMessages.set(email, { subject, text, html: markup?.html });
       };
     }
     simulateMail(api.get(AccountEmailProvider));
     const delivery = { link: email => recoveryLinks.get(email),
-      attempts: email => recoveryAttempts.get(email) ?? 0, invitationLink: email => invitationLinks.get(email),
+      attempts: email => recoveryAttempts.get(email) ?? 0,
+      invitationMessage: email => invitationMessages.get(email),
+      invitationLink: email => invitationMessages.get(email)?.text.match(/^Accept invitation: (\S+)$/m)?.[1],
       invitationAttempts: email => invitationAttempts.get(email) ?? 0, failOnce: () => { failMail = true; },
       setAvailable: value => { mailEnabled = value; } };
     api.setGlobalPrefix('api/v1');
