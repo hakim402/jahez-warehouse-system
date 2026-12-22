@@ -10,6 +10,14 @@ interface AccountRow {
   verified_sign_in_email: string | null;
 }
 
+export async function lockOfficeAccount(client: PoolClient, tenantId: string, id: string) {
+  const { rows: [account] } = await client.query<AccountRow>(
+    `SELECT role, active, password_hash, verified_sign_in_email
+     FROM users WHERE id = $1 AND tenant_id = $2 FOR UPDATE`, [id, tenantId],
+  );
+  if (account?.active && isOfficeRole(account.role)) return account;
+}
+
 export function withLockedOfficeAccount<T>(
   database: DatabaseService,
   user: AuthenticatedUser,
@@ -17,11 +25,8 @@ export function withLockedOfficeAccount<T>(
 ) {
   if (!isOfficeRole(user.role)) throw new ForbiddenException();
   return database.withTenant(user.tenantId, user.id, async (client) => {
-    const { rows: [account] } = await client.query<AccountRow>(
-      `SELECT role, active, password_hash, verified_sign_in_email
-       FROM users WHERE id = $1 AND tenant_id = $2 FOR UPDATE`, [user.id, user.tenantId],
-    );
-    if (!account?.active || !isOfficeRole(account.role)) throw new ForbiddenException();
+    const account = await lockOfficeAccount(client, user.tenantId, user.id);
+    if (!account) throw new ForbiddenException();
     const session = await client.query(
       `SELECT 1 FROM auth_sessions WHERE id = $1 AND user_id = $2 AND tenant_id = $3
        AND revoked_at IS NULL AND expires_at > now() FOR UPDATE`, [user.sessionId, user.id, user.tenantId],
@@ -31,7 +36,7 @@ export function withLockedOfficeAccount<T>(
   });
 }
 
-export async function auditOfficeAccount(client: PoolClient, user: AuthenticatedUser, action: string) {
+export async function auditOfficeAccount(client: PoolClient, user: Pick<AuthenticatedUser, 'id' | 'tenantId'>, action: string) {
   await client.query(
     "INSERT INTO audit_events (tenant_id, user_id, entity, entity_id, action) VALUES ($1, $2, 'user', $2, $3)",
     [user.tenantId, user.id, action],

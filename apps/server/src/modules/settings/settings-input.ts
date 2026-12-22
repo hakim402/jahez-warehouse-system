@@ -5,10 +5,7 @@ export function text(value: unknown, field: string, max: number): string {
   if (typeof value !== 'string' || !value.trim() || value.trim().length > max || /[\u0000-\u001f]/u.test(value)) throw new BadRequestException(`Invalid ${field}`);
   return value.trim();
 }
-export function password(value: unknown): string {
-  if (typeof value !== 'string' || value.length < 12 || value.length > 128) throw new BadRequestException('Password must contain 12–128 characters');
-  return value;
-}
+export { validateNewPassword as password } from '../auth/password';
 export function role(value: unknown) {
   if (!isUserRole(value)) throw new BadRequestException('Invalid role');
   return value;

@@ -2,6 +2,7 @@ import { ConflictException, ForbiddenException, Injectable, NotFoundException, B
 import { PoolClient } from 'pg';
 import { DatabaseService } from '../../platform/database.service';
 import { recordAudit } from '../../platform/audit';
+import { replacePassword, revokeUserSessions } from '../auth/password-write';
 import { hashPassword } from '../auth/password';
 import { AuthenticatedUser, UserRole } from '../tenancy/types';
 import * as input from './settings-input';
@@ -82,10 +83,6 @@ export class SettingsService {
   private async audit(client: PoolClient, actor: AuthenticatedUser, id: string, action: string, before?: unknown, after?: unknown) {
     await recordAudit(client, { tenantId: actor.tenantId, userId: actor.id, entity: 'user', entityId: id, action, before, after });
   }
-  private async revoke(client: PoolClient, actor: AuthenticatedUser, id: string) {
-    await client.query('UPDATE auth_sessions SET revoked_at = now() WHERE tenant_id = $1 AND user_id = $2 AND revoked_at IS NULL', [actor.tenantId, id]);
-  }
-
   createUser(actor: AuthenticatedUser, body: input.SettingsInput) {
     const name = input.text(body.name, 'name', 200), phone = input.text(body.phone, 'phone', 64), role = input.role(body.role);
     const ids = input.warehouses(body.warehouseIds), passwordHash = hashPassword(input.password(body.initialPassword));
@@ -121,7 +118,7 @@ export class SettingsService {
       await client.query('UPDATE users SET name = $1, phone = $2, role = $3, active = $4, version = version + 1 WHERE id = $5 AND tenant_id = $6', [name, phone, role, active, id, actor.tenantId]);
       if (accessChanged) await this.replaceAssignments(client, actor, id, ids);
       const sessionsRevoked = accessChanged || role !== before.role || active !== before.active;
-      if (sessionsRevoked) await this.revoke(client, actor, id);
+      if (sessionsRevoked) await revokeUserSessions(client, actor.tenantId, id);
       const user = safeUser(await this.user(client, actor.tenantId, id));
       await this.audit(client, actor, id, 'user.updated', safeUser(before), user);
       return { user, sessionsRevoked };
@@ -132,8 +129,7 @@ export class SettingsService {
     const expected = input.version(body.expectedVersion), passwordHash = hashPassword(input.password(body.newPassword));
     return this.owner(actor, true, async (client) => {
       await this.user(client, actor.tenantId, id, expected);
-      await client.query('UPDATE users SET password_hash = $1, version = version + 1 WHERE id = $2 AND tenant_id = $3', [passwordHash, id, actor.tenantId]);
-      await this.revoke(client, actor, id);
+      await replacePassword(client, actor.tenantId, id, passwordHash);
       await this.audit(client, actor, id, 'user.password_reset', undefined, { sessionsRevoked: true });
       return { user: safeUser(await this.user(client, actor.tenantId, id)), sessionsRevoked: true };
     });

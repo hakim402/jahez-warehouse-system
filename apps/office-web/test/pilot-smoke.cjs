@@ -805,6 +805,7 @@ async function main() {
   const profile = process.argv[2] ?? 'international';
   assert.ok(['international', 'cn-mainland'].includes(profile), 'Choose international or cn-mainland');
   const previousVersion = {
+    '--upgrade-office-password': '0030_verified_office_email',
     '--upgrade-office-email': '0029_office_profile_photos',
     '--upgrade-office-profile': '0028_expense_category_trash',
     '--upgrade-expense-category-trash': '0027_invoice_intake',
@@ -879,7 +880,7 @@ async function main() {
         findings, stock_movements, sync_changes, files, expenses, export_jobs, invoice_imports,
         dispatches, dispatch_lines, dispatch_allocations, stock_adjustments, expense_categories TO "${role}";
       GRANT INSERT, UPDATE ON client_operations, document_counters TO "${role}";
-      GRANT UPDATE ON users, parties, products, orders, order_lines, auth_sessions, findings, expense_categories TO "${role}";
+      GRANT UPDATE ON companies, users, parties, products, orders, order_lines, auth_sessions, findings, expense_categories TO "${role}";
       GRANT DELETE ON order_lines TO "${role}";
       GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO "${role}"`);
     const fixture = await seed(pool, reviewsBrowser || staffBrowser || deliveryBrowser || settingsBrowser ? '11111111-1111-4111-8111-111111111111' : undefined);
@@ -896,7 +897,7 @@ async function main() {
         '0014_receipt_reviews', '0015_held_receipt_stock_release',
         '0016_receiving_discrepancies_supplier_evidence', '0017_receipt_approval_accountability',
         staffMigration, documentMigration, whatsappMigration, catalogMigration, deleteMigration, trashMigration, catalogFieldsMigration, partyContactsMigration,
-        partyPhotosMigration, '0027_invoice_intake', '0028_expense_category_trash', '0029_office_profile_photos', '0030_verified_office_email',
+        partyPhotosMigration, '0027_invoice_intake', '0028_expense_category_trash', '0029_office_profile_photos', '0030_verified_office_email', '0031_office_password_recovery',
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);
@@ -917,6 +918,7 @@ async function main() {
       DATABASE_URL: dbUrl.href, MIGRATION_DATABASE_URL: '',
       JWT_SECRET: randomBytes(32).toString('hex'), PORT: '3000',
       DEPLOYMENT_PROFILE: profile, INVOICE_AI_PROVIDER: 'sample',
+      ACCOUNT_PASSWORD_RESET_ORIGIN: 'https://office.example.test',
       STORAGE_DRIVER: 'local', STORAGE_LOCAL_DIR: storage,
     });
     const waSecret = 'synthetic-whatsapp-signing-key';
@@ -934,23 +936,30 @@ async function main() {
     const { ExtractionService } = server('./dist/modules/invoice-ingestion/extraction.service');
     api = await NestFactory.create(AppModule, { logger: ["error"], abortOnError: false, rawBody: true });
     const { AccountEmailProvider } = server('./dist/modules/auth/account-email.provider');
-    const mail = api.get(AccountEmailProvider);
-    const verificationCodes = new Map();
+    const verificationCodes = new Map(), recoveryLinks = new Map(), recoveryAttempts = new Map();
     let failMail = false;
-    Object.defineProperty(mail, 'available', { value: true });
-    mail.send = async (email, subject, text) => {
-      if (failMail) {
-        failMail = false;
-        throw new (server('@nestjs/common').ServiceUnavailableException)();
-      }
-      const code = text.split('\n\n')[1];
-      if (code) verificationCodes.set(email, code);
-    };
-    const delivery = { code: email => verificationCodes.get(email), failOnce: () => { failMail = true; } };
+    function simulateMail(mail) {
+      Object.defineProperty(mail, 'available', { value: true });
+      mail.send = async (email, subject, text) => {
+        const recovery = subject === 'Reset your Jahez Office password';
+        if (recovery) recoveryAttempts.set(email, (recoveryAttempts.get(email) ?? 0) + 1);
+        if (failMail) {
+          failMail = false;
+          throw new (server('@nestjs/common').ServiceUnavailableException)();
+        }
+        const content = text.split('\n\n')[1];
+        if (recovery) recoveryLinks.set(email, content);
+        else if (content) verificationCodes.set(email, content);
+      };
+    }
+    simulateMail(api.get(AccountEmailProvider));
+    const delivery = { code: email => verificationCodes.get(email), link: email => recoveryLinks.get(email),
+      attempts: email => recoveryAttempts.get(email) ?? 0, failOnce: () => { failMail = true; } };
     api.setGlobalPrefix('api/v1');
     api.get(RealtimeService).attach(api.getHttpServer());
     await api.listen(0, '127.0.0.1');
     worker = await NestFactory.createApplicationContext(AppModule, { logger: ["error"], abortOnError: false });
+    simulateMail(worker.get(AccountEmailProvider));
     const storageProvider = api.get(StorageService).writeProvider;
     const originalPut = storageProvider.put.bind(storageProvider);
     let failWrite = false;
@@ -1248,6 +1257,7 @@ async function main() {
     await require('./expense-category-checks.cjs').checkCategoryTrash(makeApi(await api.getUrl()), fixture, pool);
     await runWorkflows(await api.getUrl(), fixture, clients, hooks);
     await checkVerifiedOfficeEmail(makeApi(await api.getUrl()), fixture, delivery, pool);
+    await require('./office-password-checks.cjs').checkOfficePasswords(makeApi(await api.getUrl()), fixture, delivery, pool);
     console.log(`PASS ${profile} (${upgrade ? 'upgrade' : 'fresh'}): simulated WhatsApp, customer vouchers and receipt workbooks, staff inbox and simulated push, approval snapshots and accountability, receipt discrepancies, supplier evidence, held receiving and release, receipt reviews, private files, role and warehouse boundaries, purchase and expense imports, delivery-note extraction/retry/review/receiving, XLSX export, receipt live event, and REST catch-up`);
   } finally {
     clients.forEach(client => client.close());

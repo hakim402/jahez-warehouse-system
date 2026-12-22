@@ -73,6 +73,16 @@
   transform: translateY(-50%);
 }
 
+.secondaryLink {
+  justify-self: center;
+  color: var(--jahez-brand-deep);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.secondaryLink:hover { text-decoration: underline; }
+
 @media (max-width: 540px) {
   .page {
     padding-inline: var(--space-5);

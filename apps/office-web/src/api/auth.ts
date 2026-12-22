@@ -37,3 +37,13 @@ export function refreshAuth(refreshToken: string) {
 export function logOut(token: string) {
   return requestJson<{ status: string }>('/auth/logout', { method: 'POST', token });
 }
+
+export function requestPasswordRecovery(email: string) {
+  return requestJson<{ status: 'accepted' }>('/auth/password/recovery', {
+    method: 'POST', json: { email, tenantId: import.meta.env.VITE_TENANT_ID?.trim() || undefined },
+  });
+}
+
+export function resetOfficePassword(token: string, newPassword: string) {
+  return requestJson<void>('/auth/password/reset', { method: 'POST', json: { token, newPassword } });
+}

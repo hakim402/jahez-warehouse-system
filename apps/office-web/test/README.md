@@ -74,3 +74,5 @@ The browser path covers the Settings navigation, device menu, user actions, expe
 ### Account profile and verified email
 
 Run the regional pilot against a fresh database and with `--upgrade-office-profile` to cover the pre-profile schema, profile media access, and verified email with simulated delivery. Run `--settings-expense-browser` with the synthetic Office bundle described above to check the Account shortcut, name editing, verification and email sign-in in Chrome. These checks use disposable accounts and send zero external messages.
+
+Run the pilot with `--upgrade-office-password` to verify upgrading from migration 0030. The pilot checks owner/trader password updates, invalid and expired links, verified-email eligibility and tenant scope, provider failure, concurrent redemption, session revocation, and the existing owner reset. The Settings browser mode also exercises the change dialog and email-reset form in Chrome. Mail and recovery links are simulated locally with a disposable database.

@@ -3,6 +3,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { Direction } from "radix-ui";
 import { useTranslation } from "react-i18next";
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router";
+import { ForgotPasswordPage, ResetPasswordPage } from "../features/auth/pages/sign-in/PasswordRecoveryPages";
 import { SignInPage } from "../features/auth/pages/sign-in/SignInPage";
 import { DashboardPage } from "../features/dashboard/pages/overview/DashboardPage";
 import { languages, officeLanguage } from "./i18n";
@@ -93,6 +94,8 @@ export function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/sign-in" element={<SignInPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route element={<RequireSession />}>
               <Route element={<OfficeShell />}>
                 <Route index element={<DashboardPage />} />

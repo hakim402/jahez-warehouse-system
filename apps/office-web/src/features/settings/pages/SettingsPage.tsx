@@ -13,6 +13,7 @@ import { RecordState } from '../../../shared/ui/RecordState';
 import { RowMenu } from '../../../shared/ui/RowMenu';
 import { revokeOfficeSession, useOfficeSessions } from '../settings-api';
 import { SignInEmailSettings } from './SignInEmailSettings';
+import { ChangePasswordSettings } from './ChangePasswordSettings';
 import { ProfileSettings } from './ProfileSettings';
 import { UsersAccessSettings } from './UsersAccessSettings';
 import { ReceivingToleranceSettings } from './ReceivingToleranceSettings';
@@ -97,6 +98,7 @@ function AccountSettings() {
   return <>
     <ProfileSettings key={session?.sessionId} />
     <SignInEmailSettings key={'email-' + session?.sessionId} />
+    <ChangePasswordSettings key={'password-' + session?.sessionId} />
     <section className="surface workspace-panel"><h2 className="panel-heading">{t('activeSessions')}</h2>
       <QueryState query={query}>{sessions.length
         ? <DataTable records={sessions} columns={columns} label={t('activeSessions')}

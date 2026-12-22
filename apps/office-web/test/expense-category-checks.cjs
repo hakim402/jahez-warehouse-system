@@ -173,6 +173,7 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
   await path(other, '/settings?tab=users');
   await present(other, 'Active sessions');
   assert.equal(await other.$(nav), null);
+  await require('./office-password-checks.cjs').checkPasswordBrowser(page, fixture, browser, delivery, email, owner);
   console.log('PASS profile shortcut, display name, simulated verification and email sign-in, Settings links and session actions, user menu focus, expense category create/edit/Trash/restore, in-use deactivation, trader denial and narrow EN/AR/ZH.');
 }
 

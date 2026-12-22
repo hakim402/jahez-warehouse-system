@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 
 export function hashPassword(password: string): string {
@@ -17,4 +18,11 @@ export function verifyPassword(password: string, stored: string | null): boolean
   const expected = Buffer.from(hash, 'hex');
   const actual = scryptSync(password, salt, expected.length);
   return expected.length === actual.length && timingSafeEqual(expected, actual);
+}
+
+export function validateNewPassword(value: unknown): string {
+  if (typeof value !== 'string' || value.length < 12 || value.length > 128) {
+    throw new BadRequestException({ code: 'PASSWORD_LENGTH', message: 'Password must contain 12–128 characters' });
+  }
+  return value;
 }

@@ -93,6 +93,11 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     return id;
   }
 
+  async sendThrottled(name: string, data: JobData, seconds: number, key: string): Promise<void> {
+    await this.ensureQueue(name);
+    await this.boss.sendThrottled(name, data, { retryLimit: 0 }, seconds, key);
+  }
+
   /** Creates the queue once with the shared retry policy; safe to call from any process. */
   private async ensureQueue(name: string): Promise<void> {
     await this.start();

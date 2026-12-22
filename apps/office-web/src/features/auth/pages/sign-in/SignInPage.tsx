@@ -1,14 +1,13 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Navigate, useLocation } from 'react-router';
+import { Link, Navigate, useLocation } from 'react-router';
 import { isReceivingPath } from '../../../receiving/reviews/review-paths';
 import { catalogSections } from '../../../catalog/catalog-sections';
 import { ApiError } from '../../../../api/client';
 import { OfficeAccessError, signIn, useSession } from '../../../../app/session';
-import wordmark from '../../../../assets/jahez-wordmark.png';
 import { LabeledField } from '../../../../shared/ui/LabeledField';
-import { LanguageMenu } from '../../../../shared/ui/LanguageMenu';
+import { SignInCard } from './SignInCard';
 import styles from './SignInPage.module.css';
 
 type SignInError = 'invalidLogin' | 'officeAccess' | 'unavailableLogin';
@@ -72,37 +71,30 @@ export function SignInPage() {
   const VisibilityIcon = showPassword ? EyeOff : Eye;
 
   return (
-    <main className={styles.page + ' office-background'}>
-      <div className={styles.language}><LanguageMenu showIcon={false} /></div>
-      <section className={styles.card + ' surface'} aria-labelledby="sign-in-title">
-        <header className={styles.heading}>
-          <img src={wordmark} className={styles.logo} alt={t('office')} width="110" height="105" />
-          <h1 id="sign-in-title">{t('signIn')}</h1>
-          <p>{t('signInHelp')}</p>
-        </header>
-        <form className={styles.form} onSubmit={submit} noValidate aria-busy={pending}>
-          <LabeledField label={t('signInIdentifier')} placeholder={t('signInIdentifier')} error={missing.identifier ? t('signInIdentifierRequired') : undefined}>
-            {attributes => <input {...attributes} ref={identifierInput} name="identifier" type="text"
-              dir="ltr" autoComplete="username" autoCapitalize="none" spellCheck={false} required onChange={() => clearFieldError('identifier')} />}
-          </LabeledField>
-          <LabeledField label={t('password')} placeholder={t('passwordPlaceholder')}
-            error={missing.password ? t('passwordRequired') : undefined}>
-            {attributes => <div className={styles.password}>
-              <input {...attributes} ref={passwordInput} name="password" type={showPassword ? 'text' : 'password'}
-                autoComplete="current-password" required onChange={() => clearFieldError('password')} />
-              <button type="button" className={styles.visibility + ' icon-button'}
-                aria-label={showPassword ? t('hidePassword') : t('showPassword')}
-                onClick={() => setShowPassword((visible) => !visible)}>
-                <VisibilityIcon size={19} aria-hidden="true" />
-              </button>
-            </div>}
-          </LabeledField>
-          {error && <p className="field-error" role="alert">{t(error)}</p>}
-          <button type="submit" className="button button-primary" disabled={pending}>
-            {t(pending ? 'signingIn' : 'signIn')}
-          </button>
-        </form>
-      </section>
-    </main>
+    <SignInCard title={t('signIn')} help={t('signInHelp')}>
+      <form className={styles.form} onSubmit={submit} noValidate aria-busy={pending}>
+        <LabeledField label={t('signInIdentifier')} placeholder={t('signInIdentifier')} error={missing.identifier ? t('signInIdentifierRequired') : undefined}>
+          {attributes => <input {...attributes} ref={identifierInput} name="identifier" type="text"
+            dir="ltr" autoComplete="username" autoCapitalize="none" spellCheck={false} required onChange={() => clearFieldError('identifier')} />}
+        </LabeledField>
+        <LabeledField label={t('password')} placeholder={t('passwordPlaceholder')}
+          error={missing.password ? t('passwordRequired') : undefined}>
+          {attributes => <div className={styles.password}>
+            <input {...attributes} ref={passwordInput} name="password" type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password" required onChange={() => clearFieldError('password')} />
+            <button type="button" className={styles.visibility + ' icon-button'}
+              aria-label={showPassword ? t('hidePassword') : t('showPassword')}
+              onClick={() => setShowPassword((visible) => !visible)}>
+              <VisibilityIcon size={19} aria-hidden="true" />
+            </button>
+          </div>}
+        </LabeledField>
+        {error && <p className="field-error" role="alert">{t(error)}</p>}
+        <button type="submit" className="button button-primary" disabled={pending}>
+          {t(pending ? 'signingIn' : 'signIn')}
+        </button>
+        <Link className={styles.secondaryLink} to="/forgot-password">{t('forgotPassword')}</Link>
+      </form>
+    </SignInCard>
   );
 }
