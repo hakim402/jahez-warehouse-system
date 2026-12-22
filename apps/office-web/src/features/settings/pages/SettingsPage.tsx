@@ -53,7 +53,7 @@ export default function SettingsPage() {
         <Icon size={17} aria-hidden="true" />{t(label)}
       </Link>)}
     </nav>
-    <div className={styles.content}>
+    <div className={selected === 'profile' ? styles.content + ' ' + styles.profileContent : styles.content}>
       <Panel key={session.sessionId} />
     </div>
   </>;

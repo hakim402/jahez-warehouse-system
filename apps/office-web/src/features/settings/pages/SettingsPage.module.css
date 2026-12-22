@@ -14,6 +14,7 @@
 .navigation a svg { flex: none; }
 .navigation a:is(:hover, [aria-current=page]) { background: var(--jahez-lavender); color: var(--jahez-brand-deep); }
 .content { min-inline-size: 0; display: grid; gap: var(--space-4); }
+.profileContent { inline-size: 100%; max-inline-size: 60rem; margin-inline: auto; }
 .account { padding: var(--space-5); display: grid; gap: var(--space-3); }
 .account h2 { margin: 0; }
 .profileIdentity {

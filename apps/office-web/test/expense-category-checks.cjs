@@ -69,6 +69,7 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
   const nav = 'nav[aria-label="Settings"]';
   const avatar = 'main button[aria-label="Change photo"]';
   const emailRow = 'main button[aria-label="Sign-in email"]';
+  const securityPanel = 'main section[aria-labelledby="sign-in-security-heading"]';
   const token = owner.accessToken;
   const photo = new FormData();
   const logo = await readFile(join(__dirname, '../../server/dist/assets/receipt-documents/voucher-logo.png'));
@@ -84,15 +85,20 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
   await present(page, 'Profile details');
   await page.waitForSelector(avatar + ' img', { visible: true });
   assert.equal(await page.$eval('input[placeholder="Sign-in phone"]', input => input.readOnly), true);
-  assert.ok(await page.evaluate(selector => {
+  assert.ok(await page.evaluate((selector, securitySelector, tabsSelector) => {
     const bounds = element => element.getBoundingClientRect();
     const button = bounds(document.querySelector(selector));
     const profile = bounds(document.querySelector('main section[aria-label="Profile details"]'));
+    const security = bounds(document.querySelector(securitySelector));
+    const tabs = bounds(document.querySelector(tabsSelector));
     const name = bounds(document.querySelector('input[placeholder="Display name"]'));
     const phone = bounds(document.querySelector('input[placeholder="Sign-in phone"]'));
-    return Math.abs(button.left + button.width / 2 - (profile.left + profile.width / 2)) < 2 &&
+    return profile.width < tabs.width && Math.abs(profile.left - security.left) < 1 &&
+      Math.abs(profile.right - security.right) < 1 &&
+      Math.abs(profile.left - tabs.left - (tabs.right - profile.right)) < 1 &&
+      Math.abs(button.left + button.width / 2 - (profile.left + profile.width / 2)) < 2 &&
       Math.abs(name.width - phone.width) < 2 && name.top === phone.top;
-  }, avatar));
+  }, avatar, securityPanel, nav));
   await page.focus(avatar);
   await page.keyboard.press('Enter');
   await present(page, 'Choose photo', dialog);
@@ -209,6 +215,11 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
     }
     await path(narrow, '/settings');
     await narrow.waitForSelector('main section[aria-label] img, main button[aria-haspopup=dialog]');
+    assert.ok(await narrow.$eval(securityPanel, panel => {
+      const tabs = document.querySelector('main nav a[aria-current=page]').closest('nav');
+      const width = element => element.getBoundingClientRect().width;
+      return Math.abs(width(panel) - width(tabs)) < 1 && Math.abs(width(panel.previousElementSibling) - width(tabs)) < 1;
+    }), 'Profile cards should use the full available width in ' + language);
     await capture(narrow, 'settings-profile-' + language);
     await narrow.close();
   }
