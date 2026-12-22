@@ -30,7 +30,7 @@ export function InviteStaffDialog({ onClose, onSaved }: {
     if (busy) return;
     const form = new FormData(event.currentTarget);
     const email = String(form.get('email') ?? '').trim();
-    const phone = String(form.get('phone') ?? '').trim();
+    const phone = String(form.get('phone') ?? '').trim() || null;
     const body = { email, phone, role, warehouseIds: [...ids].sort() };
     const signature = JSON.stringify(body);
     if (operation.current?.signature !== signature) operation.current = { signature, id: crypto.randomUUID() };
@@ -50,8 +50,8 @@ export function InviteStaffDialog({ onClose, onSaved }: {
           <LabeledField label={t('invitationEmail')} icon={Mail}>
             {props => <input {...props} name="email" type="email" dir="ltr" required maxLength={254} />}
           </LabeledField>
-          <LabeledField label={t('phone')} icon={Phone} hint={t('invitationPhoneHint')}>
-            {props => <input {...props} name="phone" type="tel" dir="ltr" required maxLength={16} />}
+          <LabeledField label={t('invitationPhone')} icon={Phone} hint={t('invitationPhoneHint')}>
+            {props => <input {...props} name="phone" type="tel" dir="ltr" maxLength={16} />}
           </LabeledField>
         </div>
         <UserRoleField role={role} onChange={setRole} disabled={busy} />

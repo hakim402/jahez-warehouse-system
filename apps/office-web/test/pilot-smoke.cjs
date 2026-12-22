@@ -751,6 +751,7 @@ async function main() {
   const profile = process.argv[2] ?? 'international';
   assert.ok(['international', 'cn-mainland'].includes(profile), 'Choose international or cn-mainland');
   const previousVersion = {
+    '--upgrade-invitation-phone': '0040_owner_managed_sign_in',
     '--upgrade-managed-sign-in': '0039_admin_assigned_worker_email',
     '--upgrade-admin-worker-email': '0038_verified_worker_email',
     '--upgrade-worker-email': '0037_document_email',
@@ -845,6 +846,19 @@ async function main() {
     const fixture = await seed(pool, reviewsBrowser || staffBrowser || deliveryBrowser || settingsBrowser || mfaBrowser
       ? '11111111-1111-4111-8111-111111111111' : undefined);
     if (upgrade) {
+      if (previousVersion === '0040_owner_managed_sign_in') {
+        const token = randomBytes(32).toString('base64url');
+        const email = 'legacy-pending-invitation@example.test';
+        const phone = '+12025550179';
+        fixture.legacyInvitation = { token, email, phone };
+        await pool.query(
+          `INSERT INTO staff_invitations
+           (tenant_id, invited_by, operation_id, email, phone, role, warehouse_ids, token_digest, expires_at, delivery)
+           SELECT tenant_id, id, $1, $2, $3, 'trader', ARRAY[$4::uuid], $5, now() + interval '1 day', 'sent'
+           FROM users WHERE phone = '0001'`,
+          [randomUUID(), email, phone, fixture.warehouse, createHash('sha256').update(token).digest()],
+        );
+      }
       if (previousVersion === '0039_admin_assigned_worker_email') {
         const staged = 'legacy-office-staged@example.test';
         const verified = 'legacy-office-verified@example.test';
@@ -896,7 +910,7 @@ async function main() {
         staffMigration, documentMigration, whatsappMigration, catalogMigration, deleteMigration, trashMigration, catalogFieldsMigration, partyContactsMigration,
         partyPhotosMigration, '0027_invoice_intake', '0028_expense_category_trash', '0029_office_profile_photos', '0030_verified_office_email', '0031_office_password_recovery', '0032_account_devices_and_activity', '0033_office_workspace_preferences', '0034_staff_invitations', '0035_owner_mfa',
         '0036_office_staged_sign_in_email', '0037_document_email',
-        '0038_verified_worker_email', '0039_admin_assigned_worker_email', '0040_owner_managed_sign_in',
+        '0038_verified_worker_email', '0039_admin_assigned_worker_email', '0040_owner_managed_sign_in', '0041_optional_invitation_phone',
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);
@@ -906,7 +920,7 @@ async function main() {
       }
     }
     assert.deepEqual(await runMigrations(pool, role), []);
-    assert.equal((await pool.query('SELECT count(*) FROM staff_invitations')).rows[0].count, '0');
+    assert.equal((await pool.query('SELECT count(*) FROM staff_invitations')).rows[0].count, fixture.legacyInvitation ? '1' : '0');
     assert.equal((await pool.query('SELECT count(*) FROM owner_mfa')).rows[0].count, '0');
     assert.equal((await pool.query('SELECT count(*) FROM receipt_whatsapp_deliveries')).rows[0].count, '0');
     assert.equal((await pool.query('SELECT count(*) FROM document_email_deliveries')).rows[0].count, '0');

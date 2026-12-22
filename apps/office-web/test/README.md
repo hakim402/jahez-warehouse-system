@@ -104,7 +104,7 @@ Run the regional pilot with `--upgrade-office-workspace` for an upgrade from mig
 
 ### Staff invitations
 
-Run the regional pilot on a fresh database and with `--upgrade-staff-invitations` for an upgrade from migration 0033. The API checks cover simulated email, owner and warehouse scoping, replay, link rotation, expiry, revocation, acceptance and sign-in. The `--settings-expense-browser` mode also exercises the invitation from Users & access through account activation in Chrome. All invitation messages are captured locally.
+Run the regional pilot on a fresh database and with `--upgrade-staff-invitations` for an upgrade from migration 0033. The API checks cover simulated email, email-only invitations, owner and warehouse scoping, replay, link rotation, expiry, revocation, acceptance and sign-in. Run `--upgrade-invitation-phone --staff-invitations-only` to verify that upgrading from 0040 preserves a pending invitation with a phone number. The `--settings-expense-browser` mode also exercises the invitation from Users & access through account activation in Chrome. All invitation messages are captured locally.
 
 Append `--staff-invitations-only` after the profile or upgrade flag to run the migration and invitation API checks on their own.
 

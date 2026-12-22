@@ -4,7 +4,7 @@ import { authenticatedJson, useSession } from '../../app/session';
 import type { ManagedRole } from './settings-api';
 
 export type Invitation = {
-  id: string; email: string; phone: string; role: ManagedRole; warehouseIds: string[];
+  id: string; email: string; phone: string | null; role: ManagedRole; warehouseIds: string[];
   createdAt: string; expiresAt: string; acceptedAt: string | null;
   delivery: 'pending' | 'sent' | 'failed';
   status: 'pending' | 'accepted' | 'expired' | 'revoked';
@@ -27,7 +27,7 @@ export function useInvitations() {
   });
 }
 
-export function inviteStaff(body: { email: string; phone: string; role: ManagedRole; warehouseIds: string[]; clientOperationId: string }) {
+export function inviteStaff(body: { email: string; phone?: string | null; role: ManagedRole; warehouseIds: string[]; clientOperationId: string }) {
   return authenticatedJson<Invitation>(path, { method: 'POST', json: body });
 }
 

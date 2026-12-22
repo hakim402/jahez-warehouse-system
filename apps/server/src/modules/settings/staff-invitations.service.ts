@@ -22,7 +22,7 @@ const projection = `id, tenant_id, invited_by, email, phone, role, warehouse_ids
 
 type Invitation = {
   id: string; tenant_id: string; invited_by: string;
-  email: string; phone: string; role: UserRole; warehouse_ids: string[];
+  email: string; phone: string | null; role: UserRole; warehouse_ids: string[];
   created_at: Date; sent_at: Date; expires_at: Date; delivery: 'pending' | 'sent' | 'failed';
   accepted_at: Date | null; revoked_at: Date | null; accepted_user_id: string | null;
 };
@@ -39,6 +39,16 @@ function view(row: Invitation) {
     createdAt: row.created_at, expiresAt: row.expires_at, delivery: row.delivery, status: status(row),
     acceptedAt: row.accepted_at, revokedAt: row.revoked_at, acceptedUserId: row.accepted_user_id,
   };
+}
+
+function invitationPhone(value: unknown) {
+  if (value === undefined || value === null) return null;
+  if (typeof value === 'string') {
+    const phone = value.trim();
+    if (!phone) return null;
+    if (/^\+[1-9][0-9]{7,14}$/.test(phone)) return phone;
+  }
+  throw new BadRequestException({ code: 'INVALID_INVITATION_PHONE', message: 'Use an international phone number' });
 }
 
 function inviteUrl() {
@@ -67,10 +77,7 @@ export class StaffInvitationsService {
   async create(actor: AuthenticatedUser, body: input.SettingsInput) {
     const email = normalizeSignInEmail(body.email);
     if (!email) throw new BadRequestException({ code: 'INVALID_EMAIL', message: 'Enter a valid staff email' });
-    const phone = input.text(body.phone, 'phone', 64);
-    if (!/^\+[1-9][0-9]{7,14}$/.test(phone)) {
-      throw new BadRequestException({ code: 'INVALID_INVITATION_PHONE', message: 'Use an international phone number' });
-    }
+    const phone = invitationPhone(body.phone);
     const role = input.role(body.role);
     const warehouseIds = [...new Set(input.warehouses(body.warehouseIds).map(id => id.toLowerCase()))].sort();
     if (!warehouseIds.length) {
@@ -225,7 +232,7 @@ export class StaffInvitationsService {
     return memberships.rowCount === warehouseIds.length;
   }
 
-  private async assertAvailable(client: PoolClient, tenantId: string, email: string, phone: string) {
+  private async assertAvailable(client: PoolClient, tenantId: string, email: string, phone: string | null) {
     const existing = await client.query(
       'SELECT 1 FROM users WHERE tenant_id = $1 AND (sign_in_email = $2 OR phone = $3) LIMIT 1',
       [tenantId, email, phone],
@@ -252,9 +259,11 @@ export class StaffInvitationsService {
   private async deliver(actor: AuthenticatedUser, invite: Invitation, link: URL, token: string) {
     let delivery: Invitation['delivery'] = 'sent';
     try {
+      const app = invite.role === 'worker' ? 'Jahez Worker Mobile' : 'Jahez Office';
+      const identifier = invite.phone ? `this email address or ${invite.phone}` : 'this email address';
       await this.mail.send(invite.email, 'Your Jahez staff invitation',
         `You were invited to join Jahez as a ${invite.role}. Open this link before it expires to set up your account:\n\n${link.href}\n\n` +
-        `Your sign-in phone is ${invite.phone}. Use Jahez Worker Mobile if your role is worker.`);
+        `Sign in to ${app} with ${identifier} and the password you set.`);
     } catch {
       delivery = 'failed';
     }

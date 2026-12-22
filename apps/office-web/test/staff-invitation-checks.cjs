@@ -38,6 +38,7 @@ async function checkStaffInvitations(api, fixture, pool, mail) {
   }
   await create({ ...body(70, fixture.warehouse), role: 'invalid' }, ownerToken, 400);
   await create({ ...body(70, fixture.warehouse), warehouseIds: [] }, ownerToken, 400);
+  assert.equal((await create({ ...body(70, fixture.warehouse), phone: '12345' }, ownerToken, 400)).code, 'INVALID_INVITATION_PHONE');
   const foreignWarehouses = await api('/auth/workspace', { token: foreign.accessToken });
   await create(body(70, foreignWarehouses.warehouses[0].id), ownerToken, 400);
   await pool.query('DELETE FROM memberships WHERE user_id = $1 AND warehouse_id = $2', [owner.user.id, fixture.unassigned]);
@@ -86,6 +87,35 @@ async function checkStaffInvitations(api, fixture, pool, mail) {
   await create({ ...first, clientOperationId: randomUUID() }, ownerToken, 409);
   await command(one.id, 'revoke', 400);
 
+  if (fixture.legacyInvitation) {
+    const legacy = fixture.legacyInvitation;
+    const pending = (await list()).items.find(row => row.email === legacy.email);
+    assert.equal(pending.phone, legacy.phone);
+    assert.equal(pending.status, 'pending');
+    const secret = password();
+    assert.equal((await accept(legacy.token, secret)).role, 'trader');
+    assert.equal((await login({ phone: legacy.phone }, secret)).user.id, (await login({ email: legacy.email }, secret)).user.id);
+  }
+
+  const { phone: _unusedPhone, ...emailOnly } = body(76, fixture.warehouse);
+  const emailInvite = await create(emailOnly);
+  assert.equal(emailInvite.phone, null);
+  assert.equal((await create({ ...emailOnly, phone: null })).id, emailInvite.id);
+  assert.equal((await create({ ...emailOnly, phone: '  ' })).id, emailInvite.id);
+  assert.equal(mail.invitationAttempts(emailOnly.email), 1);
+  await create({ ...emailOnly, clientOperationId: randomUUID() }, ownerToken, 409);
+  const additionalEmail = { ...body(77, fixture.warehouse, 'owner'), phone: null };
+  const otherEmailInvite = await create(additionalEmail);
+  assert.equal(otherEmailInvite.phone, null);
+  for (const invite of [emailOnly, additionalEmail]) {
+    const secret = password();
+    assert.equal((await accept(linkToken(mail, invite.email), secret)).role, invite.role);
+    const joined = await login({ email: invite.email }, secret);
+    const account = await api('/users/' + joined.user.id, { token: ownerToken });
+    assert.equal(account.phone, null);
+    assert.equal(account.signInEmail, invite.email);
+  }
+
   const expire = body(72, fixture.warehouse);
   const expired = await create(expire);
   await pool.query("UPDATE staff_invitations SET expires_at = now() - interval '1 second' WHERE id = $1", [expired.id]);
@@ -121,6 +151,22 @@ async function checkStaffInvitations(api, fixture, pool, mail) {
     json: { email: retry.email, password: mobilePassword, tenantId: owner.user.tenantId, deviceId: randomUUID() } });
   assert.equal(workerEmail.user.role, 'worker');
 
+  const emailWorker = { ...body(78, fixture.warehouse, 'worker'), phone: null };
+  const workerInvite = await create(emailWorker);
+  await pool.query("UPDATE staff_invitations SET sent_at = now() - interval '2 minutes' WHERE id = $1", [workerInvite.id]);
+  const originalLink = linkToken(mail, emailWorker.email);
+  assert.equal((await command(workerInvite.id, 'resend')).phone, null);
+  await accept(originalLink, password(), 400);
+  const workerPassword = password();
+  assert.equal((await accept(linkToken(mail, emailWorker.email), workerPassword)).role, 'worker');
+  await login({ email: emailWorker.email }, workerPassword, 401);
+  const mobile = await api('/auth/login/worker-email', { status: 201,
+    json: { email: emailWorker.email, password: workerPassword, tenantId: owner.user.tenantId, deviceId: randomUUID() } });
+  assert.equal(mobile.user.role, 'worker');
+  assert.equal((await api('/users/' + mobile.user.id, { token: ownerToken })).phone, null);
+  await api('/warehouses/' + fixture.warehouse, { token: mobile.accessToken });
+  await api('/warehouses/' + fixture.unassigned, { token: mobile.accessToken, status: 403 });
+
   const lost = body(75, fixture.warehouse);
   const lostInvite = await create(lost);
   await pool.query('DELETE FROM memberships WHERE user_id = $1 AND warehouse_id = $2', [owner.user.id, fixture.warehouse]);
@@ -135,7 +181,7 @@ async function checkStaffInvitations(api, fixture, pool, mail) {
   );
   assert.deepEqual(rows.map(row => row.action), ['staff_invitation.created', 'staff_invitation.accepted']);
   assert.ok(rows.every(row => row.before === null && row.after === null));
-  console.log('PASS invitations: simulated mail, owner and tenant scope, operation replay, expiry, resend rotation, revoked and stale scope denial, concurrent single use, audit, office and worker credentials.');
+  console.log('PASS invitations: simulated mail, email-only and phone-enabled accounts, owner and tenant scope, operation replay, expiry, resend rotation, revoked and stale scope denial, concurrent single use, audit, Office and Worker credentials.');
 }
 
 async function checkInvitationBrowser(page, browser, owner, trader, mail) {
@@ -147,6 +193,7 @@ async function checkInvitationBrowser(page, browser, owner, trader, mail) {
     await path(narrow, '/settings?tab=users');
     await click(narrow, label, section + ' button');
     await narrow.waitForSelector('[role=dialog] [name=email]', { visible: true });
+    assert.equal(await narrow.$eval('[role=dialog] [name=phone]', input => input.required), false);
     assert.ok(await narrow.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
       document.querySelector('[role=dialog]').getBoundingClientRect().width <= innerWidth), locale);
     assert.equal(await narrow.evaluate(() => document.documentElement.dir), locale === 'ar' ? 'rtl' : 'ltr');
@@ -164,7 +211,6 @@ async function checkInvitationBrowser(page, browser, owner, trader, mail) {
   const dialog = '[role=dialog]';
   const email = 'invited-from-browser@example.test';
   await page.locator(dialog + ' [name=email]').fill(email);
-  await page.locator(dialog + ' [name=phone]').fill('+12025550194');
   await page.click(dialog + ' fieldset input[type=checkbox]');
   await click(page, 'Send invitation', dialog + ' button');
   await present(page, email, section);
@@ -182,6 +228,7 @@ async function checkInvitationBrowser(page, browser, owner, trader, mail) {
   await recipient.locator('[name=confirmPassword]').fill(ownPassword);
   await click(recipient, 'Accept staff invitation');
   await present(recipient, 'Invitation accepted');
+  await present(recipient, 'Sign in with your invitation email');
   await path(page, '/settings?tab=users');
   await present(page, 'Accepted', section);
 
@@ -220,7 +267,7 @@ async function checkInvitationBrowser(page, browser, owner, trader, mail) {
   await present(denied, 'Profile details');
   assert.equal(await denied.$(section), null);
   await denied.close();
-  console.log('PASS Chrome staff invitation, keyboard focus, acceptance, verified email sign-in, reused link denial, trader denial and narrow EN/AR/ZH.');
+  console.log('PASS Chrome email-only staff invitation, keyboard focus, acceptance, email sign-in, reused link denial, trader denial and narrow EN/AR/ZH.');
 }
 
 module.exports = { checkStaffInvitations, checkInvitationBrowser };
