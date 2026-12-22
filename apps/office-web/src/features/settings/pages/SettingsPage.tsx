@@ -2,6 +2,7 @@ import { PackageCheck, UserRound, UsersRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useSearchParams } from 'react-router';
 import { useSession } from '../../../app/session';
+import { WorkspaceSettings } from './WorkspaceSettings';
 import { DeviceSettings } from './DeviceSettings';
 import { AccountActivity } from './AccountActivity';
 import { SignInEmailSettings } from './SignInEmailSettings';
@@ -51,6 +52,7 @@ export default function SettingsPage() {
 function AccountSettings() {
   return <>
     <ProfileSettings />
+    <WorkspaceSettings />
     <SignInEmailSettings />
     <ChangePasswordSettings />
     <DeviceSettings />

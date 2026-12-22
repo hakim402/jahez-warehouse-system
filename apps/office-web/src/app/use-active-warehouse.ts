@@ -3,9 +3,8 @@ import { ApiError } from "../api/client";
 import { authenticatedJson, useSession } from "./session";
 
 type Warehouse = { id: string; tenantId: string; name: string; code: string };
-const defaultWarehouseId = import.meta.env.VITE_DEFAULT_WAREHOUSE_ID?.trim();
 
-export function useActiveWarehouse(warehouseId: string | null | undefined = defaultWarehouseId) {
+export function useActiveWarehouse(warehouseId: string | null) {
   const { session } = useSession();
   const query = useQuery({
     queryKey: [
@@ -53,7 +52,13 @@ export function useActiveWarehouse(warehouseId: string | null | undefined = defa
             void query.refetch();
           }
         : undefined,
-  } as const;
+  } satisfies ActiveWarehouse;
 }
 
-export type ActiveWarehouse = ReturnType<typeof useActiveWarehouse>;
+export type ActiveWarehouse = {
+  configuredId?: string;
+  warehouse?: Warehouse;
+  title: 'noWarehouse' | 'warehouseUnavailable' | 'loadingWarehouse';
+  message?: 'noWarehouseHelp' | 'warehouseDenied' | 'warehouseError';
+  retry?: () => void;
+};

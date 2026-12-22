@@ -805,6 +805,7 @@ async function main() {
   const profile = process.argv[2] ?? 'international';
   assert.ok(['international', 'cn-mainland'].includes(profile), 'Choose international or cn-mainland');
   const previousVersion = {
+    '--upgrade-office-workspace': '0032_account_devices_and_activity',
     '--upgrade-office-devices': '0031_office_password_recovery',
     '--upgrade-office-password': '0030_verified_office_email',
     '--upgrade-office-email': '0029_office_profile_photos',
@@ -908,7 +909,7 @@ async function main() {
         '0014_receipt_reviews', '0015_held_receipt_stock_release',
         '0016_receiving_discrepancies_supplier_evidence', '0017_receipt_approval_accountability',
         staffMigration, documentMigration, whatsappMigration, catalogMigration, deleteMigration, trashMigration, catalogFieldsMigration, partyContactsMigration,
-        partyPhotosMigration, '0027_invoice_intake', '0028_expense_category_trash', '0029_office_profile_photos', '0030_verified_office_email', '0031_office_password_recovery', '0032_account_devices_and_activity',
+        partyPhotosMigration, '0027_invoice_intake', '0028_expense_category_trash', '0029_office_profile_photos', '0030_verified_office_email', '0031_office_password_recovery', '0032_account_devices_and_activity', '0033_office_workspace_preferences',
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);
@@ -1270,6 +1271,7 @@ async function main() {
     await checkVerifiedOfficeEmail(makeApi(await api.getUrl()), fixture, delivery, pool);
     await require('./office-password-checks.cjs').checkOfficePasswords(makeApi(await api.getUrl()), fixture, delivery, pool);
     await require('./office-device-checks.cjs').checkOfficeDevices(makeApi(await api.getUrl()), fixture, pool, hooks.staff);
+    await require('./office-workspace-checks.cjs').checkOfficeWorkspace(makeApi(await api.getUrl()), fixture, pool);
     console.log(`PASS ${profile} (${upgrade ? 'upgrade' : 'fresh'}): simulated WhatsApp, customer vouchers and receipt workbooks, staff inbox and simulated push, approval snapshots and accountability, receipt discrepancies, supplier evidence, held receiving and release, receipt reviews, private files, role and warehouse boundaries, purchase and expense imports, delivery-note extraction/retry/review/receiving, XLSX export, receipt live event, and REST catch-up`);
   } finally {
     clients.forEach(client => client.close());

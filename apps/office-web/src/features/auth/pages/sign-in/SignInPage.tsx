@@ -2,9 +2,9 @@ import { useRef, useState, type FormEvent } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useLocation } from 'react-router';
-import { isReceivingPath } from '../../../receiving/reviews/review-paths';
-import { catalogSections } from '../../../catalog/catalog-sections';
 import { ApiError } from '../../../../api/client';
+import { useWorkspace } from '../../../../app/workspace-preferences';
+import { workspaceReturn } from '../../../../app/workspace-routes';
 import { OfficeAccessError, signIn, useSession } from '../../../../app/session';
 import { LabeledField } from '../../../../shared/ui/LabeledField';
 import { SignInCard } from './SignInCard';
@@ -15,6 +15,7 @@ type SignInError = 'invalidLogin' | 'officeAccess' | 'unavailableLogin';
 export function SignInPage() {
   const { t } = useTranslation();
   const { session, restoring } = useSession();
+  const workspace = useWorkspace();
   const identifierInput = useRef<HTMLInputElement>(null);
   const passwordInput = useRef<HTMLInputElement>(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -23,19 +24,10 @@ export function SignInPage() {
   const [error, setError] = useState<SignInError>();
 
   const { state } = useLocation();
-  if (restoring) return <main className="session-status" role="status">{t('loadingSession')}</main>;
+  if (restoring || session && workspace.isPending) return <main className="session-status" role="status">{t('loadingSession')}</main>;
   if (session) {
-    const catalog = catalogSections.find(section => section.to === state?.catalogPath);
-    if (catalog || state?.catalogPath === '/catalog') return <Navigate to={catalog?.to ?? catalogSections[0].to} replace />;
-    const back = state?.receivingReturn;
-    if (typeof back?.pathname === 'string' && isReceivingPath(back.pathname)) {
-      return <Navigate to={{
-        pathname: back.pathname, search: typeof back.search === 'string' ? back.search : '',
-        hash: typeof back.hash === 'string' ? back.hash : '',
-      }} replace />;
-    }
-    const inbox = typeof state?.inboxSearch === 'string' && /^\?notification=[0-9a-f-]+$/i.test(state.inboxSearch);
-    return <Navigate to={inbox ? '/inbox' + state.inboxSearch : '/'} replace />;
+    const target = workspaceReturn(state?.returnTo, session.user.role === 'owner', workspace.data);
+    return <Navigate to={target.to} replace state={target.warehouseId ? { workspaceWarehouseId: target.warehouseId } : null} />;
   }
 
   function clearFieldError(field: keyof typeof missing) {

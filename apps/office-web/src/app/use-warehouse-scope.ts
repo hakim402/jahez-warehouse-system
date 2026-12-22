@@ -11,7 +11,7 @@ export function useWarehouseScope(override?: ActiveWarehouse) {
   const queryKey = (resource: string, ...parts: readonly unknown[]) => [resource, ...identity, ...parts] as const;
   return {
     active, warehouseId, queryKey,
-    canRead: !active.configuredId || Boolean(warehouseId),
+    canRead: Boolean(warehouseId) || (!active.configuredId && active.title === 'noWarehouse'),
   };
 }
 export function useOfficeRecordWarehouseScope(allowAssignedTrader = false) {

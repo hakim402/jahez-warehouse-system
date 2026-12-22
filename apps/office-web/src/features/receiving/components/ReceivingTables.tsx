@@ -1,3 +1,4 @@
+import { warehouseBookmark } from '../../../app/workspace-routes';
 import { Eye, FileCheck2 } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { useState, type ReactNode } from 'react';
@@ -20,12 +21,13 @@ function column<T extends { id: string }>(id: string, header: string, render: (r
   return { id, header, cell: ({ row }) => render(row.original) };
 }
 
-const orderPath = (order: QueueOrder) => '/orders/' + encodeURIComponent(order.id);
 const findingActionId = (finding: Finding) => 'finding-actions-' + finding.id;
 
 export function QueueTable({ records, onClear }: { records: QueueOrder[]; onClear?: () => void }) {
   const { t } = useTranslation();
   const format = useRecordFormat();
+  const { warehouseId } = useWarehouseScope();
+  const orderPath = (order: QueueOrder) => warehouseBookmark('/orders/' + encodeURIComponent(order.id), warehouseId);
   const label = t('expectedDeliveries');
   const identity = (order: QueueOrder) => <Link className="record-link" to={orderPath(order)}><bdi>{order.orderNo}</bdi></Link>;
   const supplier = (order: QueueOrder) => <bdi>{(format.language === 'zh-Hans' && order.supplier.nameCn) || order.supplier.name}</bdi>;
@@ -81,7 +83,7 @@ export function FindingsTable({ records, onClear }: { records: Finding[]; onClea
   const scope = useWarehouseScope();
   const [review, setReview] = useState<Finding | null>(null);
   const label = t('discrepancies');
-  const receiptPath = (finding: Finding) => '/receipts/' + encodeURIComponent(finding.receiptId);
+  const receiptPath = (finding: Finding) => warehouseBookmark('/receipts/' + encodeURIComponent(finding.receiptId), scope.warehouseId);
   const type = (finding: Finding) => t(finding.type, { defaultValue: finding.type });
   const receipt = (finding: Finding) => <Link className="record-link" to={receiptPath(finding)}>{t('viewReceipt')}</Link>;
   const expected = (finding: Finding) => <bdi>{formatStockCount(finding.expected, format.language)}</bdi>;

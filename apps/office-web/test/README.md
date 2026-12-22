@@ -80,3 +80,7 @@ Run the pilot with `--upgrade-office-password` to verify upgrading from migratio
 ### Active devices and account activity
 
 Run the regional pilot with `--upgrade-office-devices` for an upgrade from migration 0031 and without the upgrade flag for a fresh database. The account checks verify preserved legacy sessions, device labels on refresh, concurrent bulk revocation, retained current session, revoked push targets, account isolation, and pagination with identical audit timestamps. The Settings browser mode covers the confirmation, activity paging, shared-browser account switching, and narrow English, Arabic RTL and Simplified Chinese.
+
+### Workspace preferences
+
+Run the regional pilot with `--upgrade-office-workspace` for an upgrade from migration 0032. The API fixture covers simultaneous partial updates, account and tenant isolation, invalid and lost assignments, and web-push suppression with the inbox still accessible. The Settings browser mode covers switching, persisted defaults and language, start-page and deep-link navigation, shared browsers and narrow localized layouts.

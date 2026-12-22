@@ -138,7 +138,7 @@ function BrowserAlerts() {
   return <section className={'surface workspace-panel ' + styles.card}>
     <h2 className={styles.itemHeading}><Icon size={18} aria-hidden="true" />{t('staffBrowserTitle')}</h2>
     <span className={styles.badge} role="status">{t('staffPush_' + alerts.status)}</span>
-    <p className="secondary-line">{t(alerts.status === 'blocked' ? 'staffPushBlockedHelp' : alerts.status === 'sign_in' ? 'staffPushSignInHelp' : 'staffBrowserHelp')}</p>
+    <p className="secondary-line">{t(alerts.status === 'preferences_off' ? 'staffPushPreferencesHelp' : alerts.status === 'blocked' ? 'staffPushBlockedHelp' : alerts.status === 'sign_in' ? 'staffPushSignInHelp' : 'staffBrowserHelp')}</p>
     {(alerts.status === 'off' || alerts.status === 'error') &&
       <button className="button button-primary" type="button" onClick={() => void alerts.enable()}><Bell size={16} aria-hidden="true" />{t('staffEnable')}</button>}
     {alerts.status === 'on' && <button className="button" type="button" onClick={() => void alerts.disable()}>{t('staffDisable')}</button>}

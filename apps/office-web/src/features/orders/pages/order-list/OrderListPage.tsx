@@ -1,3 +1,4 @@
+import { warehouseBookmark } from '../../../../app/workspace-routes';
 import { ArrowDown, ArrowUp, ArrowUpDown, Eye, ListFilter as FilterIcon, Pencil, Plus, Truck } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { useMemo, useState } from 'react';
@@ -65,7 +66,7 @@ function OrderList({ scope }: { scope: ReturnType<typeof useOrderScope> }) {
 
   const DateArrow = oldestFirst ? ArrowUp : ArrowDown;
   const title = t('purchaseOrders');
-  const orderLink = (order: OrderRow) => <Link className="record-link" to={orderPath(order.id)}><bdi>{order.orderNo}</bdi></Link>;
+  const orderLink = (order: OrderRow) => <Link className="record-link" to={warehouseBookmark(orderPath(order.id), order.warehouseId)}><bdi>{order.orderNo}</bdi></Link>;
   const supplier = (order: OrderRow) => <bdi>{partyName(parties.get(order.supplierId), format.language) || '—'}</bdi>;
   const customer = (order: OrderRow) => {
     const party = parties.get(order.customerId);
@@ -78,10 +79,10 @@ function OrderList({ scope }: { scope: ReturnType<typeof useOrderScope> }) {
   const badge = (order: OrderRow) => <OrderStatusBadge status={order.status} />;
   const actions = (order: OrderRow) => <RowMenu id={'order-actions-' + order.id} label={t('recordActions', { name: order.orderNo })}>
     <DropdownMenu.Item asChild>
-      <Link className="menu-item" to={orderPath(order.id)}><Eye size={16} aria-hidden="true" />{t('orderDetails')}</Link>
+      <Link className="menu-item" to={warehouseBookmark(orderPath(order.id), order.warehouseId)}><Eye size={16} aria-hidden="true" />{t('orderDetails')}</Link>
     </DropdownMenu.Item>
     {order.status === 'draft' && order.warehouseId === scope.warehouseId && <DropdownMenu.Item asChild>
-      <Link className="menu-item" to={orderPath(order.id) + '/edit'}><Pencil size={16} aria-hidden="true" />{t('editDraft')}</Link>
+      <Link className="menu-item" to={warehouseBookmark(orderPath(order.id) + '/edit', order.warehouseId)}><Pencil size={16} aria-hidden="true" />{t('editDraft')}</Link>
     </DropdownMenu.Item>}
   </RowMenu>;
   const columns: RecordColumn<OrderRow>[] = [

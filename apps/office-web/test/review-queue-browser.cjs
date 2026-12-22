@@ -277,8 +277,8 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
     stage = 'Catalog routes and keyboard navigation';
     const signedOut = await pageFor(null);
     await path(signedOut, '/catalog/customers');
-    await signedOut.waitForSelector('input[name=phone]');
-    await signedOut.type('input[name=phone]', '0002');
+    await signedOut.waitForSelector('input[name=identifier]');
+    await signedOut.type('input[name=identifier]', '0002');
     await signedOut.type('input[name=password]', password);
     await signedOut.click('button[type=submit]');
     await present(signedOut, 'Sample customer', 'tbody');
@@ -286,8 +286,8 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
     await signedOut.browserContext().close();
     const reviewBookmark = await pageFor(null);
     await path(reviewBookmark, '/receiving/reviews/' + held.receipt.reviewId + '?warehouseId=' + warehouse + '&tab=history');
-    await reviewBookmark.waitForSelector('input[name=phone]');
-    await reviewBookmark.type('input[name=phone]', '0002');
+    await reviewBookmark.waitForSelector('input[name=identifier]');
+    await reviewBookmark.type('input[name=identifier]', '0002');
     await reviewBookmark.type('input[name=password]', password);
     await reviewBookmark.click('button[type=submit]');
     await present(reviewBookmark, held.receipt.receiptNo, 'h1');

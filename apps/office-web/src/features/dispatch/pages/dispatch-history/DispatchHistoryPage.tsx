@@ -1,3 +1,4 @@
+import { warehouseBookmark } from '../../../../app/workspace-routes';
 import { ExportLink } from '../../../reports/components/ExportLink';
 import { ArrowLeft, ArrowRight, Eye, Truck, UsersRound } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
@@ -22,12 +23,12 @@ const noDispatches: DispatchSummary[] = [];
 
 const dispatchPath = (id: string) => '/dispatch/' + encodeURIComponent(id);
 
-function DispatchActions({ row }: { row: { original: DispatchSummary } }) {
+function DispatchActions({ row, warehouseId }: { row: { original: DispatchSummary }; warehouseId?: string }) {
   const { t } = useTranslation();
   const dispatch = row.original;
   return <RowMenu id={'dispatch-actions-' + dispatch.id} label={t('recordActions', { name: dispatch.dispatchNo })}>
     <DropdownMenu.Item asChild>
-      <Link className="menu-item" to={dispatchPath(dispatch.id)}>
+      <Link className="menu-item" to={warehouseBookmark(dispatchPath(dispatch.id), warehouseId)}>
         <Eye size={16} aria-hidden="true" />{t('dispatchDetails')}
       </Link>
     </DropdownMenu.Item>
@@ -73,7 +74,7 @@ function DispatchHistory({ scope }: { scope: ReturnType<typeof useDispatchScope>
     .sort((left, right) => left.label.localeCompare(right.label, format.language));
 
   const dispatchLink = (dispatch: DispatchSummary) =>
-    <Link className={'record-link ' + styles.dispatchCode} to={dispatchPath(dispatch.id)}><bdi>{dispatch.dispatchNo}</bdi></Link>;
+    <Link className={'record-link ' + styles.dispatchCode} to={warehouseBookmark(dispatchPath(dispatch.id), scope.warehouseId)}><bdi>{dispatch.dispatchNo}</bdi></Link>;
   const timestamp = (dispatch: DispatchSummary) => <bdi className={styles.timestamp}><time dateTime={dispatch.dispatchedAt}>
     {format.dateTime(dispatch.dispatchedAt)}
   </time></bdi>;
@@ -95,14 +96,14 @@ function DispatchHistory({ scope }: { scope: ReturnType<typeof useDispatchScope>
       id, header: () => <span className={styles.numeric}>{t(label)}</span>,
       cell: ({ row }) => <bdi dir="ltr" className={styles.numeric}>{value(row.original)}</bdi>,
     })),
-    { id: 'actions', header: t('actions'), cell: DispatchActions },
+    { id: 'actions', header: t('actions'), cell: ({ row }) => <DispatchActions row={row} warehouseId={scope.warehouseId} /> },
   ];
   const cards = (records: readonly DispatchSummary[]) => <ul className={styles.cards} aria-label={t('dispatchHistory')}>
     {records.map(item => <li key={item.id}>
       <div className={styles.cardHeading}>
         <span className={styles.cardIcon}><Truck size={18} aria-hidden="true" /></span>
         <div>{dispatchLink(item)}<div>{timestamp(item)}</div></div>
-        <DispatchActions row={{ original: item }} />
+        <DispatchActions row={{ original: item }} warehouseId={scope.warehouseId} />
       </div>
       <div className={styles.cardRoute}>
         <div><span className={styles.label}>{t('customer')}</span>{customer(item)}</div>

@@ -7,7 +7,7 @@ import {
 import { installationId } from '../../app/installation-id';
 import { authenticatedJson, currentSessionId, useSession } from '../../app/session';
 
-type AlertStatus = 'unsupported' | 'unavailable' | 'blocked' | 'off' | 'on' | 'checking' | 'working' | 'sign_in' | 'error';
+type AlertStatus = 'unsupported' | 'unavailable' | 'blocked' | 'off' | 'on' | 'checking' | 'working' | 'sign_in' | 'error' | 'preferences_off';
 type Availability = { web: boolean; vapidPublicKey?: string };
 
 function stillSignedIn(sessionId: string) {
@@ -55,7 +55,7 @@ async function bindSubscription(sessionId: string, account: string, vapidKey: st
   });
 }
 
-export function useBrowserAlerts() {
+export function useBrowserAlerts(allowed: boolean | undefined) {
   const { session } = useSession();
   const id = session?.sessionId;
   const account = session ? session.user.tenantId + '/' + session.user.id : '';
@@ -66,11 +66,11 @@ export function useBrowserAlerts() {
     refetchOnWindowFocus: 'always',
   });
   const key = availability.data?.vapidPublicKey;
-  const available = availability.data?.web && key;
+  const available = allowed && availability.data?.web && key;
   const [state, setState] = useState<AlertStatus>('off');
 
   useEffect(() => {
-    if (!id || !supported || !availability.data) return;
+    if (allowed === undefined || !id || !supported || !availability.data) return;
     let disposed = false;
     const synchronize = async () => {
       try {
@@ -106,7 +106,7 @@ export function useBrowserAlerts() {
       navigator.serviceWorker.removeEventListener('message', changed);
       window.clearInterval(interval);
     };
-  }, [id, account, supported, available, key, availability.data]);
+  }, [id, account, supported, allowed, available, key, availability.data]);
 
   async function enable() {
     if (!id || !available || !key) return;
@@ -134,7 +134,7 @@ export function useBrowserAlerts() {
     } catch { setState('error'); }
   }
 
-  const status: AlertStatus = !supported ? 'unsupported' : availability.isPending ? 'checking' :
+  const status: AlertStatus = allowed === false ? 'preferences_off' : !supported ? 'unsupported' : allowed === undefined || availability.isPending ? 'checking' :
     !available ? 'unavailable' : Notification.permission === 'denied' ? 'blocked' : state;
   return { status, enable, disable };
 }

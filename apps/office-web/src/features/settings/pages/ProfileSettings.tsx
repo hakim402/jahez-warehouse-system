@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { useSession } from '../../../app/session';
 import { canUploadPhoto, photoAccept } from '../../../shared/files/optimize-photo';
 import { LabeledField } from '../../../shared/ui/LabeledField';
-import { LanguageMenu } from '../../../shared/ui/LanguageMenu';
 import { QueryState } from '../../../shared/ui/QueryState';
 import { ProfileAvatar } from '../../auth/ProfileAvatar';
 import { useOfficeProfile, useUpdateOfficeProfile } from '../../auth/office-profile';
@@ -75,7 +74,6 @@ export function ProfileSettings() {
       {update.isSuccess && <p className="muted-text" role="status">{t('profileSaved')}</p>}
       <div className={styles.accountIdentity}>
         <div className={styles.language}><span>{t('phone')}</span><strong><bdi>{profile?.phone}</bdi></strong></div>
-        <div className={styles.language}><span>{t('language')}</span><LanguageMenu /></div>
       </div>
     </QueryState>
   </section>;

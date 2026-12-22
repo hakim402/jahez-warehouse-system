@@ -1,3 +1,4 @@
+import { workspaceCopy } from "./workspace-copy";
 import { accountSecurityCopy } from "./account-security-copy";
 import { passwordCopy } from "./password-copy";
 import { documentDeliveryCopy } from "./document-delivery-copy";
@@ -26,7 +27,7 @@ export function officeLanguage(value: string | undefined): Language {
   return value === "ar" || value === "zh-Hans" ? value : "en";
 }
 
-function savedLanguage() {
+export function savedLanguage() {
   try {
     return officeLanguage(localStorage.getItem(preferenceKey) ?? undefined);
   } catch {
@@ -38,6 +39,9 @@ function applyLanguage(value: string) {
   const language = officeLanguage(value);
   document.documentElement.lang = language;
   document.documentElement.dir = languages[language].direction;
+}
+
+export function rememberBrowserLanguage(language: Language) {
   try {
     localStorage.setItem(preferenceKey, language);
   } catch {
@@ -52,9 +56,9 @@ export async function initLanguage() {
     fallbackLng: "en",
     supportedLngs: Object.keys(languages),
     resources: {
-      en: { translation: { ...english, ...recordCopy(0), ...expenseSettingsCopy(0), ...accessSettingsCopy(0), ...reportCopy(0), ...importCopy(0), ...reviewCopy(0), ...reviewDetailCopy(0), ...approvalCopy(0), ...staffCopy(0), ...documentDeliveryCopy(0), ...passwordCopy(0), ...accountSecurityCopy(0) } },
-      ar: { translation: { ...arabic, ...recordCopy(1), ...expenseSettingsCopy(1), ...accessSettingsCopy(1), ...reportCopy(1), ...importCopy(1), ...reviewCopy(1), ...reviewDetailCopy(1), ...approvalCopy(1), ...staffCopy(1), ...documentDeliveryCopy(1), ...passwordCopy(1), ...accountSecurityCopy(1) } },
-      "zh-Hans": { translation: { ...chinese, ...recordCopy(2), ...expenseSettingsCopy(2), ...accessSettingsCopy(2), ...reportCopy(2), ...importCopy(2), ...reviewCopy(2), ...reviewDetailCopy(2), ...approvalCopy(2), ...staffCopy(2), ...documentDeliveryCopy(2), ...passwordCopy(2), ...accountSecurityCopy(2) } },
+      en: { translation: { ...english, ...recordCopy(0), ...expenseSettingsCopy(0), ...accessSettingsCopy(0), ...reportCopy(0), ...importCopy(0), ...reviewCopy(0), ...reviewDetailCopy(0), ...approvalCopy(0), ...staffCopy(0), ...documentDeliveryCopy(0), ...passwordCopy(0), ...accountSecurityCopy(0), ...workspaceCopy(0) } },
+      ar: { translation: { ...arabic, ...recordCopy(1), ...expenseSettingsCopy(1), ...accessSettingsCopy(1), ...reportCopy(1), ...importCopy(1), ...reviewCopy(1), ...reviewDetailCopy(1), ...approvalCopy(1), ...staffCopy(1), ...documentDeliveryCopy(1), ...passwordCopy(1), ...accountSecurityCopy(1), ...workspaceCopy(1) } },
+      "zh-Hans": { translation: { ...chinese, ...recordCopy(2), ...expenseSettingsCopy(2), ...accessSettingsCopy(2), ...reportCopy(2), ...importCopy(2), ...reviewCopy(2), ...reviewDetailCopy(2), ...approvalCopy(2), ...staffCopy(2), ...documentDeliveryCopy(2), ...passwordCopy(2), ...accountSecurityCopy(2), ...workspaceCopy(2) } },
     },
     interpolation: { escapeValue: false },
   });

@@ -1,8 +1,8 @@
 import { Suspense, useState } from 'react';
-import { Bell, LogOut, Menu, UserRound, X } from 'lucide-react';
+import { Bell, Check, ChevronDown, LogOut, Menu, UserRound, X } from 'lucide-react';
 import { Dialog, DropdownMenu } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
-import { Link, NavLink, Outlet } from 'react-router';
+import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { ProfileAvatar } from '../features/auth/ProfileAvatar';
 import { useOfficeProfile } from '../features/auth/office-profile';
 import { inboxItems, useInbox } from '../features/notifications/inbox-api';
@@ -12,16 +12,21 @@ import { RecordState } from '../shared/ui/RecordState';
 import { OfficeNavigation } from './OfficeNavigation';
 import { signOut, useSession } from './session';
 import { useWarehouseLive } from './use-warehouse-live';
-import { useActiveWarehouse } from './use-active-warehouse';
+import { useWorkspaceWarehouse } from './use-workspace-warehouse';
+import { isWarehouseWorkspacePath } from './workspace-routes';
+import { useSaveWorkspace, useWorkspace } from './workspace-preferences';
 import styles from './OfficeShell.module.css';
 
 export function OfficeShell() {
   const { t } = useTranslation();
   const { session } = useSession();
-  const warehouse = useActiveWarehouse();
+  const { scope: warehouse, warehouses, switchWarehouse } = useWorkspaceWarehouse();
+  const { pathname } = useLocation();
+  const workspace = useWorkspace();
+  const saveLanguage = useSaveWorkspace();
   const { query: profile, photoUrl } = useOfficeProfile();
   const inbox = useInbox();
-  const browserAlerts = useBrowserAlerts();
+  const browserAlerts = useBrowserAlerts(workspace.data ? workspace.data.browserAlerts !== false : undefined);
   const unopened = inboxItems(inbox.data?.pages).some(item => !item.openedAt);
   const live = useWarehouseLive(warehouse.warehouse?.id);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -57,7 +62,21 @@ export function OfficeShell() {
             </Dialog.Portal>
           </Dialog.Root>
           <div className={styles.warehouse} aria-live="polite">
-            {warehouse.warehouse ? <bdi>{warehouse.warehouse.name}</bdi> : t(warehouse.title)}
+            {warehouse.warehouse && warehouses.length > 1 ? <DropdownMenu.Root>
+              <DropdownMenu.Trigger className={'menu-trigger ' + styles.warehouseTrigger} aria-label={t('switchWarehouse')}>
+                <bdi>{warehouse.warehouse.name}</bdi><ChevronDown size={14} aria-hidden="true" />
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content className="menu-content" align="start" sideOffset={8} collisionPadding={12}>
+                  <DropdownMenu.RadioGroup value={warehouse.warehouse.id}>
+                    {warehouses.map(option => <DropdownMenu.RadioItem key={option.id} value={option.id}
+                      className="menu-item" onSelect={() => switchWarehouse(option)}>
+                      <bdi>{option.name}</bdi><DropdownMenu.ItemIndicator><Check size={15} aria-hidden="true" /></DropdownMenu.ItemIndicator>
+                    </DropdownMenu.RadioItem>)}
+                  </DropdownMenu.RadioGroup>
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root> : warehouse.warehouse ? <bdi>{warehouse.warehouse.name}</bdi> : t(warehouse.title)}
           </div>
           <span className="live-status" data-connected={live} role="status">{t(live ? 'liveUpdates' : 'periodicUpdates')}</span>
           <div className={styles.accountControls}>
@@ -65,7 +84,9 @@ export function OfficeShell() {
               <Bell size={21} aria-hidden="true" />
               {unopened && <span aria-hidden="true" />}
             </NavLink>
-            <LanguageMenu />
+            <LanguageMenu disabled={saveLanguage.isPending || !workspace.data}
+              onChange={language => saveLanguage.mutate({ language })} />
+            {saveLanguage.isError && <span className="sr-only" role="alert">{t('workspaceSaveFailed')}</span>}
             <DropdownMenu.Root>
               <DropdownMenu.Trigger className={styles.profileTrigger + ' icon-button'} aria-label={t('accountMenu')}>
                 <ProfileAvatar name={name} photoUrl={photoUrl} />
@@ -88,7 +109,7 @@ export function OfficeShell() {
         </header>
         <main id="office-content" className={styles.content} tabIndex={-1}>
           <Suspense fallback={<RecordState state="loading" />}>
-            <Outlet context={warehouse} />
+            <Outlet key={isWarehouseWorkspacePath(pathname) ? warehouse.warehouse?.id : undefined} context={warehouse} />
           </Suspense>
         </main>
       </div>

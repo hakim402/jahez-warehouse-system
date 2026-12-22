@@ -6,11 +6,12 @@ import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useParams 
 import { ForgotPasswordPage, ResetPasswordPage } from "../features/auth/pages/sign-in/PasswordRecoveryPages";
 import { SignInPage } from "../features/auth/pages/sign-in/SignInPage";
 import { DashboardPage } from "../features/dashboard/pages/overview/DashboardPage";
-import { languages, officeLanguage } from "./i18n";
+import { languages, officeLanguage, savedLanguage } from "./i18n";
 import { catalogSections } from "../features/catalog/catalog-sections";
-import { isReceivingPath, previousReviewQueuePath, reviewQueuePath } from "../features/receiving/reviews/review-paths";
+import { previousReviewQueuePath, reviewQueuePath } from "../features/receiving/reviews/review-paths";
 import { OfficeShell } from "./OfficeShell";
 import { queryClient } from "./query-client";
+import { useWorkspace } from "./workspace-preferences";
 import { useSession, watchIdleSession } from "./session";
 
 const TrashPage = lazy(() => import('../features/trash/TrashPage'));
@@ -64,17 +65,28 @@ function RequireSession() {
       </main>
     );
   if (session) return <Outlet />;
-  const catalogPath = location.pathname.replace(/\/$/, '');
-  const receivingReturn = isReceivingPath(catalogPath) ? { pathname: catalogPath, search: location.search, hash: location.hash } : null;
-  return <Navigate to="/sign-in" replace state={location.pathname === '/inbox'
-    ? { inboxSearch: location.search } : { catalogPath, receivingReturn }} />;
+  const { pathname, search, hash } = location;
+  return <Navigate to="/sign-in" replace state={{ returnTo: { pathname, search, hash } }} />;
 }
 
 function LegacyReviewRedirect() {
   const { reviewId } = useParams();
-  const { search, hash } = useLocation();
+  const { search, hash, state } = useLocation();
   const pathname = reviewId ? reviewQueuePath + '/' + encodeURIComponent(reviewId) : reviewQueuePath;
-  return <Navigate to={{ pathname, search, hash }} replace />;
+  return <Navigate to={{ pathname, search, hash }} replace state={state} />;
+}
+
+function WorkspaceLanguage() {
+  const { i18n } = useTranslation();
+  const { session } = useSession();
+  const workspace = useWorkspace();
+  const language = workspace.data?.language;
+  useEffect(() => {
+    if (session && workspace.isPending) return;
+    const next = language ?? savedLanguage();
+    if (i18n.resolvedLanguage !== next) void i18n.changeLanguage(next);
+  }, [i18n, language, session?.sessionId, workspace.isPending]);
+  return null;
 }
 
 export function App() {
@@ -88,6 +100,7 @@ export function App() {
 
   return (
     <QueryClientProvider client={queryClient}>
+      <WorkspaceLanguage />
       <Direction.Provider
         dir={languages[officeLanguage(i18n.resolvedLanguage)].direction}
       >

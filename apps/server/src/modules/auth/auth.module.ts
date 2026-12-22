@@ -12,11 +12,13 @@ import { OfficeProfileController } from './office-profile.controller';
 import { OfficeAccountActivityController } from './office-account-activity.controller';
 import { OfficeAccountActivityService } from './office-account-activity.service';
 import { OfficeProfileService } from './office-profile.service';
+import { OfficeWorkspaceController } from './office-workspace.controller';
+import { OfficeWorkspaceService } from './office-workspace.service';
 
 @Module({
   imports: [PlatformModule, TenancyModule, JobsModule],
-  controllers: [AuthController, OfficeProfileController, OfficePasswordController, OfficeAccountActivityController],
-  providers: [AuthService, OfficeProfileService, OfficeEmailService, OfficePasswordService, AccountEmailProvider, OfficeAccountActivityService],
+  controllers: [AuthController, OfficeProfileController, OfficePasswordController, OfficeAccountActivityController, OfficeWorkspaceController],
+  providers: [AuthService, OfficeProfileService, OfficeEmailService, OfficePasswordService, AccountEmailProvider, OfficeAccountActivityService, OfficeWorkspaceService],
   exports: [AuthService],
 })
 export class AuthModule {}
