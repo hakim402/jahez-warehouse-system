@@ -161,6 +161,20 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
   await present(page, 'Receiving tolerances');
   await present(page, 'Receiving notifications');
   await capture(page, 'settings-receiving');
+  const toleranceForm = 'form[data-tolerance-form]';
+  const volume = toleranceForm + ' input[inputmode=decimal]';
+  const initialVolume = await page.$eval(volume, input => input.value);
+  await page.locator(volume).fill('101');
+  await click(page, 'Save', toleranceForm + ' button');
+  await page.waitForFunction(selector => document.activeElement.matches(selector + '[aria-invalid=true]'), {}, volume);
+  await click(page, 'Discard changes', toleranceForm + ' button');
+  assert.equal(await page.$eval(volume, input => input.value), initialVolume);
+  const nextVolume = Number(initialVolume) === 5.25 ? 6.25 : 5.25;
+  await page.locator(volume).fill(String(nextVolume));
+  await click(page, 'Save', toleranceForm + ' button');
+  await present(page, 'Receiving tolerances saved.', toleranceForm);
+  const savedTolerance = await api('/settings/receiving-tolerances', { token });
+  assert.equal(Number(savedTolerance.cbmTolerancePercent), nextVolume);
   await path(page, '/expenses');
   await click(page, 'Categories', 'main a');
   await present(page, 'Expense categories');
@@ -206,7 +220,7 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
       ['/settings?tab=account', 'main button[aria-haspopup=dialog]'],
       ['/settings?tab=devices', 'button[id^="session-actions-"]'],
       ['/settings?tab=users', 'button[id^="user-actions-"]'],
-      ['/settings?tab=receiving', 'main form select'],
+      ['/settings?tab=receiving', '[aria-labelledby="receiving-notifications-heading"] form [role=combobox]'],
       ['/expenses/categories', 'button[id^="expense-category-"]:not(#expense-category-add)'],
     ]) {
       await path(narrow, route);

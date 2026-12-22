@@ -19,28 +19,8 @@
 .footer { display: flex; justify-content: end; border-block-start: 1px solid var(--jahez-border); padding: .75rem 1rem; }
 .notice { display: flex; align-items: start; gap: .5rem; color: #70480f; background: #fff1d7; padding: .7rem .85rem; border-radius: .6rem; }
 .notice svg { flex: none; }
-.settings { display: grid; gap: .85rem; }
-.paired { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: .75rem; }
-.paired > *, .settings :global(.text-input) { min-inline-size: 0; inline-size: 100%; }
-.settingHelp { display: block; margin-block-start: .35rem; }
-.settingActions { display: flex; justify-content: end; gap: .6rem; flex-wrap: wrap; padding-block-start: .75rem; border-block-start: 1px solid var(--jahez-border); }
-.explain { display: grid; gap: .6rem; }
-.explain dt { font-weight: 650; }
-.explain dd { margin: .3rem 0; }
 @media (max-width: 800px) { .columns { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 520px) {
-  .paired { grid-template-columns: minmax(0, 1fr); }
   .row { grid-template-columns: auto minmax(0, 1fr); gap: .25rem .6rem; padding-inline: .65rem; }
   .rowAction { grid-column: 2; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; }
 }
-
-.settingsStack { display: grid; gap: var(--space-4); }
-.settingsStack :global(.field) { gap: 5px; }
-.settingsStack :global(.field) label { color: var(--jahez-muted); font-size: 12px; }
-.settingsStack :global(.text-input) { min-block-size: 44px; border-radius: 9px; }
-.settingsStack summary { font-weight: 600; cursor: pointer; }
-
-.settingsPicker { position: relative; min-inline-size: 0; }
-.settingsPicker > svg { position: absolute; inset-inline-start: 12px; inset-block-start: 50%; transform: translateY(-50%); z-index: 1; color: var(--jahez-brand-deep); pointer-events: none; }
-.settingsPicker select:global(.text-input) { padding-inline-start: 36px; background-color: var(--jahez-white); text-overflow: ellipsis; }
-.settingsPicker select:global(.text-input):not(:focus-visible) { box-shadow: none; }

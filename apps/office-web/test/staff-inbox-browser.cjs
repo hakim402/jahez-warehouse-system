@@ -140,7 +140,7 @@ async function checkStaffInboxBrowser(api, upstream, fixture, pool) {
     await api(settings, { token: trader.accessToken, status: 403 });
     await go(page, '/settings?tab=receiving-notifications');
     await text(page, 'Primary reviewer');
-    const pickers = 'main form select';
+    const pickers = '[aria-labelledby="receiving-notifications-heading"] form [role=combobox]';
     await page.waitForSelector(pickers);
     const pickerBounds = () => page.$$eval(pickers, nodes => nodes.map(node => {
       const { x, y, width, height } = node.getBoundingClientRect();
@@ -156,22 +156,22 @@ async function checkStaffInboxBrowser(api, upstream, fixture, pool) {
     assert.equal(mobileWarehouse.x, mobileReviewer.x);
     assert.equal(mobileWarehouse.width, mobileReviewer.width);
     assert.ok(mobileWarehouse.y + mobileWarehouse.height < mobileReviewer.y);
+    await capture(page, 'staff-settings-mobile');
     await page.setViewport(desktop);
-    await page.select('main select', second);
-    await page.waitForFunction(id => [...document.querySelectorAll('main select option')].some(option => option.value === id), {}, trader.user.id);
-    await page.evaluate(id => {
-      const select = [...document.querySelectorAll('main select')].find(select => [...select.options].some(option => option.value === id));
-      select.value = id;
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-    }, trader.user.id);
+    const warehousePicker = pickers + '[aria-label="Warehouse"]';
+    const reviewerPicker = pickers + '[aria-label="Primary reviewer"]';
+    await page.focus(warehousePicker);
+    await page.keyboard.press('Enter');
+    await click(page, 'Ningbo Warehouse', '[role=option]');
+    await page.waitForSelector(reviewerPicker);
+    await page.click(reviewerPicker);
+    await click(page, trader.user.name + ' · Trader · 0002', '[role=option]');
     await click(page, 'Save changes');
     await text(page, 'Receiving notification settings saved.');
     assert.deepEqual(await api(settings, { token }), { primaryReviewerId: trader.user.id, unreadMinutes: 30, escalationMinutes: 120 });
     await capture(page, 'staff-settings-owner');
-    const reviewerSelect = await page.$eval('main label[for]', (_, label) =>
-      'main select[id="' + [...document.querySelectorAll('main label')].find(node => node.textContent === label).htmlFor + '"]',
-    'Primary reviewer');
-    await page.select(reviewerSelect, '');
+    await page.click(reviewerPicker);
+    await click(page, 'Unassigned', '[role=option]');
     const durations = await page.$$('main form input[inputmode=numeric]');
     for (const [index, value] of ['45', '180'].entries()) {
       await durations[index].click({clickCount:3});
@@ -189,7 +189,7 @@ async function checkStaffInboxBrowser(api, upstream, fixture, pool) {
     await signIn(other, '0002');
     await go(other, '/settings?tab=receiving-notifications');
     await text(other, 'Profile details');
-    assert.equal(await other.$$('main select').then(result => result.length), 0);
+    assert.equal(await other.$(pickers), null);
     await go(other, '/inbox');
     await text(other, 'No notifications yet.');
     await other.waitForFunction(() => document.querySelector('.live-status')?.dataset.connected === 'true');

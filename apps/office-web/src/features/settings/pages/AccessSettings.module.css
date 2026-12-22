@@ -1,7 +1,7 @@
 .usersCard { block-size: 650px; display: flex; flex-direction: column; min-inline-size: 0; }
 .heading { padding: var(--space-5); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--space-3); border-block-end: 1px solid var(--jahez-border); }
-.heading h2, .card h2 { font-size: 1.125rem; }
-.heading p, .card p { margin-block-start: var(--space-2); line-height: 1.6; }
+.heading h2 { font-size: 1.125rem; }
+.heading p { margin-block-start: var(--space-2); line-height: 1.6; }
 .table { flex: 1; min-block-size: 0; overflow: auto; display: flex; flex-direction: column; }
 .table :global(.table-scroll) { flex: 1; }
 .identity { display: flex; align-items: center; gap: var(--space-3); min-inline-size: 180px; }
@@ -21,29 +21,13 @@
 .feedback { padding: var(--space-3) var(--space-5); font-size: 13px; }
 .failure { color: var(--jahez-danger); line-height: 1.6; }
 .failure button { margin-block-start: var(--space-2); }
-.toleranceLayout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: start; }
-.card { display: flex; flex-direction: column; min-inline-size: 0; overflow: hidden; }
-.cardBody { padding: var(--space-5); overflow: auto; flex: 1; min-block-size: 0; display: grid; align-content: start; gap: var(--space-4); }
-.cardBody fieldset { padding: 0; }
-.percent { display: flex; align-items: center; position: relative; }
-.percent input { padding-inline-end: 36px; inline-size: 100%; }
-.percent > span { position: absolute; inset-inline-end: 14px; pointer-events: none; color: var(--jahez-muted); }
-.current { font-size: 12px; color: var(--jahez-muted); margin-block-start: 6px; }
-.example { border: 1px solid var(--jahez-border); border-radius: 12px; background: var(--glass-input); padding: var(--space-4); }
-.example strong { color: var(--jahez-brand-deep); }
 @media (max-width: 700px) {
-  .usersCard, .card { block-size: auto; }
+  .usersCard { block-size: auto; }
   .usersCard .table { max-block-size: 570px; flex: auto; }
   .twoColumns { grid-template-columns: minmax(0, 1fr); }
-  .heading, .cardBody { padding: var(--space-4); }
+  .heading { padding: var(--space-4); }
 }
 
 .userCards { display: grid; list-style: none; margin: 0; padding: var(--space-2); gap: var(--space-2); }
 .userCards li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--jahez-border); border-radius: 10px; background: var(--jahez-white); overflow-wrap: anywhere; }
 .userCards p { margin-block-start: 4px; }
-
-.settingHelp summary { padding: var(--space-3) var(--space-5); font-weight: 600; cursor: pointer; }
-
-.toleranceLayout :global(.field) { gap: 5px; }
-.toleranceLayout :global(.field) label { color: var(--jahez-muted); font-size: 12px; }
-.toleranceLayout input { min-block-size: 44px; border-radius: 9px; }

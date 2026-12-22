@@ -44,7 +44,7 @@ export default function SettingsPage() {
   const available = sections.filter(section => !section.ownerOnly || owner);
   const selected = available.find(section => section.key === tab)?.key ?? 'profile';
   const Panel = panels[selected];
-  const compact = selected === 'profile' || selected === 'preferences';
+  const compact = selected === 'profile' || selected === 'preferences' || selected === 'receiving';
 
   return <>
     <div className="workspace-heading"><h1>{t('settings')}</h1></div>

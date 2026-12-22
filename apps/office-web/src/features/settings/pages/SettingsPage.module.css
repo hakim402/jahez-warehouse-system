@@ -225,6 +225,23 @@
   border-block-start: 1px solid var(--jahez-border);
 }
 .workspaceActions button { margin-inline-start: auto; }
+.receivingActions button { margin-inline-start: 0; }
+.receivingActions button:first-of-type { margin-inline-start: auto; }
+.receivingHint, .receivingHelpBody { color: var(--jahez-muted); font-size: 13px; line-height: 1.55; }
+.receivingHelp { border: 1px solid var(--jahez-border); border-radius: var(--radius-control); }
+.receivingHelp summary { padding: var(--space-3); cursor: pointer; font-size: 14px; font-weight: 600; }
+.receivingHelpBody { display: grid; gap: var(--space-2); padding: 0 var(--space-3) var(--space-3); }
+.receivingDirectoryActions:not(:empty) { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-start: var(--space-2); }
+.percentField input:global(.text-input) { padding-inline-end: 2.25rem; }
+.percentUnit {
+  position: absolute;
+  inset-inline-end: var(--space-3);
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  color: var(--jahez-muted);
+  font-size: 13px;
+  pointer-events: none;
+}
 @media (max-width: 550px) {
   .workspaceFields { grid-template-columns: minmax(0, 1fr); }
 }

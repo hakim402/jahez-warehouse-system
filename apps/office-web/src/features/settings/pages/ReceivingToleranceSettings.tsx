@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Box, Weight } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { normalizeNumericInput } from '../../../shared/number-input';
@@ -6,7 +7,7 @@ import { LabeledField } from '../../../shared/ui/LabeledField';
 import { QueryState } from '../../../shared/ui/QueryState';
 import { saveTolerances, useReceivingTolerances, useSettingsKeys, type ReceivingTolerances } from '../settings-api';
 import { settingsFailure } from '../settings-error';
-import styles from './AccessSettings.module.css';
+import styles from './SettingsPage.module.css';
 
 export function ReceivingToleranceSettings() {
   const query = useReceivingTolerances();
@@ -52,23 +53,45 @@ function ToleranceForm({ initial }: { initial: ReceivingTolerances }) {
     } catch (error) { setFailure(settingsFailure(error, t)); }
     finally { setBusy(false); }
   }
-  return <div className={styles.toleranceLayout}>
-    <form className={'surface ' + styles.card} onSubmit={save} noValidate data-tolerance-form>
-      <div className={styles.heading}><div><h2>{t('receivingTolerances')}</h2><p className="muted-text">{t('toleranceHint')}</p></div></div>
-      <div className={styles.cardBody}><fieldset className={styles.fields} disabled={busy}>
-        <div className={styles.twoColumns}>{([
-          { key: 'cbm', label: 'cbmTolerance', value: cbm, current: saved.cbmTolerancePercent, change: setCbm },
-          { key: 'weight', label: 'weightTolerance', value: weight, current: saved.weightTolerancePercent, change: setWeight },
-        ]).map(field => <div key={field.key}><LabeledField control="custom" label={t(field.label)} error={errors[field.key]}>{props => <div className={styles.percent}><input {...props} inputMode="decimal" maxLength={8} value={field.value} onChange={event => { field.change(normalizeNumericInput(event.target.value)); setSuccess(false); }} /><span aria-hidden="true">%</span></div>}</LabeledField><p className={styles.current}>{t('currentTolerance', { value: number.format(Number(field.current)) })}</p></div>)}</div>
-        <p className="muted-text">{t('percentRules')}</p><p className={styles.note}>{t('subsequentReceiptNote')}</p>
-        {failure && <div className={styles.failure} role="alert"><p>{failure.message}</p>{failure.stale && <button type="button" className="button" onClick={() => void reload()}>{t('reloadLatest')}</button>}</div>}
-        {success && <p role="status">{t('toleranceSaved')}</p>}
-      </fieldset></div>
-      <div className="office-dialog-actions"><button type="button" className="button" disabled={busy || !dirty} onClick={() => reset(saved)}>{t('discardChanges')}</button><button className="button button-primary" disabled={busy || !dirty || Boolean(failure?.stale)}>{t(busy ? 'saving' : 'save')}</button></div>
+  return <section className="surface" aria-labelledby="receiving-tolerances-heading">
+    <div className={styles.securityHeading}>
+      <h2 id="receiving-tolerances-heading" className="panel-heading">{t('receivingTolerances')}</h2>
+    </div>
+    <form className={styles.workspaceForm} onSubmit={save} noValidate data-tolerance-form>
+      <p className={styles.receivingHint}>{t('toleranceHint')}</p>
+      <div className={styles.workspaceFields}>
+        {([
+          { key: 'cbm', label: 'cbmTolerance', icon: Box, value: cbm, current: saved.cbmTolerancePercent, change: setCbm },
+          { key: 'weight', label: 'weightTolerance', icon: Weight, value: weight, current: saved.weightTolerancePercent, change: setWeight },
+        ]).map(field => <div key={field.key} className={styles.percentField}>
+          <LabeledField label={t(field.label)} icon={field.icon} error={errors[field.key]}
+            hint={t('currentTolerance', { value: number.format(Number(field.current)) })}>
+            {props => <>
+              <input {...props} inputMode="decimal" maxLength={8} disabled={busy} value={field.value}
+                onChange={event => { field.change(normalizeNumericInput(event.target.value)); setSuccess(false); }} />
+              <span className={styles.percentUnit} aria-hidden="true">%</span>
+            </>}
+          </LabeledField>
+        </div>)}
+      </div>
+      <p className={styles.receivingHint}>{t('subsequentReceiptNote')}</p>
+      <details className={styles.receivingHelp}>
+        <summary>{t('toleranceExamples')}</summary>
+        <div className={styles.receivingHelpBody}>
+          <p>{t('percentRules')}</p>
+          <p>{t('cbmExample', { value: number.format(Number(saved.cbmTolerancePercent) / 10) })}</p>
+          <p>{t('weightExample', { value: number.format(Number(saved.weightTolerancePercent)) })}</p>
+          <p>{t('toleranceFindingNote')}</p>
+        </div>
+      </details>
+      {failure && <div className="field-error" role="alert"><p>{failure.message}</p>
+        {failure.stale && <button type="button" className="button" disabled={busy} onClick={() => void reload()}>{t('reloadLatest')}</button>}
+      </div>}
+      <div className={styles.workspaceActions + ' ' + styles.receivingActions}>
+        {success && <p className="muted-text" role="status">{t('toleranceSaved')}</p>}
+        <button type="button" className="button" disabled={busy || !dirty} onClick={() => reset(saved)}>{t('discardChanges')}</button>
+        <button type="submit" className="button button-primary" disabled={busy || !dirty || Boolean(failure?.stale)}>{t(busy ? 'saving' : 'save')}</button>
+      </div>
     </form>
-    <details className={'surface ' + styles.settingHelp}><summary>{t('toleranceExamples')}</summary><div className={styles.cardBody}>
-      <div className={styles.example}><strong>{t('cbmTolerance')} · {number.format(Number(saved.cbmTolerancePercent))}%</strong><p>{t('cbmExample', { value: number.format(Number(saved.cbmTolerancePercent) / 10) })}</p></div>
-      <div className={styles.example}><strong>{t('weightTolerance')} · {number.format(Number(saved.weightTolerancePercent))}%</strong><p>{t('weightExample', { value: number.format(Number(saved.weightTolerancePercent)) })}</p></div><p className={styles.note}>{t('toleranceFindingNote')}</p>
-    </div></details>
-  </div>;
+  </section>;
 }
