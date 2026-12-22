@@ -84,3 +84,9 @@ Run the regional pilot with `--upgrade-office-devices` for an upgrade from migra
 ### Workspace preferences
 
 Run the regional pilot with `--upgrade-office-workspace` for an upgrade from migration 0032. The API fixture covers simultaneous partial updates, account and tenant isolation, invalid and lost assignments, and web-push suppression with the inbox still accessible. The Settings browser mode covers switching, persisted defaults and language, start-page and deep-link navigation, shared browsers and narrow localized layouts.
+
+### Staff invitations
+
+Run the regional pilot on a fresh database and with `--upgrade-staff-invitations` for an upgrade from migration 0033. The API checks cover simulated email, owner and warehouse scoping, replay, link rotation, expiry, revocation, acceptance and sign-in. The `--settings-expense-browser` mode also exercises the invitation from Users & access through account activation in Chrome. All invitation messages are captured locally.
+
+Append `--staff-invitations-only` after the profile or upgrade flag to run the migration and invitation API checks on their own.

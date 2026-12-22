@@ -5,6 +5,7 @@ import { refreshCurrentSession, signOut, useSession } from '../../../app/session
 import { LabeledField } from '../../../shared/ui/LabeledField';
 import { OfficeDialog } from '../../../shared/ui/OfficeDialog';
 import { QueryState } from '../../../shared/ui/QueryState';
+import { WarehouseAssignmentFields } from './WarehouseAssignmentFields';
 import { getManagedUser, resetManagedPassword, saveManagedUser, useAssignmentWarehouses, useSettingsKeys, type ManagedRole, type ManagedUser } from '../settings-api';
 import { settingsFailure } from '../settings-error';
 import styles from './AccessSettings.module.css';
@@ -81,9 +82,9 @@ export function UserAccessDialog({ action, onClose, onSaved }: { action: UserAct
       </div><LabeledField control="native" label={t('userRole')}>{props => <select {...props} value={role} onChange={event => setRole(event.target.value as ManagedRole)}>{(['owner', 'trader', 'worker'] as const).map(value => <option key={value} value={value}>{t(value)}</option>)}</select>}</LabeledField></>}
       {needsPassword && <LabeledField label={t(action.mode === 'create' ? 'initialPassword' : 'newPassword')} error={errors.password} hint={t('passwordRules')}>{props => <input {...props} type="password" autoComplete="new-password" minLength={12} maxLength={128} value={password} onChange={event => setPassword(event.target.value)} />}</LabeledField>}
       {action.mode === 'reset' && <LabeledField label={t('repeatPassword')} error={errors.repeat}>{props => <input {...props} type="password" autoComplete="new-password" maxLength={128} value={repeat} onChange={event => setRepeat(event.target.value)} />}</LabeledField>}
-      {identity && <QueryState query={warehouses}><fieldset className={styles.checks}><legend>{t('assignedWarehouses')}</legend>
-        {warehouses.data?.warehouses.length ? warehouses.data.warehouses.map(warehouse => <label key={warehouse.id}><input type="checkbox" checked={ids.includes(warehouse.id)} onChange={event => setIds(current => event.target.checked ? [...current, warehouse.id] : current.filter(id => id !== warehouse.id))} /><span><bdi>{warehouse.name}</bdi> <small className="muted-text"><bdi>{warehouse.code}</bdi></small></span></label>) : <p className="muted-text">{t('noCompanyWarehouses')}</p>}
-      </fieldset></QueryState>}
+      {identity && <QueryState query={warehouses}>
+        <WarehouseAssignmentFields warehouses={warehouses.data?.warehouses ?? []} ids={ids} onChange={setIds} />
+      </QueryState>}
       <p className={styles.note}>{t(action.mode === 'reset' ? 'resetSessionNote' : action.mode === 'status' ? user?.active ? 'disableNote' : 'reactivateNote' : 'permissionSessionNote')}</p>
       {failure && <div role="alert" className={styles.failure}><p>{failure.message}</p>{failure.stale && <button type="button" className="button" onClick={() => void reload()}>{t('reloadLatest')}</button>}{!failure.stale && identity && <button type="button" className="button" onClick={() => void warehouses.refetch()}>{t('retry')}</button>}</div>}
     </fieldset><div className="office-dialog-actions"><button type="button" className="button" disabled={busy} onClick={onClose}>{t('cancel')}</button><button className="button button-primary" disabled={busy || Boolean(failure?.stale) || (identity && (!warehouses.data || warehouses.isError))}>{t(busy ? 'saving' : action.mode === 'status' || action.mode === 'reset' ? title : 'save')}</button></div></form>

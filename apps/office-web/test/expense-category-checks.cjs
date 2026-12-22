@@ -175,6 +175,7 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
   assert.equal(await other.$(nav), null);
   await require('./office-device-checks.cjs').checkDeviceBrowser(api, page, fixture, browser, owner, pool);
   await require('./office-workspace-checks.cjs').checkWorkspaceBrowser(api, page, fixture, browser, owner, trader, pool);
+  await require('./staff-invitation-checks.cjs').checkInvitationBrowser(page, browser, owner, trader, delivery);
   await require('./office-password-checks.cjs').checkPasswordBrowser(page, fixture, browser, delivery, email, owner);
   console.log('PASS profile shortcut, display name, simulated verification and email sign-in, Settings links and session actions, user menu focus, expense category create/edit/Trash/restore, in-use deactivation, trader denial and narrow EN/AR/ZH.');
 }

@@ -19,6 +19,6 @@ import { OfficeWorkspaceService } from './office-workspace.service';
   imports: [PlatformModule, TenancyModule, JobsModule],
   controllers: [AuthController, OfficeProfileController, OfficePasswordController, OfficeAccountActivityController, OfficeWorkspaceController],
   providers: [AuthService, OfficeProfileService, OfficeEmailService, OfficePasswordService, AccountEmailProvider, OfficeAccountActivityService, OfficeWorkspaceService],
-  exports: [AuthService],
+  exports: [AuthService, AccountEmailProvider],
 })
 export class AuthModule {}

@@ -1,0 +1,205 @@
+const assert = require('node:assert/strict');
+const { randomUUID, randomBytes, createHash } = require('node:crypto');
+
+const invites = '/settings/invitations';
+const acceptPath = '/auth/invitations/accept';
+const password = () => randomBytes(20).toString('hex');
+const body = (n, warehouseId, role = 'trader') => ({
+  email: 'invite-' + n + '@example.test', phone: '+120255501' + String(n).padStart(2, '0'),
+  role, warehouseIds: [warehouseId], clientOperationId: randomUUID(),
+});
+
+function linkToken(mail, email) {
+  const link = new URL(mail.invitationLink(email));
+  assert.equal(link.origin, 'https://office.example.test');
+  assert.equal(link.pathname, '/accept-invitation');
+  assert.equal(link.search, '');
+  const token = new URLSearchParams(link.hash.slice(1)).get('token');
+  assert.match(token, /^[A-Za-z0-9_-]{43}$/);
+  return token;
+}
+
+async function checkStaffInvitations(api, fixture, pool, mail) {
+  const login = (identity, secret = fixture.password, status = 201) =>
+    api('/auth/login', { json: { ...identity, password: secret }, status });
+  const [owner, trader, worker, foreign] = await Promise.all(['0001', '0006', '0003', '0004'].map(phone => login({ phone })));
+  const ownerToken = owner.accessToken;
+  const create = (json, token = ownerToken, status = 201) => api(invites, { token, json, status });
+  const command = (id, action, status = 200, token = ownerToken) =>
+    api(invites + '/' + id + '/' + action, { token, method: 'POST', status });
+  const accept = (token, secret = password(), status = 201, extra = {}) =>
+    api(acceptPath, { json: { token, name: 'Invitation test account', password: secret, ...extra }, status });
+  const list = (token = ownerToken, query = '') => api(invites + query, { token });
+
+  await api(invites, { status: 401 });
+  for (const token of [trader.accessToken, worker.accessToken]) {
+    await api(invites, { token, status: 403 });
+    await create(body(70, fixture.warehouse), token, 403);
+  }
+  await create({ ...body(70, fixture.warehouse), role: 'invalid' }, ownerToken, 400);
+  await create({ ...body(70, fixture.warehouse), warehouseIds: [] }, ownerToken, 400);
+  const foreignWarehouses = await api('/auth/workspace', { token: foreign.accessToken });
+  await create(body(70, foreignWarehouses.warehouses[0].id), ownerToken, 400);
+  await pool.query('DELETE FROM memberships WHERE user_id = $1 AND warehouse_id = $2', [owner.user.id, fixture.unassigned]);
+  await create(body(70, fixture.unassigned), ownerToken, 400);
+
+  const mailOrigin = process.env.STAFF_INVITATION_ORIGIN;
+  delete process.env.STAFF_INVITATION_ORIGIN;
+  try {
+    assert.equal((await list()).emailAvailable, false);
+    await create(body(70, fixture.warehouse), ownerToken, 503);
+    assert.equal(mail.invitationAttempts('invite-70@example.test'), 0);
+  } finally { process.env.STAFF_INVITATION_ORIGIN = mailOrigin; }
+
+  const first = body(71, fixture.warehouse);
+  const [one, replay] = await Promise.all([create(first), create(first)]);
+  assert.equal(one.id, replay.id);
+  assert.equal((await list()).items.find(row => row.id === one.id).delivery, 'sent');
+  assert.equal(mail.invitationAttempts(first.email), 1);
+  assert.ok(!('token' in one) && !('tokenDigest' in one));
+  const token = linkToken(mail, first.email);
+  const stored = await pool.query("SELECT encode(token_digest,'hex') AS digest FROM staff_invitations WHERE id = $1", [one.id]);
+  assert.equal(stored.rows[0].digest, createHash('sha256').update(token).digest('hex'));
+  await create({ ...first, role: 'worker' }, ownerToken, 409);
+  await create({ ...first, clientOperationId: randomUUID() }, ownerToken, 409);
+  await command(one.id, 'revoke', 404, foreign.accessToken);
+  assert.deepEqual((await list(foreign.accessToken)).items, []);
+
+  await login({ email: first.email }, undefined, 401);
+  const ownPassword = password();
+  const results = await Promise.all([
+    accept(token, ownPassword, [201, 400], { role: 'owner', tenantId: foreign.user.tenantId, warehouseIds: [fixture.unassigned] }),
+    accept(token, ownPassword, [201, 400]),
+  ]);
+  assert.equal(results.filter(item => item.role === 'trader').length, 1);
+  await accept(token, password(), 400);
+  const joined = await login({ email: first.email }, ownPassword);
+  assert.equal(joined.user.role, 'trader');
+  assert.equal(joined.user.tenantId, owner.user.tenantId);
+  assert.equal((await login({ phone: first.phone }, ownPassword)).user.id, joined.user.id);
+  await api('/warehouses/' + fixture.warehouse, { token: joined.accessToken });
+  await api('/warehouses/' + fixture.unassigned, { token: joined.accessToken, status: 403 });
+  await api(invites, { token: joined.accessToken, status: 403 });
+  const accepted = (await list()).items.find(item => item.id === one.id);
+  assert.equal(accepted.status, 'accepted');
+  assert.equal(accepted.acceptedUserId, joined.user.id);
+  await create({ ...first, clientOperationId: randomUUID() }, ownerToken, 409);
+  await command(one.id, 'revoke', 400);
+
+  const expire = body(72, fixture.warehouse);
+  const expired = await create(expire);
+  await pool.query("UPDATE staff_invitations SET expires_at = now() - interval '1 second' WHERE id = $1", [expired.id]);
+  await accept(linkToken(mail, expire.email), password(), 400);
+  assert.equal((await list()).items.find(item => item.id === expired.id).status, 'expired');
+
+  const revoke = body(73, fixture.warehouse);
+  const revocable = await create(revoke);
+  assert.equal((await command(revocable.id, 'revoke')).status, 'revoked');
+  await accept(linkToken(mail, revoke.email), password(), 400);
+  assert.equal((await command(revocable.id, 'revoke')).status, 'revoked');
+
+  const retry = body(74, fixture.warehouse, 'worker');
+  mail.failOnce();
+  const failure = await create(retry);
+  assert.equal(failure.delivery, 'failed');
+  assert.equal(mail.invitationLink(retry.email), undefined);
+  assert.equal((await create(retry)).id, failure.id);
+  assert.equal(mail.invitationAttempts(retry.email), 1);
+  await command(failure.id, 'resend', 429);
+  const canResend = () => pool.query("UPDATE staff_invitations SET sent_at = now() - interval '2 minutes' WHERE id = $1", [failure.id]);
+  await canResend();
+  assert.equal((await command(failure.id, 'resend')).delivery, 'sent');
+  const oldToken = linkToken(mail, retry.email);
+  await canResend();
+  await command(failure.id, 'resend');
+  await accept(oldToken, password(), 400);
+  const mobilePassword = password();
+  assert.equal((await accept(linkToken(mail, retry.email), mobilePassword)).role, 'worker');
+  assert.equal((await login({ phone: retry.phone }, mobilePassword)).user.role, 'worker');
+  await login({ email: retry.email }, mobilePassword, 401);
+
+  const lost = body(75, fixture.warehouse);
+  const lostInvite = await create(lost);
+  await pool.query('DELETE FROM memberships WHERE user_id = $1 AND warehouse_id = $2', [owner.user.id, fixture.warehouse]);
+  await accept(linkToken(mail, lost.email), password(), 400);
+  await pool.query('INSERT INTO memberships(tenant_id, user_id, warehouse_id) VALUES ($1,$2,$3)',
+    [owner.user.tenantId, owner.user.id, fixture.warehouse]);
+  await command(lostInvite.id, 'revoke');
+
+  const { rows } = await pool.query(
+    "SELECT action, before, after FROM audit_events WHERE entity = 'staff_invitation' AND entity_id = $1 ORDER BY created_at",
+    [one.id],
+  );
+  assert.deepEqual(rows.map(row => row.action), ['staff_invitation.created', 'staff_invitation.accepted']);
+  assert.ok(rows.every(row => row.before === null && row.after === null));
+  console.log('PASS invitations: simulated mail, owner and tenant scope, operation replay, expiry, resend rotation, revoked and stale scope denial, concurrent single use, audit, office and worker credentials.');
+}
+
+async function checkInvitationBrowser(page, browser, owner, trader, mail) {
+  const { pageFor, path, present, click } = browser;
+  const section = '[aria-labelledby=staff-invitations-heading]';
+  for (const [locale, label] of [['en','Invite staff'], ['ar','دعوة موظف'], ['zh-Hans','邀请员工']]) {
+    const narrow = await pageFor(owner, locale, true);
+    await narrow.setViewport({ width: 320, height: 844 });
+    await path(narrow, '/settings?tab=users');
+    await click(narrow, label, section + ' button');
+    await narrow.waitForSelector('[role=dialog] [name=email]', { visible: true });
+    assert.ok(await narrow.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
+      document.querySelector('[role=dialog]').getBoundingClientRect().width <= innerWidth), locale);
+    assert.equal(await narrow.evaluate(() => document.documentElement.dir), locale === 'ar' ? 'rtl' : 'ltr');
+    await narrow.close();
+  }
+
+  await path(page, '/settings?tab=users');
+  await click(page, 'Invite staff', section + ' button');
+  await page.waitForSelector('[role=dialog] [name=email]', { visible: true });
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.activeElement?.textContent.trim() === 'Invite staff', { timeout: 5000 })
+    .catch(cause => { throw new Error('Invitation trigger did not regain focus', { cause }); });
+  await page.keyboard.press('Enter');
+  const dialog = '[role=dialog]';
+  const email = 'invited-from-browser@example.test';
+  await page.locator(dialog + ' [name=email]').fill(email);
+  await page.locator(dialog + ' [name=phone]').fill('+12025550194');
+  await page.click(dialog + ' fieldset input[type=checkbox]');
+  await click(page, 'Send invitation', dialog + ' button');
+  await present(page, email, section);
+  await present(page, 'Email accepted for delivery', section);
+
+  const recipient = await pageFor(undefined);
+  const link = new URL(mail.invitationLink(email));
+  const target = link.pathname + link.hash;
+  await path(recipient, target);
+  await recipient.waitForFunction(() => !location.hash && document.querySelector('[name=newPassword]'), { timeout: 5000 })
+    .catch(cause => { throw new Error('Invitation form did not open and remove the URL fragment', { cause }); });
+  const ownPassword = password();
+  await recipient.locator('[name=name]').fill('Invited Browser Trader');
+  await recipient.locator('[name=newPassword]').fill(ownPassword);
+  await recipient.locator('[name=confirmPassword]').fill(ownPassword);
+  await click(recipient, 'Accept staff invitation');
+  await present(recipient, 'Invitation accepted');
+  await path(page, '/settings?tab=users');
+  await present(page, 'Accepted', section);
+
+  await path(recipient, '/sign-in');
+  await path(recipient, target);
+  await recipient.locator('[name=name]').fill('Duplicate');
+  await recipient.locator('[name=newPassword]').fill(ownPassword);
+  await recipient.locator('[name=confirmPassword]').fill(ownPassword);
+  await click(recipient, 'Accept staff invitation');
+  await present(recipient, 'This invitation link is invalid');
+  await path(recipient, '/sign-in');
+  await recipient.locator('[name=identifier]').fill(email);
+  await recipient.locator('[name=password]').fill(ownPassword);
+  await click(recipient, 'Sign in');
+  await recipient.waitForSelector('[aria-label="Account menu"]');
+  await recipient.close();
+  const denied = await pageFor(trader);
+  await path(denied, '/settings?tab=users');
+  await present(denied, 'Active sessions');
+  assert.equal(await denied.$(section), null);
+  await denied.close();
+  console.log('PASS Chrome staff invitation, keyboard focus, acceptance, verified email sign-in, reused link denial, trader denial and narrow EN/AR/ZH.');
+}
+
+module.exports = { checkStaffInvitations, checkInvitationBrowser };

@@ -5,6 +5,7 @@ import { recordAudit } from '../../platform/audit';
 import { replacePassword, revokeUserSessions } from '../auth/password-write';
 import { hashPassword } from '../auth/password';
 import { AuthenticatedUser, UserRole } from '../tenancy/types';
+import { assignUserWarehouses, createCompanyUser, ensureUserWarehouses } from './user-provisioning';
 import * as input from './settings-input';
 
 interface UserRow { id: string; name: string; phone: string; role: UserRole; active: boolean; version: number; warehouse_ids: string[] }
@@ -64,15 +65,6 @@ export class SettingsService {
       'SELECT id, name, code FROM warehouses WHERE tenant_id = $1 ORDER BY name, id', [actor.tenantId])).rows }));
   }
 
-  private async assignments(client: PoolClient, tenantId: string, ids: string[]) {
-    const found = await client.query('SELECT id FROM warehouses WHERE tenant_id = $1 AND id = ANY($2::uuid[])', [tenantId, ids]);
-    if (found.rowCount !== ids.length) throw new BadRequestException({ code: 'INVALID_WAREHOUSE', message: 'A warehouse is not available in this company' });
-  }
-  private async replaceAssignments(client: PoolClient, actor: AuthenticatedUser, id: string, ids: string[]) {
-    await client.query('DELETE FROM memberships WHERE tenant_id = $1 AND user_id = $2', [actor.tenantId, id]);
-    await client.query(`INSERT INTO memberships (tenant_id, user_id, warehouse_id, created_by)
-      SELECT $1, $2, w, $4 FROM unnest($3::uuid[]) w`, [actor.tenantId, id, ids, actor.id]);
-  }
   private async user(client: PoolClient, tenantId: string, id: string, expectedVersion?: unknown) {
     const result = await client.query<UserRow>(`SELECT ${safeColumns} FROM users u WHERE u.id = $1 AND u.tenant_id = $2 FOR UPDATE OF u`, [input.uuid(id), tenantId]);
     const row = result.rows[0];
@@ -86,16 +78,10 @@ export class SettingsService {
   createUser(actor: AuthenticatedUser, body: input.SettingsInput) {
     const name = input.text(body.name, 'name', 200), phone = input.text(body.phone, 'phone', 64), role = input.role(body.role);
     const ids = input.warehouses(body.warehouseIds), passwordHash = hashPassword(input.password(body.initialPassword));
-    return this.owner(actor, true, async (client) => {
-      await this.assignments(client, actor.tenantId, ids);
-      const inserted = await client.query<{ id: string }>(`INSERT INTO users (tenant_id, name, phone, role, password_hash, created_by)
-        VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`, [actor.tenantId, name, phone, role, passwordHash, actor.id]);
-      const id = inserted.rows[0].id;
-      await this.replaceAssignments(client, actor, id, ids);
-      const user = safeUser(await this.user(client, actor.tenantId, id));
-      await this.audit(client, actor, id, 'user.created', undefined, user);
-      return { user, sessionsRevoked: false };
-    });
+    return this.owner(actor, true, async client => ({
+      user: await createCompanyUser(client, actor, { name, phone, role, passwordHash, warehouseIds: ids }),
+      sessionsRevoked: false,
+    }));
   }
 
   updateUser(actor: AuthenticatedUser, id: string, body: input.SettingsInput) {
@@ -113,10 +99,13 @@ export class SettingsService {
         const count = await client.query<{ count: number }>("SELECT count(*)::int AS count FROM users WHERE tenant_id = $1 AND active AND role = 'owner'", [actor.tenantId]);
         if (count.rows[0].count <= 1) throw new ConflictException({ code: 'LAST_OWNER', message: 'Keep at least one active owner' });
       }
-      await this.assignments(client, actor.tenantId, ids);
+      await ensureUserWarehouses(client, actor.tenantId, ids);
       const accessChanged = ids.join(',') !== before.warehouse_ids.join(',');
       await client.query('UPDATE users SET name = $1, phone = $2, role = $3, active = $4, version = version + 1 WHERE id = $5 AND tenant_id = $6', [name, phone, role, active, id, actor.tenantId]);
-      if (accessChanged) await this.replaceAssignments(client, actor, id, ids);
+      if (accessChanged) {
+        await client.query('DELETE FROM memberships WHERE tenant_id = $1 AND user_id = $2', [actor.tenantId, id]);
+        await assignUserWarehouses(client, actor, id, ids);
+      }
       const sessionsRevoked = accessChanged || role !== before.role || active !== before.active;
       if (sessionsRevoked) await revokeUserSessions(client, actor.tenantId, id);
       const user = safeUser(await this.user(client, actor.tenantId, id));

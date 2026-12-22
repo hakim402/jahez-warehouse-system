@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { DatabaseService } from '../../platform/database.service';
 import { type JobData, JobsService } from '../jobs/jobs.service';
 import { AuthenticatedUser, isUuid } from '../tenancy/types';
+import { accountEmailLink } from './account-email-link';
 import { AccountEmailProvider } from './account-email.provider';
 import { auditOfficeAccount, lockOfficeAccount, withLockedOfficeAccount } from './office-account-transaction';
 import { hashPassword, validateNewPassword, verifyPassword } from './password';
@@ -20,13 +21,7 @@ interface RecoveryAccount {
 }
 
 function recoveryUrl() {
-  try {
-    const origin = new URL(process.env.ACCOUNT_PASSWORD_RESET_ORIGIN?.trim() ?? '');
-    if (origin.protocol === 'https:' && !origin.username && !origin.password &&
-        origin.pathname === '/' && !origin.search && !origin.hash) return new URL('/reset-password', origin);
-  } catch {
-    // Missing or invalid operator configuration leaves email recovery disabled.
-  }
+  return accountEmailLink(process.env.ACCOUNT_PASSWORD_RESET_ORIGIN, '/reset-password');
 }
 
 @Injectable()

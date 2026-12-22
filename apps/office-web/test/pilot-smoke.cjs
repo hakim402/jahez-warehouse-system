@@ -805,6 +805,7 @@ async function main() {
   const profile = process.argv[2] ?? 'international';
   assert.ok(['international', 'cn-mainland'].includes(profile), 'Choose international or cn-mainland');
   const previousVersion = {
+    '--upgrade-staff-invitations': '0033_office_workspace_preferences',
     '--upgrade-office-workspace': '0032_account_devices_and_activity',
     '--upgrade-office-devices': '0031_office_password_recovery',
     '--upgrade-office-password': '0030_verified_office_email',
@@ -827,6 +828,7 @@ async function main() {
     '--upgrade-staff': '0017_receipt_approval_accountability',
   }[process.argv[3]];
   const upgrade = Boolean(previousVersion);
+  const invitationsOnly = process.argv.includes('--staff-invitations-only');
   const reviewsBrowser = process.argv[3] === '--review-queue-browser';
   const deliveryBrowser = process.argv[3] === '--delivery-documents-browser';
   const settingsBrowser = process.argv[3] === '--settings-expense-browser';
@@ -878,7 +880,7 @@ async function main() {
     }
     await pool.query(`GRANT USAGE ON SCHEMA public TO "${role}";
       GRANT SELECT ON ALL TABLES IN SCHEMA public TO "${role}";
-      GRANT INSERT ON auth_sessions, audit_events, parties, products, orders, order_lines, receipts, receipt_lines,
+      GRANT INSERT ON users, memberships, auth_sessions, audit_events, parties, products, orders, order_lines, receipts, receipt_lines,
         findings, stock_movements, sync_changes, files, expenses, export_jobs, invoice_imports,
         dispatches, dispatch_lines, dispatch_allocations, stock_adjustments, expense_categories TO "${role}";
       GRANT INSERT, UPDATE ON client_operations, document_counters TO "${role}";
@@ -909,7 +911,7 @@ async function main() {
         '0014_receipt_reviews', '0015_held_receipt_stock_release',
         '0016_receiving_discrepancies_supplier_evidence', '0017_receipt_approval_accountability',
         staffMigration, documentMigration, whatsappMigration, catalogMigration, deleteMigration, trashMigration, catalogFieldsMigration, partyContactsMigration,
-        partyPhotosMigration, '0027_invoice_intake', '0028_expense_category_trash', '0029_office_profile_photos', '0030_verified_office_email', '0031_office_password_recovery', '0032_account_devices_and_activity', '0033_office_workspace_preferences',
+        partyPhotosMigration, '0027_invoice_intake', '0028_expense_category_trash', '0029_office_profile_photos', '0030_verified_office_email', '0031_office_password_recovery', '0032_account_devices_and_activity', '0033_office_workspace_preferences', '0034_staff_invitations',
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);
@@ -919,6 +921,7 @@ async function main() {
       }
     }
     assert.deepEqual(await runMigrations(pool, role), []);
+    assert.equal((await pool.query('SELECT count(*) FROM staff_invitations')).rows[0].count, '0');
     assert.equal((await pool.query('SELECT count(*) FROM receipt_whatsapp_deliveries')).rows[0].count, '0');
     if (previousVersion === documentMigration) {
       assert.equal((await pool.query('SELECT count(*) FROM receipt_approvals')).rows[0].count, '1');
@@ -930,7 +933,7 @@ async function main() {
       DATABASE_URL: dbUrl.href, MIGRATION_DATABASE_URL: '',
       JWT_SECRET: randomBytes(32).toString('hex'), PORT: '3000',
       DEPLOYMENT_PROFILE: profile, INVOICE_AI_PROVIDER: 'sample',
-      ACCOUNT_PASSWORD_RESET_ORIGIN: 'https://office.example.test',
+      ACCOUNT_PASSWORD_RESET_ORIGIN: 'https://office.example.test', STAFF_INVITATION_ORIGIN: 'https://office.example.test',
       STORAGE_DRIVER: 'local', STORAGE_LOCAL_DIR: storage,
     });
     const waSecret = 'synthetic-whatsapp-signing-key';
@@ -949,11 +952,14 @@ async function main() {
     api = await NestFactory.create(AppModule, { logger: ["error"], abortOnError: false, rawBody: true });
     const { AccountEmailProvider } = server('./dist/modules/auth/account-email.provider');
     const verificationCodes = new Map(), recoveryLinks = new Map(), recoveryAttempts = new Map();
+    const invitationLinks = new Map(), invitationAttempts = new Map();
     let failMail = false;
     function simulateMail(mail) {
       Object.defineProperty(mail, 'available', { value: true });
       mail.send = async (email, subject, text) => {
         const recovery = subject === 'Reset your Jahez Office password';
+        const invitation = subject === 'Your Jahez staff invitation';
+        if (invitation) invitationAttempts.set(email, (invitationAttempts.get(email) ?? 0) + 1);
         if (recovery) recoveryAttempts.set(email, (recoveryAttempts.get(email) ?? 0) + 1);
         if (failMail) {
           failMail = false;
@@ -961,12 +967,14 @@ async function main() {
         }
         const content = text.split('\n\n')[1];
         if (recovery) recoveryLinks.set(email, content);
+        else if (invitation) invitationLinks.set(email, content);
         else if (content) verificationCodes.set(email, content);
       };
     }
     simulateMail(api.get(AccountEmailProvider));
     const delivery = { code: email => verificationCodes.get(email), link: email => recoveryLinks.get(email),
-      attempts: email => recoveryAttempts.get(email) ?? 0, failOnce: () => { failMail = true; } };
+      attempts: email => recoveryAttempts.get(email) ?? 0, invitationLink: email => invitationLinks.get(email),
+      invitationAttempts: email => invitationAttempts.get(email) ?? 0, failOnce: () => { failMail = true; } };
     api.setGlobalPrefix('api/v1');
     api.get(RealtimeService).attach(api.getHttpServer());
     await api.listen(0, '127.0.0.1');
@@ -1253,6 +1261,10 @@ async function main() {
       pauseNextDeliveryEnqueue: () => { pauseDeliveryEnqueue = true; },
       setDeliveryExtractionFailure: value => { failDeliveryExtraction = value; },
     };
+    if (invitationsOnly) {
+      await require('./staff-invitation-checks.cjs').checkStaffInvitations(makeApi(await api.getUrl()), fixture, pool, delivery);
+      return;
+    }
     if (reviewsBrowser || deliveryBrowser || settingsBrowser) {
       const { checkReviewQueueBrowser } = require('./review-queue-browser.cjs');
       const origin = await api.getUrl();
@@ -1272,6 +1284,7 @@ async function main() {
     await require('./office-password-checks.cjs').checkOfficePasswords(makeApi(await api.getUrl()), fixture, delivery, pool);
     await require('./office-device-checks.cjs').checkOfficeDevices(makeApi(await api.getUrl()), fixture, pool, hooks.staff);
     await require('./office-workspace-checks.cjs').checkOfficeWorkspace(makeApi(await api.getUrl()), fixture, pool);
+    await require('./staff-invitation-checks.cjs').checkStaffInvitations(makeApi(await api.getUrl()), fixture, pool, delivery);
     console.log(`PASS ${profile} (${upgrade ? 'upgrade' : 'fresh'}): simulated WhatsApp, customer vouchers and receipt workbooks, staff inbox and simulated push, approval snapshots and accountability, receipt discrepancies, supplier evidence, held receiving and release, receipt reviews, private files, role and warehouse boundaries, purchase and expense imports, delivery-note extraction/retry/review/receiving, XLSX export, receipt live event, and REST catch-up`);
   } finally {
     clients.forEach(client => client.close());

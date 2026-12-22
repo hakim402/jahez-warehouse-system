@@ -10,6 +10,7 @@ import { RowMenu } from '../../../shared/ui/RowMenu';
 import { QueryState } from '../../../shared/ui/QueryState';
 import { RecordState } from '../../../shared/ui/RecordState';
 import { useAssignmentWarehouses, useManagedUsers, type ManagedUser } from '../settings-api';
+import { StaffInvitations } from './StaffInvitations';
 import { UserAccessDialog, type UserAction } from './UserAccessDialog';
 import styles from './AccessSettings.module.css';
 
@@ -36,7 +37,8 @@ export function UsersAccessSettings() {
     { id: 'status', header: t('status'), cell: ({ row }) => <span className={styles.status} data-active={row.original.active}>{t(row.original.active ? 'active' : 'inactive')}</span> },
     { id: 'actions', header: t('actions'), cell: ({ row: { original: user } }) => userMenu(user, session?.user.id, open, t) },
   ], [names, open, session?.user.id, t]);
-  return <section className={'surface ' + styles.usersCard}>
+  return <>
+  <section className={'surface ' + styles.usersCard}>
     <div className={styles.heading}><div><h2>{t('usersAccess')}</h2><p className="muted-text">{t('usersAccessHint')}</p></div><button className="button button-primary" data-user-action="create" onClick={() => open({ mode: 'create' })}><Plus size={16} aria-hidden="true" />{t('addUser')}</button></div>
     <ListFilterBar>
       <ListSearch label={t('userSearch')} value={search} onChange={setSearch} />
@@ -58,7 +60,9 @@ export function UsersAccessSettings() {
       </li>)}</ul>} /> : <RecordState state={filtered ? 'noResults' : 'empty'} action={filtered ? clear : undefined} />}</QueryState></div>
     {query.hasNextPage && <div className="table-footer"><span>{t('loadedUsers', { value: new Intl.NumberFormat(i18n.resolvedLanguage).format(records.length) })}</span><button className="button" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>{t(query.isFetchingNextPage ? 'loadingRecords' : 'loadMoreUsers')}</button></div>}
     {action && <UserAccessDialog action={action} onClose={() => setAction(undefined)} onSaved={() => setSaved(true)} />}
-  </section>;
+  </section>
+  <StaffInvitations warehouses={warehouses.data?.warehouses} />
+  </>;
 }
 
 function userMenu(user: ManagedUser, currentUserId: string | undefined, open: (action: UserAction) => void,

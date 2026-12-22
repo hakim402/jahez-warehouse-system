@@ -1,10 +1,11 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { requestPasswordRecovery, resetOfficePassword } from '../../../../api/auth';
 import { refreshCurrentSession } from '../../../../app/session';
 import { LabeledField } from '../../../../shared/ui/LabeledField';
 import { NewPasswordFields, passwordError } from '../../password-fields';
+import { useEmailLinkToken } from './use-email-link-token';
 import { SignInCard } from './SignInCard';
 import styles from './SignInPage.module.css';
 
@@ -46,17 +47,11 @@ export function ForgotPasswordPage() {
 
 export function ResetPasswordPage() {
   const { t } = useTranslation();
-  const location = useLocation();
-  const navigate = useNavigate();
-  const [token, setToken] = useState(() => new URLSearchParams(location.hash.slice(1)).get('token'));
+  const [token, clearToken] = useEmailLinkToken();
   const [pending, setPending] = useState(false);
   const [success, setSuccess] = useState(false);
   const [mismatch, setMismatch] = useState(false);
   const [error, setError] = useState<string>();
-
-  useEffect(() => {
-    if (location.hash) void navigate({ pathname: location.pathname }, { replace: true });
-  }, [location.hash, location.pathname, navigate]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -73,11 +68,11 @@ export function ResetPasswordPage() {
     try {
       await resetOfficePassword(token, newPassword);
       await refreshCurrentSession();
-      setToken(null);
+      clearToken();
       setSuccess(true);
     } catch (failure) {
       const message = passwordError(failure);
-      if (message === 'passwordResetLinkInvalid') setToken(null);
+      if (message === 'passwordResetLinkInvalid') clearToken();
       setError(message);
     } finally {
       setPending(false);
@@ -88,7 +83,7 @@ export function ResetPasswordPage() {
     {success ? <div className={styles.form}>
       <p role="status">{t('passwordResetSignIn')}</p>
       <Link className="button button-primary" to="/sign-in">{t('backToSignIn')}</Link>
-    </div> : !token || !/^[a-zA-Z0-9_-]{43}$/.test(token) ? <div className={styles.form}>
+    </div> : !token ? <div className={styles.form}>
       <p role="alert">{t('passwordResetLinkInvalid')}</p>
       <Link className="button button-primary" to="/forgot-password">{t('requestNewPasswordLink')}</Link>
       <Link className={styles.secondaryLink} to="/sign-in">{t('backToSignIn')}</Link>
