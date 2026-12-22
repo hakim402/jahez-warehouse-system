@@ -21,10 +21,14 @@ export async function createCompanyUser(client: PoolClient, actor: CompanyActor,
   name: string; phone: string; role: UserRole; passwordHash: string; warehouseIds: string[]; verifiedEmail?: string; suggestedEmail?: string | null;
 }) {
   await ensureUserWarehouses(client, actor.tenantId, account.warehouseIds);
+  const isWorker = account.role === 'worker';
+  const workerEmail = isWorker ? (account.suggestedEmail ?? account.verifiedEmail ?? null) : null;
   const { rows: [user] } = await client.query<{ id: string; version: number; active: boolean }>(
-    `INSERT INTO users (tenant_id, name, phone, role, password_hash, created_by, verified_sign_in_email, suggested_sign_in_email)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, version, active`,
-    [actor.tenantId, account.name, account.phone, account.role, account.passwordHash, actor.id, account.verifiedEmail ?? null, account.suggestedEmail ?? null],
+    `INSERT INTO users (tenant_id, name, phone, role, password_hash, created_by,
+       verified_sign_in_email, suggested_sign_in_email, worker_sign_in_email)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id, version, active`,
+    [actor.tenantId, account.name, account.phone, account.role, account.passwordHash, actor.id,
+      isWorker ? null : (account.verifiedEmail ?? null), isWorker ? null : (account.suggestedEmail ?? null), workerEmail],
   );
   await assignUserWarehouses(client, actor, user.id, account.warehouseIds);
   const safe = {
@@ -32,7 +36,8 @@ export async function createCompanyUser(client: PoolClient, actor: CompanyActor,
     warehouseIds: account.warehouseIds.map(id => id.toLowerCase()).sort(),
   };
   await recordAudit(client, {
-    tenantId: actor.tenantId, userId: actor.id, entity: 'user', entityId: user.id, action: 'user.created', after: safe,
+    tenantId: actor.tenantId, userId: actor.id, entity: 'user', entityId: user.id, action: 'user.created',
+    after: { ...safe, ...(workerEmail && { workerSignInEmailChanged: true }) },
   });
   return safe;
 }

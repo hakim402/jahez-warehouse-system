@@ -16,7 +16,6 @@ import '../features/receiving/receiving_repository.dart';
 import '../features/receiving/screens/receipt_sync_screen.dart';
 import '../features/receiving/screens/receiving_queue_screen.dart';
 import '../features/settings/settings_screen.dart';
-import '../features/settings/worker_email_action.dart';
 import '../features/stock/stock_screen.dart';
 import '../l10n/generated/worker_strings.dart';
 import '../offline/dispatch_store.dart';
@@ -330,9 +329,6 @@ class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
                       ] else ...[
                         SettingsScreen(
                           warehouseName: warehouse.name,
-                          signInEmailAction: WorkerEmailAction(
-                            session: session,
-                          ),
                           idleLimit: session.idleLimit,
                           locale: widget.locale,
                           onLocaleChanged: widget.onLocaleChanged,

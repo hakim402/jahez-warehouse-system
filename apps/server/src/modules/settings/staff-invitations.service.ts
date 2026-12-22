@@ -227,7 +227,7 @@ export class StaffInvitationsService {
 
   private async assertAvailable(client: PoolClient, tenantId: string, email: string, phone: string) {
     const existing = await client.query(
-      'SELECT 1 FROM users WHERE tenant_id = $1 AND (verified_sign_in_email = $2 OR phone = $3) LIMIT 1',
+      'SELECT 1 FROM users WHERE tenant_id = $1 AND (COALESCE(worker_sign_in_email, verified_sign_in_email) = $2 OR phone = $3) LIMIT 1',
       [tenantId, email, phone],
     );
     if (existing.rowCount) throw this.accountConflict();

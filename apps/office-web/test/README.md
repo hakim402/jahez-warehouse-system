@@ -70,11 +70,12 @@ node apps/office-web/test/pilot-smoke.cjs international --upgrade-document-email
 
 The focused runs use synthetic recipients and an in-process email provider. They verify staged and verified sign-in email, exact voucher and workbook attachments, receipt replay, signed callbacks, ambiguous outcomes and migration compatibility. The document browser checks verify customer and supplier WhatsApp chat URLs without opening an external chat. The Settings browser check covers the owner-managed sign-in email field.
 
-Worker email uses the same disposable setup and simulated provider:
+Worker sign-in checks use the same disposable setup. The suite disables mail for worker sign-in, then uses the simulated provider to verify the Office boundary.
 
 ```sh
 node apps/office-web/test/pilot-smoke.cjs international --worker-email-only
 node apps/office-web/test/pilot-smoke.cjs international --upgrade-worker-email --worker-email-only
+node apps/office-web/test/pilot-smoke.cjs international --upgrade-admin-worker-email --worker-email-only
 ```
 
 ### Settings and expense category Trash checks

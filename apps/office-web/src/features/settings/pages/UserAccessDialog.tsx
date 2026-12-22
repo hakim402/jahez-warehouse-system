@@ -25,7 +25,7 @@ export function UserAccessDialog({ action, onClose, onSaved }: { action: UserAct
   const [user, setUser] = useState(initial);
   const [name, setName] = useState(initial?.name ?? '');
   const [phone, setPhone] = useState(initial?.phone ?? '');
-  const [email, setEmail] = useState(initial?.suggestedSignInEmail ?? initial?.signInEmail ?? '');
+  const [email, setEmail] = useState(initial?.workerSignInEmail ?? initial?.suggestedSignInEmail ?? initial?.signInEmail ?? '');
   const [role, setRole] = useState<ManagedRole>(initial?.role ?? 'worker');
   const [ids, setIds] = useState(initial?.warehouseIds ?? []);
   const [password, setPassword] = useState('');
@@ -47,7 +47,7 @@ export function UserAccessDialog({ action, onClose, onSaved }: { action: UserAct
     try {
       const latest = await getManagedUser(user.id);
       setUser(latest); setName(latest.name); setPhone(latest.phone); setRole(latest.role); setIds(latest.warehouseIds);
-      setEmail(latest.suggestedSignInEmail ?? latest.signInEmail ?? '');
+      setEmail(latest.workerSignInEmail ?? latest.suggestedSignInEmail ?? latest.signInEmail ?? '');
       setPassword(''); setRepeat(''); setErrors({}); setFailure(undefined);
       await warehouses.refetch();
     } catch (error) { setFailure(settingsFailure(error, t)); }

@@ -47,7 +47,7 @@ After separate authorization, recreate the API and worker together when enabling
 
 ## Activate Hostinger sign-in verification email
 
-Use the `info@jahez.online` Hostinger Email mailbox for Office and Worker Mobile verification. After approval for the release, configure these values in mode-600 `config/production.env` on the VPS:
+Use the `info@jahez.online` Hostinger Email mailbox for Office sign-in verification. Worker Mobile uses the sign-in address saved by an owner in Users & access and the worker's current password. After approval for the release, configure these values in mode-600 `config/production.env` on the VPS:
 
 ```dotenv
 ACCOUNT_EMAIL_PROVIDER=hostinger
@@ -57,7 +57,7 @@ ACCOUNT_EMAIL_SMTP_PASSWORD='ENTER_THE_MAILBOX_PASSWORD_PRIVATELY'
 
 The account provider authenticates to `smtp.hostinger.com` on port `465` with implicit TLS and certificate verification. Use the full mailbox address and its mailbox password. Enter the password through a private terminal editor on the VPS. Single quotes preserve literal characters in the Compose environment file. Keep account recovery and invitation origins unset for verification-only activation. Leave `DOCUMENT_EMAIL_ENABLED=false` and `WHATSAPP_ENABLED=false`.
 
-Recreate the API and worker together. Check the effective configuration without printing credentials, then request a verification code from a phone-signed-in account using an authorized test mailbox. Verify the code in the same session and test email/password sign-in. Use a separate address for each account in the same company.
+Recreate the API and worker together. Check the effective configuration without printing credentials, then request a verification code from an Office account signed in by phone using an authorized test mailbox. Verify the code in the same session and test email/password sign-in. Use a separate address for each account in the same company.
 
 ## Prepare a separate Resend email activation
 

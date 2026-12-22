@@ -179,7 +179,7 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
   const created = (await api('/users?search=' + encodeURIComponent(testName), { token })).users[0];
   assert.equal(created.name, testName);
   assert.equal(created.role, 'worker');
-  assert.equal(created.suggestedSignInEmail, 'pending-worker@example.test');
+  assert.equal(created.workerSignInEmail, 'pending-worker@example.test');
   await page.locator(users + ' input[type=search]').fill(testName);
   const menu = '#user-actions-' + created.id;
   const openUserAction = async label => {

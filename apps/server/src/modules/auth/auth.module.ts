@@ -16,12 +16,11 @@ import { OfficeWorkspaceController } from './office-workspace.controller';
 import { OfficeWorkspaceService } from './office-workspace.service';
 import { OwnerMfaController } from './owner-mfa.controller';
 import { OwnerMfaService } from './owner-mfa.service';
-import { WorkerEmailController } from './worker-email.controller';
 
 @Module({
   imports: [PlatformModule, TenancyModule, JobsModule],
   controllers: [AuthController, OfficeProfileController, OfficePasswordController, OfficeAccountActivityController,
-    OfficeWorkspaceController, OwnerMfaController, WorkerEmailController],
+    OfficeWorkspaceController, OwnerMfaController],
   providers: [AuthService, OfficeProfileService, SignInEmailService, OfficePasswordService, AccountEmailProvider,
     OfficeAccountActivityService, OfficeWorkspaceService, OwnerMfaService],
   exports: [AuthService, AccountEmailProvider],

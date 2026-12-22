@@ -93,19 +93,6 @@ class Warehouse {
   };
 }
 
-class WorkerEmailStatus {
-  WorkerEmailStatus.fromJson(Map<String, Object?> json)
-    : verified = json['signInEmail'] as String?,
-      suggested = json['suggestedSignInEmail'] as String?,
-      pending = json['pendingEmail'] as String?,
-      available = json['emailAvailable'] as bool;
-
-  final String? verified;
-  final String? suggested;
-  final String? pending;
-  final bool available;
-}
-
 class WorkerApi {
   WorkerApi(this._baseUrl, {this._client});
 
@@ -153,34 +140,6 @@ class WorkerApi {
       },
     ),
   );
-
-  Future<WorkerEmailStatus> getSignInEmail(String accessToken) async =>
-      WorkerEmailStatus.fromJson(
-        await _request<Map<String, Object?>>(
-          'GET',
-          '/auth/worker-email',
-          accessToken: accessToken,
-        ),
-      );
-
-  Future<void> requestSignInEmail(
-    String accessToken,
-    String email,
-    String password,
-  ) => _request<void>(
-    'POST',
-    '/auth/worker-email/request',
-    accessToken: accessToken,
-    body: {'email': email, 'currentPassword': password},
-  );
-
-  Future<void> confirmSignInEmail(String accessToken, String code) =>
-      _request<void>(
-        'POST',
-        '/auth/worker-email/confirm',
-        accessToken: accessToken,
-        body: {'code': code},
-      );
 
   Future<Credentials> refresh(String refreshToken) async =>
       Credentials.fromJson(

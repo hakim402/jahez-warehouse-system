@@ -5,7 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { DatabaseService } from '../../platform/database.service';
 import { AuthenticatedUser, isOfficeRole } from '../tenancy/types';
 import { AccountEmailProvider } from './account-email.provider';
-import { auditOfficeAccount, withLockedOfficeAccount, withLockedWorkerAccount } from './office-account-transaction';
+import { auditOfficeAccount, withLockedOfficeAccount } from './office-account-transaction';
 import { verifyPassword } from './password';
 import { normalizeSignInEmail } from './sign-in-email';
 
@@ -15,19 +15,8 @@ const digest = (code: string) => createHash('sha256').update(code).digest('hex')
 export class SignInEmailService {
   constructor(private readonly database: DatabaseService, private readonly delivery: AccountEmailProvider) {}
 
-  workerStatus(user: AuthenticatedUser) {
-    return withLockedWorkerAccount(this.database, user, async (client, account) => {
-      const { rows: [pending] } = await client.query<{ email: string }>(
-        'SELECT email FROM office_email_verifications WHERE user_id = $1 AND session_id = $2 AND expires_at > now()',
-        [user.id, user.sessionId],
-      );
-      return { signInEmail: account.verified_sign_in_email, suggestedSignInEmail: account.suggested_sign_in_email,
-        pendingEmail: pending?.email ?? null, emailAvailable: this.delivery.available };
-    });
-  }
-
-  async request(user: AuthenticatedUser, input: { email?: unknown; currentPassword?: unknown }, worker = false) {
-    if (!(worker ? user.role === 'worker' : isOfficeRole(user.role))) throw new ForbiddenException();
+  async request(user: AuthenticatedUser, input: { email?: unknown; currentPassword?: unknown }) {
+    if (!isOfficeRole(user.role)) throw new ForbiddenException();
     const email = normalizeSignInEmail(input.email);
     const password = input.currentPassword;
     if (!email || typeof password !== 'string' || !password || password.length > 128) {
@@ -35,8 +24,7 @@ export class SignInEmailService {
     }
     if (!this.delivery.available) throw new ServiceUnavailableException('Account email is unavailable');
     const code = randomBytes(24).toString('base64url');
-    const lock = worker ? withLockedWorkerAccount : withLockedOfficeAccount;
-    await lock(this.database, user, async (client, account) => {
+    await withLockedOfficeAccount(this.database, user, async (client, account) => {
       if (!verifyPassword(password, account.password_hash)) {
         throw new BadRequestException({ code: 'CURRENT_PASSWORD_INVALID', message: 'Current password is incorrect' });
       }
@@ -51,17 +39,16 @@ export class SignInEmailService {
       );
       if (!saved.rowCount) throw new HttpException('Wait one minute between requests', HttpStatus.TOO_MANY_REQUESTS);
     });
-    await this.delivery.send(email, worker ? 'Verify your Jahez Worker sign-in email' : 'Verify your Jahez Office sign-in email',
-      (worker ? 'Enter this verification code in Worker Mobile Settings:' : 'Enter this verification code in My account in Jahez Office:') + '\n\n' + code +
+    await this.delivery.send(email, 'Verify your Jahez Office sign-in email',
+      'Enter this verification code in My account in Jahez Office:\n\n' + code +
       '\n\nIt expires in 30 minutes. You can ignore this message if you did not request it.');
   }
 
-  async confirm(user: AuthenticatedUser, value: unknown, worker = false) {
-    if (!(worker ? user.role === 'worker' : isOfficeRole(user.role))) throw new ForbiddenException();
+  async confirm(user: AuthenticatedUser, value: unknown) {
+    if (!isOfficeRole(user.role)) throw new ForbiddenException();
     const code = typeof value === 'string' ? value.trim() : '';
     if (!/^[a-z0-9_-]{32}$/i.test(code)) throw this.invalidCode();
-    const lock = worker ? withLockedWorkerAccount : withLockedOfficeAccount;
-    const previous = await lock(this.database, user, async (client, account) => {
+    const previous = await withLockedOfficeAccount(this.database, user, async (client, account) => {
       const { rows: [pending] } = await client.query<{ email: string }>(
         `DELETE FROM office_email_verifications WHERE user_id = $1 AND session_id = $2
          AND code_hash = $3 AND expires_at > now() RETURNING email`, [user.id, user.sessionId, digest(code)],
@@ -73,7 +60,8 @@ export class SignInEmailService {
           [pending.email, user.id, user.tenantId],
         );
       } catch (error) {
-        if ((error as { constraint?: string }).constraint === 'users_tenant_verified_email_idx') {
+        const constraint = (error as { constraint?: string }).constraint;
+        if (constraint === 'users_tenant_verified_email_idx' || constraint === 'users_tenant_login_email_idx') {
           throw new ConflictException('Email is unavailable in this company');
         }
         throw error;
@@ -82,9 +70,8 @@ export class SignInEmailService {
       return account.verified_sign_in_email;
     });
     if (previous) {
-      const account = worker ? 'Jahez Worker' : 'Jahez Office';
-      await this.delivery.send(previous, `Your ${account} sign-in email changed`,
-        `The sign-in email for your ${account} account changed. Contact your company administrator if you did not make this change.`)
+      await this.delivery.send(previous, 'Your Jahez Office sign-in email changed',
+        'The sign-in email for your Jahez Office account changed. Contact your company administrator if you did not make this change.')
         .catch(() => undefined);
     }
   }

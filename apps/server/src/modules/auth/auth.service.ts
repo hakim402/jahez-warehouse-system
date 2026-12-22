@@ -99,7 +99,7 @@ export class AuthService {
       tenantId = input.tenantId;
     }
 
-    const lookup = workerEmail ? 'SELECT * FROM auth_find_verified_worker_email($1, $2)' :
+    const lookup = workerEmail ? 'SELECT * FROM auth_find_worker_sign_in_email($1, $2)' :
       emailLogin ? 'SELECT * FROM auth_find_verified_office_email($1, $2)' : 'SELECT * FROM auth_find_user($1, $2)';
     const users = await this.database.query<LoginUserRow>(lookup, [emailLogin ? email : phone, tenantId]);
     if (emailLogin && users.rows.length !== 1) {
@@ -122,8 +122,9 @@ export class AuthService {
       // Lock the user before inserting a session to serialize password resets and disables.
       const { rows: [current] } = await client.query<LockedLoginUser>(
         `SELECT id, tenant_id, name, role, password_hash, version FROM users WHERE id = $1 AND tenant_id = $2 AND active
-         AND ($3::text IS NULL OR (verified_sign_in_email = $3 AND
-           CASE WHEN $4::boolean THEN role = 'worker' ELSE role IN ('owner', 'trader') END)) FOR UPDATE`,
+         AND ($3::text IS NULL OR CASE WHEN $4::boolean
+           THEN role = 'worker' AND worker_sign_in_email = $3
+           ELSE role IN ('owner', 'trader') AND verified_sign_in_email = $3 END) FOR UPDATE`,
         [user.id, user.tenant_id, email, workerEmail],
       );
       if (!current || !verifyPassword(password, current.password_hash)) throw invalid();

@@ -214,26 +214,6 @@ class SessionController extends ChangeNotifier {
     }
   }
 
-  Future<WorkerEmailStatus> getSignInEmail(String scope) =>
-      _warehouseRequest(scope, _api.getSignInEmail, revokeWarehouse: false);
-
-  Future<void> requestSignInEmail(
-    String scope,
-    String email,
-    String password,
-  ) => _warehouseRequest(
-    scope,
-    (token) => _api.requestSignInEmail(token, email, password),
-    revokeWarehouse: false,
-  );
-
-  Future<void> confirmSignInEmail(String scope, String code) =>
-      _warehouseRequest(
-        scope,
-        (token) => _api.confirmSignInEmail(token, code),
-        revokeWarehouse: false,
-      );
-
   bool _allowedWorker(Credentials credentials) =>
       credentials.role == 'worker' &&
       (config.tenantId.isEmpty || credentials.tenantId == config.tenantId);

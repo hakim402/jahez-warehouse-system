@@ -72,11 +72,11 @@ export function UsersAccessSettings() {
 }
 
 function userIdentity(user: ManagedUser) {
+  const email = user.workerSignInEmail ?? user.suggestedSignInEmail ?? user.signInEmail;
   return <div className={styles.identity}>
     <ProfileAvatar name={user.name} />
     <div><strong><bdi>{user.name}</bdi></strong><small><bdi>{user.phone}</bdi></small>
-      {(user.suggestedSignInEmail || user.signInEmail) &&
-        <small><bdi>{user.suggestedSignInEmail || user.signInEmail}</bdi></small>}</div>
+      {email && <small><bdi>{email}</bdi></small>}</div>
   </div>;
 }
 

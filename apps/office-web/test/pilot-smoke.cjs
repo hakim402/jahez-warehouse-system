@@ -805,6 +805,7 @@ async function main() {
   const profile = process.argv[2] ?? 'international';
   assert.ok(['international', 'cn-mainland'].includes(profile), 'Choose international or cn-mainland');
   const previousVersion = {
+    '--upgrade-admin-worker-email': '0038_verified_worker_email',
     '--upgrade-worker-email': '0037_document_email',
     '--upgrade-document-email': '0035_owner_mfa',
     '--upgrade-owner-mfa': '0034_staff_invitations',
@@ -897,6 +898,20 @@ async function main() {
     const fixture = await seed(pool, reviewsBrowser || staffBrowser || deliveryBrowser || settingsBrowser || mfaBrowser
       ? '11111111-1111-4111-8111-111111111111' : undefined);
     if (upgrade) {
+      if (previousVersion === '0038_verified_worker_email') {
+        const suggested = 'legacy-assigned@example.test';
+        const verified = 'legacy-verified@example.test';
+        const duplicate = 'legacy-duplicated@example.test';
+        fixture.legacyWorkerEmails = { suggested, verified, duplicate };
+        await pool.query("UPDATE users SET suggested_sign_in_email = $1 WHERE phone = '0003'", [suggested]);
+        await pool.query("UPDATE users SET verified_sign_in_email = $1 WHERE phone = '0005'", [verified]);
+        await pool.query(
+          `INSERT INTO users (tenant_id, name, phone, role, password_hash, suggested_sign_in_email)
+           SELECT tenant_id, name, duplicates.phone, role, password_hash, $1
+           FROM users CROSS JOIN (VALUES ('0039-old-a'), ('0039-old-b')) AS duplicates(phone)
+           WHERE users.phone = '0003'`, [duplicate],
+        );
+      }
       if (previousVersion === catalogFieldsMigration) {
         fixture.legacyWhatsApp = '+12025550170';
         await pool.query('UPDATE parties SET phone = $1, default_whatsapp_number = $2 WHERE id = $3',
@@ -924,7 +939,7 @@ async function main() {
         staffMigration, documentMigration, whatsappMigration, catalogMigration, deleteMigration, trashMigration, catalogFieldsMigration, partyContactsMigration,
         partyPhotosMigration, '0027_invoice_intake', '0028_expense_category_trash', '0029_office_profile_photos', '0030_verified_office_email', '0031_office_password_recovery', '0032_account_devices_and_activity', '0033_office_workspace_preferences', '0034_staff_invitations', '0035_owner_mfa',
         '0036_office_staged_sign_in_email', '0037_document_email',
-        '0038_verified_worker_email',
+        '0038_verified_worker_email', '0039_admin_assigned_worker_email',
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);

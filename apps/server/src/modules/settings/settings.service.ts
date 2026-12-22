@@ -9,8 +9,12 @@ import { AuthenticatedUser, UserRole } from '../tenancy/types';
 import { assignUserWarehouses, createCompanyUser, ensureUserWarehouses } from './user-provisioning';
 import * as input from './settings-input';
 
-interface UserRow { id: string; name: string; phone: string; role: UserRole; active: boolean; version: number; warehouse_ids: string[]; suggested_sign_in_email: string | null; verified_sign_in_email: string | null }
+interface UserRow {
+  id: string; name: string; phone: string; role: UserRole; active: boolean; version: number; warehouse_ids: string[];
+  suggested_sign_in_email: string | null; verified_sign_in_email: string | null; worker_sign_in_email: string | null;
+}
 const safeColumns = `u.id, u.name, u.phone, u.role, u.active, u.version, u.suggested_sign_in_email, u.verified_sign_in_email,
+  u.worker_sign_in_email,
   ARRAY(SELECT m.warehouse_id FROM memberships m WHERE m.tenant_id = u.tenant_id AND m.user_id = u.id ORDER BY m.warehouse_id) AS warehouse_ids`;
 function safeUser(row: UserRow) {
   return { id: row.id, name: row.name, phone: row.phone, role: row.role, active: row.active, version: row.version, warehouseIds: row.warehouse_ids };
@@ -18,7 +22,11 @@ function safeUser(row: UserRow) {
 
 
 function managedUser(row: UserRow) {
-  return { ...safeUser(row), suggestedSignInEmail: row.suggested_sign_in_email, signInEmail: row.verified_sign_in_email };
+  return {
+    ...safeUser(row), suggestedSignInEmail: row.suggested_sign_in_email,
+    signInEmail: row.role === 'worker' ? null : row.verified_sign_in_email,
+    workerSignInEmail: row.worker_sign_in_email,
+  };
 }
 
 function suggestedEmail(value: unknown) {
@@ -41,7 +49,13 @@ export class SettingsService {
       if (!current.rowCount) throw new ForbiddenException('Owner access required');
       try { return await run(client); }
       catch (error) {
-        if ((error as { code?: string }).code === '23505') throw new ConflictException({ code: 'PHONE_CONFLICT', message: 'Phone already belongs to a company user' });
+        const violation = error as { code?: string; constraint?: string };
+        if (violation.code === '23505') {
+          if (violation.constraint === 'users_tenant_login_email_idx' || violation.constraint === 'users_tenant_verified_email_idx') {
+            throw new ConflictException({ code: 'EMAIL_CONFLICT', message: 'Email already belongs to a company user' });
+          }
+          throw new ConflictException({ code: 'PHONE_CONFLICT', message: 'Phone already belongs to a company user' });
+        }
         throw error;
       }
     });
@@ -107,8 +121,20 @@ export class SettingsService {
       const role = body.role === undefined ? before.role : input.role(body.role);
       if (body.active !== undefined && typeof body.active !== 'boolean') throw new BadRequestException('Invalid active status');
       const active = body.active === undefined ? before.active : body.active as boolean;
-      const suggestion = body.suggestedSignInEmail === undefined ? before.suggested_sign_in_email : suggestedEmail(body.suggestedSignInEmail);
-      const email = suggestion === before.verified_sign_in_email ? null : suggestion;
+      const emailProvided = body.suggestedSignInEmail !== undefined;
+      const savedEmail = before.worker_sign_in_email ?? before.suggested_sign_in_email;
+      let suggestion = emailProvided ? suggestedEmail(body.suggestedSignInEmail) : savedEmail;
+      let workerEmail: string | null = null;
+      let verifiedEmail = before.role === 'worker' ? null : before.verified_sign_in_email;
+      if (role === 'worker') {
+        if (emailProvided) workerEmail = suggestion;
+        else if (before.role === 'worker') workerEmail = before.worker_sign_in_email;
+        else workerEmail = verifiedEmail ?? suggestion;
+        if (emailProvided || workerEmail) suggestion = null;
+        verifiedEmail = null;
+      } else if (suggestion === verifiedEmail) {
+        suggestion = null;
+      }
       const ids = body.warehouseIds === undefined ? before.warehouse_ids : input.warehouses(body.warehouseIds);
       if (id === actor.id && !active) throw new BadRequestException({ code: 'SELF_DISABLE', message: 'You cannot disable your own account' });
       if (before.active && before.role === 'owner' && (!active || role !== 'owner')) {
@@ -117,7 +143,12 @@ export class SettingsService {
       }
       await ensureUserWarehouses(client, actor.tenantId, ids);
       const accessChanged = ids.join(',') !== before.warehouse_ids.join(',');
-      await client.query('UPDATE users SET name = $1, phone = $2, role = $3, active = $4, suggested_sign_in_email = $5, version = version + 1 WHERE id = $6 AND tenant_id = $7', [name, phone, role, active, email, id, actor.tenantId]);
+      await client.query(
+        `UPDATE users SET name = $1, phone = $2, role = $3, active = $4, suggested_sign_in_email = $5,
+           verified_sign_in_email = $6, worker_sign_in_email = $7, version = version + 1
+         WHERE id = $8 AND tenant_id = $9`,
+        [name, phone, role, active, suggestion, verifiedEmail, workerEmail, id, actor.tenantId],
+      );
       if (accessChanged) {
         await client.query('DELETE FROM memberships WHERE tenant_id = $1 AND user_id = $2', [actor.tenantId, id]);
         await assignUserWarehouses(client, actor, id, ids);
@@ -125,7 +156,9 @@ export class SettingsService {
       const sessionsRevoked = accessChanged || role !== before.role || active !== before.active;
       if (sessionsRevoked) await revokeUserSessions(client, actor.tenantId, id);
       const updated = await this.user(client, actor.tenantId, id);
-      await this.audit(client, actor, id, 'user.updated', safeUser(before), safeUser(updated));
+      await this.audit(client, actor, id, 'user.updated', safeUser(before), {
+        ...safeUser(updated), ...(workerEmail !== before.worker_sign_in_email && { workerSignInEmailChanged: true }),
+      });
       return { user: managedUser(updated), sessionsRevoked };
     });
   }
