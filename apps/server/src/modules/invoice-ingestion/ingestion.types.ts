@@ -1,6 +1,7 @@
 export type ImportKind = 'purchase' | 'expense';
 export type ImportSourceType = 'invoice' | 'delivery_note';
 export const INVOICE_EXTRACTION_QUEUE = 'invoice.extract';
+export const XLSX_QUANTITY_REVIEW = 'xlsx_quantity_review';
 
 /** A single extracted field: the value, how confident the extractor is (0..1), and where it came from. */
 export interface DraftField<T = unknown> {
@@ -15,6 +16,7 @@ export interface DraftLine {
   size: DraftField<string>;
   cartons: DraftField<number>;
   qtyPerCarton: DraftField<number>;
+  sourceTotalUnits?: DraftField<number>;
   unitPrice: DraftField<number>;
   amount: DraftField<number>;
   cbm: DraftField<number>;
@@ -98,13 +100,13 @@ const LINE_KEYS: (keyof Omit<DraftLine, 'productId'>)[] = [
 
 /**
  * Returns dotted paths of every field that was extracted with a value but below the confidence
- * threshold, e.g. `header.totalAmount` or `lines[1].cartons`. Absent/null fields are not gated here —
- * required fields are enforced separately at commit — so optional missing data doesn't block review.
+ * threshold, e.g. `header.totalAmount` or `lines[1].cartons`. A missing XLSX count flagged by the
+ * parser also needs review. Other missing fields are validated separately at commit.
  */
 export function lowConfidencePaths(draft: InvoiceDraft): string[] {
   const paths: string[] = [];
   const low = (f: DraftField<unknown> | undefined) =>
-    !!f && f.value !== null && f.value !== undefined && f.confidence < CONFIDENCE_THRESHOLD;
+    !!f && f.confidence < CONFIDENCE_THRESHOLD && (f.value != null || f.source === XLSX_QUANTITY_REVIEW);
   for (const key of HEADER_KEYS) {
     if (low(draft.header?.[key])) paths.push(`header.${key}`);
   }

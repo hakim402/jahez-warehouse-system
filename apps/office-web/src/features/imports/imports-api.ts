@@ -10,7 +10,7 @@ export type ImportStatus = typeof importStatuses[number];
 export type Field = { value: string | number | null; confidence: number; source: string | null };
 export type ExtractedFields = Record<string, Field>;
 export type LineKey = 'description' | 'brand' | 'size' | 'cartons' | 'qtyPerCarton' | 'unitPrice' | 'amount' | 'cbm';
-export type ExtractedLine = Partial<Record<LineKey, Field>> & { productId?: string | null };
+export type ExtractedLine = Partial<Record<LineKey, Field>> & { productId?: string | null; sourceTotalUnits?: Field };
 export type InvoiceReview = {
   supplierId?: string | null;
   customerId?: string | null;

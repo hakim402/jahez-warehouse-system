@@ -14,6 +14,33 @@ async function query(client: PoolClient, sql: string, params: unknown[]): Promis
   return result.rows as Rows;
 }
 
+// Use the original receipt posting for released stock. Dispatches and adjustments
+// consume that stock without changing what was accepted at receiving.
+const RECEIPT_QUANTITIES = `
+    LEFT JOIN stock_movements posted ON posted.kind = 'receipt' AND posted.receipt_line_id = rl.id
+      AND posted.ref_id = r.id AND posted.warehouse_id = r.warehouse_id AND posted.tenant_id = r.tenant_id
+      AND r.released_at IS NOT NULL
+    LEFT JOIN LATERAL (
+      SELECT CASE WHEN r.released_at IS NULL THEN rl.cartons ELSE posted.cartons END AS cartons,
+             CASE WHEN r.released_at IS NULL THEN rl.qty ELSE posted.qty END AS qty,
+             CASE WHEN r.released_at IS NULL THEN rl.cbm ELSE posted.cbm END AS cbm,
+             CASE WHEN r.released_at IS NULL THEN rl.weight_kg ELSE posted.released_weight_kg END AS weight_kg
+      WHERE r.status = 'confirmed'
+    ) approved ON true
+    LEFT JOIN LATERAL (
+      SELECT line.cartons, line."totalUnits" AS qty, line.cbm, line."weightKg" AS weight_kg
+      FROM (
+        SELECT revision.actual_lines
+        FROM receipt_reviews review JOIN receipt_review_revisions revision ON revision.review_id = review.id
+        WHERE review.receipt_id = r.id AND r.status = 'held'
+        ORDER BY revision.revision DESC LIMIT 1
+      ) current_revision
+      CROSS JOIN LATERAL jsonb_to_recordset(current_revision.actual_lines)
+        AS line("receiptLineId" uuid, cartons integer, "totalUnits" integer, cbm numeric, "weightKg" numeric)
+      WHERE line."receiptLineId" = rl.id
+    ) held ON true
+`;
+
 // -- Goods received: one row per receipt line, with authorized photo links. -----------------------
 export async function goodsReceived(client: PoolClient, warehouseId: string, filters: ReportFilters): Promise<ReportSheet> {
   const q = new FilterQuery('r.warehouse_id', warehouseId)
@@ -22,7 +49,9 @@ export async function goodsReceived(client: PoolClient, warehouseId: string, fil
     .uuid('r.supplier_id', filters.supplierId);
   const rows = await query(client, `
     SELECT r.receipt_no, r.received_at, c.shipping_mark AS customer_mark, s.name AS supplier_name,
-           p.name_en AS product, rl.brand, rl.size, rl.cartons, rl.qty, rl.cbm, rl.weight_kg,
+           p.name_en AS product, rl.brand, rl.size, approved.cartons, approved.qty, approved.cbm, approved.weight_kg,
+           held.cartons AS held_cartons, held.qty AS held_qty, held.cbm AS held_cbm, held.weight_kg AS held_weight_kg,
+           CASE WHEN r.status = 'held' THEN 'Held' WHEN r.released_at IS NOT NULL THEN 'Released' ELSE 'Posted' END AS stock_status,
            u.name AS worker,
            (SELECT string_agg('/api/v1/files/' || f.id || '/content', ', ' ORDER BY f.created_at)
               FROM files f WHERE f.entity_type = 'receipt' AND f.entity_id = r.id
@@ -33,13 +62,16 @@ export async function goodsReceived(client: PoolClient, warehouseId: string, fil
     LEFT JOIN parties s ON s.id = r.supplier_id
     LEFT JOIN products p ON p.id = rl.product_id
     LEFT JOIN users u ON u.id = r.received_by
+    ${RECEIPT_QUANTITIES}
     ${q.where()}
     ORDER BY r.received_at, r.receipt_no, rl.id`, q.params);
   const mapped = rows.map((r) => ({
     receiptNo: r.receipt_no, receivedAt: dateOnly(r.received_at), customerMark: text(r.customer_mark),
     supplier: text(r.supplier_name), product: text(r.product), brand: text(r.brand), size: text(r.size),
-    cartons: num(r.cartons), qty: num(r.qty), cbm: num(r.cbm), weightKg: num(r.weight_kg),
+    cartons: nullableNumber(r.cartons), qty: nullableNumber(r.qty), cbm: nullableNumber(r.cbm), weightKg: nullableNumber(r.weight_kg),
     worker: text(r.worker), photoLinks: text(r.photo_links),
+    stockStatus: text(r.stock_status), heldCartons: nullableNumber(r.held_cartons), heldQty: nullableNumber(r.held_qty),
+    heldCbm: nullableNumber(r.held_cbm), heldWeightKg: nullableNumber(r.held_weight_kg),
   }));
   return {
     columns: [
@@ -56,10 +88,20 @@ export async function goodsReceived(client: PoolClient, warehouseId: string, fil
       { header: 'Weight (kg)', key: 'weightKg', numFmt: WEIGHT_FORMAT },
       { header: 'Worker', key: 'worker', width: 16 },
       { header: 'Photo Links', key: 'photoLinks', width: 40 },
+      { header: 'Stock Status', key: 'stockStatus' },
+      { header: 'Held Cartons', key: 'heldCartons', numFmt: QTY_FORMAT },
+      { header: 'Held Qty', key: 'heldQty', numFmt: QTY_FORMAT },
+      { header: 'Held CBM', key: 'heldCbm', numFmt: CBM_FORMAT },
+      { header: 'Held Weight (kg)', key: 'heldWeightKg', numFmt: WEIGHT_FORMAT },
     ],
     rows: mapped,
-    totals: sum(mapped, { cartons: 'cartons', qty: 'qty', cbm: 'cbm', weightKg: 'weightKg' }, 'receiptNo'),
+    totals: sum(mapped, { cartons: 'cartons', qty: 'qty', cbm: 'cbm', weightKg: 'weightKg',
+      heldCartons: 'heldCartons', heldQty: 'heldQty', heldCbm: 'heldCbm', heldWeightKg: 'heldWeightKg' }, 'receiptNo'),
   };
+}
+
+function nullableNumber(value: unknown) {
+  return value == null ? null : num(value);
 }
 
 // -- Goods dispatched: one row per dispatch line; doubles as the packing list. --------------------
@@ -204,26 +246,39 @@ export async function orderVsReceived(client: PoolClient, warehouseId: string, f
   const rows = await query(client, `
     SELECT o.order_no, o.status AS order_status, p.name_en AS product, ol.brand, ol.size,
            ol.cartons AS ordered_cartons, ol.qty AS ordered_qty, ol.cbm AS ordered_cbm,
-           COALESCE(SUM(rl.cartons), 0) AS received_cartons, COALESCE(SUM(rl.qty), 0) AS received_qty,
-           COALESCE(SUM(rl.cbm), 0) AS received_cbm,
+           COALESCE(SUM(approved.cartons), 0) AS received_cartons,
+           COALESCE(SUM(COALESCE(approved.qty, CASE WHEN r.status = 'confirmed' AND r.released_at IS NULL
+             THEN rl.cartons::bigint * ol.qty_per_carton END)), 0) AS received_qty,
+           COALESCE(SUM(approved.cbm), 0) AS received_cbm,
+           COUNT(approved.cartons) FILTER (WHERE r.released_at IS NOT NULL AND approved.qty IS NULL) AS unknown_qty_lines,
+           COALESCE(SUM(held.cartons), 0) AS held_cartons,
+           COALESCE(SUM(held.qty), 0) AS held_qty,
+           COALESCE(SUM(held.cbm), 0) AS held_cbm,
            (SELECT count(*) FROM findings f WHERE f.order_line_id = ol.id AND f.status = 'open') AS open_findings
     FROM orders o
     JOIN order_lines ol ON ol.order_id = o.id
     LEFT JOIN products p ON p.id = ol.product_id
     LEFT JOIN receipt_lines rl ON rl.order_line_id = ol.id AND rl.product_id = ol.product_id
-      AND EXISTS (SELECT 1 FROM receipts r WHERE r.id = rl.receipt_id AND r.status = 'confirmed')
+    LEFT JOIN receipts r ON r.id = rl.receipt_id AND r.order_id = o.id AND r.warehouse_id = o.warehouse_id
+      AND r.tenant_id = o.tenant_id
+    ${RECEIPT_QUANTITIES}
     ${q.where()}
     GROUP BY o.order_no, o.status, p.name_en, ol.brand, ol.size, ol.id, ol.cartons, ol.qty, ol.cbm
     ORDER BY o.order_no, ol.id`, q.params);
   const mapped = rows.map((r) => {
     const ordered = num(r.ordered_cartons);
     const received = num(r.received_cartons);
+    const orderedQty = num(r.ordered_qty);
+    const receivedQty = num(r.received_qty);
+    const compareUnits = orderedQty > 0 && num(r.unknown_qty_lines) === 0;
+    const remainder = compareUnits ? orderedQty - receivedQty : ordered - received;
     return {
       orderNo: r.order_no, orderStatus: text(r.order_status), product: text(r.product),
-      brand: text(r.brand), size: text(r.size), orderedCartons: ordered, orderedQty: num(r.ordered_qty),
-      receivedCartons: received, receivedQty: num(r.received_qty), difference: received - ordered,
+      brand: text(r.brand), size: text(r.size), orderedCartons: ordered, orderedQty,
+      receivedCartons: received, receivedQty, difference: received - ordered,
       orderedCbm: num(r.ordered_cbm), receivedCbm: num(r.received_cbm), openFindings: num(r.open_findings),
-      lineStatus: received === 0 ? 'pending' : received < ordered ? 'partial' : received === ordered ? 'complete' : 'extra',
+      lineStatus: received === 0 ? 'pending' : remainder > 0 ? 'partial' : remainder === 0 ? 'complete' : 'extra',
+      heldCartons: num(r.held_cartons), heldQty: num(r.held_qty), heldCbm: num(r.held_cbm),
     };
   });
   return {
@@ -242,9 +297,13 @@ export async function orderVsReceived(client: PoolClient, warehouseId: string, f
       { header: 'Ordered CBM', key: 'orderedCbm', numFmt: CBM_FORMAT },
       { header: 'Received CBM', key: 'receivedCbm', numFmt: CBM_FORMAT },
       { header: 'Open Findings', key: 'openFindings', numFmt: QTY_FORMAT },
+      { header: 'Held Cartons', key: 'heldCartons', numFmt: QTY_FORMAT },
+      { header: 'Held Qty', key: 'heldQty', numFmt: QTY_FORMAT },
+      { header: 'Held CBM', key: 'heldCbm', numFmt: CBM_FORMAT },
     ],
     rows: mapped,
-    totals: sum(mapped, { orderedCartons: 'orderedCartons', receivedCartons: 'receivedCartons', difference: 'difference' }, 'orderNo'),
+    totals: sum(mapped, { orderedCartons: 'orderedCartons', receivedCartons: 'receivedCartons', difference: 'difference',
+      heldCartons: 'heldCartons', heldQty: 'heldQty', heldCbm: 'heldCbm' }, 'orderNo'),
   };
 }
 

@@ -90,6 +90,12 @@ export function InvoiceReviewForm({ item, scope, source }: { item: InvoiceImport
     }
   }
 
+  function sourceLabel(source: Field['source'] | undefined) {
+    if (source === 'xlsx_inferred') return t('importSourceInferredCartons');
+    if (source === 'xlsx_quantity_review') return t('importSourceQuantityReview');
+    return source;
+  }
+
   function field(key: string, original: Field | undefined, path: string, header = false) {
     const value = form.edits[path] ?? valueText(original);
     const label = t(purchase && key === 'amount' ? 'importSourceAmount' : 'importField.' + key);
@@ -104,7 +110,7 @@ export function InvoiceReviewForm({ item, scope, source }: { item: InvoiceImport
           }} />}
       </LabeledField>
       {(flagged || original?.source || (header && date && value)) && <small className="muted-text">
-        <bdi>{[valueText(original), original?.source].filter(Boolean).join(' · ')}</bdi>
+        <bdi>{[valueText(original), sourceLabel(original?.source)].filter(Boolean).join(' · ')}</bdi>
       </small>}
     </div>;
   }
@@ -165,6 +171,9 @@ export function InvoiceReviewForm({ item, scope, source }: { item: InvoiceImport
                   {(deliveryNote ? ['cartons', 'qtyPerCarton'] as const : ['cartons', 'qtyPerCarton', 'unitPrice', 'amount'] as const)
                     .map(key => field(key, line?.[key], linePath(index, key)))}
                 </div>
+                {line?.sourceTotalUnits?.value != null && <p className="muted-text">
+                  {t('importSourceTotalUnits')} <bdi>{format.quantity(Number(line.sourceTotalUnits.value))}</bdi>
+                </p>}
                 <details className={styles.extracted}>
                   <summary>{t('importExtractedDetails')}</summary>
                   <div className={styles.grid}>{lineKeys.filter(key => ['description', 'brand', 'size', 'cbm'].includes(key))
@@ -193,7 +202,7 @@ export function InvoiceReviewForm({ item, scope, source }: { item: InvoiceImport
                 <span>{line && t('importLine', { number: format.quantity(Number(line[1]) + 1) }) + ' · '}
                   {t('importField.' + key)} <bdi>{valueText(value)}</bdi>
                   {value && <small> · <bdi>{confidence.format(value.confidence)}</bdi>
-                    {value.source && <> · <bdi>{value.source}</bdi></>}
+                    {value.source && <> · <bdi>{sourceLabel(value.source)}</bdi></>}
                   </small>}
                 </span>
               </label>;

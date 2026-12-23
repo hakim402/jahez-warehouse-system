@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 
-async function checkHeldReceiving(api, fixture, socket, checkLedger) {
+async function checkHeldReceiving(api, fixture, socket, checkLedger, workbook) {
   const { warehouse, supplier, customer, product, owner, trader, worker, otherWorker, workerId } = fixture;
   const scope = '?warehouseId=' + warehouse;
   const reviews = '/warehouses/' + warehouse + '/receipt-reviews';
@@ -45,6 +45,7 @@ async function checkHeldReceiving(api, fixture, socket, checkLedger) {
 
   const firstOrder = await createOrder('HELD-PACKING');
   const arrival = '2026-12-01T05:06:07.000Z';
+  const reportDate = arrival.slice(0, 10);
   const firstPayload = receivePayload(firstOrder, 10, arrival);
   const submitted = event('receipt.submitted');
   const [{ receipt: held }, onlineReplay] = await Promise.all([sync(firstPayload), confirm(firstPayload)]);
@@ -89,6 +90,17 @@ async function checkHeldReceiving(api, fixture, socket, checkLedger) {
   assert.equal(reply.revision, 3);
   const corrected = (await api(orderPath(firstOrder.id), { token: trader })).lines[0];
   assert.deepEqual([corrected.pendingCartons, corrected.pendingUnits, corrected.approvedUnits], [16, 400, 0]);
+  const reports = () => Promise.all([
+    workbook('goods_received', { from: reportDate, to: reportDate }),
+    workbook('order_vs_received', { orderId: firstOrder.id }),
+  ]);
+  const [heldSheet, heldComparison] = await reports();
+  assert.equal(heldSheet.getCell('A2').value, held.receiptNo);
+  assert.deepEqual(['H2', 'I2', 'N2', 'O2', 'P2', 'Q2', 'R2'].map(cell => heldSheet.getCell(cell).value),
+    [null, null, 'Held', 16, 400, 0.96, 32]);
+  assert.deepEqual(['H3', 'I3', 'O3', 'P3'].map(cell => heldSheet.getCell(cell).value), [0, 0, 16, 400]);
+  assert.deepEqual(['H2', 'I2', 'K2', 'O2', 'P2', 'Q2'].map(cell => heldComparison.getCell(cell).value),
+    [0, 0, 'pending', 16, 400, 0.96]);
   let revision = 3;
   for (const issue of (await detail(held.reviewId)).issues) {
     const resolved = await command(held, 'resolve', owner, revision, { issueId: issue.id, note: 'Accepted the corrected packing.' });
@@ -124,6 +136,12 @@ async function checkHeldReceiving(api, fixture, socket, checkLedger) {
   const received = await api(orderPath(firstOrder.id), { token: trader });
   assert.equal(received.status, 'received');
   assert.deepEqual([received.lines[0].pendingCartons, received.lines[0].approvedCartons, received.lines[0].approvedUnits], [0, 16, 400]);
+  const [releasedSheet, approvedComparison] = await reports();
+  assert.deepEqual(['H2', 'I2', 'J2', 'K2', 'N2', 'O2', 'P2'].map(cell => releasedSheet.getCell(cell).value),
+    [16, 400, 0.96, 32, 'Released', null, null]);
+  assert.deepEqual(['H3', 'I3', 'O3', 'P3'].map(cell => releasedSheet.getCell(cell).value), [16, 400, 0, 0]);
+  assert.deepEqual(['H2', 'I2', 'J2', 'K2', 'M2', 'O2', 'P2'].map(cell => approvedComparison.getCell(cell).value),
+    [16, 400, 6, 'complete', 0.96, 0, 0]);
 
   const partialOrder = await createOrder('HELD-PARTIAL');
   const newerArrival = '2026-12-03T12:00:00.000Z';
@@ -143,6 +161,9 @@ async function checkHeldReceiving(api, fixture, socket, checkLedger) {
   assert.equal(partial.status, 'partly_received');
   assert.deepEqual([partial.lines[0].approvedUnits, partial.lines[0].remainingUnits], [240, 160]);
   const second = await confirm(receivePayload(partialOrder, 4, oldestArrival));
+  const partialComparison = await workbook('order_vs_received', { orderId: partialOrder.id });
+  assert.deepEqual(['H2', 'I2', 'K2', 'O2', 'P2'].map(cell => partialComparison.getCell(cell).value),
+    [6, 240, 'partial', 4, 160]);
   assert.equal((await stock('HELD-PARTIAL')).balances[0].cartons, 6);
   await command(second, 'approve', owner, 1);
   const partialSnapshots = await Promise.all([first, second].map(delivery =>
@@ -159,6 +180,7 @@ async function checkHeldReceiving(api, fixture, socket, checkLedger) {
   assert.deepEqual(won.lines[0].allocations.map(allocation => [allocation.receiptLineId, allocation.cartons]),
     [[second.lines[0].id, 4], [first.lines[0].id, 2]]);
   assert.equal((await stock('HELD-PARTIAL')).balances[0].cartons, 4);
+  console.log('PASS period reports: held and posted quantities, corrected packing and weight, legacy receipts and partial release.');
 }
 
 module.exports = { checkHeldReceiving };

@@ -1,16 +1,21 @@
 import { Workbook } from 'exceljs';
-import { DraftLine, emptyDraft, field, InvoiceDraft } from './ingestion.types';
+import { DraftLine, emptyDraft, field, ImportKind, InvoiceDraft, XLSX_QUANTITY_REVIEW } from './ingestion.types';
 
 // Column and label keywords in English, Chinese, and Arabic so the client's own sheets map directly.
-const LINE_COLUMNS: { key: keyof DraftLine; keywords: string[]; numeric: boolean }[] = [
-  { key: 'description', keywords: ['product', 'description', 'item', 'name', '产品', '品名', 'المنتج'], numeric: false },
-  { key: 'brand', keywords: ['brand', '品牌', 'العلامة'], numeric: false },
-  { key: 'size', keywords: ['size', '尺寸', 'المقاس'], numeric: false },
-  { key: 'cartons', keywords: ['cartons', 'carton', 'ctns', '箱数', 'كراتين'], numeric: true },
-  { key: 'qtyPerCarton', keywords: ['qty/carton', 'qty per carton', 'per carton', '每箱', 'الكمية/كرتون'], numeric: true },
-  { key: 'unitPrice', keywords: ['unit price', 'price', '单价', 'سعر'], numeric: true },
-  { key: 'amount', keywords: ['amount', '金额', 'المبلغ'], numeric: true },
-  { key: 'cbm', keywords: ['cbm', 'volume', '体积', 'الحجم'], numeric: true },
+const LINE_COLUMNS: { key: keyof DraftLine; keywords: string[] }[] = [
+  { key: 'description', keywords: ['product', 'description', 'item', 'name', '产品', '品名', 'المنتج'] },
+  { key: 'brand', keywords: ['brand', '品牌', 'العلامة'] },
+  { key: 'size', keywords: ['size', '尺寸', 'المقاس'] },
+  { key: 'cartons', keywords: ['cartons', 'carton', 'ctns', 'ctn', 'carton count', 'carton qty', 'no. of cartons',
+    'total cartons', '箱数', '总箱数', 'كراتين', 'عدد الكراتين'] },
+  { key: 'qtyPerCarton', keywords: ['qty/carton', 'qty/ctn', 'pcs/carton', 'pcs/ctn', 'units/carton', 'qty per carton',
+    'quantity per carton', 'pieces per carton', 'units per carton', 'qty per ctn', 'pcs per ctn', 'per carton', 'per ctn', 'per box',
+    '每箱', '每箱数量', '单箱数量', 'الكمية/كرتون', 'لكل كرتون', 'في الكرتون'] },
+  { key: 'sourceTotalUnits', keywords: ['quantity', 'qty', 'total quantity', 'total qty', 'total pieces', 'total units',
+    'total pcs', 'pieces', 'pcs', '总数量', '总件数', '合计数量', '数量', 'إجمالي القطع', 'إجمالي الكمية', 'عدد القطع', 'الكمية'] },
+  { key: 'unitPrice', keywords: ['unit price', 'price', '单价', 'سعر'] },
+  { key: 'amount', keywords: ['amount', '金额', 'المبلغ'] },
+  { key: 'cbm', keywords: ['cbm', 'volume', '体积', 'الحجم'] },
 ];
 
 const HEADER_LABELS: { key: 'supplierName' | 'customerName' | 'currency' | 'totalAmount' | 'orderDate'; keywords: string[]; numeric: boolean }[] = [
@@ -22,6 +27,9 @@ const HEADER_LABELS: { key: 'supplierName' | 'customerName' | 'currency' | 'tota
 ];
 
 const PARSED_CONFIDENCE = 0.9;
+const REVIEW_CONFIDENCE = 0.5;
+const MAX_UNIT_COUNT = 2_147_483_647;
+const QUANTITY_COLUMNS = new Set(['cartons', 'qtyPerCarton', 'sourceTotalUnits']);
 
 function cellText(value: unknown): string {
   if (value === null || value === undefined) return '';
@@ -46,8 +54,64 @@ function matches(text: string, keywords: string[]): boolean {
   return keywords.some((k) => t === k.toLowerCase() || t.includes(k.toLowerCase()));
 }
 
+function lineColumn(value: unknown): keyof DraftLine | undefined {
+  const label = cellText(value).normalize('NFKC').trim().toLowerCase().replace(/[:：]/g, '')
+    .replace(/\s*\/\s*/g, '/').replace(/\s+/g, ' ')
+    .replace(/\s*\((pcs|pieces|units|ctns|cartons|件|个|箱|قطع|كراتين)\)$/u, '').replace(/\.$/, '');
+  // Quantity aliases must match the entire label so “weight per carton” and
+  // “carton size” cannot be interpreted as counts.
+  const exact = LINE_COLUMNS.find(({ keywords }) => keywords.includes(label));
+  if (exact) return exact.key;
+  let match: keyof DraftLine | undefined;
+  let bestScore = 0;
+  for (const { key, keywords } of LINE_COLUMNS) {
+    if (QUANTITY_COLUMNS.has(key)) continue;
+    for (const keyword of keywords) {
+      const score = label.includes(keyword) ? keyword.length : 0;
+      if (score > bestScore) {
+        match = key;
+        bestScore = score;
+      }
+    }
+  }
+  return match;
+}
+
+function cellCount(value: unknown): number | null {
+  const text = cellText(value).normalize('NFKC').trim()
+    .replace(/\s*(?:pcs?\.?|pieces?|units?|cartons?|ctns?\.?|箱|件|个|قطعة|قطع|كرتون|كراتين)$/iu, '');
+  if (!/^(?:\d+|\d{1,3}(?:[, ]\d{3})+)(?:\.0+)?$/.test(text)) return null;
+  const count = Number(text.replace(/[, ]/g, ''));
+  return count > 0 && count <= MAX_UNIT_COUNT ? count : null;
+}
+
+function quantities(cartonCell: unknown, packCell: unknown, totalCell: unknown, kind: ImportKind) {
+  if (kind === 'expense') {
+    return {
+      cartons: field(cellNumber(cartonCell), PARSED_CONFIDENCE, 'xlsx'),
+      qtyPerCarton: field(cellNumber(packCell), PARSED_CONFIDENCE, 'xlsx'),
+    };
+  }
+  const declaredCartons = cellCount(cartonCell);
+  const pack = cellCount(packCell);
+  const total = cellCount(totalCell);
+  const missingCartons = !cellText(cartonCell).trim();
+  const totalProvided = Boolean(cellText(totalCell).trim());
+  const inferred = missingCartons && total !== null && pack !== null && total % pack === 0 ? total / pack : null;
+  const cartons = declaredCartons ?? inferred;
+  const conflict = cartons === null || (totalProvided && (total === null || (pack !== null && cartons * pack !== total)));
+  return {
+    cartons: conflict ? field(cartons, REVIEW_CONFIDENCE, XLSX_QUANTITY_REVIEW)
+      : inferred !== null ? field(cartons, REVIEW_CONFIDENCE, 'xlsx_inferred')
+      : field(cartons, PARSED_CONFIDENCE, 'xlsx'),
+    qtyPerCarton: pack === null ? field<number>(null, REVIEW_CONFIDENCE, XLSX_QUANTITY_REVIEW)
+      : field(pack, PARSED_CONFIDENCE, 'xlsx'),
+    ...(totalProvided ? { sourceTotalUnits: field(total, total === null ? REVIEW_CONFIDENCE : PARSED_CONFIDENCE, 'xlsx') } : {}),
+  };
+}
+
 /** Parses an .xlsx buffer into a draft by matching column headers and label:value pairs. */
-export async function parseXlsx(buffer: Buffer): Promise<InvoiceDraft> {
+export async function parseXlsx(buffer: Buffer, kind: ImportKind = 'purchase'): Promise<InvoiceDraft> {
   const workbook = new Workbook();
   await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
   const worksheet = workbook.worksheets[0];
@@ -67,11 +131,8 @@ export async function parseXlsx(buffer: Buffer): Promise<InvoiceDraft> {
   for (let i = 0; i < rows.length; i++) {
     const map: Partial<Record<keyof DraftLine, number>> = {};
     rows[i].forEach((cell, colIndex) => {
-      const text = cellText(cell);
-      if (!text) return;
-      for (const column of LINE_COLUMNS) {
-        if (map[column.key] === undefined && matches(text, column.keywords)) map[column.key] = colIndex;
-      }
+      const key = lineColumn(cell);
+      if (key && map[key] === undefined) map[key] = colIndex;
     });
     if (Object.keys(map).length >= 2) { headerIndex = i; colMap = map; break; }
   }
@@ -98,24 +159,24 @@ export async function parseXlsx(buffer: Buffer): Promise<InvoiceDraft> {
   if (headerIndex >= 0) {
     for (let i = headerIndex + 1; i < rows.length; i++) {
       const row = rows[i];
-      const read = (key: keyof DraftLine, numeric: boolean) => {
+      const cell = (key: keyof DraftLine) => {
         const idx = colMap[key];
-        if (idx === undefined) return null;
-        return numeric ? cellNumber(row[idx]) : (cellText(row[idx]) || null);
+        return idx === undefined ? null : row[idx];
       };
-      const description = read('description', false);
-      const cartons = read('cartons', true);
+      const description = cellText(cell('description')).trim() || null;
+      const cartonCell = cell('cartons');
+      const packCell = cell('qtyPerCarton');
+      const totalCell = cell('sourceTotalUnits');
       const looksLikeTotal = matches(cellText(description), ['total', '合计', 'الإجمالي']);
-      if (looksLikeTotal || (description === null && cartons === null)) continue;
+      if (looksLikeTotal || ![description, cartonCell, totalCell].some(value => cellText(value).trim())) continue;
       const line: DraftLine = {
-        description: field(description as string | null, description ? PARSED_CONFIDENCE : 0.3, 'xlsx'),
-        brand: field(read('brand', false) as string | null, PARSED_CONFIDENCE, 'xlsx'),
-        size: field(read('size', false) as string | null, PARSED_CONFIDENCE, 'xlsx'),
-        cartons: field(cartons as number | null, cartons !== null ? PARSED_CONFIDENCE : 0.3, 'xlsx'),
-        qtyPerCarton: field(read('qtyPerCarton', true) as number | null, PARSED_CONFIDENCE, 'xlsx'),
-        unitPrice: field(read('unitPrice', true) as number | null, PARSED_CONFIDENCE, 'xlsx'),
-        amount: field(read('amount', true) as number | null, PARSED_CONFIDENCE, 'xlsx'),
-        cbm: field(read('cbm', true) as number | null, PARSED_CONFIDENCE, 'xlsx'),
+        description: field(description, description ? PARSED_CONFIDENCE : 0.3, 'xlsx'),
+        brand: field(cellText(cell('brand')) || null, PARSED_CONFIDENCE, 'xlsx'),
+        size: field(cellText(cell('size')) || null, PARSED_CONFIDENCE, 'xlsx'),
+        ...quantities(cartonCell, packCell, totalCell, kind),
+        unitPrice: field(cellNumber(cell('unitPrice')), PARSED_CONFIDENCE, 'xlsx'),
+        amount: field(cellNumber(cell('amount')), PARSED_CONFIDENCE, 'xlsx'),
+        cbm: field(cellNumber(cell('cbm')), PARSED_CONFIDENCE, 'xlsx'),
         productId: null,
       };
       draft.lines.push(line);

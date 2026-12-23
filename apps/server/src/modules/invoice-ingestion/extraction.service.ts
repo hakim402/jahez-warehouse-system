@@ -17,7 +17,7 @@ export class ExtractionService {
   async extract(buffer: Buffer, contentType: string, kind: ImportKind, sourceType: ImportSourceType = 'invoice'):
     Promise<{ draft: InvoiceDraft; provider: string }> {
     if (contentType === XLSX_CONTENT_TYPE) {
-      return { draft: await parseXlsx(buffer), provider: 'xlsx' };
+      return { draft: await parseXlsx(buffer, kind), provider: 'xlsx' };
     }
     const provider = getProvider(this.config.invoiceAi);
     const draft = await provider.extract({ buffer, contentType, kind, sourceType });

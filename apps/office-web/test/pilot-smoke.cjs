@@ -464,6 +464,40 @@ async function runWorkflows(origin, fixture, clients, hooks) {
   assert.equal(spreadsheet.draft.draft.header.supplierName.value, 'Sample supplier');
   assert.equal(spreadsheet.draft.draft.lines[0].amount.value, 12);
 
+  async function importQuantities(columns, rows, name) {
+    const book = new Workbook();
+    book.addWorksheet('Quantities').addRows([['Currency', 'USD'], columns, ...rows]);
+    return importInvoice('orders', trader, Buffer.from(await book.xlsx.writeBuffer()), xlsxType, name);
+  }
+  const inferred = await importQuantities(
+    ['Product', 'Quantity (pcs)', 'Weight per carton', 'Qty per carton', 'Unit price', 'Amount'],
+    [['Exact packing', 400, 20, 40, 2, 800]], 'inferred-cartons.xlsx');
+  const [inferredLine] = inferred.draft.draft.lines;
+  assert.deepEqual([inferredLine.sourceTotalUnits.value, inferredLine.cartons.value, inferredLine.qtyPerCarton.value], [400, 10, 40]);
+  assert.equal(inferredLine.cartons.source, 'xlsx_inferred');
+  assert.deepEqual(inferred.draft.unreviewedFields, ['lines[0].cartons']);
+  const confirmInferred = reviewedFields => api(inferred.path, { token: trader, method: 'PATCH', json: {
+    lines: [{ productId: product }], review: { supplierId: supplier, customerId: customer, reviewedFields },
+  } });
+  await confirmInferred([]);
+  await api(inferred.path + '/commit', { token: trader, method: 'POST', status: 409 });
+  await confirmInferred(inferred.draft.unreviewedFields);
+  const inferredOrder = await api(inferred.path + '/commit', { token: trader, method: 'POST', status: 201 });
+  const [inferredOrderLine] = (await api('/orders/' + inferredOrder.orderId, { token: trader })).lines;
+  assert.deepEqual([inferredOrderLine.cartons, inferredOrderLine.qty, inferredOrderLine.amount], [10, 400, 800]);
+
+  const uncertain = await importQuantities(
+    ['الكمية / كرتون', 'إجمالي القطع', 'المنتج', 'عدد الكراتين'],
+    [[40, 401, 'Non-divisible packing'], [40, 400, 'Conflicting count', 40],
+      [null, 400, 'Missing pack count'], [40, 400, 'Explicit count', 10],
+      [40, 400, 'Malformed explicit count', '10+1']], 'verify-cartons.xlsx');
+  assert.deepEqual(uncertain.draft.draft.lines.map(line => [line.cartons.value, line.sourceTotalUnits.value]),
+    [[null, 401], [40, 400], [null, 400], [10, 400], [null, 400]]);
+  assert.deepEqual(uncertain.draft.unreviewedFields, [
+    'lines[0].cartons', 'lines[1].cartons', 'lines[2].cartons', 'lines[2].qtyPerCarton', 'lines[4].cartons',
+  ]);
+  console.log('PASS XLSX carton inference, source pieces, distinct Arabic and English columns, exact review gate, and ambiguous counts.');
+
   const expense = await importInvoice('expenses', owner);
   const categories = await api('/expense-categories', { token: owner });
   const categoryId = categories.categories.find(category => category.active).id;
@@ -538,6 +572,16 @@ async function runWorkflows(origin, fixture, clients, hooks) {
   });
   await hooks.checkReviewPrivileges(receiptReview.id, workerSession.user);
   assert.deepEqual(await api('/stock' + scope, { token: trader }), balances);
+  const legacyComparisonSheet = await workbook('order_vs_received', { orderId });
+  const legacyComparison = legacyComparisonSheet.getRows(2, legacyComparisonSheet.rowCount - 2)
+    .find(row => row.getCell('D').value === order.lines[0].brand);
+  assert.ok(legacyComparison);
+  assert.deepEqual(['H', 'I', 'O'].map(column => legacyComparison.getCell(column).value), [4, 96, 0]);
+  const legacyReceiptSheet = await workbook('goods_received', {});
+  const legacyReceiptRow = legacyReceiptSheet.getRows(2, legacyReceiptSheet.rowCount - 2)
+    .find(row => row.getCell('A').value === receiptForReview.receiptNo);
+  assert.ok(legacyReceiptRow);
+  assert.deepEqual(['H', 'I', 'N', 'O'].map(column => legacyReceiptRow.getCell(column).value), [2, 48, 'Posted', null]);
 
   const noteForm = (id, filename = 'synthetic-delivery.png') => {
     const form = new FormData();
@@ -714,7 +758,7 @@ async function runWorkflows(origin, fixture, clients, hooks) {
 
   await checkHeldReceiving(api, {
     ...fixture, owner, trader, worker, otherWorker, image: source, workerId: workerSession.user.id,
-  }, socket, hooks.checkReleaseLedger);
+  }, socket, hooks.checkReleaseLedger, workbook);
   const evidence = await checkReceivingDiscrepancies(api, {
     ...fixture, owner, trader, traderId: traderSession.user.id, worker, otherWorker, otherTrader, other, image: source,
   }, hooks.failNextStorageWrite);
