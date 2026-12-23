@@ -14,6 +14,7 @@ import 'package:worker_mobile/api/worker_review.dart';
 import 'package:worker_mobile/app/session/session_controller.dart';
 import 'package:worker_mobile/app/session/session_store.dart';
 import 'package:worker_mobile/app/worker_config.dart';
+import 'package:worker_mobile/features/office_requests/office_inbox_screen.dart';
 import 'package:worker_mobile/features/office_requests/office_requests.dart';
 import 'package:worker_mobile/features/office_requests/worker_alerts.dart';
 import 'package:worker_mobile/features/office_requests/office_request_screen.dart';
@@ -26,6 +27,50 @@ import 'package:worker_mobile/offline/worker_database.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('opens and marks a direct message read in the narrow inbox', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final session = _MessageSession();
+    final db = WorkerDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final requests = OfficeRequests(session, OfficeReplyStore(db));
+    addTearDown(requests.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('ar'),
+        localizationsDelegates: WorkerStrings.localizationsDelegates,
+        supportedLocales: WorkerStrings.supportedLocales,
+        home: OfficeInboxScreen(requests: requests),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Warehouse message'), findsOneWidget);
+    expect(find.text('Please confirm the delivery time.'), findsNothing);
+    await tester.tap(find.text('Warehouse message'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text('Please confirm the delivery time.'), findsOneWidget);
+    expect(requests.items['direct']!.opened, isTrue);
+    expect(tester.takeException(), isNull);
+    final strings = WorkerStrings.of(
+      tester.element(find.byType(OfficeInboxScreen)),
+    );
+    await tester.tap(
+      find.text(
+        MaterialLocalizations.of(
+          tester.element(find.byType(AlertDialog)),
+        ).closeButtonLabel,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(strings.officeUnread));
+    await tester.pumpAndSettle();
+    expect(find.text('Warehouse message'), findsNothing);
+  });
 
   for (final language in ['en', 'ar', 'zh']) {
     testWidgets('$language comparison fits a narrow iPhone layout', (
@@ -212,7 +257,7 @@ void main() {
       final item = requests.items['notification']!;
       expect(item.opened, isFalse);
 
-      final (review, receipt) = await requests.detail(item.reviewId);
+      final (review, receipt) = await requests.detail(item.reviewId!);
       expect(
         review
             .relevantLines(review.latestLines, review.issue(item.issueId))
@@ -281,6 +326,17 @@ void main() {
       expect(fixture.replies[1], fixture.replies[2]);
       expect(fixture.accepted, 1);
       expect((await requests.detail(review.id)).$1.status, 'under_review');
+
+      final direct = (await requests.resolveAlert('direct-message'))!;
+      expect(direct.isMessage, isTrue);
+      expect(direct.reviewId, isNull);
+      expect(direct.subject, 'Check the arriving cartons');
+      expect(direct.message, 'Please report the arrival time.');
+      expect(direct.senderName, 'Sara');
+      final history = [...fixture.actions];
+      await requests.open(direct);
+      expect(requests.items[direct.id]!.opened, isTrue);
+      expect(fixture.actions, [...history, 'message-open']);
 
       fixture.reviewWorker = 'different-worker';
       await expectLater(
@@ -589,6 +645,45 @@ Future<void> _until(bool Function() predicate) async {
 const _config = WorkerConfig(apiBaseUrl: 'https://test.invalid');
 const _warehouse = WorkerConfig.yiwuWarehouseId;
 
+class _MessageSession extends Fake implements SessionController {
+  bool opened = false;
+  @override
+  String get receivingScope => 'session';
+  @override
+  String get receivingOwnerScope => 'owner';
+  @override
+  WorkerConfig get config => _config;
+  @override
+  Warehouse? get warehouse => null;
+
+  ReviewJson get message => {
+    'id': 'direct',
+    'warehouseId': _warehouse,
+    'kind': 'message',
+    'subject': 'Warehouse message',
+    'message': 'Please confirm the delivery time.',
+    'senderName': 'Sara',
+    'createdAt': '2026-12-18T08:32:00Z',
+    if (opened) 'openedAt': '2026-12-18T08:33:00Z',
+  };
+
+  @override
+  Future<WorkerInboxPage> fetchOfficeInbox(
+    String scope, {
+    String? after,
+  }) async => WorkerInboxPage({
+    'items': [message],
+    'nextCursor': null,
+  });
+
+  @override
+  Future<WorkerInboxItem> openOfficeRequest(String scope, String id) async {
+    expect(id, 'direct');
+    opened = true;
+    return WorkerInboxItem(message);
+  }
+}
+
 class _OfficeFixture {
   final actions = <String>[];
   final replies = <String>[];
@@ -675,6 +770,22 @@ class _OfficeFixture {
     } else if (path.startsWith('/staff/push/') && request.method == 'DELETE') {
       unbinds.add(request.uri.pathSegments.last);
       response.statusCode = 204;
+    } else if (path == '/staff/inbox/direct-message' ||
+        path == '/staff/inbox/direct-message/open') {
+      expect(request.uri.queryParameters['includeMessages'], '1');
+      if (request.method == 'PATCH') actions.add('message-open');
+      body = {
+        'id': 'direct-message',
+        'kind': 'message',
+        'warehouseId': _warehouse,
+        'reviewId': null,
+        'subject': 'Check the arriving cartons',
+        'message': 'Please report the arrival time.',
+        'senderName': 'Sara',
+        'createdAt': '2026-12-18T08:32:00Z',
+        if (actions.contains('message-open'))
+          'openedAt': '2026-12-18T08:41:00Z',
+      };
     } else if (path == '/staff/inbox/$_notificationId') {
       body = _item(_notificationId);
     } else if (path == '/staff/inbox/another-warehouse') {

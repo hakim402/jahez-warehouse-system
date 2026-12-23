@@ -66,7 +66,10 @@ export function useWarehouseLive(warehouseId: string | undefined) {
             void cache.invalidateQueries({ queryKey: [resource, session.user.tenantId, session.user.id, item.warehouseId] });
           }
         }
-        if (!disposed && item && currentSessionId() === session.sessionId && !markInboxItem(session.sessionId, item)) refreshInbox();
+        if (!disposed && item && currentSessionId() === session.sessionId) {
+          markInboxItem(session.sessionId, item);
+          refreshInbox();
+        }
       }).catch(() => { if (!disposed) refreshInbox(); });
     });
     socket.on("connect", () => {

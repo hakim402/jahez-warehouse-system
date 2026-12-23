@@ -58,6 +58,51 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen> {
   }
 
   Future<void> _open(WorkerInboxItem item) async {
+    if (item.isMessage) {
+      try {
+        await requests.open(item);
+        if (!mounted || !requests.active) return;
+        final current = requests.items[item.id]!;
+        await showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(
+              current.subject ?? WorkerStrings.of(context).officeRequests,
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (current.senderName case final sender?)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(
+                        sender,
+                        style: Theme.of(context).textTheme.labelLarge,
+                      ),
+                    ),
+                  Text(current.message ?? ''),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(MaterialLocalizations.of(context).closeButtonLabel),
+              ),
+            ],
+          ),
+        );
+      } catch (_) {
+        if (!mounted || !requests.active) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(WorkerStrings.of(context).officeUnavailable)),
+        );
+      }
+      return;
+    }
+    if (item.reviewId == null) return;
     final available = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => OfficeRequestScreen(
@@ -242,70 +287,100 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen> {
                       Card.outlined(
                         margin: const EdgeInsets.only(bottom: 6),
                         color: Colors.white,
-                        child: FutureBuilder(
-                          future: _previews.putIfAbsent(item.id, () async {
-                            final (review, receipt) = await requests.detail(
-                              item.reviewId,
-                            );
-                            return (review, receipt.number);
-                          }),
-                          builder: (context, snapshot) {
-                            final review = snapshot.data?.$1;
-                            final status =
-                                review?.issue(item.issueId)?['status'] ??
-                                review?.status ??
-                                item.kind;
-                            return ListTile(
-                              onTap: () => _open(item),
-                              leading: Image.asset(
-                                'assets/brand/queue-cartons-icon.png',
-                                width: 40,
-                                excludeFromSemantics: true,
-                              ),
-                              title: Text(
-                                officeHeading(
-                                  s,
-                                  review?.issue(item.issueId)?['kind'] ??
-                                      item.kind,
+                        child: item.isMessage
+                            ? ListTile(
+                                onTap: () => _open(item),
+                                leading: const Icon(
+                                  Icons.mail_outline,
+                                  color: JahezColors.deep,
                                 ),
-                                style: TextStyle(
-                                  fontWeight: item.opened
-                                      ? FontWeight.w500
-                                      : FontWeight.w700,
+                                title: Text(
+                                  item.subject ?? s.officeRequests,
+                                  style: TextStyle(
+                                    fontWeight: item.opened
+                                        ? FontWeight.w500
+                                        : FontWeight.w700,
+                                  ),
                                 ),
-                              ),
-                              subtitle: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  if (snapshot.data case (_, final number))
-                                    Text(number),
-                                  Text(
-                                    reviewStatus(s, status),
-                                    style: const TextStyle(
-                                      color: JahezColors.deep,
+                                subtitle: Text(item.senderName ?? ''),
+                                trailing: Text(
+                                  dates.formatTimeOfDay(
+                                    TimeOfDay.fromDateTime(
+                                      item.createdAt.toLocal(),
                                     ),
                                   ),
-                                ],
-                              ),
-                              trailing: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Text(
-                                    dates.formatTimeOfDay(
-                                      TimeOfDay.fromDateTime(
-                                        item.createdAt.toLocal(),
+                                ),
+                              )
+                            : FutureBuilder(
+                                future: item.reviewId == null
+                                    ? null
+                                    : _previews.putIfAbsent(item.id, () async {
+                                        final (review, receipt) = await requests
+                                            .detail(item.reviewId!);
+                                        return (review, receipt.number);
+                                      }),
+                                builder: (context, snapshot) {
+                                  final review = snapshot.data?.$1;
+                                  final status =
+                                      review?.issue(item.issueId)?['status'] ??
+                                      review?.status ??
+                                      item.kind;
+                                  return ListTile(
+                                    onTap: () => _open(item),
+                                    leading: Image.asset(
+                                      'assets/brand/queue-cartons-icon.png',
+                                      width: 40,
+                                      excludeFromSemantics: true,
+                                    ),
+                                    title: Text(
+                                      officeHeading(
+                                        s,
+                                        review?.issue(item.issueId)?['kind'] ??
+                                            item.kind,
+                                      ),
+                                      style: TextStyle(
+                                        fontWeight: item.opened
+                                            ? FontWeight.w500
+                                            : FontWeight.w700,
                                       ),
                                     ),
-                                  ),
-                                  const Icon(
-                                    Icons.chevron_right,
-                                    textDirection: null,
-                                  ),
-                                ],
+                                    subtitle: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        if (snapshot.data case (
+                                          _,
+                                          final number,
+                                        ))
+                                          Text(number),
+                                        Text(
+                                          reviewStatus(s, status),
+                                          style: const TextStyle(
+                                            color: JahezColors.deep,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    trailing: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Text(
+                                          dates.formatTimeOfDay(
+                                            TimeOfDay.fromDateTime(
+                                              item.createdAt.toLocal(),
+                                            ),
+                                          ),
+                                        ),
+                                        const Icon(
+                                          Icons.chevron_right,
+                                          textDirection: null,
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
                               ),
-                            );
-                          },
-                        ),
                       ),
                     ],
                   );

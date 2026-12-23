@@ -788,6 +788,7 @@ async function main() {
   const profile = process.argv[2] ?? 'international';
   assert.ok(['international', 'cn-mainland'].includes(profile), 'Choose international or cn-mainland');
   const previousVersion = {
+    '--upgrade-direct-notifications': '0043_manual_trash_purge',
     '--upgrade-manual-trash': '0042_managed_user_profile_photos',
     '--upgrade-managed-user-photos': '0041_optional_invitation_phone',
     '--upgrade-invitation-phone': '0040_owner_managed_sign_in',
@@ -827,7 +828,7 @@ async function main() {
   const deliveryBrowser = process.argv[3] === '--delivery-documents-browser';
   const settingsBrowser = process.argv[3] === '--settings-expense-browser';
   const mfaBrowser = process.argv[3] === '--owner-mfa-browser';
-  const staffBrowser = process.argv[3] === '--staff-inbox-browser';
+  const staffBrowser = process.argv.includes('--staff-inbox-browser');
   const admin = new URL(process.env.TEST_ADMIN_DATABASE_URL ?? '');
   assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(admin.hostname), 'This smoke runner requires local PostgreSQL');
   assert.equal(admin.search, '', 'Use a local PostgreSQL URL without connection overrides');
@@ -957,6 +958,7 @@ async function main() {
         '0038_verified_worker_email', '0039_admin_assigned_worker_email', '0040_owner_managed_sign_in', '0041_optional_invitation_phone',
         '0042_managed_user_profile_photos',
         '0043_manual_trash_purge',
+        '0044_staff_direct_notifications',
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);

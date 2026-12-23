@@ -98,7 +98,7 @@ async function checkStaffInboxBrowser(api, upstream, fixture, pool) {
     await page.type('input[name=identifier]', phone);
     await page.type('input[type=password]', password);
     await page.click('button[type=submit]');
-    await page.waitForSelector('header a[href="/inbox"]');
+    await page.waitForSelector('header button[data-notification-bell]');
   }
   async function makePage(locale = 'en', narrow = false, permission = 'denied') {
     const context = await browser.createBrowserContext();
@@ -123,7 +123,13 @@ async function checkStaffInboxBrowser(api, upstream, fixture, pool) {
     const install = await page.evaluate(() => localStorage.getItem('jahez.office.installation'));
     assert.match(install, /^[a-f0-9-]{36}$/);
     assert.ok(initialSessions.some(item => item.deviceId === install));
-    await page.click('header a[href="/inbox"]');
+    async function openBellInbox(target) {
+      await target.click('header button[data-notification-bell]');
+      await target.waitForSelector('a[href="/inbox"]', { visible: true });
+      assert.ok(await target.$$('a[href^="/inbox?notification="]').then(links => links.length <= 4));
+      await click(target, 'View all notifications', 'a[href="/inbox"]');
+    }
+    await openBellInbox(page);
     await text(page, 'Overdue review');
     await click(page, 'Load older notifications');
     await page.waitForFunction(() => document.querySelectorAll('main li').length === 33);
@@ -257,7 +263,7 @@ async function checkStaffInboxBrowser(api, upstream, fixture, pool) {
     assert.equal(await other.$('a[href="/inbox?notification=' + reply.id + '"]'), null);
 
     stage = 'narrow languages and switching account';
-    for (const [locale, title, direction] of [['en','Inbox','ltr'],['ar','صندوق الوارد','rtl'],['zh-Hans','收件箱','ltr']]) {
+    for (const [locale, title, direction] of [['en','Notifications','ltr'],['ar','الإشعارات','rtl'],['zh-Hans','通知','ltr']]) {
       const { page: narrow, context } = await makePage(locale, true);
       await go(narrow, '/inbox?notification=' + randomUUID());
       await signIn(narrow, '0001');
@@ -301,7 +307,7 @@ async function checkStaffInboxBrowser(api, upstream, fixture, pool) {
     }, randomBytes(65).toString('base64url'), randomBytes(16).toString('base64url'));
     await go(pushPage, '/sign-in');
     await signIn(pushPage, '0001');
-    await pushPage.click('header a[href="/inbox"]');
+    await openBellInbox(pushPage);
     stage = 'enabling the synthetic browser subscription';
     await click(pushPage, 'Enable notifications');
     await text(pushPage, 'Enabled on this browser');
@@ -364,6 +370,72 @@ async function checkStaffInboxBrowser(api, upstream, fixture, pool) {
     await go(switched, '/inbox?notification=' + opaqueId);
     await text(switched, 'This notification is unavailable for your current account.');
     await pushContext.close();
+
+    stage = 'direct notification authorization and delivery';
+    const post = (json, bearer = token, status = 201) => api('/staff/messages', { token: bearer, json, status });
+    const oldClient = { token: worker.accessToken };
+    const draft = { warehouseId: warehouse, recipientId: worker.user.id, clientOperationId: randomUUID(),
+      subject: 'Synthetic warehouse update', message: 'Please check the arriving cartons.' };
+    const [firstSend, duplicate] = await Promise.all([post(draft), post(draft)]);
+    assert.equal(duplicate.id, firstSend.id);
+    await post({ ...draft, subject: 'Changed' }, token, 409);
+    await post({ ...draft, clientOperationId: randomUUID() }, worker.accessToken, 403);
+    await post({ ...draft, recipientId: owner.user.id, clientOperationId: randomUUID() }, trader.accessToken, 403);
+    await post({ ...draft, warehouseId: second, clientOperationId: randomUUID() }, trader.accessToken, 403);
+    const otherTenant = await api('/auth/login', { status: 201, json: { phone: '0004', password } });
+    await post({ ...draft, clientOperationId: randomUUID() }, otherTenant.accessToken, 403);
+    await post({ ...draft, message: ' ', clientOperationId: randomUUID() }, token, 400);
+    const staffRecipients = (await api('/staff/message-recipients?warehouseId=' + warehouse, { token: trader.accessToken })).items;
+    assert.ok(staffRecipients.some(item => item.id === worker.user.id));
+    assert.ok(staffRecipients.every(item => item.role === 'worker'));
+    const fromTrader = await post({ ...draft, clientOperationId: randomUUID() }, trader.accessToken);
+    await api('/staff/inbox/' + firstSend.id, { ...oldClient, status: 404 });
+    assert.ok(!(await api('/staff/inbox', oldClient)).items.some(item => item.id === firstSend.id));
+    const readPath = '/staff/inbox/' + firstSend.id;
+    const received = await api(readPath + '?includeMessages=1', oldClient);
+    assert.equal(received.message, draft.message);
+    assert.equal(received.reviewId, null);
+    await api(readPath + '?includeMessages=1', { token: trader.accessToken, status: 404 });
+    await api(readPath, { method: 'DELETE', token: worker.accessToken, status: 403 });
+    const read = () => api(readPath + '/open?includeMessages=1', { ...oldClient, method: 'PATCH' });
+    assert.equal((await read()).openedAt, (await read()).openedAt);
+    const workerUnread = await api('/staff/inbox?includeMessages=1&unread=1', oldClient);
+    assert.ok(workerUnread.items.some(item => item.id === fromTrader.id));
+    assert.ok(!workerUnread.items.some(item => item.id === firstSend.id));
+    const sent = (await api('/staff/inbox/sent', { token })).items;
+    assert.deepEqual(sent.map(item => item.id), [firstSend.id]);
+    assert.equal((await pool.query("SELECT count(*)::int AS count FROM audit_events WHERE entity_id=$1 AND action='staff.notification.sent' AND before IS NULL AND after IS NULL", [firstSend.id])).rows[0].count, 1);
+
+    stage = 'Office compose, live read, and owner-only delete';
+    const { page: compose } = await makePage();
+    await go(compose, '/sign-in');
+    await signIn(compose, '0001');
+    await go(compose, '/inbox');
+    await click(compose, 'Send notification', 'main button');
+    await compose.waitForSelector('[name=warehouse]', { visible: true });
+    await compose.select('[name=warehouse]', warehouse);
+    await compose.waitForFunction(id => [...document.querySelectorAll('[name=recipient] option')].some(option => option.value === id), {}, trader.user.id);
+    await compose.select('[name=recipient]', trader.user.id);
+    await compose.type('[name=subject]', 'Check today’s arrival');
+    await compose.type('[name=message]', 'Confirm the expected time for the Yiwu delivery.');
+    await click(compose, 'Send notification', '[role=dialog] button');
+    await text(compose, 'Check today’s arrival');
+    await text(page, 'Check today’s arrival');
+    await page.click('main a[href^="/inbox?notification="]');
+    await text(page, 'Confirm the expected time for the Yiwu delivery.', '[role=dialog]');
+    await click(page, 'Close', '[role=dialog] button');
+    assert.equal(await page.$('button[id^="staff-actions-"]'), null);
+    await click(compose, 'All', 'main button');
+    await compose.waitForSelector('#staff-actions-' + older.rows[0].id);
+    await compose.click('#staff-actions-' + older.rows[0].id);
+    await click(compose, 'Delete notification', '[role=menuitem]');
+    await click(compose, 'Delete notification', '[role=dialog] button');
+    await compose.waitForSelector('#staff-actions-' + older.rows[0].id, { hidden: true });
+    await api('/staff/inbox/' + older.rows[0].id, { token, status: 404 });
+    await api(seeded.review, { token });
+    await click(compose, 'Mark all as read', 'main button');
+    await compose.waitForFunction(() => [...document.querySelectorAll('main button')].some(button => button.textContent === 'Mark all as read' && button.disabled));
+    console.log('PASS direct notifications: role and warehouse scope, replay, legacy clients, sent history, live read, owner dismissal and read-all.');
     console.log('PASS simulated Web Push: binding uses login installation UUID, expiry rotates endpoint, closed Office page receives a generic Chromium-injected alert, and account switch clears it.');
     console.log('PASS staff inbox Chrome: permissions, paging, live and reconnect, duplicates, issue and warehouse links, independent views and opens, denied push, stale alert, switching accounts, and narrow EN/AR/ZH.');
   } catch (error) {

@@ -334,6 +334,7 @@ class WorkerApi {
           'GET',
           '/staff/inbox/${Uri.encodeComponent(id)}',
           accessToken: token,
+          query: {'includeMessages': '1'},
         ),
       );
 
@@ -343,7 +344,7 @@ class WorkerApi {
           'GET',
           '/staff/inbox',
           accessToken: token,
-          query: {'after': ?after},
+          query: {'after': ?after, 'includeMessages': '1'},
         ),
       );
 
@@ -353,6 +354,7 @@ class WorkerApi {
           'PATCH',
           '/staff/inbox/${Uri.encodeComponent(id)}/open',
           accessToken: token,
+          query: {'includeMessages': '1'},
         ),
       );
 

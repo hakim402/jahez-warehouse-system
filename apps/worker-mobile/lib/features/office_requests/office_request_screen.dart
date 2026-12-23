@@ -55,7 +55,7 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
     });
     try {
       final (review, receipt) = await requests.detail(
-        widget.notification.reviewId,
+        widget.notification.reviewId!,
       );
       if (_selectedIssue != null && review.issue(_selectedIssue) == null) {
         throw const ApiFailure(404);

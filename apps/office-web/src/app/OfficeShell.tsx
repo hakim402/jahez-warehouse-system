@@ -1,11 +1,11 @@
 import { Suspense, useState } from 'react';
-import { Bell, Check, ChevronDown, LogOut, Menu, UserRound, X } from 'lucide-react';
+import { Check, ChevronDown, LogOut, Menu, UserRound, X } from 'lucide-react';
 import { Dialog, DropdownMenu } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
-import { Link, NavLink, Outlet, useLocation } from 'react-router';
+import { Link, Outlet, useLocation } from 'react-router';
 import { ProfileAvatar } from '../features/auth/ProfileAvatar';
 import { useOfficeProfile } from '../features/auth/office-profile';
-import { inboxItems, useInbox } from '../features/notifications/inbox-api';
+import { NotificationBell } from '../features/notifications/NotificationBell';
 import { BrowserAlertsContext, useBrowserAlerts } from '../features/notifications/use-browser-alerts';
 import { LanguageMenu } from '../shared/ui/LanguageMenu';
 import { RecordState } from '../shared/ui/RecordState';
@@ -25,9 +25,7 @@ export function OfficeShell() {
   const workspace = useWorkspace();
   const saveLanguage = useSaveWorkspace();
   const { query: profile, photoUrl } = useOfficeProfile();
-  const inbox = useInbox();
   const browserAlerts = useBrowserAlerts(workspace.data ? workspace.data.browserAlerts !== false : undefined);
-  const unopened = inboxItems(inbox.data?.pages).some(item => !item.openedAt);
   const live = useWarehouseLive(warehouse.warehouse?.id);
   const [drawerOpen, setDrawerOpen] = useState(false);
   if (!session) return null;
@@ -80,10 +78,7 @@ export function OfficeShell() {
           </div>
           <span className="live-status" data-connected={live} role="status">{t(live ? 'liveUpdates' : 'periodicUpdates')}</span>
           <div className={styles.accountControls}>
-            <NavLink to="/inbox" className={styles.inboxTrigger + ' icon-button'} aria-label={t(unopened ? 'staffInboxUnopened' : 'staffInbox')}>
-              <Bell size={21} aria-hidden="true" />
-              {unopened && <span aria-hidden="true" />}
-            </NavLink>
+            <NotificationBell />
             <LanguageMenu disabled={saveLanguage.isPending || !workspace.data}
               onChange={language => saveLanguage.mutate({ language })} />
             {saveLanguage.isError && <span className="sr-only" role="alert">{t('workspaceSaveFailed')}</span>}

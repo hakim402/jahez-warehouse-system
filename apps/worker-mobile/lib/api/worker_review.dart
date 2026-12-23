@@ -7,19 +7,27 @@ class WorkerInboxItem {
   WorkerInboxItem(ReviewJson json)
     : id = json['id'] as String,
       warehouseId = json['warehouseId'] as String,
-      reviewId = json['reviewId'] as String,
+      reviewId = json['reviewId'] as String?,
       issueId = json['issueId'] as String?,
       kind = json['kind'] as String,
+      subject = json['subject'] as String?,
+      message = json['message'] as String?,
+      senderName = json['senderName'] as String?,
       createdAt = DateTime.parse(json['createdAt'] as String),
       opened = json['openedAt'] != null;
 
   final String id;
   final String warehouseId;
-  final String reviewId;
+  final String? reviewId;
   final String? issueId;
   final String kind;
   final DateTime createdAt;
   final bool opened;
+  final String? subject;
+  final String? message;
+  final String? senderName;
+
+  bool get isMessage => kind == 'message';
 }
 
 class WorkerInboxPage {

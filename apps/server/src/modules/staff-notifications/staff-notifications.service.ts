@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import { PoolClient } from 'pg';
+import { DatabaseError, PoolClient } from 'pg';
 import { recordAudit } from '../../platform/audit';
 import { DatabaseService } from '../../platform/database.service';
 import { JobsService } from '../jobs/jobs.service';
@@ -9,6 +9,8 @@ import { AuthenticatedUser, isOfficeRole, isUuid } from '../tenancy/types';
 import { allowedWebEndpoint, PushProvider, PushTarget, StaffPushProviders } from './staff-push.providers';
 
 const queue = 'staff.notifications';
+const inboxFields = `id, review_id AS "reviewId", file_id AS "fileId", warehouse_id AS "warehouseId", issue_id AS "issueId",
+  revision, kind, created_at AS "createdAt", opened_at AS "openedAt", subject, message, sender_name AS "senderName"`;
 
 interface Notice {
   id: string;
@@ -92,32 +94,105 @@ export class StaffNotificationsService implements OnModuleInit {
   }
 
   list(user: AuthenticatedUser, query: Record<string, unknown>) {
-    const after = query.after === undefined ? null : uuid(query.after, 'after');
-    const limit = query.limit === undefined ? 30 : integer(query.limit, 'limit', 100, true);
+    const { after, limit } = page(query);
+    const includeMessages = query.includeMessages === '1';
+    const unreadOnly = query.unread === '1';
     return this.database.withTenant(user.tenantId, user.id, async client => {
       const result = await client.query(
-        `SELECT id, review_id AS "reviewId", file_id AS "fileId", warehouse_id AS "warehouseId", issue_id AS "issueId",
-                revision, kind, created_at AS "createdAt", opened_at AS "openedAt"
-         FROM staff_notifications n WHERE ($1::uuid IS NULL OR (n.created_at, n.id) < (
+        `SELECT ${inboxFields} FROM staff_notifications n
+         WHERE n.dismissed_at IS NULL AND ($3::boolean OR n.kind <> 'message')
+           AND (NOT $4::boolean OR n.opened_at IS NULL)
+           AND ($1::uuid IS NULL OR (n.created_at, n.id) < (
            SELECT c.created_at, c.id FROM staff_notifications c WHERE c.id = $1
          ))
-         ORDER BY n.created_at DESC, n.id DESC LIMIT $2`, [after, limit + 1],
+         ORDER BY n.created_at DESC, n.id DESC LIMIT $2`, [after, limit + 1, includeMessages, unreadOnly],
       );
-      const items = result.rows.slice(0, limit);
-      return { items, nextCursor: result.rows.length > limit ? items.at(-1).id : null };
+      const listed = pageResult(result.rows, limit);
+      if (!includeMessages || after) return listed;
+      const count = await client.query<{ count: number }>(
+        'SELECT count(*)::int FROM staff_notifications WHERE opened_at IS NULL AND dismissed_at IS NULL',
+      );
+      return { ...listed, unreadCount: count.rows[0].count };
     });
   }
 
-  item(user: AuthenticatedUser, value: string, open: boolean) {
+  item(user: AuthenticatedUser, value: string, open: boolean, includeMessages: boolean) {
     const id = uuid(value, 'notificationId');
     return this.database.withTenant(user.tenantId, user.id, async client => {
-      const fields = `id, review_id AS "reviewId", file_id AS "fileId", warehouse_id AS "warehouseId", issue_id AS "issueId",
-                      revision, kind, created_at AS "createdAt", opened_at AS "openedAt"`;
+      const condition = "WHERE id = $1 AND dismissed_at IS NULL AND ($2::boolean OR kind <> 'message')";
       const result = await client.query(open
-        ? `UPDATE staff_notifications SET opened_at = COALESCE(opened_at, clock_timestamp()) WHERE id = $1 RETURNING ${fields}`
-        : `SELECT ${fields} FROM staff_notifications WHERE id = $1`, [id]);
+        ? `UPDATE staff_notifications SET opened_at = COALESCE(opened_at, clock_timestamp()) ${condition} RETURNING ${inboxFields}`
+        : `SELECT ${inboxFields} FROM staff_notifications ${condition}`, [id, includeMessages]);
       if (!result.rowCount) throw new NotFoundException('Notification not found');
       return result.rows[0];
+    });
+  }
+
+  readAll(user: AuthenticatedUser) {
+    requireOffice(user);
+    return this.database.withTenant(user.tenantId, user.id, async client => {
+      await client.query('UPDATE staff_notifications SET opened_at = statement_timestamp() WHERE opened_at IS NULL AND dismissed_at IS NULL');
+    });
+  }
+
+  dismiss(user: AuthenticatedUser, value: string) {
+    if (user.role !== 'owner') throw new ForbiddenException('Owner access required');
+    const id = uuid(value, 'notificationId');
+    return this.database.withTenant(user.tenantId, user.id, async client => {
+      const { rows } = await client.query<{ dismissed: boolean }>('SELECT staff_dismiss_notice($1) AS dismissed', [id]);
+      if (!rows[0].dismissed) throw new NotFoundException('Notification not found');
+      await recordAudit(client, { tenantId: user.tenantId, userId: user.id, entity: 'staff_notification',
+        entityId: id, action: 'staff.notification.dismissed' });
+    });
+  }
+
+  async recipients(user: AuthenticatedUser, warehouse: string) {
+    requireOffice(user);
+    const warehouseId = uuid(warehouse, 'warehouseId');
+    if (!await this.tenancy.findWarehouseAccess(user.id, warehouseId, user.tenantId)) {
+      throw new ForbiddenException('Warehouse access required');
+    }
+    return this.database.withTenant(user.tenantId, user.id, async client => ({
+      items: (await client.query('SELECT * FROM staff_message_recipients($1)', [warehouseId])).rows,
+    }));
+  }
+
+  async sendMessage(user: AuthenticatedUser, body: Record<string, unknown>) {
+    requireOffice(user);
+    const warehouseId = uuid(body.warehouseId, 'warehouseId');
+    const recipientId = uuid(body.recipientId, 'recipientId');
+    const operationId = uuid(body.clientOperationId, 'clientOperationId');
+    const subject = messageText(body.subject, 'subject', 100);
+    const message = messageText(body.message, 'message', 500);
+    try {
+      return await this.database.withTenant(user.tenantId, user.id, async client => {
+        const { rows: [notice] } = await client.query<Notice & { inserted: boolean }>(
+          'SELECT * FROM staff_send_message($1, $2, $3, $4, $5)', [warehouseId, recipientId, operationId, subject, message],
+        );
+        if (!notice) throw new ForbiddenException('Recipient is unavailable in this warehouse');
+        if (notice.inserted) {
+          const { inserted: _inserted, ...signal } = notice;
+          await this.queueNotices(client, [signal]);
+          await recordAudit(client, { tenantId: user.tenantId, userId: user.id, warehouseId,
+            entity: 'staff_notification', entityId: notice.id, action: 'staff.notification.sent' });
+        }
+        return { id: notice.id };
+      });
+    } catch (error) {
+      if (error instanceof DatabaseError && error.code === '23505') throw new ConflictException('Notification operation already used');
+      throw error;
+    }
+  }
+
+  sent(user: AuthenticatedUser, query: Record<string, unknown>) {
+    requireOffice(user);
+    const { after, limit } = page(query);
+    return this.database.withTenant(user.tenantId, user.id, async client => {
+      const { rows } = await client.query(
+        `SELECT id, warehouse_id AS "warehouseId", recipient_name AS "recipientName", subject, message, created_at AS "createdAt"
+         FROM staff_sent_messages($1, $2)`, [after, limit + 1],
+      );
+      return pageResult(rows, limit);
     });
   }
 
@@ -198,6 +273,28 @@ export class StaffNotificationsService implements OnModuleInit {
       return after;
     });
   }
+}
+
+function requireOffice(user: AuthenticatedUser) {
+  if (!isOfficeRole(user.role)) throw new ForbiddenException('Office access required');
+}
+
+function page(query: Record<string, unknown>) {
+  return { after: query.after === undefined ? null : uuid(query.after, 'after'),
+    limit: query.limit === undefined ? 30 : integer(query.limit, 'limit', 100, true) };
+}
+
+function pageResult<T extends { id: string }>(rows: T[], limit: number) {
+  const items = rows.slice(0, limit);
+  return { items, nextCursor: rows.length > limit ? items.at(-1)!.id : null };
+}
+
+function messageText(value: unknown, label: string, maxLength: number) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (!text || text.length > maxLength || text.includes('\0')) {
+    throw new BadRequestException(`${label} must be 1 to ${maxLength} characters`);
+  }
+  return text;
 }
 
 function uuid(value: unknown, label: string): string {
