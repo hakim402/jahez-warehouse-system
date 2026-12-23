@@ -88,6 +88,8 @@ node apps/office-web/test/pilot-smoke.cjs cn-mainland --upgrade-expense-category
 
 The browser path covers the Settings navigation, device menu, user actions, expense category creation and editing, Trash and restoration, deactivating referenced categories, trader access and narrow EN/AR/ZH views. The normal pilot and upgrade runs exercise category retention, other-warehouse references, role and tenant isolation, concurrent expense creation and restore conflicts.
 
+Use `--upgrade-manual-trash` to rehearse migration 0043 from 0042. The pilot checks owner and warehouse boundaries, repeated and concurrent deletion, restore races, audit redaction, shared catalog photos and retention of the original private invoice file. The Settings browser mode also checks Trash search and the permanent-delete confirmation.
+
 ### Account profile and verified email
 
 Run the regional pilot against a fresh database and with `--upgrade-office-profile` to cover the pre-profile schema, profile media access, and owner-managed sign-in. Use `--upgrade-managed-user-photos` to verify the 0041 upgrade preserves existing photos. Run `--settings-expense-browser` with the synthetic Office bundle described above to check the Account shortcut, name editing, assigned email display, email sign-in and managed-user photos in desktop tables and phone cards. These checks use disposable accounts and send zero external messages.

@@ -1,7 +1,8 @@
 import type { PoolClient } from 'pg';
 import type { AuthenticatedUser } from '../tenancy/types';
 
-export type TrashKind = 'product' | 'customer' | 'supplier' | 'product_photo' | 'party_photo' | 'invoice_import' | 'expense_category';
+export const trashKinds = ['product', 'customer', 'supplier', 'product_photo', 'party_photo', 'invoice_import', 'expense_category'] as const;
+export type TrashKind = typeof trashKinds[number];
 
 export async function lockCatalog(client: PoolClient, tenantId: string) {
   await client.query("SELECT pg_advisory_xact_lock(hashtextextended('jahez.catalog:' || $1, 0))", [tenantId]);

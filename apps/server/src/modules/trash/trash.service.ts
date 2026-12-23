@@ -4,7 +4,7 @@ import { recordAudit } from '../../platform/audit';
 import { DatabaseService } from '../../platform/database.service';
 import { JobsService } from '../jobs/jobs.service';
 import { AuthenticatedUser, isUuid } from '../tenancy/types';
-import { lockCatalog, TrashKind } from './trash-store';
+import { lockCatalog, trashKinds, type TrashKind } from './trash-store';
 
 const queue = 'trash.expire';
 const pageSize = 8;
@@ -30,18 +30,37 @@ export class TrashService implements OnModuleInit {
     this.jobs.registerSchedule(queue, '* * * * *', {});
   }
 
-  list(user: AuthenticatedUser, page: string | undefined) {
+  list(user: AuthenticatedUser, { page, kind, search }: { page?: string; kind?: string; search?: string }) {
     const offset = page === undefined ? 0 : (Number(page) - 1) * pageSize;
     if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000) {
       throw new BadRequestException('Invalid Trash page');
     }
+    if (kind !== undefined && !trashKinds.some(value => value === kind)) throw new BadRequestException('Invalid Trash type');
+    if (search !== undefined && (typeof search !== 'string' || search.length > 200)) throw new BadRequestException('Invalid Trash search');
     return this.database.withTenant(user.tenantId, user.id, async client => {
       const { rows } = await client.query<TrashRow>(
         `SELECT id, kind, name, deleted_at AS "deletedAt", expires_at AS "expiresAt" FROM system_trash
-         WHERE expires_at > statement_timestamp() ORDER BY deleted_at DESC, id DESC LIMIT $1 OFFSET $2`,
-        [pageSize + 1, offset],
+         WHERE tenant_id = $1 AND expires_at > statement_timestamp()
+           AND ($2::text IS NULL OR kind = $2)
+           AND ($3::text = '' OR strpos(lower(name), lower($3)) > 0)
+         ORDER BY deleted_at DESC, id DESC LIMIT $4 OFFSET $5`,
+        [user.tenantId, kind ?? null, search?.trim() ?? '', pageSize + 1, offset],
       );
       return { items: rows.slice(0, pageSize), hasMore: rows.length > pageSize };
+    });
+  }
+
+  async remove(user: AuthenticatedUser, id: string) {
+    if (!isUuid(id)) throw new BadRequestException('Malformed Trash ID');
+    await this.database.withTenant(user.tenantId, user.id, async client => {
+      const { rows: [item] } = await client.query<{ record_id: string; kind: TrashKind; warehouse_id: string | null }>(
+        'SELECT * FROM purge_trash_entry($1)', [id],
+      );
+      if (!item) throw new NotFoundException('Trash entry is unavailable or has expired');
+      await recordAudit(client, {
+        tenantId: user.tenantId, userId: user.id, warehouseId: item.warehouse_id ?? undefined,
+        entity: 'trash', entityId: item.record_id, action: item.kind + '.permanently_deleted',
+      });
     });
   }
 

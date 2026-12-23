@@ -155,6 +155,7 @@ async function checkTrash(api, { owner, trader, other, trash }) {
   };
   const records = async token => (await api('/trash', { token })).items;
   const restore = (id, token, status = 201) => api('/trash/' + id + '/restore', { token, method: 'POST', status });
+  const remove = (id, token, status = 204) => api('/trash/' + id, { token, method: 'DELETE', status });
   const photoRecord = await create('Trash photo fixture');
   const otherRecord = await create('Second product using the same photo');
   const url = '/products/' + photoRecord.id;
@@ -167,6 +168,10 @@ async function checkTrash(api, { owner, trader, other, trash }) {
   assert.equal((await records(other)).length, 0);
   await restore(photoItem.id, other, 404);
   await restore(photoItem.id, trader, 403);
+  await remove(photoItem.id, other, 404);
+  await remove(photoItem.id, trader, 403);
+  await remove(photoItem.id, undefined, 401);
+  await remove('invalid', owner, 400);
   await restore(photoItem.id, owner);
   assert.equal((await api(url, { token: owner })).photoUrl, photoRecord.photoUrl);
   await api(url, { token: owner, method: 'DELETE', status: 204 });
@@ -179,16 +184,30 @@ async function checkTrash(api, { owner, trader, other, trash }) {
   item = (await records(owner)).find(row => row.kind === 'product' && row.name === photoRecord.nameEn);
   await trash.expire(item.id);
   await restore(item.id, owner, 404);
+  await remove(item.id, owner, 404);
   await trash.purge();
   assert.equal((await records(owner)).some(row => row.id === item.id), false);
   await trash.assertPurged(item.id, photoRecord.id, photoRecord.tenantId);
-  // The active product still owns this exact image. After its own retention period the blob can go.
+  // The active product still owns this exact image. After permanent deletion of its last reference the blob can go.
   assert.deepEqual(await api(image, { token: owner, binary: true }), source);
   await api('/products/' + otherRecord.id, { token: owner, method: 'DELETE', status: 204 });
   const last = (await records(owner)).find(row => row.kind === 'product' && row.name === otherRecord.nameEn);
-  await trash.expire(last.id);
-  await trash.purge();
+  assert.deepEqual((await api('/trash?kind=product&search=SECOND', { token: owner })).items.map(entry => entry.id), [last.id]);
+  assert.deepEqual((await api('/trash?kind=customer&search=SECOND', { token: owner })).items, []);
+  await api('/trash?kind=unknown', { token: owner, status: 400 });
+  await Promise.all([remove(last.id, owner, [204, 404]), remove(last.id, owner, [204, 404])]);
+  await restore(last.id, owner, 404);
+  await trash.assertPurged(last.id, otherRecord.id, otherRecord.tenantId);
+  await trash.assertManualAudit(otherRecord.id, otherRecord.tenantId);
   await api(image, { token: owner, status: 404 });
+
+  const racing = await create('Concurrent restore and deletion');
+  await api('/products/' + racing.id, { token: owner, method: 'DELETE', status: 204 });
+  const entry = (await records(owner)).find(row => row.name === racing.nameEn);
+  const [restored] = await Promise.all([restore(entry.id, owner, [201, 404]), remove(entry.id, owner, [204, 404])]);
+  await api('/products/' + racing.id, { token: owner, status: restored.recordId ? 200 : 404 });
+  await restore(entry.id, owner, 404);
+  console.log('PASS Trash filtering, expiry, permanent deletion, shared photo protection, role and tenant scope, audit, repeat and restore races.');
 }
 
 async function checkCatalogFields(api, { owner, trader, worker, other }, fixture) {
@@ -682,8 +701,13 @@ async function runWorkflows(origin, fixture, clients, hooks) {
   await api('/imports/' + retried.importId + '/commit', { token: trader, method: 'POST', status: 400 });
   await api('/imports/' + retried.importId, { token: owner, method: 'DELETE', status: 204 });
   const discarded = (await api('/trash', { token: owner })).items.find(item => item.kind === 'invoice_import');
-  await hooks.trash.expire(discarded.id);
-  await hooks.trash.purge();
+  const discardPath = '/trash/' + discarded.id;
+  await api('/users', { token: owner, status: 201, json: { name: 'Other warehouse owner', phone: '0099',
+    warehouseIds: [unassigned], initialPassword: password, role: 'owner' } });
+  const scopedOwner = await login('0099');
+  await api(discardPath, { method: 'DELETE', token: scopedOwner, status: 404 });
+  await api(discardPath, { method: 'DELETE', token: owner, status: 204 });
+  assert.deepEqual(await api('/files/' + rejected.id + '/content', { token: owner, binary: true }), source);
   await api('/trash/' + discarded.id + '/restore', { method: 'POST', token: owner, status: 404 });
   assert.equal((await api(rejectedPath + '/extract', { token: trader, method: 'POST', status: 201 })).status, 'cancelled');
   assert.equal((await api(rejectedPath, { token: owner })).importId, null);
@@ -764,6 +788,7 @@ async function main() {
   const profile = process.argv[2] ?? 'international';
   assert.ok(['international', 'cn-mainland'].includes(profile), 'Choose international or cn-mainland');
   const previousVersion = {
+    '--upgrade-manual-trash': '0042_managed_user_profile_photos',
     '--upgrade-managed-user-photos': '0041_optional_invitation_phone',
     '--upgrade-invitation-phone': '0040_owner_managed_sign_in',
     '--upgrade-managed-sign-in': '0039_admin_assigned_worker_email',
@@ -931,6 +956,7 @@ async function main() {
         '0036_office_staged_sign_in_email', '0037_document_email',
         '0038_verified_worker_email', '0039_admin_assigned_worker_email', '0040_owner_managed_sign_in', '0041_optional_invitation_phone',
         '0042_managed_user_profile_photos',
+        '0043_manual_trash_purge',
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);
@@ -1297,6 +1323,10 @@ async function main() {
           assert.equal((await pool.query('SELECT id FROM system_trash WHERE id = $1', [id])).rowCount, 0);
           const old = await pool.query("SELECT count(*) FROM audit_events WHERE tenant_id = $1 AND entity_id = $2 AND entity = 'product' AND (before IS NOT NULL OR after IS NOT NULL)", [tenant, record]);
           assert.equal(old.rows[0].count, '0');
+        },
+        assertManualAudit: async (record, tenant) => {
+          const { rows } = await pool.query("SELECT before, after FROM audit_events WHERE tenant_id = $1 AND entity_id = $2 AND entity = 'trash' AND action = 'product.permanently_deleted'", [tenant, record]);
+          assert.deepEqual(rows, [{ before: null, after: null }]);
         },
       },
       failNextStorageWrite: () => { failWrite = true; },
