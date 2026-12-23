@@ -32,8 +32,8 @@ async function poll(read, ready, label, timeout = 25_000) {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
     const result = await read();
-    assert.notEqual(result.status, 'failed', label + ' failed');
     if (ready(result)) return result;
+    assert.notEqual(result.status, 'failed', label + ' failed');
     await delay(250);
   }
   throw new Error(label + ' timed out');
@@ -415,7 +415,8 @@ async function runWorkflows(origin, fixture, clients, hooks) {
   await api('/exports' + scope, { token: worker, status: 403 });
   await api('/imports' + scope, { token: worker, status: 403 });
 
-  async function importInvoice(kind, token, bytes = source, type = 'image/png', filename = 'synthetic.png') {
+  async function importInvoice(kind, token, bytes = source, type = 'image/png', filename = 'synthetic.png',
+    provider = type === xlsxType ? 'xlsx' : 'sample') {
     const form = new FormData();
     form.set('uploadId', randomUUID());
     form.set('purpose', kind === 'orders' ? 'invoice_source' : 'expense_invoice');
@@ -429,14 +430,17 @@ async function runWorkflows(origin, fixture, clients, hooks) {
     const job = await api('/' + kind + '/extract', { token, json: { warehouseId: warehouse, fileId: file.id }, status: 201 });
     const path = '/imports/' + job.id;
     await api(path, { token: other, status: 404 });
-    const draft = await poll(() => api(path, { token }), value => value.status === 'draft', kind + ' extraction');
-    assert.equal(draft.provider, type === xlsxType ? 'xlsx' : 'sample');
-    if (type !== xlsxType) {
+    const draft = await poll(() => api(path, { token }), value => ['draft', 'failed'].includes(value.status), kind + ' extraction');
+    assert.equal(draft.status, provider === null ? 'failed' : 'draft', draft.error ?? undefined);
+    if (provider !== null) assert.equal(draft.provider, provider);
+    if (provider === 'sample') {
       assert.ok(draft.unreviewedFields.length);
       await api(path + '/commit', { token, method: 'POST', status: 409 });
     }
     return { path, draft, file };
   }
+
+  await require('./invoice-pdf-checks.cjs').checkInvoicePdf(api, fixture, trader, importInvoice, server('puppeteer-core').launch);
 
   const purchase = await importInvoice('orders', trader);
   const reviewedPurchase = await api(purchase.path, { token: trader, method: 'PATCH', json: {

@@ -49,6 +49,8 @@ OFFICE_BROWSER_DIST="$test_dist" node apps/office-web/test/pilot-smoke.cjs inter
 
 Chrome checks the source and calculated figures, live payment and date warnings, warning acknowledgment, order creation, and narrow Arabic and Simplified Chinese layouts. The regional API runs check extraction, access, validation, and the saved order using generated invoices.
 
+The regional API runs also print synthetic searchable purchase PDFs in Chrome. They verify a single-page English invoice and a multipage Chinese invoice with repeated headers, wrapped text and a summary row. The assertions cover private source access, local extraction, quantity inference, payment and date warnings, and the manual and scanned-PDF paths. Set `CHROME_EXECUTABLE` when Chrome is outside the default macOS path. The fixture uses the sample provider for the scanned PDF.
+
 ### Staff inbox and browser push checks
 
 Build the synthetic bundle using the warehouse ID above. Set `OFFICE_BROWSER_DIST` and run:

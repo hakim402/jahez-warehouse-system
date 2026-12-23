@@ -14,7 +14,7 @@ For Office Web and Worker Mobile development, use the shared [Backend Integratio
 
 ## Development setup
 
-Run the commands below from the **repository root**. Use Node.js 22, pnpm 9.15.9, and PostgreSQL. Local database verification uses PostgreSQL 17.
+Run the commands below from the **repository root**. Use Node.js 22.13 or a newer Node.js 22 patch release, pnpm 9.15.9, and PostgreSQL. Local database verification uses PostgreSQL 17.
 
 ```bash
 corepack enable
