@@ -7,12 +7,12 @@ import { StorageService } from '../../platform/storage.service';
 import { normalizeSignInEmail } from '../auth/sign-in-email';
 import { JobsService } from '../jobs/jobs.service';
 import { type AuthenticatedUser, isOfficeRole, isUuid } from '../tenancy/types';
-import { DocumentEmailProvider, type EmailOutcome } from './document-email.provider';
+import { DocumentEmailProvider, type DocumentEmailKind, type EmailOutcome, type EmailTransport } from './document-email.provider';
 
-type Claim = { id: string; lease: string; send_key: string; recipient: string; kind: string;
+type Claim = { id: string; lease: string; send_key: string; recipient: string; kind: DocumentEmailKind;
   storage_provider: StorageDriver; object_key: string; file_name: string };
 type OfficeDelivery = { status: string; reason: string | null; recipient: string | null;
-  documentStatus: string; canRecover: boolean };
+  documentStatus: string; canRecover: boolean; transport: EmailTransport | null; kind: DocumentEmailKind };
 
 @Injectable()
 export class DocumentEmailService implements OnModuleInit {
@@ -25,11 +25,12 @@ export class DocumentEmailService implements OnModuleInit {
   }
 
   async recordApproval(client: PoolClient, actor: AuthenticatedUser, warehouse: string, job: string, address: string | null | undefined) {
-    await this.insert(client, actor, warehouse, job, address ?? null);
+    await this.insert(client, actor, warehouse, job, address ?? null, 'receipt_voucher');
   }
 
-  private async insert(client: PoolClient, actor: AuthenticatedUser, warehouse: string, job: string, recipient: string | null) {
-    const reason = !recipient ? 'missing_email' : !this.provider.available ? 'sending_disabled' : null;
+  private async insert(client: PoolClient, actor: AuthenticatedUser, warehouse: string, job: string, recipient: string | null,
+    kind: DocumentEmailKind) {
+    const reason = !recipient ? 'missing_email' : !this.provider.supports(kind) ? 'sending_disabled' : null;
     const inserted = await client.query(
       `INSERT INTO document_email_deliveries(tenant_id,warehouse_id,document_job_id,recipient,status,reason)
        VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (document_job_id) DO NOTHING RETURNING id`,
@@ -39,34 +40,45 @@ export class DocumentEmailService implements OnModuleInit {
   }
 
   async sweep() {
-    if (!this.provider.available) return;
+    const transport = this.provider.transport;
+    if (!transport || !this.provider.available) return;
     for (let index = 0; index < 10; index += 1) {
-      const { rows: [job] } = await this.database.query<Claim>('SELECT * FROM claim_document_email()');
+      const { rows: [job] } = await this.database.query<Claim>('SELECT * FROM claim_document_email($1)', [transport]);
       if (!job) break;
-      let outcome: EmailOutcome;
-      try {
-        const stream = await this.storage.providerFor(job.storage_provider).get(job.object_key);
-        const chunks: Buffer[] = [];
-        let size = 0;
-        for await (const chunk of stream) {
-          const bytes = Buffer.from(chunk);
-          size += bytes.length;
-          if (size > 20 * 1024 * 1024) break;
-          chunks.push(bytes);
-        }
-        const attachment = Buffer.concat(chunks);
-        const valid = job.kind === 'receipt_voucher' ? attachment.subarray(0, 5).toString() === '%PDF-' :
-          attachment.subarray(0, 2).toString() === 'PK';
-        if (size > 20 * 1024 * 1024 || !valid) outcome = { status: 'failed', reason: 'document_invalid' };
-        else if (!this.provider.available) outcome = { status: 'queued', reason: 'sending_disabled' };
-        else outcome = await this.provider.send(job.recipient, job.kind, job.file_name, attachment, job.send_key);
-      } catch {
-        outcome = { status: 'queued', reason: 'document_unavailable' };
-      }
+      const outcome = await this.sendClaim(job, transport);
       await this.database.query('SELECT finish_document_email($1,$2,$3,$4,$5)', [
         job.id, job.lease, outcome.status, outcome.status === 'accepted' ? null : outcome.reason,
         outcome.status === 'accepted' ? outcome.id : null,
       ]);
+    }
+  }
+
+  private async sendClaim(job: Claim, transport: EmailTransport): Promise<EmailOutcome> {
+    let attachment: Buffer;
+    try {
+      const stream = await this.storage.providerFor(job.storage_provider).get(job.object_key);
+      const chunks: Buffer[] = [];
+      let size = 0;
+      for await (const chunk of stream) {
+        const bytes = Buffer.from(chunk);
+        size += bytes.length;
+        if (size > 20 * 1024 * 1024) return { status: 'failed', reason: 'document_invalid' };
+        chunks.push(bytes);
+      }
+      attachment = Buffer.concat(chunks);
+    } catch {
+      return { status: 'queued', reason: 'document_unavailable' };
+    }
+    const valid = job.kind === 'receipt_voucher' ? attachment.subarray(0, 5).toString() === '%PDF-' :
+      attachment.subarray(0, 2).toString() === 'PK';
+    if (!valid) return { status: 'failed', reason: 'document_invalid' };
+    if (transport !== this.provider.transport || !this.provider.supports(job.kind)) {
+      return { status: 'queued', reason: 'sending_disabled' };
+    }
+    try {
+      return await this.provider.send(job.recipient, job.kind, job.file_name, attachment, job.send_key);
+    } catch {
+      return { status: transport === 'hostinger' ? 'uncertain' : 'queued', reason: 'provider_response_unknown' };
     }
   }
 
@@ -84,11 +96,11 @@ export class DocumentEmailService implements OnModuleInit {
   recoverReceipt(actor: AuthenticatedUser, warehouse: string, receipt: string, value: unknown) {
     const recipient = this.recipient(value);
     return this.office(actor, warehouse, receipt, async client => {
-      await this.requireSending();
+      this.requireSending('receipt_voucher');
       const job = await this.receiptJob(client, warehouse, receipt);
       const updated = await client.query(
         `UPDATE document_email_deliveries SET status = 'queued', recipient = $2, reason = NULL,
-           first_attempt_at = NULL, lease = NULL, send_key = gen_random_uuid(), due_at = now(), updated_at = now()
+           first_attempt_at = NULL, transport = NULL, lease = NULL, send_key = gen_random_uuid(), due_at = now(), updated_at = now()
          WHERE document_job_id = $1 AND status IN ('held','failed') AND provider_id IS NULL
            AND (first_attempt_at IS NULL OR reason = 'provider_rejected') RETURNING id`, [job, recipient],
       );
@@ -109,12 +121,12 @@ export class DocumentEmailService implements OnModuleInit {
   sendSupplier(actor: AuthenticatedUser, warehouse: string, order: string, job: string, value: unknown) {
     const recipient = this.recipient(value);
     return this.office(actor, warehouse, order, async client => {
-      await this.requireSending();
+      this.requireSending('purchase_order');
       const document = await this.supplierJob(client, warehouse, order, job);
       if (document.status !== 'completed') throw new ConflictException('Purchase order workbook is not ready');
       if (recipient !== normalizeSignInEmail(document.email)) throw new ConflictException('Confirm the current supplier email in Catalog');
       const before = await this.status(client, job);
-      if (before.status === 'not_requested' && await this.insert(client, actor, warehouse, job, recipient)) {
+      if (before.status === 'not_requested' && await this.insert(client, actor, warehouse, job, recipient, 'purchase_order')) {
         await recordAudit(client, { tenantId: actor.tenantId, userId: actor.id, entity: 'order',
           entityId: order, action: 'document_email.requested' });
       }
@@ -128,13 +140,14 @@ export class DocumentEmailService implements OnModuleInit {
 
   private async status(client: PoolClient, job: string) {
     const { rows: [value] } = await client.query<OfficeDelivery>(
-      `SELECT COALESCE(d.status, 'not_requested') AS status, d.reason, d.recipient, j.status AS "documentStatus",
+      `SELECT COALESCE(d.status, 'not_requested') AS status, d.reason, d.recipient, d.transport, j.kind, j.status AS "documentStatus",
          COALESCE(d.status IN ('held','failed') AND d.provider_id IS NULL
            AND (d.first_attempt_at IS NULL OR d.reason = 'provider_rejected'), false) AS "canRecover"
        FROM export_jobs j LEFT JOIN document_email_deliveries d ON d.document_job_id = j.id WHERE j.id = $1`, [job],
     );
     if (!value) throw new NotFoundException('Document not found');
-    return { ...value, sendingEnabled: this.provider.available };
+    const { kind, ...status } = value;
+    return { ...status, sendingEnabled: this.provider.supports(kind) };
   }
 
   private async receiptJob(client: PoolClient, warehouse: string, receipt: string) {
@@ -177,7 +190,7 @@ export class DocumentEmailService implements OnModuleInit {
     return email;
   }
 
-  private requireSending() {
-    if (!this.provider.available) throw new ServiceUnavailableException('Document email is disabled');
+  private requireSending(kind: DocumentEmailKind) {
+    if (!this.provider.supports(kind)) throw new ServiceUnavailableException('Document email is disabled');
   }
 }

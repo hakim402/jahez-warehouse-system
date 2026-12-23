@@ -3,7 +3,7 @@ const { randomUUID } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 const { approvalDetails } = require('../../server/test/receipt-approval-fixture.cjs');
 
-async function checkReceiptDocumentsBrowser(api, fixture, accounts, browser, Workbook, whatsapp) {
+async function checkReceiptDocumentsBrowser(api, fixture, accounts, browser, Workbook, whatsapp, pool) {
   const { warehouse, supplier, customer, product } = fixture;
   const { owner, trader, worker, otherTrader } = accounts;
   const { page, pageFor, path, present, click, capture, requests } = browser;
@@ -79,6 +79,12 @@ async function checkReceiptDocumentsBrowser(api, fixture, accounts, browser, Wor
   await click(page, 'Retry voucher generation');
   const pdf = await voucher(receipt, 'completed');
   assert.equal(pdf.id, failed.id);
+  const emailPath = root + '/receipts/' + receipt.id + '/email';
+  await pool.query(`UPDATE document_email_deliveries SET status = 'accepted', transport = 'hostinger',
+    recipient = 'receipt@example.test', reason = NULL WHERE document_job_id = $1`, [pdf.id]);
+  await path(page, location(receipt));
+  await present(page, 'Accepted by Hostinger SMTP');
+  assert.equal((await api(emailPath, { token: trader.accessToken })).status, 'accepted');
   assert.deepEqual(requests.commands.filter(entry => entry.body.kind === 'receipt_voucher').map(entry => entry.body.filters),
     [{ receiptId: receipt.id }]);
   await openPdf(page, pdf);

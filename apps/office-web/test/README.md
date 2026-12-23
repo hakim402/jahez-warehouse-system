@@ -82,6 +82,15 @@ node apps/office-web/test/pilot-smoke.cjs international --upgrade-document-email
 
 The focused runs use synthetic recipients and an in-process email provider. They verify staged and verified sign-in email, exact voucher and workbook attachments, receipt replay, signed callbacks, ambiguous outcomes and migration compatibility. The document browser checks verify customer and supplier WhatsApp chat URLs without opening an external chat. The Settings browser check covers the owner-managed sign-in email field.
 
+To verify customer receipt delivery through the Hostinger transport, run the following with the disposable PostgreSQL configuration. Nodemailer submits to a loopback SMTP server with synthetic addresses. The server checks duplicate prevention, exact PDF bytes, explicit rejections, uncertain SMTP results, and unresolved leases. The 0042 upgrade also verifies that prior Resend attempts retain their transport and send key.
+
+```sh
+node apps/office-web/test/pilot-smoke.cjs international --hostinger-receipt-email-only
+node apps/office-web/test/pilot-smoke.cjs international --upgrade-manual-trash --hostinger-receipt-email-only
+```
+
+The approved delivery browser check also verifies the distinct Hostinger acceptance status in Office.
+
 Owner-managed sign-in checks use the same disposable setup. The suite disables mail and tests email-only, phone-only, and both identifiers across worker, trader, and owner accounts.
 
 ```sh

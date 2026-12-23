@@ -901,6 +901,7 @@ async function main() {
   const profile = process.argv[2] ?? 'international';
   assert.ok(['international', 'cn-mainland'].includes(profile), 'Choose international or cn-mainland');
   const previousVersion = {
+    '--upgrade-hostinger-receipt-email': '0044_staff_direct_notifications',
     '--upgrade-direct-notifications': '0043_manual_trash_purge',
     '--upgrade-manual-trash': '0042_managed_user_profile_photos',
     '--upgrade-managed-user-photos': '0041_optional_invitation_phone',
@@ -935,6 +936,7 @@ async function main() {
   const upgrade = Boolean(previousVersion);
   const invitationsOnly = process.argv.includes('--staff-invitations-only');
   const documentEmailOnly = process.argv.includes('--document-email-only');
+  const hostingerEmailOnly = process.argv.includes('--hostinger-receipt-email-only');
   const managedSignInOnly = process.argv.includes('--managed-sign-in-only') || process.argv.includes('--worker-email-only');
   const mfaOnly = process.argv.includes('--owner-mfa-only');
   const reviewsBrowser = process.argv[3] === '--review-queue-browser';
@@ -1049,6 +1051,16 @@ async function main() {
       }
       await seedHistoricalReceipt(pool, fixture, !previousVersion.startsWith('0013'),
         [documentMigration, '0035_owner_mfa'].includes(previousVersion));
+      if (hostingerEmailOnly && ['0042_managed_user_profile_photos', '0044_staff_direct_notifications'].includes(previousVersion)) {
+        const { rows: [job] } = await pool.query(
+          `INSERT INTO export_jobs (tenant_id, warehouse_id, kind, status, requested_by, storage_provider, object_key, file_name)
+           SELECT tenant_id, $1, 'purchase_order', 'completed', id, 'local', 'legacy.xlsx', 'legacy.xlsx'
+           FROM users WHERE phone = '0001' RETURNING id`, [fixture.warehouse]);
+        await pool.query(
+          `INSERT INTO document_email_deliveries (tenant_id, warehouse_id, document_job_id, recipient, status, first_attempt_at)
+           SELECT tenant_id, warehouse_id, id, 'legacy@example.test', 'queued', now() FROM export_jobs WHERE id = $1`, [job.id]);
+        fixture.legacyEmail = (await pool.query('SELECT id, send_key, first_attempt_at FROM document_email_deliveries')).rows[0];
+      }
       if (['0031_office_password_recovery', '0034_staff_invitations'].includes(previousVersion)) {
         const refreshToken = randomBytes(32).toString('hex');
         const deviceId = randomUUID();
@@ -1072,7 +1084,7 @@ async function main() {
         '0038_verified_worker_email', '0039_admin_assigned_worker_email', '0040_owner_managed_sign_in', '0041_optional_invitation_phone',
         '0042_managed_user_profile_photos',
         '0043_manual_trash_purge',
-        '0044_staff_direct_notifications',
+        '0044_staff_direct_notifications', '0045_hostinger_receipt_email',
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);
@@ -1082,6 +1094,12 @@ async function main() {
       if (previousVersion === catalogFieldsMigration) {
         const { rows: [contact] } = await pool.query('SELECT phone, default_whatsapp_number, email FROM parties WHERE id = $1', [fixture.customer]);
         assert.deepEqual(contact, { phone: 'Legacy phone', default_whatsapp_number: fixture.legacyWhatsApp, email: null });
+      }
+      if (fixture.legacyEmail) {
+        const { rows } = await pool.query('SELECT id, send_key, first_attempt_at, transport, status FROM document_email_deliveries');
+        assert.deepEqual(rows, [{ ...fixture.legacyEmail, transport: 'resend', status: 'queued' }]);
+        assert.equal((await pool.query("SELECT * FROM claim_document_email('hostinger')")).rowCount, 0);
+        await pool.query('DELETE FROM document_email_deliveries WHERE id = $1', [fixture.legacyEmail.id]);
       }
     }
     assert.deepEqual(await runMigrations(pool, role), []);
@@ -1106,7 +1124,7 @@ async function main() {
     const waSecret = 'synthetic-whatsapp-signing-key';
     Object.assign(process.env, { WHATSAPP_ENABLED: 'false', WHATSAPP_APP_SECRET: waSecret,
       WHATSAPP_VERIFY_TOKEN: 'synthetic-verify', WHATSAPP_PHONE_NUMBER_ID: '123456', WHATSAPP_BUSINESS_ACCOUNT_ID: '123999',
-      DOCUMENT_EMAIL_ENABLED: 'false' });
+      DOCUMENT_EMAIL_ENABLED: 'false', DOCUMENT_EMAIL_PROVIDER: 'resend' });
     const { WhatsAppProvider } = server('./dist/modules/customer-whatsapp/whatsapp-provider');
     const { WhatsAppDeliveryService } = server('./dist/modules/customer-whatsapp/whatsapp-delivery.service');
     const { StorageService } = server('./dist/platform/storage.service');
@@ -1247,6 +1265,13 @@ async function main() {
       return waResponses.get(payload.reference)?.shift() ?? { status: 'accepted', messageId: 'wamid.' + payload.attemptId };
     };
     await worker.get(JobsService).startConsuming();
+    if (hostingerEmailOnly) {
+      const { checkHostingerReceiptEmail } = require('./hostinger-receipt-email-checks.cjs');
+      const { DocumentEmailService } = server('./dist/modules/document-email/document-email.service');
+      await checkHostingerReceiptEmail(makeApi(await api.getUrl()), fixture, pool,
+        () => worker.get(DocumentEmailService).sweep(), server('nodemailer'));
+      return;
+    }
     if (documentEmailOnly) {
       const { checkDocumentEmail, simulatedEmail } = require('./document-email-checks.cjs');
       const { DocumentEmailProvider } = server('./dist/modules/document-email/document-email.provider');
@@ -1467,7 +1492,7 @@ async function main() {
       const request = makeApi(origin);
       const testDelivery = deliveryBrowser ? (accounts, browser) =>
         require('./receipt-documents-browser.cjs').checkReceiptDocumentsBrowser(
-          request, fixture, accounts, browser, Workbook, hooks.whatsapp,
+          request, fixture, accounts, browser, Workbook, hooks.whatsapp, pool,
         ) : undefined;
       const checkSettings = settingsBrowser ? (accounts, browser) =>
         require('./expense-category-checks.cjs').checkSettingsBrowser(request, fixture, accounts, browser, delivery, pool) : undefined;

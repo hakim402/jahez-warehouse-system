@@ -12,6 +12,7 @@ const copy = {
   documentEmail_queued: ['Queued', 'في قائمة الانتظار', '已排队'],
   documentEmail_held: ['On hold', 'معلق', '已暂停'],
   documentEmail_accepted: ['Accepted by email provider', 'قبله موفر البريد', '邮件服务商已接受'],
+  documentEmailHostingerAccepted: ['Accepted by Hostinger SMTP', 'قبله خادم بريد هوستنجر', 'Hostinger 邮件服务器已接受'],
   documentEmail_delivered: ['Delivered', 'تم التسليم', '已送达'],
   documentEmail_failed: ['Failed', 'فشل', '发送失败'],
   documentEmail_uncertain: ['Awaiting confirmation', 'بانتظار التأكيد', '等待确认'],

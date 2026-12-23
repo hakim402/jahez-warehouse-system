@@ -3,7 +3,7 @@ const { randomUUID, randomBytes } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 const { approvalDetails } = require('../../server/test/receipt-approval-fixture.cjs');
 
-async function checkDocumentEmail(api, fixture, pool, hooks) {
+async function prepareDocumentEmail(api, fixture, pool) {
   const { warehouse, supplier, customer, product, password } = fixture;
   const [owner, trader, worker, other] = await Promise.all(['0001', '0002', '0003', '0004'].map(phone =>
     api('/auth/login', { status: 201, json: { phone, password } })));
@@ -49,6 +49,12 @@ async function checkDocumentEmail(api, fixture, pool, hooks) {
   }
   const readReceipt = receipt => api(receiptPath(receipt), { token });
   const voucher = receipt => waitForJob(() => api('/exports/receipt-voucher/' + receipt.id + '?warehouseId=' + warehouse, { token }));
+  return { token, worker, other, warehouse, order, root, receiptPath, approve, waitForJob, readReceipt, voucher };
+}
+
+async function checkDocumentEmail(api, fixture, pool, hooks) {
+  const { token, worker, other, warehouse, order, root, receiptPath, approve, waitForJob, readReceipt, voucher } =
+    await prepareDocumentEmail(api, fixture, pool);
   const first = await approve('receipt@example.test', '');
   const held = await approve(null);
   assert.equal((await readReceipt(first)).reason, 'sending_disabled');
@@ -150,4 +156,4 @@ function simulatedEmail(secret, Webhook, origin) {
   };
 }
 
-module.exports = { checkDocumentEmail, simulatedEmail };
+module.exports = { checkDocumentEmail, simulatedEmail, prepareDocumentEmail };

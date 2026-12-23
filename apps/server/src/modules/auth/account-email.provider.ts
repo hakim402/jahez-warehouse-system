@@ -1,5 +1,5 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
-import { createTransport } from 'nodemailer';
+import { createHostingerTransport } from '../../platform/hostinger-smtp';
 import { normalizeSignInEmail } from './sign-in-email';
 
 type AccountMailConfig =
@@ -36,18 +36,7 @@ export class AccountEmailProvider {
     if (!config) throw new ServiceUnavailableException('Account email is unavailable');
     try {
       if (config.provider === 'hostinger') {
-        const smtp = createTransport({
-          host: 'smtp.hostinger.com',
-          port: 465,
-          secure: true,
-          tls: { minVersion: 'TLSv1.2', rejectUnauthorized: true },
-          auth: { user: config.user, pass: config.password },
-          connectionTimeout: 5_000,
-          greetingTimeout: 5_000,
-          socketTimeout: 8_000,
-          disableFileAccess: true,
-          disableUrlAccess: true,
-        });
+        const smtp = createHostingerTransport(config);
         const info = await smtp.sendMail({
           from: { name: 'Jahez', address: config.user }, to: { name: '', address: to }, subject, text: message,
           ...(markup && { html: markup.html, attachments: markup.inlineImages }),

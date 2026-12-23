@@ -12,6 +12,7 @@ import { useDownloadExport } from './ExportDocuments';
 
 type DeliveryStatus = {
   status: string; reason: string | null; recipient: string | null; documentStatus: string;
+  transport?: 'hostinger' | 'resend' | null;
   canRecover: boolean; sendingEnabled: boolean;
 };
 
@@ -36,7 +37,8 @@ export function DocumentSharing({ scope, kind, recordId, reference, job, number,
     enabled: Boolean(scope.warehouseId),
     queryKey: scope.queryKey('document-email', path),
     queryFn: ({ signal }) => authenticatedJson<DeliveryStatus>(path, { signal }),
-    refetchInterval: ({ state }) => state.data?.status === 'queued' || state.data?.status === 'accepted' ? 5_000 : false,
+    refetchInterval: ({ state }) => state.data?.status === 'queued' ||
+      (state.data?.status === 'accepted' && state.data.transport !== 'hostinger') ? 5_000 : false,
   });
   const send = useMutation({
     mutationFn: () => authenticatedJson<DeliveryStatus>(path, { method: 'POST', json: { recipient } }),
@@ -47,10 +49,12 @@ export function DocumentSharing({ scope, kind, recordId, reference, job, number,
     state.status === 'not_requested' && Boolean(email));
   const whatsapp = number && internationalNumber.test(number) ? 'https://wa.me/' + number.slice(1) + '?' +
     new URLSearchParams({ text: t(kind === 'receipt' ? 'shareReceiptText' : 'shareOrderText', { reference }) }) : undefined;
+  const emailStatus = state?.status === 'accepted' && state.transport === 'hostinger'
+    ? 'documentEmailHostingerAccepted' : 'documentEmail_' + state?.status;
 
   return <div className="record-details">
     <p className="secondary-line" role="status">{query.isError ? t('loadFailed') :
-      state ? t('documentEmailStatus', { value: t('documentEmail_' + state.status) }) : t('loadingRecords')}</p>
+      state ? t('documentEmailStatus', { value: t(emailStatus) }) : t('loadingRecords')}</p>
     {state && !state.sendingEnabled && <p className="secondary-line">{t('documentEmailDisabled')}</p>}
     {state?.recipient && <p className="secondary-line"><bdi>{state.recipient}</bdi></p>}
     {state?.reason === 'missing_email' && <p className="secondary-line">{t('documentEmailMissing')}</p>}
