@@ -9,6 +9,7 @@ import { OfficeDialog } from '../../../shared/ui/OfficeDialog';
 import { internationalNumber } from '../../../shared/phone-number';
 import type { ExportJob } from '../report-types';
 import { useDownloadExport } from './ExportDocuments';
+import { ReceiptWhatsAppDialog, supportsPdfShare } from './ReceiptWhatsAppDialog';
 
 type DeliveryStatus = {
   status: string; reason: string | null; recipient: string | null; documentStatus: string;
@@ -49,6 +50,7 @@ export function DocumentSharing({ scope, kind, recordId, reference, job, number,
     state.status === 'not_requested' && Boolean(email));
   const whatsapp = number && internationalNumber.test(number) ? 'https://wa.me/' + number.slice(1) + '?' +
     new URLSearchParams({ text: t(kind === 'receipt' ? 'shareReceiptText' : 'shareOrderText', { reference }) }) : undefined;
+  const canOpenSharing = ready && (whatsapp || kind === 'receipt' && supportsPdfShare());
   const emailStatus = state?.status === 'accepted' && state.transport === 'hostinger'
     ? 'documentEmailHostingerAccepted' : 'documentEmail_' + state?.status;
 
@@ -60,15 +62,17 @@ export function DocumentSharing({ scope, kind, recordId, reference, job, number,
     {state?.reason === 'missing_email' && <p className="secondary-line">{t('documentEmailMissing')}</p>}
     {state?.status === 'uncertain' && <p className="secondary-line">{t('documentEmailUncertainHelp')}</p>}
     <div className="workspace-actions">
-      {whatsapp && ready && <button type="button" className="button" onClick={() => setOpen('whatsapp')}>
-        <MessageCircle size={16} aria-hidden="true" />{t('shareWhatsApp')}
+      {canOpenSharing && <button type="button" className="button" onClick={() => setOpen('whatsapp')}>
+        <MessageCircle size={16} aria-hidden="true" />{t(whatsapp ? 'shareWhatsApp' : 'documentSharePdf')}
       </button>}
       {canEmail && <button type="button" className="button" onClick={() => {
         send.reset(); setRecipient(state.recipient ?? email ?? ''); setOpen('email');
       }}><Mail size={16} aria-hidden="true" />{t(kind === 'receipt' ? 'documentEmailRecover' : 'documentEmailOrder')}</button>}
     </div>
 
-    {open === 'whatsapp' && whatsapp && <OfficeDialog title={t('shareWhatsApp')} onClose={() => setOpen(undefined)}>
+    {open === 'whatsapp' && canOpenSharing && kind === 'receipt' && <ReceiptWhatsAppDialog
+      key={job.id} scope={scope} job={job} number={number} whatsapp={whatsapp} close={() => setOpen(undefined)} />}
+    {open === 'whatsapp' && ready && kind === 'order' && whatsapp && <OfficeDialog title={t('shareWhatsApp')} onClose={() => setOpen(undefined)}>
       <div className="office-dialog-body">
         <p><bdi>{number}</bdi></p>
         <p className="muted-text">{t('shareWhatsAppHelp')}</p>
@@ -76,8 +80,7 @@ export function DocumentSharing({ scope, kind, recordId, reference, job, number,
       </div>
       <div className="office-dialog-actions">
         <button type="button" className="button" disabled={Boolean(download.downloading)} onClick={() => void download.download(job)}>
-          <Download size={16} aria-hidden="true" />{t(download.downloading ? 'reportDownloading' :
-            kind === 'receipt' ? 'documentDownloadPdf' : 'documentDownloadExcel')}
+          <Download size={16} aria-hidden="true" />{t(download.downloading ? 'reportDownloading' : 'documentDownloadExcel')}
         </button>
         <a className="button button-primary" href={whatsapp} target="_blank" rel="noopener noreferrer">{t('openWhatsApp')}</a>
       </div>

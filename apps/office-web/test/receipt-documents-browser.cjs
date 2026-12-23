@@ -96,13 +96,68 @@ async function checkReceiptDocumentsBrowser(api, fixture, accounts, browser, Wor
   const pdfDownload = page.waitForResponse(result => result.url().endsWith('/exports/' + pdf.id + '/file') && result.ok());
   await click(page, 'Download PDF');
   await pdfDownload;
+  requests.dropNext = '/exports/' + pdf.id + '/file';
   await click(page, 'Share on WhatsApp');
-  const chat = new URL(await page.$eval('[role=dialog] a[href^="https://wa.me/"]', link => link.href));
+  await present(page, 'Could not download the file.', '[role=dialog]');
+  const chatLink = '[role=dialog] a[href^="https://wa.me/"]';
+  assert.equal(await page.$(chatLink), null);
+  await click(page, 'Try again', '[role=dialog] button');
+  await page.waitForSelector(chatLink);
+  const chat = new URL(await page.$eval(chatLink, link => link.href));
   assert.equal(chat.pathname, '/12025550187');
   assert.match(chat.searchParams.get('text'), new RegExp(receipt.receiptNo));
   assert.ok(!chat.href.includes('blob:') && !chat.href.includes('/exports/'));
+  await page.$eval(chatLink, link => { link.href = 'about:blank#jahez-whatsapp-test'; });
+  await page.evaluate(() => {
+    window.voucherDownload = new Promise(resolve => {
+      document.addEventListener('click', async event => {
+        const anchor = event.target.closest('a[download]');
+        if (!anchor) return;
+        event.preventDefault();
+        const bytes = new Uint8Array(await (await fetch(anchor.href)).arrayBuffer());
+        resolve([anchor.download, [...bytes]]);
+      }, { capture: true });
+    });
+  });
+  const chatTab = page.browser().waitForTarget(target => target.url() === 'about:blank#jahez-whatsapp-test');
+  await click(page, 'Download PDF & Open WhatsApp', '[role=dialog] a');
+  const [downloadName, downloadBytes] = await page.evaluate(() => window.voucherDownload);
+  assert.equal(downloadName, pdf.fileName);
+  assert.deepEqual(Buffer.from(downloadBytes), pdfBytes);
+  await (await (await chatTab).page()).close();
   await page.keyboard.press('Escape');
+  await page.waitForSelector('[role=dialog]', { hidden: true });
   await capture(page, 'documents-approved-delivery');
+
+  const phone = await pageFor(owner, 'en', true);
+  await phone.evaluateOnNewDocument(() => {
+    Object.defineProperties(navigator, {
+      canShare: { value: data => data.files.length === 1 && data.files[0].type === 'application/pdf' },
+      share: { value: async ({ files: [file] }) => {
+        const activated = navigator.userActivation.isActive;
+        window.voucherShared = [file.name, file.type, activated, [...new Uint8Array(await file.arrayBuffer())]];
+        if (window.shareFailure) throw new DOMException('Simulated share outcome', window.shareFailure);
+      } },
+    });
+  });
+  await path(phone, location(receipt));
+  await click(phone, 'Share on WhatsApp');
+  await phone.evaluate(() => { window.shareFailure = 'AbortError'; });
+  await click(phone, 'Share PDF', '[role=dialog] button');
+  await phone.waitForFunction(() => Boolean(window.voucherShared) && !document.querySelector('[role=dialog] button.button-primary').disabled);
+  assert.equal(await phone.$('[role=dialog] [role=alert]'), null);
+  await phone.evaluate(() => { window.shareFailure = 'NotAllowedError'; });
+  await click(phone, 'Share PDF', '[role=dialog] button');
+  await present(phone, 'Could not open the share sheet.', '[role=dialog]');
+  await phone.evaluate(() => { window.shareFailure = undefined; });
+  await click(phone, 'Share PDF', '[role=dialog] button');
+  await phone.waitForSelector('[role=dialog] [role=alert]', { hidden: true });
+  const [sharedName, mimeType, userActivated, sharedBytes] = await phone.evaluate(() => window.voucherShared);
+  assert.deepEqual([sharedName, mimeType, userActivated], [pdf.fileName, 'application/pdf', true]);
+  assert.deepEqual(Buffer.from(sharedBytes), pdfBytes);
+  await capture(phone, 'documents-whatsapp-phone');
+  await phone.close();
+  assert.equal(whatsapp.sends(receipt.receiptNo).length, 0);
 
   const traderPage = await pageFor(trader);
   const wrongWarehouse = await pageFor(otherTrader);
@@ -258,7 +313,7 @@ async function checkReceiptDocumentsBrowser(api, fixture, accounts, browser, Wor
     await capture(narrow, 'documents-' + language);
     await narrow.close();
   }
-  console.log('PASS document browser: ordered and actual workbooks, private priced and multipage unpriced PDF preview/download, same voucher job retry, consent and disabled sending, owner uncertainty recovery, exact simulated PDF, keyboard focus, and English/Arabic/Chinese narrow layouts.');
+  console.log('PASS document browser: one-click manual WhatsApp download and chat, native PDF share and cancellation, ordered and actual workbooks, private priced and multipage unpriced PDF preview/download, same voucher job retry, consent and disabled sending, owner uncertainty recovery, exact simulated PDF, keyboard focus, and English/Arabic/Chinese narrow layouts.');
 }
 
 module.exports = { checkReceiptDocumentsBrowser };

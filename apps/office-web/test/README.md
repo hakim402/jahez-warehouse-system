@@ -71,7 +71,7 @@ Use the same disposable PostgreSQL URL and Office browser build as the receiving
 OFFICE_BROWSER_DIST="$test_dist" node apps/office-web/test/pilot-smoke.cjs international --delivery-documents-browser
 ```
 
-This runs the Office UI in Chrome with the real API, export worker and private storage. It compares the order and approved receipt workbooks, checks voucher access and same-job retry, and exercises consent, owner reconciliation and a separate retry using a simulated WhatsApp provider. The runner does not contact WhatsApp or test browser push.
+This runs the Office UI in Chrome with the real API, export worker and private storage. It compares the order and approved receipt workbooks, checks voucher access and same-job retry, and exercises consent, owner reconciliation and a separate retry using a simulated WhatsApp provider. It verifies the exact PDF bytes and prefilled recipient for the manual download-and-open action, and uses a simulated native share API for user activation, errors, and cancellation. The runner does not contact WhatsApp or test browser push.
 
 ### Office sign-in email and automatic document email
 

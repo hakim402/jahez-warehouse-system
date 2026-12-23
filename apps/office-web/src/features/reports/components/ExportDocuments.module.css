@@ -11,3 +11,7 @@
 .badge[data-status="completed"] { background: #e4f5ec; color: #125a43; }
 .badge[data-status="failed"] { background: #fae4e8; color: #8a2139; }
 .pdf { inline-size: 100%; min-block-size: 15rem; block-size: min(58dvh, 40rem); border: 1px solid var(--jahez-border); border-radius: .55rem; background: #f1edf7; }
+.sharingDialog :global(.office-dialog-actions) { flex-wrap: wrap; }
+@media (max-width: 480px) {
+  .sharingDialog :global(.office-dialog-actions .button) { inline-size: 100%; white-space: normal; }
+}
