@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { ApiError } from '../../api/client';
 import { authenticatedBlob, authenticatedJson } from '../../app/session';
-import { useWarehouseScope } from '../../app/use-warehouse-scope';
+import { useWarehouseScope, type WarehouseScope } from '../../app/use-warehouse-scope';
 
 export type DispatchSummary = {
   id: string;
@@ -82,7 +82,6 @@ export function useDispatchScope() {
   return {
     ...scope,
     listKey: scope.queryKey('dispatch'),
-    detailKey: (id: string) => scope.queryKey('dispatch-detail', id),
   };
 }
 
@@ -103,20 +102,22 @@ export function useDispatches(scope: ReturnType<typeof useDispatchScope>, page: 
   });
 }
 
-export function useDispatch(scope: ReturnType<typeof useDispatchScope>, id: string) {
+export async function getOfficeDispatch(warehouseId: string, id: string, signal?: AbortSignal) {
+  const dispatch = await authenticatedJson<DispatchDetail>(
+    '/dispatches/' + encodeURIComponent(id) + '?' + new URLSearchParams({ warehouseId }), { signal },
+  );
+  if (dispatch.warehouseId !== warehouseId) throw new ApiError(404);
+  return dispatch;
+}
+
+export function useDispatch(scope: WarehouseScope, id: string) {
   return useQuery({
-    queryKey: scope.detailKey(id),
+    queryKey: scope.queryKey('dispatch-detail', id),
     enabled: scope.canRead && Boolean(scope.warehouseId) && Boolean(id),
     queryFn: async ({ signal }) => {
       const warehouseId = scope.warehouseId;
       if (!warehouseId) throw new ApiError(404);
-      const dispatch = await authenticatedJson<DispatchDetail>(
-        '/dispatches/' + encodeURIComponent(id) + '?' + new URLSearchParams({ warehouseId }),
-        { signal },
-      );
-      // A valid dispatch from another assigned warehouse must not appear in this warehouse view.
-      if (dispatch.warehouseId !== warehouseId) throw new ApiError(404);
-      return dispatch;
+      return getOfficeDispatch(warehouseId, id, signal);
     },
   });
 }

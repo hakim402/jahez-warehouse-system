@@ -12,6 +12,7 @@ import { recordAudit } from '../../platform/audit';
 import { catalogPhotoPath, readProductPhoto } from '../catalog/product-photo';
 import { InventoryService, lockWarehouseStock } from '../inventory/inventory.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import { StaffNotificationsService } from '../staff-notifications/staff-notifications.service';
 import { recordWarehouseChange, WarehouseChange } from '../sync/warehouse-change';
 import { TenancyService } from '../tenancy/tenancy.service';
 import { AuthenticatedUser, isOfficeRole, isUuid } from '../tenancy/types';
@@ -50,6 +51,7 @@ export class DispatchService {
     private readonly tenancy: TenancyService,
     private readonly inventory: InventoryService,
     private readonly realtime: RealtimeService,
+    private readonly staff: StaffNotificationsService,
   ) {}
 
   async confirmDispatch(user: AuthenticatedUser, input: Record<string, unknown>) {
@@ -191,6 +193,7 @@ export class DispatchService {
         action: 'dispatch.confirmed', payload: response,
       };
       await recordWarehouseChange(client, change);
+      if (user.role === 'worker') await this.staff.workerDispatch(client, dispatch.id);
       return { response, change };
     });
     if (change) this.realtime.publish(change);

@@ -10,7 +10,8 @@ import { ProductPhoto } from '../../../../shared/ui/ProductPhoto';
 import { RecordState } from '../../../../shared/ui/RecordState';
 import { productName } from '../../../../shared/product-name';
 import { formatStockCount, sumStockCounts } from '../../../stock/stock-count';
-import { getPickingList, useDispatch, useDispatchScope, type DispatchLine } from '../../dispatch-api';
+import { getPickingList, useDispatch, type DispatchLine } from '../../dispatch-api';
+import { useOfficeRecordWarehouseScope } from '../../../../app/use-warehouse-scope';
 import { SupplierPaperwork } from '../../../files/components/SupplierPaperwork';
 import { listOfficeFiles } from '../../../files/files-api';
 import styles from './DispatchDetailPage.module.css';
@@ -58,7 +59,7 @@ export default function DispatchDetailPage() {
   const { t } = useTranslation();
   const format = useRecordFormat();
   const id = useParams().dispatchId ?? '';
-  const scope = useDispatchScope();
+  const scope = useOfficeRecordWarehouseScope(true);
   const query = useDispatch(scope, id);
   const paperwork = useQuery({
     queryKey: scope.queryKey('dispatch-files', id),
@@ -121,7 +122,7 @@ export default function DispatchDetailPage() {
           <button type="button" className="button" onClick={() => window.print()}>
             <Printer size={17} aria-hidden="true" />{t('printPackingList')}
           </button>
-          <PickingListDownload key={JSON.stringify(scope.detailKey(id))} dispatchId={id}
+          <PickingListDownload key={JSON.stringify(scope.queryKey('dispatch-detail', id))} dispatchId={id}
             warehouseId={scope.warehouseId} dispatchNo={dispatch.dispatchNo} />
         </div>
       </div>

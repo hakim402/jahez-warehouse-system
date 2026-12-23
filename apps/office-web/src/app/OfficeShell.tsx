@@ -36,7 +36,9 @@ export function OfficeShell() {
   if (!session) return null;
 
   const name = profile.data?.name ?? session.user.name;
-  const unreadCount = inbox.data?.pages[0]?.unreadCount ?? 0;
+  const firstInboxPage = inbox.data?.pages[0];
+  const inboxCounts = { unreadCount: firstInboxPage?.unreadCount ?? 0, attention: firstInboxPage?.attention,
+    attentionThrough: firstInboxPage?.attentionThrough };
   const warehouseName = warehouse.warehouse?.name ?? t(warehouse.title);
   const liveLabel = t(live ? 'liveUpdates' : 'periodicUpdates');
   const warehouseBadge = <>
@@ -53,7 +55,7 @@ export function OfficeShell() {
           document.getElementById('office-content')?.focus();
         }}>{t('skipToContent')}</a>
       <aside className={styles.sidebar}>
-        <OfficeNavigation warehouseId={warehouse.warehouse?.id} unreadCount={unreadCount} />
+        <OfficeNavigation warehouseId={warehouse.warehouse?.id} {...inboxCounts} />
       </aside>
       <div className={styles.workspace}>
         <header className={styles.topbar}>
@@ -68,7 +70,7 @@ export function OfficeShell() {
                 <Dialog.Close className={styles.closeDrawer + ' icon-button'} aria-label={t('closeNavigation')}>
                   <X size={20} aria-hidden="true" />
                 </Dialog.Close>
-                <OfficeNavigation warehouseId={warehouse.warehouse?.id} unreadCount={unreadCount} onNavigate={() => setDrawerOpen(false)} />
+                <OfficeNavigation warehouseId={warehouse.warehouse?.id} {...inboxCounts} onNavigate={() => setDrawerOpen(false)} />
               </Dialog.Content>
             </Dialog.Portal>
           </Dialog.Root>

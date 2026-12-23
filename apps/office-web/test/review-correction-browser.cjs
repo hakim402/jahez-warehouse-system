@@ -245,7 +245,7 @@ async function checkReviewCorrectionBrowser(api, fixture, accounts, browser, poo
     stage = 'dispatch history filters, export and mobile cards';
     await path(page, '/dispatch');
     const action = '#dispatch-actions-' + dispatch.id;
-    const detailPath = '/dispatch/' + dispatch.id;
+    const detailPath = '/dispatch/' + dispatch.id + '?warehouseId=' + warehouse;
     await page.waitForSelector('tbody ' + action);
     assert.equal(await page.$eval('tbody ' + action, el => el.closest('tr').querySelector('a').getAttribute('href')), detailPath);
     await page.focus(action);
@@ -292,7 +292,7 @@ async function checkReviewCorrectionBrowser(api, fixture, accounts, browser, poo
         if (locale === 'en') await capture(narrow, 'dispatch-history-mobile');
         await narrow.click(action);
         await narrow.click('[role="menuitem"][href="' + detailPath + '"]');
-        await narrow.waitForFunction(pathname => location.pathname === pathname, {}, detailPath);
+        await narrow.waitForFunction(url => location.pathname + location.search === url, {}, detailPath);
         await narrow.waitForSelector(packingSection + ' li button.product-thumbnail');
         assert.equal(await narrow.$eval(packingSection + ' table', table => table.checkVisibility()), false);
         assert.ok(await narrow.evaluate(() => document.documentElement.scrollWidth <= innerWidth), locale);

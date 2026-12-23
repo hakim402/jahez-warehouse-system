@@ -6,11 +6,11 @@ import {
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, useLocation } from 'react-router';
 import icon from '../assets/jahez-icon.png';
-import { useImportCounts } from '../features/imports/imports-api';
 import { catalogSections } from '../features/catalog/catalog-sections';
-import { useDashboardReviews, useWarehouseReviews } from '../features/receiving/reviews/review-api';
+import { useNotificationAction, type AttentionCategory, type AttentionCount } from '../features/notifications/inbox-api';
 import { reviewQueuePath } from '../features/receiving/reviews/review-paths';
 import { signOut, useSession } from './session';
+import { warehouseBookmark } from './workspace-routes';
 import styles from './OfficeShell.module.css';
 
 type Destination = { label: string; to: string };
@@ -31,27 +31,9 @@ const officeItems: MenuItem[] = [
   { label: 'reportsExports', icon: ChartNoAxesCombined, to: '/reports' },
 ];
 
-function ReviewBadge({ warehouseId }: { warehouseId?: string }) {
-  const { session } = useSession();
-  const { t, i18n } = useTranslation();
-  const isOwner = session?.user.role === 'owner';
-  const dashboard = useDashboardReviews('', 'open');
-  const warehouse = useWarehouseReviews(!isOwner && warehouseId ? warehouseId : '');
-  const query = isOwner ? dashboard : warehouse;
-  if (query.isError) return null;
-
-  const userId = session?.user.id;
-  const actionable = isOwner
-    ? dashboard.data?.pages.flatMap(page => page.reviews).filter(review => review.nextActor?.kind === 'owner' ||
-      (review.nextActor?.kind === 'reviewer' && review.assignee?.id === userId))
-    : warehouse.data?.pages.flatMap(page => page.reviews).filter(review =>
-      review.assigneeId === userId && review.status !== 'approved' && review.status !== 'returned');
-  const count = new Set(actionable?.map(review => review.id)).size;
-  if (!count) return null;
-  const value = count.toLocaleString(i18n.resolvedLanguage) + (query.hasNextPage ? '+' : '');
-  return <span className={styles.badge}><bdi aria-hidden="true">{value}</bdi>
-    <span className="sr-only">{t('reviewActionCount', { value })}</span></span>;
-}
+const attentionCategories: Record<string, AttentionCategory | undefined> = {
+  '/receiving': 'receiving', '/dispatch': 'dispatch', '/imports': 'imports',
+};
 
 type MenuProps = { onNavigate?: () => void; warehouseId?: string };
 
@@ -79,22 +61,38 @@ function MenuBranch({ item, onNavigate }: MenuProps & { item: Branch & { icon: L
   </div>;
 }
 
-export function OfficeNavigation({ onNavigate, warehouseId, unreadCount }: MenuProps & { unreadCount: number }) {
+export function OfficeNavigation({ onNavigate, warehouseId, unreadCount, attention, attentionThrough }: MenuProps & {
+  unreadCount: number; attention?: AttentionCount[]; attentionThrough?: string;
+}) {
   const { t, i18n } = useTranslation();
   const { session } = useSession();
-  const counts = useImportCounts(warehouseId);
+  const action = useNotificationAction();
   function link({ label, icon: Icon, to }: MenuItem) {
     const inboxBadge = to === '/inbox' && unreadCount > 0;
-    return <NavLink key={to} to={to} end={to === '/'} className={styles.navItem} onClick={onNavigate}
+    const category = attentionCategories[to];
+    const count = attention?.find(row => row.warehouseId === warehouseId && row.category === category)?.count ?? 0;
+    const row = <NavLink key={to} to={to} end={to === '/'} className={styles.navItem} onClick={onNavigate}
       aria-label={inboxBadge ? t('staffBellUnread', { count: unreadCount }) : undefined}>
       <Icon size={17} aria-hidden="true" />{t(label)}
-      {to === reviewQueuePath && <ReviewBadge warehouseId={warehouseId} />}
-      {to === '/imports' && !counts.isError && Boolean(counts.data?.unopened) && <span className={styles.badge}
-        aria-label={t('importUnopenedCount', { count: counts.data!.unopened })}>{counts.data!.unopened}</span>}
       {inboxBadge && <bdi className={styles.badge} aria-hidden="true">
         {Math.min(unreadCount, 99).toLocaleString(i18n.resolvedLanguage)}{unreadCount > 99 ? '+' : ''}
       </bdi>}
     </NavLink>;
+    if (!count || !category || !warehouseId || !attentionThrough) return row;
+
+    const destination = category === 'receiving' ? reviewQueuePath : to;
+    return <div key={to} className={styles.attentionRow}>
+      {row}
+      <Link to={warehouseBookmark(destination, warehouseId)} className={styles.attentionBadge}
+        aria-label={t('staffAttentionBadge', { section: t(label), count })}
+        onClick={event => {
+          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          action.mutate({ kind: 'readAttention', warehouseId, category, through: attentionThrough });
+          onNavigate?.();
+        }}>
+        <bdi className={styles.badge} aria-hidden="true">{count.toLocaleString(i18n.resolvedLanguage)}</bdi>
+      </Link>
+    </div>;
   }
   return <>
     <NavLink to="/" className={styles.brand} onClick={onNavigate}>

@@ -191,7 +191,7 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
     await assertCollapsed(page);
     assert.equal(await page.$('nav a[href^="/receiving?"]'), null);
     await present(page, 'Receiving', receivingLink);
-    await present(page, 'awaiting your action', reviewLink);
+    await page.waitForSelector('nav a[aria-label^="Receiving,"]');
     assert.equal(ownerDetailRequests, 0);
     assert.doesNotMatch(await contents(page), /Review queue|Receiving reviews/);
     assert.equal(await page.$eval(reviewLink, el => [...el.childNodes].filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent).join('').trim()), 'Review queue');
@@ -344,7 +344,8 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
     await traderPage.click(receivingTabs + ':nth-child(2)');
     await traderPage.waitForFunction(() => location.search === '?tab=findings');
     await traderPage.click(receivingTabs + ':nth-child(1)');
-    assert.equal(await traderPage.$eval('input[type=search]', input => input.value), 'no-matching-order');
+    await traderPage.waitForFunction(() => location.search === '' &&
+      document.querySelector('input[type=search]')?.value === 'no-matching-order');
     await click(traderPage, 'Clear filters', 'button.clear-filters');
     await present(traderPage, held.order.orderNo, 'tbody');
     await traderPage.click('[aria-label="Expected delivery"]');

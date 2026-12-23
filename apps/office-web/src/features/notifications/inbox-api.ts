@@ -4,12 +4,16 @@ import { queryClient } from '../../app/query-client';
 import { installationUuid } from '../../app/installation-id';
 
 export type StaffNotification = {
-  id: string; warehouseId: string; reviewId: string | null; fileId?: string | null; issueId: string | null; revision: number;
-  kind: 'submitted' | 'returned' | 'replied' | 'approved' | 'reassigned' | 'unread' | 'overdue' | 'worker_document' | 'message';
+  id: string; warehouseId: string; reviewId: string | null; fileId?: string | null; dispatchId?: string | null;
+  issueId: string | null; revision: number;
+  kind: 'submitted' | 'returned' | 'replied' | 'approved' | 'reassigned' | 'unread' | 'overdue' | 'worker_document' | 'message' | 'dispatch';
   createdAt: string; openedAt: string | null;
   subject?: string | null; message?: string | null; senderName?: string | null;
 };
-type InboxPage = { items: StaffNotification[]; nextCursor: string | null; unreadCount?: number };
+export type AttentionCategory = 'receiving' | 'dispatch' | 'imports';
+export type AttentionCount = { warehouseId: string; category: AttentionCategory; count: number };
+type InboxPage = { items: StaffNotification[]; nextCursor: string | null; unreadCount?: number;
+  attention?: AttentionCount[]; attentionThrough?: string };
 type Page<T> = { items: T[]; nextCursor: string | null };
 export type SentNotification = { id: string; warehouseId: string; recipientName: string; subject: string; message: string; createdAt: string };
 type Recipient = { id: string; name: string; role: 'worker' | 'trader' | 'owner' };
@@ -24,7 +28,7 @@ export function useInbox(view: 'all' | 'unread' = 'all', enabled = true) {
   const key = inboxKey(session?.sessionId);
   return useInfiniteQuery({
     queryKey: view === 'all' ? key : [...key, view], enabled: Boolean(session) && enabled,
-    initialPageParam: '', refetchOnMount: 'always', refetchOnWindowFocus: 'always',
+    initialPageParam: '', refetchOnMount: 'always', refetchOnWindowFocus: 'always', refetchInterval: 30_000,
     queryFn: ({ pageParam, signal }) => authenticatedJson<InboxPage>('/staff/inbox?' +
       new URLSearchParams({ ...(pageParam ? { after: pageParam } : {}), includeMessages: '1', ...(view === 'unread' ? { unread: '1' } : {}) }), { signal }),
     getNextPageParam: (page, _pages, _param, cursors) => page.nextCursor && !cursors.includes(page.nextCursor) ? page.nextCursor : undefined,
@@ -57,9 +61,14 @@ export function useNotificationAction() {
   const { session } = useSession();
   const cache = useQueryClient();
   return useMutation({
-    mutationFn: (action: { kind: 'readAll' } | { kind: 'read' | 'dismiss'; item: StaffNotification } | { kind: 'send'; body: SendNotification }) => {
+    mutationFn: (action: { kind: 'readAll' } | { kind: 'read' | 'dismiss'; item: StaffNotification } | { kind: 'send'; body: SendNotification }
+      | { kind: 'readAttention'; warehouseId: string; category: AttentionCategory; through: string }) => {
       if (action.kind === 'send') return authenticatedJson('/staff/messages', { method: 'POST', json: action.body });
       if (action.kind === 'readAll') return authenticatedJson('/staff/inbox/read-all', { method: 'PATCH' });
+      if (action.kind === 'readAttention') {
+        const { warehouseId, category, through } = action;
+        return authenticatedJson('/staff/inbox/read-attention', { method: 'PATCH', json: { warehouseId, category, through } });
+      }
       if (action.kind === 'read') return openNotification(action.item.id, undefined, action.item.kind === 'message');
       return authenticatedJson('/staff/inbox/' + encodeURIComponent(action.item.id), { method: 'DELETE' });
     },

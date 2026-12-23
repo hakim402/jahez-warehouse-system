@@ -17,6 +17,8 @@ const staff = {
   staffSubject: ['Title', 'العنوان', '标题'],
   staffMessage: ['Message', 'الرسالة', '消息'],
   staffKind_message: ['Direct message', 'رسالة مباشرة', '直接消息'],
+  staffKind_dispatch: ['Worker confirmed a dispatch', 'أكد العامل عملية إرسال', '仓库人员已确认出库'],
+  staffAttentionBadge: ['{{section}}, {{count}} unread', '{{section}}، {{count}} غير مقروءة', '{{section}}，{{count}} 条未读'],
   staffSentTo: ['To {{name}}', 'إلى {{name}}', '发给 {{name}}'],
   staffDeleteNotification: ['Delete notification', 'حذف الإشعار', '删除通知'],
   staffDeleteHelp: ['This removes it from your inbox. The linked record stays available.', 'يُحذف الإشعار من صندوق الوارد الخاص بك. يبقى السجل المرتبط متاحًا.', '通知将从您的收件箱移除，关联记录仍然可用。'],

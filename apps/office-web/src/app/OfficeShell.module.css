@@ -111,6 +111,19 @@
   border-inline-start: 1px solid var(--jahez-border);
 }
 .navChild { min-block-size: 30px; font-size: 13px; }
+.attentionRow { position: relative; }
+.attentionRow .navItem { padding-inline-end: 48px; }
+.attentionBadge {
+  position: absolute;
+  inset-inline-end: 4px;
+  inset-block: 0;
+  display: flex;
+  align-items: center;
+  padding-inline: 6px;
+  border-radius: 8px;
+  text-decoration: none;
+}
+.attentionBadge:hover .badge { background: var(--jahez-brand-deep); color: white; }
 .badge {
   margin-inline-start: auto;
   padding: 1px 6px;

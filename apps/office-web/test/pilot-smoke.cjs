@@ -901,6 +901,7 @@ async function main() {
   const profile = process.argv[2] ?? 'international';
   assert.ok(['international', 'cn-mainland'].includes(profile), 'Choose international or cn-mainland');
   const previousVersion = {
+    '--upgrade-office-attention': '0045_hostinger_receipt_email',
     '--upgrade-hostinger-receipt-email': '0044_staff_direct_notifications',
     '--upgrade-direct-notifications': '0043_manual_trash_purge',
     '--upgrade-manual-trash': '0042_managed_user_profile_photos',
@@ -941,6 +942,7 @@ async function main() {
   const mfaOnly = process.argv.includes('--owner-mfa-only');
   const reviewsBrowser = process.argv[3] === '--review-queue-browser';
   const deliveryBrowser = process.argv[3] === '--delivery-documents-browser';
+  const attentionBrowser = process.argv.includes('--office-attention-browser');
   const reconciliationBrowser = process.argv[3] === '--invoice-reconciliation-browser';
   const settingsBrowser = process.argv[3] === '--settings-expense-browser';
   const mfaBrowser = process.argv[3] === '--owner-mfa-browser';
@@ -999,7 +1001,7 @@ async function main() {
       GRANT UPDATE ON companies, users, parties, products, orders, order_lines, auth_sessions, findings, expense_categories TO "${role}";
       GRANT DELETE ON order_lines TO "${role}";
       GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO "${role}"`);
-    const fixture = await seed(pool, reviewsBrowser || staffBrowser || deliveryBrowser || reconciliationBrowser || settingsBrowser || mfaBrowser
+    const fixture = await seed(pool, reviewsBrowser || staffBrowser || deliveryBrowser || attentionBrowser || reconciliationBrowser || settingsBrowser || mfaBrowser
       ? '11111111-1111-4111-8111-111111111111' : undefined);
     if (upgrade) {
       const previousPhoto = previousVersion === '0041_optional_invitation_phone' ? await catalogPhoto() : undefined;
@@ -1084,7 +1086,7 @@ async function main() {
         '0038_verified_worker_email', '0039_admin_assigned_worker_email', '0040_owner_managed_sign_in', '0041_optional_invitation_phone',
         '0042_managed_user_profile_photos',
         '0043_manual_trash_purge',
-        '0044_staff_direct_notifications', '0045_hostinger_receipt_email',
+        '0044_staff_direct_notifications', '0045_hostinger_receipt_email', '0046_office_attention',
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);
@@ -1486,7 +1488,7 @@ async function main() {
       await require('./worker-email-checks.cjs').checkManagedSignIn(makeApi(await api.getUrl()), fixture, pool, delivery);
       return;
     }
-    if (reviewsBrowser || deliveryBrowser || reconciliationBrowser || settingsBrowser || mfaBrowser) {
+    if (reviewsBrowser || deliveryBrowser || attentionBrowser || reconciliationBrowser || settingsBrowser || mfaBrowser) {
       const { checkReviewQueueBrowser } = require('./review-queue-browser.cjs');
       const origin = await api.getUrl();
       const request = makeApi(origin);
@@ -1500,7 +1502,15 @@ async function main() {
         require('./owner-mfa-checks.cjs').checkOwnerMfaBrowser(fixture, accounts, browser) : undefined;
       const checkReconciliation = reconciliationBrowser ? (accounts, browser) =>
         require('./invoice-reconciliation-browser.cjs').checkInvoiceReconciliationBrowser(request, fixture, accounts, browser, Workbook) : undefined;
-      await checkReviewQueueBrowser(request, origin, fixture, pool, testDelivery ?? checkSettings ?? checkMfa ?? checkReconciliation);
+      const checkAttention = attentionBrowser ? (accounts, browser) =>
+        require('./office-attention-browser.cjs').checkOfficeAttention(request, fixture, accounts, browser, source, token => {
+          const socket = io(origin, { auth: { token }, transports: ['websocket'], reconnection: false, timeout: 5_000 });
+          return new Promise((resolve, reject) => {
+            socket.once('connect', () => resolve(socket));
+            socket.once('connect_error', error => { socket.close(); reject(error); });
+          });
+        }) : undefined;
+      await checkReviewQueueBrowser(request, origin, fixture, pool, testDelivery ?? checkSettings ?? checkMfa ?? checkReconciliation ?? checkAttention);
       return;
     }
     await require('./expense-category-checks.cjs').checkCategoryTrash(makeApi(await api.getUrl()), fixture, pool);

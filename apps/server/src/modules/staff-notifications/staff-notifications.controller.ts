@@ -34,6 +34,12 @@ export class StaffNotificationsController {
     return this.staff.readAll(request.user!);
   }
 
+  @Patch('staff/inbox/read-attention')
+  @HttpCode(204)
+  readAttention(@Req() request: AuthenticatedRequest, @Body() body: Record<string, unknown>) {
+    return this.staff.readAttention(request.user!, body ?? {});
+  }
+
   @Get('staff/inbox/:id')
   item(@Req() request: AuthenticatedRequest, @Param('id') id: string, @Query('includeMessages') include?: string) {
     return this.staff.item(request.user!, id, false, include === '1');

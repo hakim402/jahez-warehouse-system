@@ -9,8 +9,10 @@ import { AuthenticatedUser, isOfficeRole, isUuid } from '../tenancy/types';
 import { allowedWebEndpoint, PushProvider, PushTarget, StaffPushProviders } from './staff-push.providers';
 
 const queue = 'staff.notifications';
-const inboxFields = `id, review_id AS "reviewId", file_id AS "fileId", warehouse_id AS "warehouseId", issue_id AS "issueId",
+const inboxFields = `id, review_id AS "reviewId", file_id AS "fileId", dispatch_id AS "dispatchId", warehouse_id AS "warehouseId", issue_id AS "issueId",
   revision, kind, created_at AS "createdAt", opened_at AS "openedAt", subject, message, sender_name AS "senderName"`;
+const attentionCategory = `CASE WHEN kind = 'dispatch' THEN 'dispatch' WHEN kind = 'worker_document' THEN 'imports'
+  WHEN review_id IS NOT NULL AND recipient_role IN ('owner','trader') THEN 'receiving' END`;
 
 interface Notice {
   id: string;
@@ -54,6 +56,11 @@ export class StaffNotificationsService implements OnModuleInit {
 
   async workerDocument(client: PoolClient, fileId: string) {
     const notices = await client.query<Notice>('SELECT * FROM staff_worker_document($1)', [fileId]);
+    await this.queueNotices(client, notices.rows);
+  }
+
+  async workerDispatch(client: PoolClient, dispatchId: string) {
+    const notices = await client.query<Notice>('SELECT * FROM staff_worker_dispatch($1)', [dispatchId]);
     await this.queueNotices(client, notices.rows);
   }
 
@@ -109,10 +116,13 @@ export class StaffNotificationsService implements OnModuleInit {
       );
       const listed = pageResult(result.rows, limit);
       if (!includeMessages || after) return listed;
-      const count = await client.query<{ count: number }>(
-        'SELECT count(*)::int FROM staff_notifications WHERE opened_at IS NULL AND dismissed_at IS NULL',
+      const { rows: [{ through }] } = await client.query<{ through: string }>('SELECT statement_timestamp()::text AS through');
+      const unread = await client.query<{ warehouseId: string; category: string | null; count: number }>(
+        `SELECT warehouse_id AS "warehouseId", ${attentionCategory} AS category, count(*)::int FROM staff_notifications
+         WHERE opened_at IS NULL AND dismissed_at IS NULL AND created_at <= $1::timestamptz GROUP BY 1, 2`, [through],
       );
-      return { ...listed, unreadCount: count.rows[0].count };
+      return { ...listed, unreadCount: unread.rows.reduce((sum, row) => sum + row.count, 0),
+        attention: unread.rows.filter(row => row.category !== null), attentionThrough: through };
     });
   }
 
@@ -132,6 +142,28 @@ export class StaffNotificationsService implements OnModuleInit {
     requireOffice(user);
     return this.database.withTenant(user.tenantId, user.id, async client => {
       await client.query('UPDATE staff_notifications SET opened_at = statement_timestamp() WHERE opened_at IS NULL AND dismissed_at IS NULL');
+    });
+  }
+
+  readAttention(user: AuthenticatedUser, body: Record<string, unknown>) {
+    requireOffice(user);
+    const warehouse = uuid(body.warehouseId, 'warehouseId');
+    const { category, through } = body;
+    if (category !== 'receiving' && category !== 'dispatch' && category !== 'imports') {
+      throw new BadRequestException('Invalid attention category');
+    }
+    if (typeof through !== 'string' || through.length > 40 || !Number.isFinite(Date.parse(through))) {
+      throw new BadRequestException('Invalid attention snapshot');
+    }
+    return this.database.withTenant(user.tenantId, user.id, async client => {
+      const { rows: [{ allowed }] } = await client.query<{ allowed: boolean }>(
+        `SELECT app_has_warehouse_access($1) AND app_current_user_role() IN ('owner','trader') AS allowed`, [warehouse],
+      );
+      if (!allowed) throw new ForbiddenException('Warehouse access required');
+      await client.query(`UPDATE staff_notifications SET opened_at = statement_timestamp()
+         WHERE warehouse_id = $1 AND opened_at IS NULL AND dismissed_at IS NULL
+           AND (${attentionCategory}) = $2 AND created_at <= LEAST($3::timestamptz, statement_timestamp())`,
+      [warehouse, category, through]);
     });
   }
 

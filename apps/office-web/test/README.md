@@ -53,6 +53,8 @@ The regional API runs also print synthetic searchable purchase PDFs in Chrome. T
 
 ### Staff inbox and browser push checks
 
+Run `node apps/office-web/test/pilot-smoke.cjs international --upgrade-office-attention --office-attention-browser` with the synthetic Office bundle and disposable PostgreSQL connection above. This checks worker dispatch replay, live notice delivery, warehouse-scoped unread badges, snapshot acknowledgment, held receipts, and dispatch detail navigation.
+
 Build the synthetic bundle using the warehouse ID above. Set `OFFICE_BROWSER_DIST` and run:
 
 ```bash

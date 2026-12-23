@@ -5,6 +5,8 @@ import { DropdownMenu } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router';
 import type { ActiveWarehouse } from '../../app/use-active-warehouse';
+import { warehouseBookmark } from '../../app/workspace-routes';
+import { getOfficeDispatch } from '../dispatch/dispatch-api';
 import { importDetailPath } from '../imports/imports-api';
 import { installationUuid } from '../../app/installation-id';
 import { authenticatedJson, currentSessionId, useSession } from '../../app/session';
@@ -98,6 +100,9 @@ export default function InboxPage() {
             if (note.status === 'cancelled') { fallback(); return; }
             if (note.importId) target = importDetailPath(note.importId, item.warehouseId);
           }
+        } else if (item.kind === 'dispatch' && item.dispatchId) {
+          await getOfficeDispatch(item.warehouseId, item.dispatchId, abort.signal);
+          target = warehouseBookmark('/dispatch/' + encodeURIComponent(item.dispatchId), item.warehouseId);
         } else if (item.reviewId) {
           const review = await getReceiptReview(item.warehouseId, item.reviewId, abort.signal);
           if (item.issueId && !review.issues.some(issue => issue.id === item.issueId)) { fallback(); return; }
