@@ -93,6 +93,28 @@ async function checkStaffInboxBrowser(api, upstream, fixture, pool) {
   };
   const capture = (page, name) => process.env.OFFICE_BROWSER_ARTIFACTS
     ? page.screenshot({path: join(process.env.OFFICE_BROWSER_ARTIFACTS, name + '.png'), fullPage: true}) : undefined;
+  const composePickers = '[role=dialog] [role=combobox]';
+  async function checkComposeLayout(page, title) {
+    await click(page, title, 'main .workspace-heading button');
+    await page.waitForSelector(composePickers, { visible: true });
+    const layout = await page.$$eval(composePickers, pickers => {
+      const bounds = pickers.map(picker => picker.getBoundingClientRect());
+      const icons = pickers.map(picker => picker.parentElement.querySelector('svg').getBoundingClientRect());
+      const heading = document.querySelector('.office-dialog-heading h2');
+      const headingIcon = heading.querySelector('svg').getBoundingClientRect();
+      const submit = document.querySelector('[role=dialog] button[type=submit]');
+      const submitIcon = submit.querySelector('svg').getBoundingClientRect();
+      return {
+        aligned: bounds.length === 2 && bounds[0].top === bounds[1].top && bounds[0].width === bounds[1].width &&
+          bounds[0].height === bounds[1].height,
+        fieldIcons: icons.every((icon, i) => icon.width === 16 && icon.height === 16 &&
+          icon.left >= bounds[i].left && icon.right <= bounds[i].right && icon.top >= bounds[i].top && icon.bottom <= bounds[i].bottom),
+        actionIcons: getComputedStyle(heading).display === 'flex' && headingIcon.width >= 18 && submitIcon.width === 16,
+        actionsVisible: submit.getBoundingClientRect().bottom <= innerHeight,
+      };
+    });
+    assert.deepEqual(layout, { aligned: true, fieldIcons: true, actionIcons: true, actionsVisible: true });
+  }
   async function signIn(page, phone) {
     await page.waitForSelector('input[name=identifier]');
     await page.type('input[name=identifier]', phone);
@@ -263,13 +285,29 @@ async function checkStaffInboxBrowser(api, upstream, fixture, pool) {
     assert.equal(await other.$('a[href="/inbox?notification=' + reply.id + '"]'), null);
 
     stage = 'narrow languages and switching account';
-    for (const [locale, title, direction] of [['en','Notifications','ltr'],['ar','الإشعارات','rtl'],['zh-Hans','通知','ltr']]) {
+    for (const [locale, title, direction, send] of [
+      ['en', 'Notifications', 'ltr', 'Send notification'],
+      ['ar', 'الإشعارات', 'rtl', 'إرسال إشعار'],
+      ['zh-Hans', '通知', 'ltr', '发送通知'],
+    ]) {
       const { page: narrow, context } = await makePage(locale, true);
       await go(narrow, '/inbox?notification=' + randomUUID());
       await signIn(narrow, '0001');
       await text(narrow, title, 'main h1');
       assert.deepEqual(await narrow.evaluate(() => [document.documentElement.dir, document.documentElement.scrollWidth <= innerWidth]), [direction,true]);
       await capture(narrow, 'staff-inbox-' + locale);
+      await narrow.setViewport({ width: 320, height: 375 });
+      await checkComposeLayout(narrow, send);
+      await capture(narrow, 'notification-compose-' + locale);
+      await narrow.keyboard.press('Escape');
+      await narrow.waitForSelector('[role=dialog]', { hidden: true });
+      assert.equal(await narrow.evaluate(() => document.activeElement?.textContent), send);
+      await narrow.click('header button[data-notification-bell]');
+      await narrow.waitForSelector('a[href="/inbox"]', { visible: true });
+      assert.equal(await narrow.$eval('a[href="/inbox"]', link => {
+        const { top, bottom } = link.getBoundingClientRect();
+        return top >= 0 && bottom <= innerHeight;
+      }), true);
       await context.close();
     }
     const accountMenu = (await page.$$('header button[aria-haspopup=menu]')).at(-1);
@@ -411,20 +449,43 @@ async function checkStaffInboxBrowser(api, upstream, fixture, pool) {
     await go(compose, '/sign-in');
     await signIn(compose, '0001');
     await go(compose, '/inbox');
-    await click(compose, 'Send notification', 'main button');
-    await compose.waitForSelector('[name=warehouse]', { visible: true });
-    await compose.select('[name=warehouse]', warehouse);
-    await compose.waitForFunction(id => [...document.querySelectorAll('[name=recipient] option')].some(option => option.value === id), {}, trader.user.id);
-    await compose.select('[name=recipient]', trader.user.id);
+    await checkComposeLayout(compose, 'Send notification');
+    const composeWarehousePicker = composePickers + '[aria-label="Warehouse"]';
+    const recipientPicker = '[role=combobox][aria-label="Recipient"]';
+    await text(compose, 'Yiwu Warehouse', composeWarehousePicker);
+    const selectTrader = async () => {
+      await compose.waitForSelector(recipientPicker + ':enabled');
+      await compose.click(recipientPicker);
+      await click(compose, trader.user.name + ' · Trader', '[role=option]');
+    };
+    await selectTrader();
+    await capture(compose, 'notification-compose-desktop');
+    await compose.click(composeWarehousePicker);
+    await click(compose, 'Ningbo Warehouse', '[role=option]');
+    await text(compose, 'Select a recipient', recipientPicker);
+    assert.equal(await compose.$eval('[role=dialog] button[type=submit]', button => button.disabled), true);
+    await compose.click(composeWarehousePicker);
+    await click(compose, 'Yiwu Warehouse', '[role=option]');
+    await selectTrader();
     await compose.type('[name=subject]', 'Check today’s arrival');
     await compose.type('[name=message]', 'Confirm the expected time for the Yiwu delivery.');
     await click(compose, 'Send notification', '[role=dialog] button');
+    await text(compose, 'Notification sent.', 'main [role=status]');
     await text(compose, 'Check today’s arrival');
     await text(page, 'Check today’s arrival');
     await page.click('main a[href^="/inbox?notification="]');
     await text(page, 'Confirm the expected time for the Yiwu delivery.', '[role=dialog]');
     await click(page, 'Close', '[role=dialog] button');
     assert.equal(await page.$('button[id^="staff-actions-"]'), null);
+    stage = 'bell bulk read';
+    const secondDraft = { ...draft, recipientId: trader.user.id, clientOperationId: randomUUID(), subject: 'Synthetic bell read' };
+    await post(secondDraft);
+    await page.waitForSelector('header button[data-notification-bell][aria-label="Notifications, 1 unread"]');
+    await page.click('header button[data-notification-bell]');
+    await click(page, 'Mark all as read', '[role=dialog] button:has(svg)');
+    await page.waitForSelector('header button[data-notification-bell][aria-label="Notifications"]');
+    await page.keyboard.press('Escape');
+    stage = 'owner-only delete and inbox bulk read';
     await click(compose, 'All', 'main button');
     await compose.waitForSelector('#staff-actions-' + older.rows[0].id);
     await compose.click('#staff-actions-' + older.rows[0].id);
@@ -435,6 +496,7 @@ async function checkStaffInboxBrowser(api, upstream, fixture, pool) {
     await api(seeded.review, { token });
     await click(compose, 'Mark all as read', 'main button');
     await compose.waitForFunction(() => [...document.querySelectorAll('main button')].some(button => button.textContent === 'Mark all as read' && button.disabled));
+    console.log('PASS notification layouts: bell footer and both bulk read controls, aligned compose pickers and icons, warehouse switching, send feedback and Escape focus at desktop and 320 px EN/AR/ZH.');
     console.log('PASS direct notifications: role and warehouse scope, replay, legacy clients, sent history, live read, owner dismissal and read-all.');
     console.log('PASS simulated Web Push: binding uses login installation UUID, expiry rotates endpoint, closed Office page receives a generic Chromium-injected alert, and account switch clears it.');
     console.log('PASS staff inbox Chrome: permissions, paging, live and reconnect, duplicates, issue and warehouse links, independent views and opens, denied push, stale alert, switching accounts, and narrow EN/AR/ZH.');

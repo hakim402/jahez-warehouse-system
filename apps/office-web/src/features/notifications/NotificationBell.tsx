@@ -6,6 +6,7 @@ import { useWorkspace } from '../../app/workspace-preferences';
 import { useRecordFormat } from '../../shared/format-record';
 import { RecordState } from '../../shared/ui/RecordState';
 import { inboxItems, useInbox, useNotificationAction } from './inbox-api';
+import { MarkAllReadButton } from './MarkAllReadButton';
 import { messageLabel, noticeIcons, notificationPath } from './notification-presentation';
 import styles from './Notifications.module.css';
 
@@ -27,28 +28,28 @@ export function NotificationBell() {
     <Popover.Portal>
       <Popover.Content aria-label={t('staffNotifications')} className={styles.peek} dir={i18n.dir()} align="end" sideOffset={8} collisionPadding={10}>
         <header className={styles.peekHeading}><h2>{t('staffNotifications')}</h2>
-          <button type="button" className="button" disabled={!count || action.isPending} onClick={() => action.mutate({ kind: 'readAll' })}>
-            {t('staffMarkAllRead')}
-          </button>
+          <MarkAllReadButton disabled={!count} pending={action.isPending} onClick={() => action.mutate({ kind: 'readAll' })} />
         </header>
-        {action.isError && <p className={styles.notice} role="alert">{t('staffActionFailed')}</p>}
-        {inbox.isError ? <RecordState state="error" action={() => { void inbox.refetch(); }} /> :
-          inbox.isPending ? <RecordState state="loading" /> :
-          !recent.length ? <RecordState state="empty" message={t('staffEmpty')} /> :
-          <ul className={styles.rows}>{recent.map(item => {
-            const Icon = noticeIcons[item.kind] ?? Bell;
-            const warehouse = workspace.data?.warehouses.find(row => row.id === item.warehouseId)?.name;
-            return <li key={item.id} data-opened={Boolean(item.openedAt)}>
-              <Popover.Close asChild><Link to={notificationPath(item.id)} className={styles.peekLink}>
-                <span className={styles.eventIcon} data-kind={item.kind}><Icon size={17} aria-hidden="true" /></span>
-                <span><strong><bdi>{messageLabel(item, t('staffKind_' + item.kind))}</bdi></strong>
-                  {!item.openedAt && <span className={styles.dot} aria-label={t('staffUnopened')} role="img" />}
-                  <small><bdi>{[item.senderName, warehouse ?? t('reviewWarehouse')].filter(Boolean).join(' · ')}</bdi></small>
-                </span>
-                <time className={styles.stamp} dateTime={item.createdAt}>{format.dateTime(item.createdAt)}</time>
-              </Link></Popover.Close>
-            </li>;
-          })}</ul>}
+        <div className={styles.peekBody}>
+          {action.isError && <p className={styles.notice} role="alert">{t('staffActionFailed')}</p>}
+          {inbox.isError ? <RecordState state="error" action={() => { void inbox.refetch(); }} /> :
+            inbox.isPending ? <RecordState state="loading" /> :
+            !recent.length ? <RecordState state="empty" message={t('staffEmpty')} /> :
+            <ul className={styles.rows}>{recent.map(item => {
+              const Icon = noticeIcons[item.kind] ?? Bell;
+              const warehouse = workspace.data?.warehouses.find(row => row.id === item.warehouseId)?.name;
+              return <li key={item.id} data-opened={Boolean(item.openedAt)}>
+                <Popover.Close asChild><Link to={notificationPath(item.id)} className={styles.peekLink}>
+                  <span className={styles.eventIcon} data-kind={item.kind}><Icon size={17} aria-hidden="true" /></span>
+                  <span><strong><bdi>{messageLabel(item, t('staffKind_' + item.kind))}</bdi></strong>
+                    {!item.openedAt && <span className={styles.dot} aria-label={t('staffUnopened')} role="img" />}
+                    <small><bdi>{[item.senderName, warehouse ?? t('reviewWarehouse')].filter(Boolean).join(' · ')}</bdi></small>
+                  </span>
+                  <time className={styles.stamp} dateTime={item.createdAt}>{format.dateTime(item.createdAt)}</time>
+                </Link></Popover.Close>
+              </li>;
+            })}</ul>}
+        </div>
         <footer className={styles.peekFooter}>
           <Popover.Close asChild><Link className="record-link" to="/inbox">
             {t('staffViewAll')} <ArrowRight className="rtl-icon" size={16} aria-hidden="true" />

@@ -3,7 +3,8 @@ import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { Bell, BellOff, Check, Info, Mail, Send, Trash2 } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router';
+import type { ActiveWarehouse } from '../../app/use-active-warehouse';
 import { importDetailPath } from '../imports/imports-api';
 import { installationUuid } from '../../app/installation-id';
 import { authenticatedJson, currentSessionId, useSession } from '../../app/session';
@@ -16,6 +17,7 @@ import { getReceiptReview, receiptReviewPath } from '../receiving/reviews/review
 import { getNotification, inboxItems, inboxKey, markInboxItem, openNotification, useInbox, useNotificationAction,
   useSentNotifications, type StaffNotification } from './inbox-api';
 import { ComposeNotification } from './ComposeNotification';
+import { MarkAllReadButton } from './MarkAllReadButton';
 import { messageLabel, noticeIcons, notificationPath } from './notification-presentation';
 import { BrowserAlertsContext } from './use-browser-alerts';
 import styles from './Notifications.module.css';
@@ -36,6 +38,7 @@ export default function InboxPage() {
   const unavailable = params.has('unavailable');
   const [view, setView] = useState<View>('all');
   const [composing, setComposing] = useState(false);
+  const [sentNotice, setSentNotice] = useState(false);
   const [deleting, setDeleting] = useState<StaffNotification>();
   const [message, setMessage] = useState<MessageDetail>();
   const all = useInbox();
@@ -54,12 +57,14 @@ export default function InboxPage() {
   const activeList = view === 'sent' ? sent : inbox;
   const [loadFailed, setLoadFailed] = useState(false);
   const action = useNotificationAction();
+  const activeWarehouse = useOutletContext<ActiveWarehouse | undefined>()?.warehouse?.id;
   const time = new Intl.DateTimeFormat(format.language, { timeStyle: 'short' });
   const date = new Intl.DateTimeFormat(format.language, { dateStyle: 'medium' });
 
   function changeView(next: View) {
     action.reset();
     setLoadFailed(false);
+    setSentNotice(false);
     setView(next);
   }
   function closeDelete() { action.reset(); setDeleting(undefined); }
@@ -125,12 +130,13 @@ export default function InboxPage() {
   const owner = session?.user.role === 'owner';
   return <div className={styles.stack}>
     <div className="workspace-heading"><h1>{t('staffNotifications')}</h1>
-      <button type="button" className="button button-primary" onClick={() => setComposing(true)}>
+      <button type="button" className="button button-primary" onClick={() => { setSentNotice(false); setComposing(true); }}>
         <Send size={16} aria-hidden="true" />{t('staffSendNotification')}
       </button>
     </div>
     {unavailable && <p role="status" className={styles.notice}><Info size={17} aria-hidden="true" />{t('staffUnavailable')}</p>}
     {selected && <p role="status" className={styles.notice}>{t('loadingRecords')}</p>}
+    {sentNotice && <p role="status" className={styles.success}><Check size={17} aria-hidden="true" />{t('staffMessageSent')}</p>}
     {action.isError && !deleting && <p role="alert" className={styles.notice}>{t('staffActionFailed')}</p>}
     <div className={styles.columns}>
       <section className="surface workspace-panel" aria-label={t('staffInbox')}>
@@ -140,9 +146,8 @@ export default function InboxPage() {
               {t(`staffView_${key}`)}
             </button>)}
           </div>
-          {view !== 'sent' && <button type="button" className="button"
-            disabled={action.isPending || !all.data?.pages[0]?.unreadCount}
-            onClick={() => action.mutate({ kind: 'readAll' })}>{t('staffMarkAllRead')}</button>}
+          {view !== 'sent' && <MarkAllReadButton disabled={!all.data?.pages[0]?.unreadCount} pending={action.isPending}
+            onClick={() => action.mutate({ kind: 'readAll' })} />}
         </div>
         {view === 'sent' ? <QueryState query={sent}>
           {!sentItems.length ? <RecordState state="empty" message={t('staffSentEmpty')} /> :
@@ -195,7 +200,8 @@ export default function InboxPage() {
       </section>
       <BrowserAlerts />
     </div>
-    {composing && <ComposeNotification onClose={() => setComposing(false)} onSent={() => { setComposing(false); changeView('sent'); }} />}
+    {composing && <ComposeNotification initialWarehouseId={activeWarehouse} onClose={() => setComposing(false)}
+      onSent={() => { setComposing(false); changeView('sent'); setSentNotice(true); }} />}
     {message && <OfficeDialog title={message.title} icon={Mail} onClose={() => setMessage(undefined)}>
       <div className="office-dialog-body">
         {message.by && <p className="secondary-line"><bdi>{message.sent ? t('staffSentTo', { name: message.by }) : message.by}</bdi></p>}
