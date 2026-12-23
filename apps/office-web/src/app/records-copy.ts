@@ -1,6 +1,7 @@
 const copy = {
   filePreviewLabel: ['Preview {{name}}', 'معاينة {{name}}', '预览 {{name}}'],
   officeSection: ['Office', 'المكتب', '办公'],
+  otherSection: ['Other', 'أخرى', '其他'],
   reviewActionCount: ['{{value}} awaiting your action', 'بانتظار إجرائك: {{value}}', '{{value}} 项待你处理'],
   receiptDetails: ['Receipt details', 'تفاصيل الاستلام', '收货详情'],
   refreshFailed: ['Could not refresh. Showing the last loaded data.', 'تعذر التحديث. تُعرض آخر بيانات محملة.', '刷新失败，正在显示上次加载的数据。'],

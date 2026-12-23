@@ -22,6 +22,7 @@
 .brand {
   display: flex;
   align-items: center;
+  flex: none;
   gap: var(--space-2);
   min-block-size: 72px;
   padding: var(--space-3) var(--space-4);
@@ -44,23 +45,23 @@
   border-radius: var(--radius-control);
 }
 
-.profileTrigger {
-  color: var(--jahez-muted);
-}
-.profileTrigger:hover,
-.profileTrigger[data-state="open"] {
-  background: transparent;
-  color: var(--jahez-brand-deep);
-}
-
 .navigation {
   display: flex;
   flex: 1;
   min-block-size: 0;
   flex-direction: column;
+}
+
+.navLinks {
+  display: flex;
+  flex: 1;
+  min-block-size: 0;
+  flex-direction: column;
   gap: 12px;
-  padding: 4px 12px 12px;
+  padding: 4px 12px 8px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
 .groupLabel {
@@ -120,9 +121,21 @@
   font-weight: 700;
 }
 .navFooter {
-  margin-block-start: auto;
-  padding-block-start: 8px;
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: var(--space-2);
+  margin-inline: 12px;
+  padding-block: 8px 12px;
   border-block-start: 1px solid var(--jahez-border);
+}
+.navFooter .signOut {
+  background: #fff1f3;
+  color: var(--jahez-danger);
+}
+.navFooter .signOut:hover {
+  background: #fce0e6;
 }
 @media (pointer: coarse) {
   .navItem, .navChild { min-block-size: 44px; }
@@ -145,19 +158,102 @@
 }
 
 .warehouse {
-  flex: 1;
+  flex: 1 1 0;
   min-inline-size: 0;
-  font-size: 14px;
-  font-weight: 700;
-  overflow-wrap: anywhere;
 }
 
 .accountControls {
   display: flex;
   align-items: center;
+  flex: none;
   gap: var(--space-2);
 }
 
+.headerControl:global(.menu-trigger), .warehouseBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-block-size: 44px;
+  padding: 4px var(--space-2);
+  border: 1px solid var(--jahez-border);
+  border-radius: var(--radius-control);
+  background: var(--jahez-white);
+  color: var(--jahez-ink);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.headerControl:global(.menu-trigger):is(:hover, [data-state="open"]):not(:disabled) {
+  background: var(--jahez-lavender);
+  color: var(--jahez-brand-deep);
+}
+.headerControl svg, .warehouseIcon { flex: none; }
+.warehouseBadge, .warehouseBadge:global(.menu-trigger) {
+  justify-content: flex-start;
+  max-inline-size: min(100%, 22rem);
+}
+.warehouseIcon {
+  display: grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 7px;
+  background: var(--jahez-lavender);
+  color: var(--jahez-brand-deep);
+}
+.headerLabel {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.languageTrigger:global(.menu-trigger) {
+  padding-inline: var(--space-2);
+  font-size: 13px;
+}
+.profileTrigger {
+  --profile-avatar-size: 34px;
+  border-radius: 50%;
+}
+.profileTrigger > span {
+  border: 2px solid var(--jahez-success);
+  background: #e5f5ee;
+  color: var(--jahez-success);
+}
+
+.liveStatus {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 30px;
+  padding-inline: 9px;
+  border-radius: 8px;
+  background: var(--jahez-office-background);
+  color: var(--jahez-muted);
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.liveStatus[data-connected="true"] { background: #e5f5ee; color: #14634d; }
+.liveDot {
+  inline-size: 8px;
+  block-size: 8px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+.liveStatus[data-connected="true"] .liveDot { background: currentColor; }
+
+.headerMenu:global(.menu-content) {
+  min-inline-size: min(12rem, var(--radix-dropdown-menu-content-available-width, 100vw));
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--jahez-white);
+}
+.headerMenu :global(.menu-item) bdi { overflow-wrap: anywhere; }
+.headerMenu :global(.menu-item) svg { flex: none; }
+.headerMenu :global(a.menu-item) { text-decoration: none; }
 .content {
   min-inline-size: 0;
   padding: var(--space-7);
@@ -212,27 +308,34 @@
   }
 }
 
-@media (max-width: 380px) {
+@media (max-width: 560px) {
   .topbar {
     gap: var(--space-1);
   }
-  .warehouse {
-    display: -webkit-box;
-    overflow: hidden;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
+  .accountControls {
+    gap: var(--space-1);
   }
-  .accountControls :global(.menu-trigger) {
-    justify-content: center;
+  .languageTrigger:global(.menu-trigger) {
     inline-size: 44px;
-    min-block-size: 44px;
     padding: 0;
   }
-  .accountControls :global(.menu-trigger) > :not(:first-child) {
+  .languageTrigger > span, .languageTrigger > svg:last-child {
     display: none;
   }
+  .warehouseBadge, .warehouseBadge:global(.menu-trigger) {
+    gap: 4px;
+    padding-inline: 5px;
+  }
+  .warehouseIcon {
+    inline-size: 22px;
+    block-size: 22px;
+  }
+  .liveStatus { padding-inline: 5px; }
+  .liveLabel {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
-
-.warehouseTrigger { max-inline-size: 100%; min-inline-size: 0; justify-content: space-between; }
-.warehouseTrigger bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.warehouseTrigger svg { flex: none; }

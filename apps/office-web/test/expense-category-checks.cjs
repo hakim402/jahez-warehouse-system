@@ -77,11 +77,13 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
   await api('/auth/profile/photo', { token: trader.accessToken, method: 'PUT', form: photo, status: 204 });
 
   await path(page, '/');
-  const accountMenu = 'button[aria-label="Account menu"]';
-  await page.waitForSelector(accountMenu);
-  await page.focus(accountMenu);
+  const profileTrigger = 'header button[data-profile-menu]';
+  await page.waitForSelector(profileTrigger + ' img', { visible: true });
+  await page.focus(profileTrigger);
   await page.keyboard.press('Enter');
-  await click(page, 'My account', '[role="menuitem"]');
+  await page.waitForSelector('[role="menuitem"][href="/settings"]');
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Enter');
   await present(page, 'Profile details');
   await page.waitForSelector(avatar + ' img', { visible: true });
   assert.equal(await page.$eval('input[placeholder="Sign-in phone"]', input => input.readOnly), true);
@@ -114,9 +116,8 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
   await page.locator('input[placeholder="Display name"]').fill('Profile browser owner');
   await click(page, 'Save profile', 'main button');
   await present(page, 'Profile saved.');
-  await page.click(accountMenu);
-  await present(page, 'Profile browser owner', '[role="menu"]');
-  await page.keyboard.press('Escape');
+  await page.waitForSelector(profileTrigger + '[title="Profile browser owner"]');
+  assert.equal(await page.$eval(profileTrigger, button => button.textContent), 'PB');
   const email = 'browser-owner@example.test';
   const currentOwner = await api('/users/' + owner.user.id, { token });
   await api('/users/' + owner.user.id, { token, method: 'PATCH',
@@ -130,7 +131,7 @@ async function checkSettingsBrowser(api, fixture, { owner, trader }, browser, de
   await newTab.locator('[name="identifier"]').fill(email);
   await newTab.locator('[name="password"]').fill(fixture.password);
   await click(newTab, 'Sign in');
-  await newTab.waitForSelector(accountMenu);
+  await newTab.waitForSelector(profileTrigger);
   await newTab.close();
   await click(page, 'Devices', nav + ' a');
   await present(page, 'Active sessions');

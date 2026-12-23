@@ -5,15 +5,14 @@ import { Link } from 'react-router';
 import { useWorkspace } from '../../app/workspace-preferences';
 import { useRecordFormat } from '../../shared/format-record';
 import { RecordState } from '../../shared/ui/RecordState';
-import { inboxItems, useInbox, useNotificationAction } from './inbox-api';
+import { inboxItems, useNotificationAction, type useInbox } from './inbox-api';
 import { MarkAllReadButton } from './MarkAllReadButton';
 import { messageLabel, noticeIcons, notificationPath } from './notification-presentation';
 import styles from './Notifications.module.css';
 
-export function NotificationBell() {
+export function NotificationBell({ inbox }: { inbox: ReturnType<typeof useInbox> }) {
   const { t, i18n } = useTranslation();
   const format = useRecordFormat();
-  const inbox = useInbox();
   const workspace = useWorkspace();
   const action = useNotificationAction();
   const recent = inboxItems(inbox.data?.pages).slice(0, 4);

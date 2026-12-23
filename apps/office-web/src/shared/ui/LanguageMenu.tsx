@@ -3,8 +3,9 @@ import { DropdownMenu } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import { languages, officeLanguage, rememberBrowserLanguage, type Language } from '../../app/i18n';
 
-export function LanguageMenu({ showIcon = true, disabled, onChange }: {
+export function LanguageMenu({ showIcon = true, disabled, onChange, className, contentClassName }: {
   showIcon?: boolean; disabled?: boolean; onChange?: (language: Language) => void;
+  className?: string; contentClassName?: string;
 }) {
   const { t, i18n } = useTranslation();
   const selected = officeLanguage(i18n.resolvedLanguage);
@@ -19,14 +20,16 @@ export function LanguageMenu({ showIcon = true, disabled, onChange }: {
   }
 
   return (
-    <DropdownMenu.Root>
-      <DropdownMenu.Trigger className="menu-trigger" aria-label={t('language')} disabled={disabled}>
+    <DropdownMenu.Root dir={i18n.dir()}>
+      <DropdownMenu.Trigger className={className ? 'menu-trigger ' + className : 'menu-trigger'}
+        aria-label={t('language')} title={languages[selected].label} disabled={disabled}>
         {showIcon && <Globe size={15} aria-hidden="true" />}
         <span lang={selected} dir={languages[selected].direction}>{languages[selected].label}</span>
         <ChevronDown size={14} aria-hidden="true" />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content className="menu-content" align="end" sideOffset={8}>
+        <DropdownMenu.Content className={contentClassName ? 'menu-content ' + contentClassName : 'menu-content'}
+          align="end" sideOffset={8} collisionPadding={12}>
           <DropdownMenu.Label className="menu-label">{t('language')}</DropdownMenu.Label>
           <DropdownMenu.RadioGroup value={selected} onValueChange={choose}>
             {(Object.keys(languages) as Language[]).map((language) => (

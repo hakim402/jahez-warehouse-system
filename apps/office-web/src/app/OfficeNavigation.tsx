@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import {
-  Boxes, ChartNoAxesCombined, ChevronDown, ClipboardCheck, ClipboardList, FileUp, LayoutDashboard,
-  Package, PackageCheck, ReceiptText, Settings, Trash2, Truck, type LucideIcon,
+  Bell, Boxes, ChartNoAxesCombined, ChevronDown, ClipboardCheck, ClipboardList, FileUp, LayoutDashboard,
+  LogOut, Package, PackageCheck, ReceiptText, Settings, Trash2, Truck, type LucideIcon,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, useLocation } from 'react-router';
@@ -10,7 +10,7 @@ import { useImportCounts } from '../features/imports/imports-api';
 import { catalogSections } from '../features/catalog/catalog-sections';
 import { useDashboardReviews, useWarehouseReviews } from '../features/receiving/reviews/review-api';
 import { reviewQueuePath } from '../features/receiving/reviews/review-paths';
-import { useSession } from './session';
+import { signOut, useSession } from './session';
 import styles from './OfficeShell.module.css';
 
 type Destination = { label: string; to: string };
@@ -79,16 +79,21 @@ function MenuBranch({ item, onNavigate }: MenuProps & { item: Branch & { icon: L
   </div>;
 }
 
-export function OfficeNavigation({ onNavigate, warehouseId }: MenuProps) {
-  const { t } = useTranslation();
+export function OfficeNavigation({ onNavigate, warehouseId, unreadCount }: MenuProps & { unreadCount: number }) {
+  const { t, i18n } = useTranslation();
   const { session } = useSession();
   const counts = useImportCounts(warehouseId);
   function link({ label, icon: Icon, to }: MenuItem) {
-    return <NavLink key={to} to={to} end={to === '/'} className={styles.navItem} onClick={onNavigate}>
+    const inboxBadge = to === '/inbox' && unreadCount > 0;
+    return <NavLink key={to} to={to} end={to === '/'} className={styles.navItem} onClick={onNavigate}
+      aria-label={inboxBadge ? t('staffBellUnread', { count: unreadCount }) : undefined}>
       <Icon size={17} aria-hidden="true" />{t(label)}
       {to === reviewQueuePath && <ReviewBadge warehouseId={warehouseId} />}
       {to === '/imports' && !counts.isError && Boolean(counts.data?.unopened) && <span className={styles.badge}
         aria-label={t('importUnopenedCount', { count: counts.data!.unopened })}>{counts.data!.unopened}</span>}
+      {inboxBadge && <bdi className={styles.badge} aria-hidden="true">
+        {Math.min(unreadCount, 99).toLocaleString(i18n.resolvedLanguage)}{unreadCount > 99 ? '+' : ''}
+      </bdi>}
     </NavLink>;
   }
   return <>
@@ -96,17 +101,27 @@ export function OfficeNavigation({ onNavigate, warehouseId }: MenuProps) {
       <span className={styles.brandIcon}><img src={icon} alt="" width="24" height="17" /></span>{t('office')}
     </NavLink>
     <nav className={styles.navigation} aria-label={t('navigation')}>
-      {link({ label: 'dashboard', icon: LayoutDashboard, to: '/' })}
-      {[{ label: 'reviewWarehouse', items: warehouseItems }, { label: 'officeSection', items: officeItems }].map(group =>
-        <div key={group.label} className={styles.navGroup}>
-          <h2 className={styles.groupLabel}>{t(group.label)}</h2>
-          {group.items.map(item => 'children' in item
-            ? <MenuBranch key={item.to} item={item} onNavigate={onNavigate} />
-            : link(item))}
-        </div>)}
+      <div className={styles.navLinks}>
+        {link({ label: 'dashboard', icon: LayoutDashboard, to: '/' })}
+        {[{ label: 'reviewWarehouse', items: warehouseItems }, { label: 'officeSection', items: officeItems }].map(group =>
+          <div key={group.label}>
+            <h2 className={styles.groupLabel}>{t(group.label)}</h2>
+            {group.items.map(item => 'children' in item
+              ? <MenuBranch key={item.to} item={item} onNavigate={onNavigate} />
+              : link(item))}
+          </div>)}
+        <div>
+          <h2 className={styles.groupLabel}>{t('otherSection')}</h2>
+          {link({ label: 'staffNotifications', icon: Bell, to: '/inbox' })}
+          {session?.user.role === 'owner' && link({ label: 'trash', icon: Trash2, to: '/trash' })}
+        </div>
+      </div>
       <div className={styles.navFooter}>
-        {session?.user.role === 'owner' && link({ label: 'trash', icon: Trash2, to: '/trash' })}
         {link({ label: 'settings', icon: Settings, to: '/settings' })}
+        <button type="button" className={'icon-button ' + styles.signOut} aria-label={t('signOut')}
+          title={t('signOut')} onClick={() => void signOut()}>
+          <LogOut className="rtl-icon" size={18} aria-hidden="true" />
+        </button>
       </div>
     </nav>
   </>;

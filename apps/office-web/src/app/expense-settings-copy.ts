@@ -50,7 +50,6 @@ const copy = {
   expenseOptionsFailed: ['Some form options could not load.', 'تعذر تحميل بعض خيارات النموذج.', '部分表单选项加载失败。'],
   attachmentReady: ['The attachment is ready to download.', 'المرفق جاهز للتنزيل.', '附件已准备好下载。'],
   account: ['Account', 'الحساب', '账户'],
-  myAccount: ['My account', 'حسابي', '我的账户'],
   myProfile: ['My profile', 'ملفي الشخصي', '我的资料'],
   preferencesTab: ['Preferences', 'التفضيلات', '偏好设置'],
   devicesTab: ['Devices', 'الأجهزة', '设备'],

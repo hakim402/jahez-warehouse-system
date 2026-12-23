@@ -186,7 +186,7 @@ async function checkDeviceBrowser(api, page, fixture, browser, owner, pool) {
     await shared.locator('[name=identifier]').fill(phone);
     await shared.locator('[name=password]').fill(fixture.password);
     await click(shared, 'Sign in');
-    await shared.waitForSelector('button[aria-label="Account menu"]');
+    await shared.waitForSelector('header button[data-profile-menu]');
   }
   await path(shared, '/sign-in');
   await signIn('0001');
@@ -194,8 +194,7 @@ async function checkDeviceBrowser(api, page, fixture, browser, owner, pool) {
   await present(shared, 'Other sessions signed out', activity);
   const installation = await shared.evaluate(() => localStorage.getItem('jahez.office.installation'));
   assert.ok(installation);
-  await shared.click('button[aria-label="Account menu"]');
-  await click(shared, 'Sign out', '[role=menuitem]');
+  await shared.click('aside nav button[aria-label="Sign out"]');
   await shared.waitForSelector('[name=identifier]');
   await signIn('0002');
   await path(shared, '/settings?tab=activity');

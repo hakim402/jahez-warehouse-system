@@ -199,7 +199,7 @@ async function checkPasswordBrowser(page, fixture, browser, mail, verifiedEmail,
   await recovery.locator('[name=identifier]').fill('0001');
   await recovery.locator('[name=password]').fill(recovered);
   await click(recovery, 'Sign in');
-  await recovery.waitForSelector('button[aria-label="Account menu"]');
+  await recovery.waitForSelector('header button[data-profile-menu]');
 
   const replayPage = await pageFor(undefined);
   await path(replayPage, resetURL);

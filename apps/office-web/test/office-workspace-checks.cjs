@@ -149,11 +149,10 @@ async function checkWorkspaceBrowser(api, page, fixture, browser, owner, trader,
   await click(tab, 'العربية', '[role=menuitemradio]');
   await tab.waitForFunction(() => document.documentElement.dir === 'rtl');
   assert.equal((await api(endpoint, { token: owner.accessToken })).language, 'ar');
-  await tab.click('button[aria-label="قائمة الحساب"]');
-  await click(tab, 'تسجيل الخروج', '[role=menuitem]');
+  await tab.click('aside nav button[aria-label="تسجيل الخروج"]');
   await tab.waitForFunction(() => document.documentElement.lang === 'en');
   await signIn(tab, '0002');
-  await tab.waitForSelector('button[aria-label="Account menu"]');
+  await tab.waitForSelector('header button[data-profile-menu]');
   assert.equal(new URL(tab.url()).pathname, '/inbox');
   assert.equal(await tab.evaluate(() => document.documentElement.lang), 'en');
   const traderPreferences = await api(endpoint, { token: trader.accessToken });

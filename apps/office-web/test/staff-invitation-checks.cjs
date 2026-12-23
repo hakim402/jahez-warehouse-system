@@ -292,7 +292,7 @@ async function checkInvitationBrowser(page, browser, owner, trader, mail) {
   await recipient.locator('[name=identifier]').fill(email);
   await recipient.locator('[name=password]').fill(ownPassword);
   await click(recipient, 'Sign in');
-  await recipient.waitForSelector('[aria-label="Account menu"]');
+  await recipient.waitForSelector('header button[data-profile-menu]');
   await recipient.close();
   const pending = 'pending-browser-invitation@example.test';
   await click(page, 'Invite staff', section + ' button');

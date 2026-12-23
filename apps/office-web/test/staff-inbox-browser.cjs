@@ -93,6 +93,7 @@ async function checkStaffInboxBrowser(api, upstream, fixture, pool) {
   };
   const capture = (page, name) => process.env.OFFICE_BROWSER_ARTIFACTS
     ? page.screenshot({path: join(process.env.OFFICE_BROWSER_ARTIFACTS, name + '.png'), fullPage: true}) : undefined;
+  const bellInboxLink = '[role=dialog] a[href="/inbox"]';
   const composePickers = '[role=dialog] [role=combobox]';
   async function checkComposeLayout(page, title) {
     await click(page, title, 'main .workspace-heading button');
@@ -114,6 +115,50 @@ async function checkStaffInboxBrowser(api, upstream, fixture, pool) {
       };
     });
     assert.deepEqual(layout, { aligned: true, fieldIcons: true, actionIcons: true, actionsVisible: true });
+  }
+  const profileTrigger = 'header button[data-profile-menu]';
+  const ownerShortcuts = ['/settings', '/settings?tab=users', '/settings?tab=preferences', '/settings?tab=receiving'];
+  async function openProfileMenu(page, expected) {
+    await page.focus(profileTrigger);
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('[role=menu] a[role=menuitem]');
+    assert.deepEqual(await page.$$eval('[role=menu] a[role=menuitem]', links => links.map(link => link.getAttribute('href'))), expected);
+    assert.ok(await page.$eval('[role=menu]', menu => {
+      const { left, right } = menu.getBoundingClientRect();
+      return left >= 0 && right <= innerWidth && [...menu.querySelectorAll('a')].every(link => getComputedStyle(link).textDecorationLine === 'none');
+    }));
+  }
+  async function checkHeader(page, labels) {
+    assert.ok(await page.$eval('header', header => {
+      const visible = [...header.querySelectorAll('button, a')].map(control => control.getBoundingClientRect()).filter(rect => rect.width > 0);
+      return visible.every(rect => rect.left >= 0 && rect.right <= innerWidth && rect.height >= 44) &&
+        visible.every((rect, index) => visible.every((other, i) =>
+          index === i || rect.right <= other.left + 1 || other.right <= rect.left + 1));
+    }), 'Header controls should be visible, aligned and separate');
+    const controls = labels.map(label => 'header button[aria-label="' + label + '"]');
+    assert.ok(await page.$eval(profileTrigger, button => {
+      const avatar = button.querySelector('span');
+      return getComputedStyle(avatar).borderTopColor === 'rgb(8, 127, 91)' && !!avatar.textContent.trim();
+    }), 'Profile should show the green ring and initials fallback');
+    assert.ok(await page.$eval(controls[1], button => {
+      const style = getComputedStyle(button);
+      return style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.borderTopWidth === '0px';
+    }), 'Language should use an unboxed trigger');
+    for (const control of controls) {
+      await page.focus(control);
+      await page.keyboard.press('Enter');
+      await page.waitForSelector('[role=menu]');
+      assert.equal(await page.$eval('[role=menu]', menu => {
+        const { left, right } = menu.getBoundingClientRect();
+        return left >= 0 && right <= innerWidth;
+      }), true);
+      await page.waitForSelector('[role=menuitemradio][aria-checked="true"]');
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(selector => document.activeElement.matches(selector), {}, control);
+    }
+    await openProfileMenu(page, ownerShortcuts);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(selector => document.activeElement.matches(selector), {}, profileTrigger);
   }
   async function signIn(page, phone) {
     await page.waitForSelector('input[name=identifier]');
@@ -145,11 +190,42 @@ async function checkStaffInboxBrowser(api, upstream, fixture, pool) {
     const install = await page.evaluate(() => localStorage.getItem('jahez.office.installation'));
     assert.match(install, /^[a-f0-9-]{36}$/);
     assert.ok(initialSessions.some(item => item.deviceId === install));
+    stage = 'desktop header menus and selections';
+    const headerWarehouse = 'header button[aria-label="Switch warehouse"]';
+    await page.waitForSelector(headerWarehouse);
+    await checkHeader(page, ['Switch warehouse', 'Display language']);
+    for (const path of [...ownerShortcuts.slice(1), ownerShortcuts[0]]) {
+      await openProfileMenu(page, ownerShortcuts);
+      await page.click('[role=menuitem][href="' + path + '"]');
+      await page.waitForSelector('main nav a[href="' + path + '"][aria-current="page"]');
+    }
+    await text(page, 'Profile details');
+    await page.click(headerWarehouse);
+    await click(page, 'Ningbo Warehouse', '[role=menuitemradio]');
+    await text(page, 'Ningbo Warehouse', headerWarehouse);
+    await page.click(headerWarehouse);
+    await click(page, 'Yiwu Warehouse', '[role=menuitemradio]');
+    await text(page, 'Yiwu Warehouse', headerWarehouse);
+    await page.click('header button[aria-label="Display language"]');
+    await click(page, 'العربية', '[role=menuitemradio]');
+    await page.waitForFunction(() => document.dir === 'rtl');
+    assert.equal((await api('/auth/workspace', { token })).language, 'ar');
+    await page.click('header button[aria-label="لغة العرض"]');
+    await click(page, 'English', '[role=menuitemradio]');
+    await page.waitForFunction(() => document.documentElement.lang === 'en');
+    await api('/auth/workspace', { method: 'PATCH', token, json: { language: null } });
+
+    stage = 'owner inbox navigation and pagination';
+    const sidebarInbox = 'aside nav a[href="/inbox"]';
+    await page.waitForSelector(sidebarInbox + '[aria-label^="Notifications, "]');
+    assert.equal(await page.$eval('aside nav a[href="/trash"]', link => link.parentElement.querySelector('h2').textContent), 'Other');
+    await page.click(sidebarInbox);
+    await page.waitForSelector(sidebarInbox + '[aria-current="page"]');
     async function openBellInbox(target) {
       await target.click('header button[data-notification-bell]');
-      await target.waitForSelector('a[href="/inbox"]', { visible: true });
-      assert.ok(await target.$$('a[href^="/inbox?notification="]').then(links => links.length <= 4));
-      await click(target, 'View all notifications', 'a[href="/inbox"]');
+      await target.waitForSelector(bellInboxLink, { visible: true });
+      assert.ok(await target.$$('[role=dialog] a[href^="/inbox?notification="]').then(links => links.length <= 4));
+      await click(target, 'View all notifications', bellInboxLink);
     }
     await openBellInbox(page);
     await text(page, 'Overdue review');
@@ -218,8 +294,11 @@ async function checkStaffInboxBrowser(api, upstream, fixture, pool) {
     await go(other, '/settings?tab=receiving-notifications');
     await text(other, 'Profile details');
     assert.equal(await other.$(pickers), null);
+    await openProfileMenu(other, ['/settings', '/settings?tab=preferences']);
+    await other.keyboard.press('Escape');
     await go(other, '/inbox');
     await text(other, 'No notifications yet.');
+    assert.equal(await other.$('aside nav a[href="/trash"]'), null);
     await other.waitForFunction(() => document.querySelector('.live-status')?.dataset.connected === 'true');
 
     stage = 'separate inbox open and issue view over live socket';
@@ -285,10 +364,10 @@ async function checkStaffInboxBrowser(api, upstream, fixture, pool) {
     assert.equal(await other.$('a[href="/inbox?notification=' + reply.id + '"]'), null);
 
     stage = 'narrow languages and switching account';
-    for (const [locale, title, direction, send] of [
-      ['en', 'Notifications', 'ltr', 'Send notification'],
-      ['ar', 'الإشعارات', 'rtl', 'إرسال إشعار'],
-      ['zh-Hans', '通知', 'ltr', '发送通知'],
+    for (const [locale, title, direction, send, labels] of [
+      ['en', 'Notifications', 'ltr', 'Send notification', ['Switch warehouse', 'Display language']],
+      ['ar', 'الإشعارات', 'rtl', 'إرسال إشعار', ['تبديل المستودع', 'لغة العرض']],
+      ['zh-Hans', '通知', 'ltr', '发送通知', ['切换仓库', '显示语言']],
     ]) {
       const { page: narrow, context } = await makePage(locale, true);
       await go(narrow, '/inbox?notification=' + randomUUID());
@@ -297,22 +376,47 @@ async function checkStaffInboxBrowser(api, upstream, fixture, pool) {
       assert.deepEqual(await narrow.evaluate(() => [document.documentElement.dir, document.documentElement.scrollWidth <= innerWidth]), [direction,true]);
       await capture(narrow, 'staff-inbox-' + locale);
       await narrow.setViewport({ width: 320, height: 375 });
+      await checkHeader(narrow, labels);
       await checkComposeLayout(narrow, send);
       await capture(narrow, 'notification-compose-' + locale);
       await narrow.keyboard.press('Escape');
       await narrow.waitForSelector('[role=dialog]', { hidden: true });
       assert.equal(await narrow.evaluate(() => document.activeElement?.textContent), send);
       await narrow.click('header button[data-notification-bell]');
-      await narrow.waitForSelector('a[href="/inbox"]', { visible: true });
-      assert.equal(await narrow.$eval('a[href="/inbox"]', link => {
+      await narrow.waitForSelector(bellInboxLink, { visible: true });
+      assert.equal(await narrow.$eval(bellInboxLink, link => {
         const { top, bottom } = link.getBoundingClientRect();
         return top >= 0 && bottom <= innerHeight;
       }), true);
+      await narrow.keyboard.press('Escape');
+      const drawerTrigger = 'header button[aria-haspopup="dialog"]:not([data-notification-bell])';
+      const drawerNav = '[role=dialog] nav';
+      const drawerInbox = drawerNav + ' a[href="/inbox"]';
+      const drawerSettings = drawerNav + ' a[href="/settings"]';
+      await narrow.click(drawerTrigger);
+      await narrow.waitForSelector(drawerSettings);
+      assert.deepEqual(await narrow.$eval(drawerSettings, settings => {
+        const signOut = settings.parentElement.querySelector('button');
+        const links = settings.parentElement.previousElementSibling;
+        const settingsRect = settings.getBoundingClientRect();
+        const buttonRect = signOut.getBoundingClientRect();
+        return {
+          sameRow: settingsRect.top === buttonRect.top && settingsRect.bottom === buttonRect.bottom,
+          inlineEnd: document.dir === 'rtl' ? buttonRect.right <= settingsRect.left : buttonRect.left >= settingsRect.right,
+          pinned: buttonRect.bottom <= innerHeight && links.scrollHeight > links.clientHeight,
+        };
+      }), { sameRow: true, inlineEnd: true, pinned: true });
+      await narrow.click(drawerInbox);
+      await narrow.waitForSelector(drawerNav, { hidden: true });
+      if (locale === 'en') {
+        await narrow.click(drawerTrigger);
+        await narrow.click(drawerSettings + ' + button');
+        await narrow.waitForFunction(() => location.pathname === '/sign-in');
+      }
       await context.close();
     }
-    const accountMenu = (await page.$$('header button[aria-haspopup=menu]')).at(-1);
-    await accountMenu.click();
-    await click(page, 'Sign out', '[role=menuitem]');
+    await page.focus('aside nav a[href="/settings"] + button[aria-label="Sign out"]');
+    await page.keyboard.press('Enter');
     await page.waitForFunction(() => location.pathname === '/sign-in');
     await signIn(page, '0002');
     assert.equal(await page.evaluate(() => localStorage.getItem('jahez.office.installation')), install);
@@ -496,6 +600,9 @@ async function checkStaffInboxBrowser(api, upstream, fixture, pool) {
     await api(seeded.review, { token });
     await click(compose, 'Mark all as read', 'main button');
     await compose.waitForFunction(() => [...document.querySelectorAll('main button')].some(button => button.textContent === 'Mark all as read' && button.disabled));
+    await compose.waitForFunction(() => document.querySelector('aside nav a[href="/inbox"]')?.getAttribute('aria-label') === null);
+    console.log('PASS Office header: warehouse switching, persisted language selection, visible menus, profile links and keyboard focus on desktop and at 320 px in EN/AR/ZH.');
+    console.log('PASS Office navigation: owner-only Trash, Notifications route and unread badge, pinned Settings and sign-out on mobile EN/AR/ZH, mobile drawer navigation and desktop keyboard sign-out.');
     console.log('PASS notification layouts: bell footer and both bulk read controls, aligned compose pickers and icons, warehouse switching, send feedback and Escape focus at desktop and 320 px EN/AR/ZH.');
     console.log('PASS direct notifications: role and warehouse scope, replay, legacy clients, sent history, live read, owner dismissal and read-all.');
     console.log('PASS simulated Web Push: binding uses login installation UUID, expiry rotates endpoint, closed Office page receives a generic Chromium-injected alert, and account switch clears it.');

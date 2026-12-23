@@ -1,4 +1,3 @@
-import { History, MailPlus, Monitor, PackageCheck, SlidersHorizontal, UserRound, UsersRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useSearchParams } from 'react-router';
 import { useSession } from '../../../app/session';
@@ -12,17 +11,8 @@ import { UsersAccessSettings } from './UsersAccessSettings';
 import { StaffInvitations } from './StaffInvitations';
 import { ReceivingToleranceSettings } from './ReceivingToleranceSettings';
 import { StaffReviewSettings } from '../../notifications/StaffReviewSettings';
+import { settingsTabKeys, settingsTabPath, settingsTabs } from '../settings-navigation';
 import styles from './SettingsPage.module.css';
-
-const sections = [
-  { key: 'profile', label: 'myProfile', Icon: UserRound, ownerOnly: false },
-  { key: 'preferences', label: 'preferencesTab', Icon: SlidersHorizontal, ownerOnly: false },
-  { key: 'devices', label: 'devicesTab', Icon: Monitor, ownerOnly: false },
-  { key: 'activity', label: 'activityTab', Icon: History, ownerOnly: false },
-  { key: 'users', label: 'usersAccess', Icon: UsersRound, ownerOnly: true },
-  { key: 'invitations', label: 'staffInvitations', Icon: MailPlus, ownerOnly: true },
-  { key: 'receiving', label: 'receiving', Icon: PackageCheck, ownerOnly: true },
-] as const;
 
 const panels = {
   profile: ProfileTab,
@@ -42,19 +32,21 @@ export default function SettingsPage() {
   const owner = session.user.role === 'owner';
   const tab = params.get('tab');
   if (owner && tab === 'categories') return <Navigate to="/expenses/categories" replace />;
-  if (owner && (tab === 'tolerances' || tab === 'receiving-notifications')) return <Navigate to="/settings?tab=receiving" replace />;
-  const available = sections.filter(section => !section.ownerOnly || owner);
-  const selected = available.find(section => section.key === tab)?.key ?? 'profile';
+  if (owner && (tab === 'tolerances' || tab === 'receiving-notifications')) return <Navigate to={settingsTabPath('receiving')} replace />;
+  const available = settingsTabKeys.filter(key => !settingsTabs[key].ownerOnly || owner);
+  const selected = available.find(key => key === tab) ?? 'profile';
   const Panel = panels[selected];
   const compact = selected === 'profile' || selected === 'preferences' || selected === 'receiving';
 
   return <>
     <div className="workspace-heading"><h1>{t('settings')}</h1></div>
     <nav className={'surface ' + styles.navigation} aria-label={t('settings')}>
-      {available.map(({ key, label, Icon }) => <Link key={key} to={key === 'profile' ? '/settings' : '/settings?tab=' + key}
-        aria-current={selected === key ? 'page' : undefined}>
-        <Icon size={17} aria-hidden="true" />{t(label)}
-      </Link>)}
+      {available.map(key => {
+        const { label, Icon } = settingsTabs[key];
+        return <Link key={key} to={settingsTabPath(key)} aria-current={selected === key ? 'page' : undefined}>
+          <Icon size={17} aria-hidden="true" />{t(label)}
+        </Link>;
+      })}
     </nav>
     <div className={compact ? styles.content + ' ' + styles.personalContent : styles.content}>
       <Panel key={session.sessionId} />

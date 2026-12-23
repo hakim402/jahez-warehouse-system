@@ -205,7 +205,7 @@ async function checkOwnerMfaBrowser(fixture, { owner, trader }, browser) {
   await auth.waitForFunction(() => document.activeElement?.name === 'code');
   await auth.locator('[name=code]').fill(await authenticatorCode(secret));
   await click(auth, 'Verify and sign in');
-  await auth.waitForSelector('button[aria-label="Account menu"]');
+  await auth.waitForSelector('header button[data-profile-menu]');
   await auth.close();
 
   for (const [locale, signInLabel, challengeTitle] of [
@@ -226,7 +226,7 @@ async function checkOwnerMfaBrowser(fixture, { owner, trader }, browser) {
   await click(recovery, 'Use a recovery code');
   await recovery.locator('[name=code]').fill(codes[0]);
   await click(recovery, 'Verify and sign in');
-  await recovery.waitForSelector('button[aria-label="Account menu"]');
+  await recovery.waitForSelector('header button[data-profile-menu]');
   await path(recovery, '/settings');
   await present(recovery, '7 recovery codes remaining', section);
   await recovery.close();
