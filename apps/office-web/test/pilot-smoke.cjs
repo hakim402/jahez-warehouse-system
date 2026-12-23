@@ -439,10 +439,16 @@ async function runWorkflows(origin, fixture, clients, hooks) {
   }
 
   const purchase = await importInvoice('orders', trader);
-  await api(purchase.path, { token: trader, method: 'PATCH', json: {
+  const reviewedPurchase = await api(purchase.path, { token: trader, method: 'PATCH', json: {
     lines: purchase.draft.draft.lines.map(() => ({ productId: product })),
     review: { supplierId: supplier, customerId: customer, reviewedFields: purchase.draft.unreviewedFields },
   } });
+  assert.deepEqual(reviewedPurchase.reconciliation.issues.map(issue => issue.code), ['missing_deposit', 'missing_delivery_date']);
+  const unacknowledged = await api(purchase.path + '/commit', { token: trader, method: 'POST', status: 409 });
+  assert.equal(unacknowledged.code, 'INVOICE_RECONCILIATION_REQUIRED');
+  await api(purchase.path, { token: trader, method: 'PATCH', json: { review: {
+    reconciliationKey: reviewedPurchase.reconciliation.reviewKey,
+  } } });
   const commit = () => api(purchase.path + '/commit', { token: trader, method: 'POST', status: 201 });
   const { orderId } = await commit();
   assert.equal((await commit()).orderId, orderId);
@@ -464,6 +470,62 @@ async function runWorkflows(origin, fixture, clients, hooks) {
   assert.equal(spreadsheet.draft.draft.header.supplierName.value, 'Sample supplier');
   assert.equal(spreadsheet.draft.draft.lines[0].amount.value, 12);
 
+  const reconcileBook = new Workbook();
+  reconcileBook.addWorksheet('Invoice').addRows([
+    ['Order date', '2026-01-10', 'Currency', 'CNY'],
+    ['Delivery date', new Date('2026-01-20T00:00:00.000Z'), 'Deposit date', '2026年10月20日'],
+    ['Product', 'Cartons', 'Units per carton', 'Unit price', 'Amount'],
+    ['Synthetic order line', 10, 40, 16.98, 6792],
+    ['Total', null, null, null, 6792],
+    ['Deposit', null, null, null, 2000],
+    ['Freight', null, null, null, 150],
+    ['Balance due', null, null, null, 4942],
+  ]);
+  const reconciliationImport = await importInvoice('orders', trader, Buffer.from(await reconcileBook.xlsx.writeBuffer()), xlsxType, 'reconciliation.xlsx');
+  const reconciliationPath = reconciliationImport.path;
+  const previewReconciliation = (json = {}, token = trader, status = 200) =>
+    api(reconciliationPath + '/reconciliation', { token, method: 'POST', json, status });
+  const initialReconciliation = await previewReconciliation();
+  assert.equal(initialReconciliation.source.totalAmount, 6792);
+  assert.equal(initialReconciliation.source.expectedDate, '2026-01-20');
+  assert.equal(initialReconciliation.source.depositDate, '2026-10-20');
+  assert.deepEqual(initialReconciliation.calculated, {
+    totalAmount: '6792.00', deposit: '2000.00', freight: '150.00', balance: '4942.00', lineAmounts: ['6792.00'],
+  });
+  assert.deepEqual(initialReconciliation.issues.map(issue => issue.code), ['delivery_before_deposit']);
+  await previewReconciliation({}, worker, 403);
+  await previewReconciliation({}, other, 404);
+  const disputed = await previewReconciliation({ header: { expectedDate: '2026-01-01', freight: 151 }, lines: [{ unitPrice: '17.0000' }] });
+  assert.deepEqual(disputed.issues.map(issue => issue.code),
+    ['delivery_before_order', 'delivery_before_deposit', 'freight_mismatch', 'line_total_mismatch', 'invoice_total_mismatch', 'balance_mismatch']);
+  assert.equal(disputed.calculated.balance, '4951.00');
+  assert.notEqual(disputed.reviewKey, initialReconciliation.reviewKey);
+  assert.equal((await previewReconciliation()).calculated.totalAmount, '6792.00');
+  const invalid = await previewReconciliation({ header: { expectedDate: '2026-02-30', freight: -1 } });
+  assert.deepEqual(invalid.issues.filter(issue => issue.blocking).map(issue => issue.code), ['invalid_freight', 'invalid_delivery_date']);
+  const offset = await previewReconciliation({ header: { deposit: 2050, freight: 200, expectedDate: '2026-10-21' } });
+  assert.equal(offset.calculated.balance, '4942.00');
+  assert.deepEqual(offset.issues.map(issue => issue.code), ['deposit_mismatch', 'freight_mismatch']);
+  const rounded = await previewReconciliation({ lines: [{ cartons: 1, qtyPerCarton: 1, unitPrice: '1.0050' }] });
+  assert.deepEqual(rounded.calculated.lineAmounts, ['1.01']);
+  assert.ok(rounded.issues.some(issue => issue.code === 'deposit_exceeds_payable'));
+  await api(reconciliationPath, { token: trader, method: 'PATCH', json: {
+    header: { freight: 151 },
+    lines: [{ productId: product }],
+    review: { supplierId: supplier, customerId: customer, reconciliationKey: initialReconciliation.reviewKey },
+  } });
+  await api(reconciliationPath + '/commit', { token: trader, method: 'POST', status: 409 });
+  const correctedInvoice = await api(reconciliationPath, { token: trader, method: 'PATCH', json: {
+    header: { freight: 150, expectedDate: '2026-10-21' },
+  } });
+  assert.equal(correctedInvoice.reconciliation.source.freight, 150);
+  assert.equal(correctedInvoice.reconciliation.source.expectedDate, '2026-01-20');
+  assert.deepEqual(correctedInvoice.reconciliation.issues, []);
+  const reconciledCommit = await api(reconciliationPath + '/commit', { token: trader, method: 'POST', status: 201 });
+  const reconciledOrder = await api('/orders/' + reconciledCommit.orderId, { token: trader });
+  assert.deepEqual([reconciledOrder.totalAmount, reconciledOrder.deposit, reconciledOrder.expectedDate], [6792, 2000, '2026-10-21']);
+  console.log('PASS invoice reconciliation: source values, exact totals and balance, missing and conflicting dates, review keys, order persistence and preview access.');
+
   async function importQuantities(columns, rows, name) {
     const book = new Workbook();
     book.addWorksheet('Quantities').addRows([['Currency', 'USD'], columns, ...rows]);
@@ -481,7 +543,10 @@ async function runWorkflows(origin, fixture, clients, hooks) {
   } });
   await confirmInferred([]);
   await api(inferred.path + '/commit', { token: trader, method: 'POST', status: 409 });
-  await confirmInferred(inferred.draft.unreviewedFields);
+  const reviewedInference = await confirmInferred(inferred.draft.unreviewedFields);
+  await api(inferred.path, { token: trader, method: 'PATCH', json: { review: {
+    reconciliationKey: reviewedInference.reconciliation.reviewKey,
+  } } });
   const inferredOrder = await api(inferred.path + '/commit', { token: trader, method: 'POST', status: 201 });
   const [inferredOrderLine] = (await api('/orders/' + inferredOrder.orderId, { token: trader })).lines;
   assert.deepEqual([inferredOrderLine.cartons, inferredOrderLine.qty, inferredOrderLine.amount], [10, 400, 800]);
@@ -870,6 +935,7 @@ async function main() {
   const mfaOnly = process.argv.includes('--owner-mfa-only');
   const reviewsBrowser = process.argv[3] === '--review-queue-browser';
   const deliveryBrowser = process.argv[3] === '--delivery-documents-browser';
+  const reconciliationBrowser = process.argv[3] === '--invoice-reconciliation-browser';
   const settingsBrowser = process.argv[3] === '--settings-expense-browser';
   const mfaBrowser = process.argv[3] === '--owner-mfa-browser';
   const staffBrowser = process.argv.includes('--staff-inbox-browser');
@@ -927,7 +993,7 @@ async function main() {
       GRANT UPDATE ON companies, users, parties, products, orders, order_lines, auth_sessions, findings, expense_categories TO "${role}";
       GRANT DELETE ON order_lines TO "${role}";
       GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO "${role}"`);
-    const fixture = await seed(pool, reviewsBrowser || staffBrowser || deliveryBrowser || settingsBrowser || mfaBrowser
+    const fixture = await seed(pool, reviewsBrowser || staffBrowser || deliveryBrowser || reconciliationBrowser || settingsBrowser || mfaBrowser
       ? '11111111-1111-4111-8111-111111111111' : undefined);
     if (upgrade) {
       const previousPhoto = previousVersion === '0041_optional_invitation_phone' ? await catalogPhoto() : undefined;
@@ -1391,7 +1457,7 @@ async function main() {
       await require('./worker-email-checks.cjs').checkManagedSignIn(makeApi(await api.getUrl()), fixture, pool, delivery);
       return;
     }
-    if (reviewsBrowser || deliveryBrowser || settingsBrowser || mfaBrowser) {
+    if (reviewsBrowser || deliveryBrowser || reconciliationBrowser || settingsBrowser || mfaBrowser) {
       const { checkReviewQueueBrowser } = require('./review-queue-browser.cjs');
       const origin = await api.getUrl();
       const request = makeApi(origin);
@@ -1403,7 +1469,9 @@ async function main() {
         require('./expense-category-checks.cjs').checkSettingsBrowser(request, fixture, accounts, browser, delivery, pool) : undefined;
       const checkMfa = mfaBrowser ? (accounts, browser) =>
         require('./owner-mfa-checks.cjs').checkOwnerMfaBrowser(fixture, accounts, browser) : undefined;
-      await checkReviewQueueBrowser(request, origin, fixture, pool, testDelivery ?? checkSettings ?? checkMfa);
+      const checkReconciliation = reconciliationBrowser ? (accounts, browser) =>
+        require('./invoice-reconciliation-browser.cjs').checkInvoiceReconciliationBrowser(request, fixture, accounts, browser, Workbook) : undefined;
+      await checkReviewQueueBrowser(request, origin, fixture, pool, testDelivery ?? checkSettings ?? checkMfa ?? checkReconciliation);
       return;
     }
     await require('./expense-category-checks.cjs').checkCategoryTrash(makeApi(await api.getUrl()), fixture, pool);

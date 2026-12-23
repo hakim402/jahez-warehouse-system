@@ -1,5 +1,5 @@
-import { useRef, useState, type ReactNode } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../../api/client';
@@ -10,9 +10,10 @@ import { LabeledField } from '../../../shared/ui/LabeledField';
 import { QueryState } from '../../../shared/ui/QueryState';
 import { partyName, productName, useParties, useProducts } from '../../catalog/catalog-api';
 import { categoryName, useExpenseCategories } from '../../expenses/expenses-api';
-import { commitImport, importedRecordPath, saveReview, type Field, type InvoiceImport, type LineKey } from '../imports-api';
-import { expenseFields, lineKeys, linePath, numericField, prepareReview, purchaseFields, valueText, type ReviewForm } from '../review-model';
+import { commitImport, importedRecordPath, previewInvoiceReconciliation, saveReview, type Field, type InvoiceImport, type LineKey } from '../imports-api';
+import { expenseFields, invoiceDateFields, lineKeys, linePath, numericField, prepareReview, valueText, type ReviewForm } from '../review-model';
 import { DeliveryNoteAction } from './DeliveryNoteAction';
+import { InvoiceReconciliationPanel } from './InvoiceReconciliationPanel';
 import styles from '../pages/Imports.module.css';
 
 const emptyForm: ReviewForm = { edits: {}, matches: {}, products: {}, reviewed: [] };
@@ -31,11 +32,13 @@ export function InvoiceReviewForm({ item, scope, source }: { item: InvoiceImport
   const products = useProducts();
   const categories = useExpenseCategories();
   const [form, setForm] = useState(emptyForm);
+  const [acknowledgment, setAcknowledgment] = useState<string | null>();
   const [busy, setBusy] = useState(false);
   const locked = useRef(false);
   const [message, setMessage] = useState<{ key: string; detail?: string; error?: boolean }>();
   const purchase = item.kind === 'purchase';
   const deliveryNote = item.sourceType === 'delivery_note';
+  const purchaseInvoice = purchase && !deliveryNote;
   const result = prepareReview(item, form);
   const matches = { ...item.draft.review, ...form.matches };
   const originalLines = item.draft.lines ?? [];
@@ -58,18 +61,45 @@ export function InvoiceReviewForm({ item, scope, source }: { item: InvoiceImport
       ).every(Boolean)
     : matchValid('categoryId') && (!matches.customerId || matchValid('customerId'));
   const invalidEdit = Object.keys(result.errors).some(path => path in form.edits);
+  const previewBody = JSON.stringify({ header: result.patch.header, lines: result.patch.lines });
+  const [requestedPreview, setRequestedPreview] = useState(previewBody);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setRequestedPreview(previewBody), 250);
+    return () => window.clearTimeout(timer);
+  }, [previewBody]);
+  const previewNeeded = purchaseInvoice && !invalidEdit && Object.keys(form.edits).length > 0;
+  const preview = useQuery({
+    queryKey: scope.queryKey('import', item.id, 'reconciliation', item.draft, requestedPreview),
+    queryFn: ({ signal }) => previewInvoiceReconciliation(item.id, requestedPreview, signal),
+    enabled: previewNeeded && requestedPreview === previewBody,
+    gcTime: 0,
+  });
+  const reconciliation = previewNeeded ? (requestedPreview === previewBody ? preview.data : undefined) : item.reconciliation;
+  const acknowledged = Boolean(reconciliation?.reviewKey) && (acknowledgment === undefined
+    ? Boolean(reconciliation?.acknowledged)
+    : acknowledgment === reconciliation?.reviewKey);
+  const reconciliationReady = !purchaseInvoice || Boolean(reconciliation &&
+    !reconciliation.issues.some(issue => issue.blocking) && (!reconciliation.reviewKey || acknowledged));
+  const canCreate = result.ready && matchesValid && reconciliationReady;
 
   async function submit(create: boolean) {
-    if (locked.current || invalidEdit || (create && (!result.ready || !matchesValid))) return;
+    if (locked.current || invalidEdit || (create && !canCreate)) return;
     locked.current = true;
     setBusy(true);
     setMessage(undefined);
     const queryKey = scope.queryKey('import', item.id);
     try {
       await cache.cancelQueries({ queryKey });
-      const updated = await saveReview(item.id, create ? result.commitPatch : result.patch);
+      const updated = await saveReview(item.id, {
+        ...result.patch,
+        review: {
+          ...result.patch.review,
+          ...(purchaseInvoice ? { reconciliationKey: acknowledged ? reconciliation?.reviewKey : null } : {}),
+        },
+      });
       cache.setQueryData(queryKey, updated);
       setForm(emptyForm);
+      setAcknowledgment(undefined);
       if (!create) { setMessage({ key: 'importSaved' }); return; }
       const response = await commitImport(item.id);
       const id = purchase ? response.orderId : response.expenseId;
@@ -100,7 +130,7 @@ export function InvoiceReviewForm({ item, scope, source }: { item: InvoiceImport
     const value = form.edits[path] ?? valueText(original);
     const label = t(purchase && key === 'amount' ? 'importSourceAmount' : 'importField.' + key);
     const flagged = item.unreviewedFields.includes(path);
-    const date = key === 'orderDate' || key === 'expenseDate';
+    const date = invoiceDateFields.includes(key);
     return <div key={path}>
       <LabeledField control={date ? 'native' : 'text'} label={label} error={result.errors[path] && t(result.errors[path])}>
         {props => <input {...props} value={value} type={date ? 'date' : 'text'} inputMode={numericField(key) ? 'decimal' : undefined}
@@ -126,7 +156,7 @@ export function InvoiceReviewForm({ item, scope, source }: { item: InvoiceImport
       <h1>{t(deliveryNote ? 'deliveryNoteReview' : 'importReviewTitle')}</h1>
       <div className="workspace-actions">
         <button className="button" disabled={busy || invalidEdit} onClick={() => void submit(false)}>{t('importSave')}</button>
-        <button className="button button-primary" disabled={busy || !result.ready || !matchesValid} onClick={() => void submit(true)}>
+        <button className="button button-primary" disabled={busy || !canCreate} onClick={() => void submit(true)}>
           {t(purchase ? 'importCreateOrder' : 'importCreateExpense')}
         </button>
         {deliveryNote && <DeliveryNoteAction scope={scope} fileId={item.sourceFileId}
@@ -147,14 +177,13 @@ export function InvoiceReviewForm({ item, scope, source }: { item: InvoiceImport
             <div className={styles.grid}>
               {purchase ? match('supplierId') : match('categoryId')}
               {match('customerId')}
-              {(deliveryNote ? ['orderDate'] : purchase ? ['orderDate', 'currency'] : expenseFields)
+              {(deliveryNote ? ['orderDate'] : purchase ? ['orderDate', 'expectedDate', 'currency'] : expenseFields)
                 .map(key => field(key, originalHeader[key], 'header.' + key, true))}
             </div>
             {purchase && <details className={styles.extracted}>
               <summary>{t('importExtractedDetails')}</summary>
               <div className={styles.grid}>
-                {(deliveryNote ? ['supplierName', 'customerName'] : purchaseFields.filter(key => key !== 'orderDate' && key !== 'currency'))
-                  .map(key => field(key, originalHeader[key], 'header.' + key, true))}
+                {['supplierName', 'customerName'].map(key => field(key, originalHeader[key], 'header.' + key, true))}
               </div>
             </details>}
           </section>
@@ -174,6 +203,11 @@ export function InvoiceReviewForm({ item, scope, source }: { item: InvoiceImport
                 {line?.sourceTotalUnits?.value != null && <p className="muted-text">
                   {t('importSourceTotalUnits')} <bdi>{format.quantity(Number(line.sourceTotalUnits.value))}</bdi>
                 </p>}
+                {reconciliation?.issues.some(issue => issue.code === 'line_total_mismatch' && issue.line === index) &&
+                  <p className="muted-text">{t('importReconciliationLine', {
+                    source: reconciliation.source.lineAmounts[index] ?? '—',
+                    calculated: reconciliation.calculated.lineAmounts[index] ?? '—',
+                  })}</p>}
                 <details className={styles.extracted}>
                   <summary>{t('importExtractedDetails')}</summary>
                   <div className={styles.grid}>{lineKeys.filter(key => ['description', 'brand', 'size', 'cbm'].includes(key))
@@ -181,11 +215,18 @@ export function InvoiceReviewForm({ item, scope, source }: { item: InvoiceImport
                 </details>
               </div>;
             })}
-            {deliveryNote ? <p className="muted-text">{t('deliveryNoteConfirmOrder')}</p> : <>
-              <p><strong>{t('importCalculatedTotal')}</strong> <bdi>{result.total === null ? '—' : format.amount(result.total)}</bdi></p>
-              <p className="muted-text">{t('importCalculatedHelp')}</p>
-            </>}
+            {deliveryNote && <p className="muted-text">{t('deliveryNoteConfirmOrder')}</p>}
           </section>}
+          {purchaseInvoice && <InvoiceReconciliationPanel reconciliation={reconciliation}
+            pending={previewNeeded && !reconciliation && (requestedPreview !== previewBody || !preview.isError)}
+            failed={previewNeeded && requestedPreview === previewBody && preview.isError}
+            retry={() => { void preview.refetch(); }} acknowledged={acknowledged}
+            onAcknowledge={checked => setAcknowledgment(checked ? reconciliation?.reviewKey ?? null : null)}
+            currency={form.edits['header.currency'] ?? valueText(originalHeader.currency)}>
+            <div className={styles.grid}>
+              {['deposit', 'freight', 'balance', 'depositDate'].map(key => field(key, originalHeader[key], 'header.' + key, true))}
+            </div>
+          </InvoiceReconciliationPanel>}
           {item.unreviewedFields.length > 0 && <section className={'surface ' + styles.panel}>
             <h2>{t('importUncertain')}</h2>
             <p>{t('importUncertainHelp')}</p>
@@ -209,7 +250,7 @@ export function InvoiceReviewForm({ item, scope, source }: { item: InvoiceImport
             })}
           </section>}
         </fieldset>
-        {(!result.ready || !matchesValid) && <p className={'surface ' + styles.notice} role="status">{t('importReviewNeeded')}</p>}
+        {!canCreate && <p className={'surface ' + styles.notice} role="status">{t('importReviewNeeded')}</p>}
       </div>
     </div>
   </>;

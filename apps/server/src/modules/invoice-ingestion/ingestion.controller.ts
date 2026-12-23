@@ -44,6 +44,12 @@ export class IngestionController {
     return this.ingestion.patchImport(request.user!, id, body ?? {});
   }
 
+  @Post('imports/:id/reconciliation')
+  @HttpCode(200)
+  reconcile(@Req() request: AuthenticatedRequest, @Param('id') id: string, @Body() body: Record<string, unknown>) {
+    return this.ingestion.previewReconciliation(request.user!, id, body ?? {});
+  }
+
   @Post('imports/:id/commit')
   commit(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
     return this.ingestion.commitImport(request.user!, id);

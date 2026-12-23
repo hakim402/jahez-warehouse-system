@@ -3,11 +3,12 @@ import { expenseAmount, validExpenseDate } from '../expenses/expense-validation'
 import { validateDraft } from '../orders/pages/order-editor/order-draft';
 import type { Field, InvoiceImport, InvoiceReview, LineKey, ReviewPatch } from './imports-api';
 
-export const purchaseFields = ['supplierName', 'customerName', 'orderDate', 'currency', 'deposit', 'totalAmount', 'freight'] as const;
+export const purchaseFields = ['supplierName', 'customerName', 'orderDate', 'expectedDate', 'depositDate', 'currency', 'deposit', 'freight', 'balance'] as const;
 export const expenseFields = ['expenseDate', 'currency', 'amount', 'categoryName', 'customerName'] as const;
+export const invoiceDateFields = ['orderDate', 'expectedDate', 'depositDate', 'expenseDate'];
 export const lineKeys = ['description', 'brand', 'size', 'cartons', 'qtyPerCarton', 'unitPrice', 'amount', 'cbm'] as const;
 const scale: Partial<Record<string, number>> = {
-  cartons: 0, qtyPerCarton: 0, unitPrice: 4, amount: 2, cbm: 6, deposit: 2, totalAmount: 2, freight: 2,
+  cartons: 0, qtyPerCarton: 0, unitPrice: 4, amount: 2, cbm: 6, deposit: 2, freight: 2, balance: 2,
 };
 
 export const valueText = (field?: Field) => String(field?.value ?? '');
@@ -38,9 +39,10 @@ export function prepareReview(item: InvoiceImport, form: ReviewForm) {
     let value = places === undefined ? raw.trim() : normalizeNumericInput(raw);
     if (key === 'currency') value = value.toUpperCase();
     if (value) {
-      if (places !== undefined && (!/^\d+(\.\d+)?$/.test(value) || (value.split('.')[1]?.length ?? 0) > places || value.length > 22)) {
-        errors[path] = 'importNumberInvalid';
-      } else if ((key === 'orderDate' || key === 'expenseDate') && !validExpenseDate(value)) {
+      const numeric = key === 'balance' ? /^-?\d+(\.\d+)?$/ : /^\d+(\.\d+)?$/;
+      if (places !== undefined && (!numeric.test(value) || (value.split('.')[1]?.length ?? 0) > places || value.length > 22)) {
+        errors[path] = key === 'balance' ? 'importBalanceInvalid' : 'importNumberInvalid';
+      } else if (invoiceDateFields.includes(key) && !validExpenseDate(value)) {
         errors[path] = 'invalidDate';
       } else if (key === 'currency' && !/^[A-Z]{3}$/.test(value)) {
         errors[path] = 'invalidCurrency';
@@ -60,7 +62,6 @@ export function prepareReview(item: InvoiceImport, form: ReviewForm) {
   const matches = { ...item.draft.review, ...form.matches };
   const patch: ReviewPatch = { header: headerPatch, review: { ...form.matches, reviewedFields: form.reviewed } };
   const pendingFields = () => item.unreviewedFields.filter(path => !form.reviewed.includes(path) && !consumed.has(path));
-  let total: number | null = null;
   let ready: boolean;
   if (item.kind === 'purchase') {
     const lines = linePatches.map((linePatch, index) => {
@@ -78,25 +79,17 @@ export function prepareReview(item: InvoiceImport, form: ReviewForm) {
     });
     const validation = validateDraft({
       supplierId: matches.supplierId ?? '', customerId: matches.customerId ?? '', currency: values.currency ?? '',
-      orderDate: values.orderDate, deposit: values.deposit ?? '', expectedDate: '', orderNo: '', lines,
+      orderDate: values.orderDate, deposit: values.deposit ?? '', expectedDate: values.expectedDate ?? '', orderNo: '', lines,
     });
     validation.lines.forEach((line, index) => {
       for (const [key, message] of Object.entries(line.errors)) errors[linePath(index, key)] ??= message;
     });
-    total = validation.total;
     ready = Boolean(validation.input);
     if (linePatches.some(line => Object.keys(line).length)) patch.lines = linePatches;
-    const commitLines = validation.input?.lines.map((line, index) => ({
-      ...linePatches[index], ...(deliveryNote ? {} : { amount: line.amount }),
-    }));
-    const commitPatch = {
-      ...patch, lines: commitLines,
-      header: { ...headerPatch, ...(deliveryNote ? {} : { totalAmount: total === null ? null : total.toFixed(2) }) },
-    };
     const unreviewed = pendingFields();
-    return { patch, commitPatch, errors, unreviewed, total, ready: ready && !unreviewed.length && !Object.keys(errors).length };
+    return { patch, errors, unreviewed, ready: ready && !unreviewed.length && !Object.keys(errors).length };
   }
   ready = Boolean(matches.categoryId && expenseAmount(values.amount) && validExpenseDate(values.expenseDate) && /^[A-Z]{3}$/.test(values.currency));
   const unreviewed = pendingFields();
-  return { patch, commitPatch: patch, errors, unreviewed, total, ready: ready && !unreviewed.length && !Object.keys(errors).length };
+  return { patch, errors, unreviewed, ready: ready && !unreviewed.length && !Object.keys(errors).length };
 }

@@ -66,9 +66,10 @@ function sampleLine(
 }
 
 const PROMPT = `Extract this invoice into strict JSON only, no prose. Shape:
-{"header":{"supplier","customer","orderDate","currency","total","deposit","freight","amount","expenseDate","category"},
+{"header":{"supplier","customer","orderDate","expectedDate","depositDate","currency","total","deposit","freight","balance","amount","expenseDate","category"},
  "lines":[{"description","brand","size","cartons","qtyPerCarton","unitPrice","amount","cbm"}]}
-Use null for anything not present. Read Chinese, English, and Arabic. Do not invent values.`;
+Use YYYY-MM-DD for unambiguous complete dates. Return unclear date text as printed. Use null for anything not present.
+Read the printed total, deposit, freight, and balance separately. Read Chinese, English, and Arabic. Do not invent values.`;
 
 const DELIVERY_NOTE_PROMPT = `Extract the delivery note as JSON only.
 Use {"header":{"supplier","customer","orderDate"},"lines":[{"description","brand","size","cartons","qtyPerCarton","cbm"}]}.

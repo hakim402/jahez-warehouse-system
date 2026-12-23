@@ -27,10 +27,13 @@ export interface DraftHeader {
   supplierName: DraftField<string>;
   customerName: DraftField<string>;
   orderDate: DraftField<string>;
+  expectedDate?: DraftField<string>;
+  depositDate?: DraftField<string>;
   currency: DraftField<string>;
   totalAmount: DraftField<number>;
   deposit: DraftField<number>;
   freight: DraftField<number>;
+  balance?: DraftField<number>;
   // Expense-specific
   amount: DraftField<number>;
   expenseDate: DraftField<string>;
@@ -42,12 +45,19 @@ export interface DraftReview {
   customerId?: string | null;
   categoryId?: string | null;
   reviewedFields?: string[];
+  reconciliationKey?: string | null;
 }
+
+export const invoiceSourceFields = ['totalAmount', 'deposit', 'freight', 'balance', 'orderDate', 'depositDate', 'expectedDate'] as const;
+export type InvoiceSource = Record<typeof invoiceSourceFields[number], string | number | null> & {
+  lineAmounts: (string | number | null)[];
+};
 
 export interface InvoiceDraft {
   header: DraftHeader;
   lines: DraftLine[];
   review: DraftReview;
+  invoiceSource?: InvoiceSource;
 }
 
 /** Fields below this confidence must be reviewed (or corrected) before commit. */
@@ -68,8 +78,8 @@ export function emptyDraft(): InvoiceDraft {
   const noneNum = () => field<number>(null, 0);
   return {
     header: {
-      supplierName: none(), customerName: none(), orderDate: none(), currency: none(),
-      totalAmount: noneNum(), deposit: noneNum(), freight: noneNum(),
+      supplierName: none(), customerName: none(), orderDate: none(), expectedDate: none(), depositDate: none(), currency: none(),
+      totalAmount: noneNum(), deposit: noneNum(), freight: noneNum(), balance: noneNum(),
       amount: noneNum(), expenseDate: none(), categoryName: none(),
     },
     lines: [],
@@ -150,10 +160,13 @@ export function draftFromAiJson(raw: unknown, sourceLabel: string): InvoiceDraft
   readHeader('supplierName', 'supplier', false);
   readHeader('customerName', 'customer', false);
   readHeader('orderDate', 'orderDate', false);
+  readHeader('expectedDate', 'expectedDate', false);
+  readHeader('depositDate', 'depositDate', false);
   readHeader('currency', 'currency', false);
   readHeader('totalAmount', 'total', true);
   readHeader('deposit', 'deposit', true);
   readHeader('freight', 'freight', true);
+  readHeader('balance', 'balance', true);
   readHeader('amount', 'amount', true);
   readHeader('expenseDate', 'expenseDate', false);
   readHeader('categoryName', 'category', false);

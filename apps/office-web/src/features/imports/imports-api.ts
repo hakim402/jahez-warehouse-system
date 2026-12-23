@@ -16,6 +16,16 @@ export type InvoiceReview = {
   customerId?: string | null;
   categoryId?: string | null;
   reviewedFields?: string[];
+  reconciliationKey?: string | null;
+};
+type ReconciliationAmount = 'totalAmount' | 'deposit' | 'freight' | 'balance';
+type SourceAmount = string | number | null;
+export type InvoiceReconciliation = {
+  source: Record<ReconciliationAmount | 'orderDate' | 'expectedDate' | 'depositDate', SourceAmount> & { lineAmounts: SourceAmount[] };
+  calculated: Record<ReconciliationAmount, string | null> & { lineAmounts: (string | null)[] };
+  issues: { code: string; blocking: boolean; line?: number }[];
+  reviewKey: string | null;
+  acknowledged: boolean;
 };
 export type InvoiceImport = {
   id: string;
@@ -27,6 +37,7 @@ export type InvoiceImport = {
   committedEntityId: string | null;
   draft: { header?: ExtractedFields; lines?: ExtractedLine[]; review?: InvoiceReview };
   unreviewedFields: string[];
+  reconciliation?: InvoiceReconciliation;
   createdAt: string;
 };
 export type ReviewPatch = {
@@ -110,6 +121,10 @@ export function updateDeliveryNote(fileId: string, action: 'extract' | 'retake')
 
 export function saveReview(id: string, patch: ReviewPatch) {
   return authenticatedJson<InvoiceImport>(importPath(id), { method: 'PATCH', json: patch });
+}
+
+export function previewInvoiceReconciliation(id: string, patch: string, signal: AbortSignal) {
+  return authenticatedJson<InvoiceReconciliation>(importPath(id) + '/reconciliation', { method: 'POST', json: JSON.parse(patch), signal });
 }
 
 export function commitImport(id: string) {

@@ -39,6 +39,16 @@ OFFICE_BROWSER_DIST="$test_dist" node apps/office-web/test/pilot-smoke.cjs inter
 
 This mode uses the same disposable database, restricted runtime role, API, and job worker as the pilot smoke. Chrome serves the synthetic Office bundle and forwards its REST traffic to that API. The fixture covers owner and trader scoping, held and released quantities, unavailable assignees, stale reassignment, server cursors, loading and empty states, and narrow Arabic RTL and Simplified Chinese. It also covers the 400-piece packing dispute, split and inferred packs, correction and stale draft recovery, exact retry, private paperwork in receipts and dispatches, legacy findings, and keyboard navigation. Approval checks cover warehouse and assignment denial, missing evidence and CBM, priced and unpriced snapshots, documented consent, customer-only preview, stale and lost-response retries, partial stock release, historical receipts, and narrow layouts in all three languages. Set `OFFICE_BROWSER_ARTIFACTS` to an existing directory to keep local screenshots.
 
+### Purchase invoice reconciliation
+
+Use the same disposable database and synthetic Office bundle.
+
+```bash
+OFFICE_BROWSER_DIST="$test_dist" node apps/office-web/test/pilot-smoke.cjs international --invoice-reconciliation-browser
+```
+
+Chrome checks the source and calculated figures, live payment and date warnings, warning acknowledgment, order creation, and narrow Arabic and Simplified Chinese layouts. The regional API runs check extraction, access, validation, and the saved order using generated invoices.
+
 ### Staff inbox and browser push checks
 
 Build the synthetic bundle using the warehouse ID above. Set `OFFICE_BROWSER_DIST` and run:

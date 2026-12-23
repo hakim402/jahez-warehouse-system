@@ -1,5 +1,5 @@
 import { Workbook } from 'exceljs';
-import { DraftLine, emptyDraft, field, ImportKind, InvoiceDraft, XLSX_QUANTITY_REVIEW } from './ingestion.types';
+import { DraftHeader, DraftLine, emptyDraft, field, ImportKind, InvoiceDraft, XLSX_QUANTITY_REVIEW } from './ingestion.types';
 
 // Column and label keywords in English, Chinese, and Arabic so the client's own sheets map directly.
 const LINE_COLUMNS: { key: keyof DraftLine; keywords: string[] }[] = [
@@ -18,12 +18,23 @@ const LINE_COLUMNS: { key: keyof DraftLine; keywords: string[] }[] = [
   { key: 'cbm', keywords: ['cbm', 'volume', '体积', 'الحجم'] },
 ];
 
-const HEADER_LABELS: { key: 'supplierName' | 'customerName' | 'currency' | 'totalAmount' | 'orderDate'; keywords: string[]; numeric: boolean }[] = [
-  { key: 'supplierName', keywords: ['supplier', 'vendor', '供应商', 'المورد'], numeric: false },
-  { key: 'customerName', keywords: ['customer', 'buyer', '客户', 'العميل'], numeric: false },
-  { key: 'currency', keywords: ['currency', '币种', 'العملة'], numeric: false },
-  { key: 'totalAmount', keywords: ['total', '合计', '总计', 'الإجمالي'], numeric: true },
-  { key: 'orderDate', keywords: ['date', '日期', 'التاريخ'], numeric: false },
+const HEADER_LABELS: { key: keyof DraftHeader; keywords: string[]; type: 'text' | 'date' | 'money'; footer?: boolean }[] = [
+  { key: 'supplierName', keywords: ['supplier', 'supplier name', 'vendor', '供应商', 'المورد'], type: 'text' },
+  { key: 'customerName', keywords: ['customer', 'customer name', 'buyer', '客户', 'العميل'], type: 'text' },
+  { key: 'currency', keywords: ['currency', '币种', 'العملة'], type: 'text' },
+  { key: 'totalAmount', keywords: ['total', 'total amount', 'invoice total', 'grand total', '合计', '总计', '金额合计', 'الإجمالي', 'المبلغ الإجمالي'],
+    type: 'money', footer: true },
+  { key: 'deposit', keywords: ['deposit', 'advance payment', 'advance', '定金', '订金', '预付款', 'العربون', 'الدفعة المقدمة'],
+    type: 'money', footer: true },
+  { key: 'freight', keywords: ['freight', 'shipping', 'shipping cost', 'shipping fee', '运费', '运输费', 'رسوم الشحن', 'تكلفة الشحن'],
+    type: 'money', footer: true },
+  { key: 'balance', keywords: ['balance', 'balance due', 'remaining balance', 'amount due', '尾款', '余款', '应付余额', 'الرصيد', 'الرصيد المستحق', 'المتبقي'],
+    type: 'money', footer: true },
+  { key: 'orderDate', keywords: ['date', 'order date', 'invoice date', '日期', '下单日期', '开票日期', 'التاريخ', 'تاريخ الطلب', 'تاريخ الفاتورة'], type: 'date' },
+  { key: 'expectedDate', keywords: ['delivery date', 'expected delivery', 'expected delivery date', 'promised delivery date', '交货日期', '交货时间',
+    '预计交货日期', '交期', 'تاريخ التسليم', 'تاريخ التسليم المتوقع'], type: 'date', footer: true },
+  { key: 'depositDate', keywords: ['deposit date', 'advance payment date', '定金日期', '订金日期', '预付款日期', 'تاريخ العربون',
+    'تاريخ الدفعة المقدمة'], type: 'date', footer: true },
 ];
 
 const PARSED_CONFIDENCE = 0.9;
@@ -33,6 +44,7 @@ const QUANTITY_COLUMNS = new Set(['cartons', 'qtyPerCarton', 'sourceTotalUnits']
 
 function cellText(value: unknown): string {
   if (value === null || value === undefined) return '';
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
   if (typeof value === 'object') {
     const v = value as { text?: string; result?: unknown; richText?: { text: string }[] };
     if (typeof v.text === 'string') return v.text;
@@ -41,6 +53,17 @@ function cellText(value: unknown): string {
     return '';
   }
   return String(value);
+}
+
+function invoiceDate(value: unknown): string | null {
+  const text = cellText(value).trim().normalize('NFKC');
+  const parts = /^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?$/.exec(text);
+  return parts ? [parts[1], parts[2].padStart(2, '0'), parts[3].padStart(2, '0')].join('-') : text || null;
+}
+
+function headerLabel(value: unknown) {
+  const label = cellText(value).normalize('NFKC').trim().toLowerCase().replace(/[:：]$/, '').trim();
+  return HEADER_LABELS.find(({ keywords }) => keywords.includes(label));
 }
 function cellNumber(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
@@ -140,25 +163,32 @@ export async function parseXlsx(buffer: Buffer, kind: ImportKind = 'purchase'): 
   // Header label:value pairs, scanned only in rows above the detected table header so column names
   // like "Size" are never mistaken for invoice header labels.
   const headerScanRows = rows.slice(0, headerIndex >= 0 ? headerIndex : rows.length);
-  for (const row of headerScanRows) {
+  function scanHeader(row: unknown[], footer = false) {
     for (let c = 0; c < row.length; c++) {
       const label = cellText(row[c]);
-      if (!label) continue;
-      for (const h of HEADER_LABELS) {
-        if (!matches(label, h.keywords)) continue;
-        const neighbor = row[c + 1];
-        const value = h.numeric ? cellNumber(neighbor) : (cellText(neighbor) || null);
-        const current = draft.header[h.key] as { value: unknown };
-        if (value !== null && value !== '' && current.value === null) {
-          draft.header[h.key] = field(value as never, PARSED_CONFIDENCE, 'xlsx') as never;
-        }
+      if (!label.trim()) continue;
+      const h = headerLabel(row[c]);
+      if (!h || (footer && !h.footer)) {
+        if (footer) return false;
+        continue;
       }
+      const neighbor = row.slice(c + 1).find(value => cellText(value).trim() && cellText(value) !== label);
+      if (neighbor !== undefined && !headerLabel(neighbor) && draft.header[h.key]?.value == null) {
+        const amount = h.type === 'money' ? cellNumber(neighbor) : null;
+        const value = h.type === 'date' ? invoiceDate(neighbor) : h.type === 'text' ? cellText(neighbor)
+          : amount !== null && /^\(.*\)$/.test(cellText(neighbor).trim()) ? -Math.abs(amount) : amount;
+        if (value != null) draft.header[h.key] = field(value as never, PARSED_CONFIDENCE, 'xlsx') as never;
+      }
+      if (footer) return true;
     }
+    return false;
   }
+  headerScanRows.forEach(row => scanHeader(row));
 
   if (headerIndex >= 0) {
     for (let i = headerIndex + 1; i < rows.length; i++) {
       const row = rows[i];
+      if (kind === 'purchase' && scanHeader(row, true)) continue;
       const cell = (key: keyof DraftLine) => {
         const idx = colMap[key];
         return idx === undefined ? null : row[idx];
