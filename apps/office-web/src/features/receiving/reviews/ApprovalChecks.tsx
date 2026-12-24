@@ -4,9 +4,13 @@ import type { OfficeFile } from '../../files/files-api';
 import type { ReceiptReview, ReviewIssue } from './review-api';
 import styles from './ReceiptApproval.module.css';
 
+export function matchesIssueEvidence(file: OfficeFile, issue: ReviewIssue, purpose: string) {
+  return file.purpose === purpose && (file.entityType === 'receipt' ||
+    file.entityType === 'receipt_line' && (!issue.receiptLineId || file.entityId === issue.receiptLineId));
+}
+
 export function hasIssueEvidence(files: OfficeFile[], issue: ReviewIssue, purpose: string) {
-  return files.some(file => file.purpose === purpose && (file.entityType === 'receipt' ||
-    file.entityType === 'receipt_line' && (!issue.receiptLineId || file.entityId === issue.receiptLineId)));
+  return files.some(file => matchesIssueEvidence(file, issue, purpose));
 }
 
 export function approvalChecks(review: ReceiptReview, files: OfficeFile[] | undefined) {

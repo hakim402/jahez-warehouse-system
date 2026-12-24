@@ -1,11 +1,14 @@
-import { ArrowRight, Boxes, Check, ClipboardList, CornerUpLeft, Eye, MessageCircle } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Boxes, Check, ClipboardList, CornerUpLeft, Eye, FileText, Image, MessageCircle } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { WarehouseScope } from '../../../app/use-warehouse-scope';
 import { useRecordFormat } from '../../../shared/format-record';
 import { RecordState } from '../../../shared/ui/RecordState';
+import { PrivateFileDialog } from '../../files/components/PrivateFileDialog';
 import type { OfficeFile } from '../../files/files-api';
 import type { ReceiptReview, ReviewHistory, ReviewIssue } from './review-api';
 import { canChangeIssue } from './ReviewIssueDialog';
+import { matchesIssueEvidence } from './ApprovalChecks';
 import { useReviewView } from './use-review-view';
 import styles from './ReviewDetail.module.css';
 
@@ -77,6 +80,11 @@ function HistoryAuthor({ review, row, userId }: { review: ReceiptReview; row: Re
   return t(row.actorId && row.actorId === review.workerId ? 'reviewActor_worker' : 'reviewActor_reviewer');
 }
 
+function historyIcon(action: ReviewHistory['action']) {
+  return action === 'approved' || action === 'resolved' ? Check : action === 'viewed' ? Eye :
+    action === 'replied' ? MessageCircle : action === 'returned' ? CornerUpLeft : ClipboardList;
+}
+
 export function ReviewHistoryPanel({ review, userId, compact = false, onHistory }: {
   review: ReceiptReview; userId: string; compact?: boolean; onHistory?: () => void;
 }) {
@@ -94,8 +102,7 @@ export function ReviewHistoryPanel({ review, userId, compact = false, onHistory 
       </label>}
     </div>
     {rows.length ? <ol className={compact ? styles.recent : styles.timeline}>{rows.map(row => {
-      const Icon = row.action === 'approved' || row.action === 'resolved' ? Check : row.action === 'viewed' ? Eye :
-        row.action === 'replied' ? MessageCircle : row.action === 'returned' ? CornerUpLeft : ClipboardList;
+      const Icon = historyIcon(row.action);
       return <li key={row.id}>
         {!compact && <span data-action={row.action} className={styles.itemIcon}><Icon size={15} aria-hidden="true" /></span>}
         <div className={styles.activityContent}>
@@ -112,46 +119,125 @@ export function ReviewHistoryPanel({ review, userId, compact = false, onHistory 
   </section>;
 }
 
-export function OpenReviewIssue({ review, issue, userId, canEdit, evidence, act, back }: {
-  review: ReceiptReview; issue: ReviewIssue; userId: string; canEdit: boolean; evidence?: OfficeFile[];
+export function OpenReviewIssue({ review, scope, issue, userId, canEdit, evidence, evidenceLoading, act, back }: {
+  review: ReceiptReview; scope: WarehouseScope; issue: ReviewIssue; userId: string; canEdit: boolean;
+  evidence?: OfficeFile[]; evidenceLoading: boolean;
   act: (action: 'return' | 'resolve') => void; back: () => void;
 }) {
   const { t } = useTranslation();
-  const format = useRecordFormat();
   useReviewView(review, issue);
-  const [expected, actual] = issueNumbers(issue, format);
-  const thread = review.history.filter(row => row.issueId === issue.id && ['returned', 'replied', 'resolved'].includes(row.action));
+  const canReturn = canEdit && canChangeIssue(review, issue, 'return');
+  const canResolve = canEdit && canChangeIssue(review, issue, 'resolve');
 
-  return <section className={styles.panel}>
-    <div className={styles.panelHeading}>
-      <div><button type="button" className="button" onClick={back}>{t('reviewAllIssues')}</button>
-        <h2>{t('reviewKind_' + issue.kind)}</h2></div><ReviewIssueStatus issue={issue} />
+  return <div className={styles.issueWorkspace}>
+    <div className={styles.panel + ' ' + styles.openIssueSummary}>
+      <div className={styles.openIssueIdentity}>
+        <button type="button" className={styles.textAction} onClick={back}>
+          <ArrowLeft size={15} className="rtl-icon" aria-hidden="true" />{t('reviewAllIssues')}
+        </button>
+        <h2>{t('reviewKind_' + issue.kind)}</h2>
+        <div className={styles.issueContext}>
+          {issue.kind === 'packing' && <span className={styles.muted}>{t('unitsPerCarton')}</span>}
+          {issue.kind === 'units' && <span className={styles.muted}>{t('reviewTotalPieces')}</span>}
+          <ReviewIssueStatus issue={issue} />
+        </div>
+        {issue.workerNote && <p className={styles.issueNote}><bdi>{issue.workerNote}</bdi></p>}
+      </div>
+      <IssueComparison issue={issue} />
     </div>
-    {(expected !== '—' || actual !== '—' || issue.workerNote) && <div className={styles.issueSection}>
-      {expected !== '—' || actual !== '—' ? <IssueValues expected={expected} actual={actual} /> : null}
-      {issue.workerNote && <p className={styles.noteText}><bdi>{issue.workerNote}</bdi></p>}
-    </div>}
-    <div className={styles.issueSection}><h3>{t('reviewRequestedEvidence')}</h3>
-      {issue.requiredEvidence.length ? <ul>{issue.requiredEvidence.map(purpose => {
-        const exists = evidence?.some(file => file.purpose === purpose &&
-          (file.entityType === 'receipt' || !issue.receiptLineId || file.entityId === issue.receiptLineId));
-        return <li key={purpose}>{t('reviewEvidence_' + purpose)} · {t(evidence === undefined ? 'reviewEvidenceUnknown' : exists ? 'reviewEvidenceReceived' : 'reviewEvidencePending')}</li>;
-      })}</ul> : <p>{t('reviewNoEvidenceRequested')}</p>}
+    <div className={styles.openIssueColumns}>
+      <section className={styles.panel + ' ' + styles.openIssuePanel}>
+        <h3>{t('reviewIssueActivity')}</h3>
+        <IssueThread review={review} issue={issue} userId={userId} />
+        {issue.status === 'returned' && <p className={styles.notice + ' ' + styles.issueNote}>{t('reviewAwaitReply')}</p>}
+        {(canReturn || canResolve) && <div className={styles.issueSection + ' workspace-actions'}>
+          {canReturn && <button type="button" className="button" onClick={() => act('return')}>
+            <CornerUpLeft size={16} className="rtl-icon" aria-hidden="true" />{t('reviewReturnIssue')}
+          </button>}
+          {canResolve && <button type="button" className="button button-primary" onClick={() => act('resolve')}>
+            <Check size={16} aria-hidden="true" />{t('reviewResolveIssue')}
+          </button>}
+        </div>}
+      </section>
+      <IssueEvidence scope={scope} issue={issue} files={evidence} loading={evidenceLoading} />
     </div>
-    {thread.map(row => <div className={styles.issueSection} key={row.id}>
-      <h3>{t('reviewAction_' + row.action)} · {t('reviewRevisionNumber', { revision: row.revision })}</h3>
-      {row.note && <p className={styles.noteText}><bdi>{row.note}</bdi></p>}
-      <p className="secondary-line"><HistoryAuthor review={review} row={row} userId={userId} /> · {format.dateTime(row.createdAt)}</p>
-    </div>)}
-    {issue.status === 'returned' && <p className={styles.notice}>{t('reviewAwaitReply')}</p>}
-    {canEdit && (canChangeIssue(review, issue, 'return') || canChangeIssue(review, issue, 'resolve')) &&
-      <div className={styles.issueSection + ' workspace-actions'}>
-        {canChangeIssue(review, issue, 'return') && <button type="button" className="button" onClick={() => act('return')}>
-          <CornerUpLeft size={16} className="rtl-icon" aria-hidden="true" />{t('reviewReturnIssue')}
-        </button>}
-        {canChangeIssue(review, issue, 'resolve') && <button type="button" className="button button-primary" onClick={() => act('resolve')}>
-          <Check size={16} aria-hidden="true" />{t('reviewResolveIssue')}
-        </button>}
-      </div>}
+  </div>;
+}
+
+function IssueComparison({ issue }: { issue: ReviewIssue }) {
+  const { t } = useTranslation();
+  const format = useRecordFormat();
+  const [expected, actual] = issueNumbers(issue, format);
+  const difference = issue.expected === null || issue.actual === null ? 0 : issue.actual - issue.expected;
+  const deltaKey = issue.kind === 'packing' ? (difference < 0 ? 'reviewIssueFewerPerCarton' : 'reviewIssueMorePerCarton') :
+    issue.kind === 'units' ? (difference < 0 ? 'reviewIssueFewerPieces' : 'reviewIssueMorePieces') : undefined;
+  if (expected === '—' && actual === '—') return null;
+  return <div className={styles.issueComparison}>
+    <dl aria-label={t('reviewComparison')}>
+      <div><dt>{t(issue.kind === 'packing' ? 'ordered' : 'expected')}</dt><dd><bdi>{expected}</bdi></dd></div>
+      <div><dt>{t(issue.kind === 'packing' || issue.kind === 'units' ? 'received' : 'actual')}</dt><dd><bdi>{actual}</bdi></dd></div>
+    </dl>
+    <ArrowRight size={16} className={styles.issueComparisonArrow + ' rtl-icon'} aria-hidden="true" />
+    {Boolean(difference) && deltaKey && <p className={styles.difference}>{t(deltaKey, { value: format.quantity(Math.abs(difference)) })}</p>}
+  </div>;
+}
+
+function IssueThread({ review, issue, userId }: { review: ReceiptReview; issue: ReviewIssue; userId: string }) {
+  const { t } = useTranslation();
+  const format = useRecordFormat();
+  const thread = review.history.filter(row => row.issueId === issue.id && ['returned', 'replied', 'resolved'].includes(row.action));
+  if (!thread.length) return <p className={styles.muted + ' ' + styles.issueNote}>{t('reviewIssueNoActivity')}</p>;
+  return <ol className={styles.timeline + ' ' + styles.issueTimeline}>{thread.map(row => {
+    const Icon = historyIcon(row.action);
+    return <li key={row.id}>
+      <span data-action={row.action} className={styles.itemIcon}><Icon size={15} aria-hidden="true" /></span>
+      <div className={styles.activityContent}>
+        <div className={styles.issueContext}>
+          <h4>{t('reviewAction_' + row.action)}</h4>
+          <span className={styles.issueRevision}>{t('reviewRevisionNumber', { revision: row.revision })}</span>
+        </div>
+        <p className={styles.muted}><HistoryAuthor review={review} row={row} userId={userId} /> · <time dateTime={row.createdAt}>{format.dateTime(row.createdAt)}</time></p>
+        {row.note && <p className={styles.noteText}><bdi>{row.note}</bdi></p>}
+      </div>
+    </li>;
+  })}</ol>;
+}
+
+function IssueEvidence({ scope, issue, files, loading }: {
+  scope: WarehouseScope; issue: ReviewIssue; files: OfficeFile[] | undefined; loading: boolean;
+}) {
+  const { t } = useTranslation();
+  const [selected, setSelected] = useState<OfficeFile>();
+  return <section className={styles.panel + ' ' + styles.openIssuePanel}>
+    <h3>{t('reviewRequestedEvidence')}</h3>
+    {issue.requiredEvidence.length ? <ul className={styles.issueEvidenceList}>{issue.requiredEvidence.map(purpose => {
+      const matches = files?.filter(file => matchesIssueEvidence(file, issue, purpose));
+      const uploaded = Boolean(matches?.length);
+      const label = t('reviewEvidence_' + purpose);
+      return <li key={purpose}>
+        <div className={styles.issueEvidenceHeading}>
+          <strong>{label}</strong>
+          <span className={styles.issueStatus} data-status={uploaded ? 'resolved' : matches ? 'returned' : undefined}>
+            {t(uploaded ? 'reviewEvidenceReceived' : matches ? 'reviewEvidencePending' : loading ? 'loadingRecords' : 'reviewEvidenceUnknown')}
+          </span>
+        </div>
+        {matches?.map(file => {
+          const image = file.contentType.startsWith('image/');
+          const Icon = image ? Image : FileText;
+          const name = file.originalName || label;
+          return <div key={file.id} className={styles.issueEvidenceFile}>
+            <div className={styles.issueContext}>
+              <span className={styles.itemIcon}><Icon size={15} aria-hidden="true" /></span>
+              <bdi className={styles.muted}>{name}</bdi>
+            </div>
+            <button type="button" className="button" aria-label={t('reviewPreview') + ' ' + name} onClick={() => setSelected(file)}>
+              <Eye size={15} aria-hidden="true" />{t(image ? 'reviewPreviewPhoto' : 'reviewPreview')}
+            </button>
+          </div>;
+        })}
+      </li>;
+    })}</ul> : <p className={styles.muted + ' ' + styles.issueNote}>{t('reviewNoEvidenceRequested')}</p>}
+    {selected && <PrivateFileDialog scope={scope} fileId={selected.id}
+      name={selected.originalName || t('reviewEvidence_' + selected.purpose)} onClose={() => setSelected(undefined)} />}
   </section>;
 }

@@ -142,8 +142,39 @@
 .choices { display: flex; flex-wrap: wrap; gap: .6rem 1rem; padding: .6rem .75rem; border: 1px solid var(--jahez-border); }
 .choices label { display: inline-flex; align-items: center; gap: .35rem; }
 
+.openIssueSummary, .openIssueColumns { display: grid; gap: var(--space-4); }
+.openIssueSummary { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: center; }
+.openIssueIdentity { min-inline-size: 0; overflow-wrap: anywhere; }
+.openIssueIdentity .textAction { margin-inline-start: calc(-1 * var(--space-1)); }
+.openIssueIdentity h2 { margin: var(--space-1) 0; font-size: 1.3rem; }
+.issueContext { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-2); }
+.issueNote { margin: var(--space-2) 0 0; overflow-wrap: anywhere; }
+.issueComparison { position: relative; min-inline-size: 0; padding: var(--space-3); border-radius: 8px; background: #f8f6fc; }
+.issueComparison dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 30px; margin: 0; }
+.issueComparison dt { color: var(--jahez-muted); font-size: .8125rem; }
+.issueComparison dd { margin: 0; font-size: 1.25rem; line-height: 1.3; font-weight: 750; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.issueComparisonArrow { position: absolute; inset-inline-start: calc(50% - 8px); inset-block-start: calc(var(--space-3) + 1.55rem); color: var(--jahez-muted); }
+.issueComparison .difference { display: inline-block; margin: var(--space-2) 0 0; white-space: normal; }
+.openIssueColumns { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); align-items: start; }
+.openIssuePanel > h3 { margin: 0; font-size: 1rem; }
+.issueTimeline { margin-block-start: var(--space-2); }
+.issueTimeline li { grid-template-columns: auto minmax(0, 1fr); }
+.issueTimeline h4 { margin: 0; font-size: .925rem; }
+.issueTimeline .activityContent p { margin-block-start: 2px; }
+.issueRevision { color: var(--jahez-brand-deep); font-size: .75rem; font-weight: 650; }
+.openIssuePanel .issueSection { margin-block-start: var(--space-3); }
+.issueEvidenceList { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
+.issueEvidenceList > li { border-block-start: 1px solid var(--jahez-border); margin-block-start: var(--space-2); padding-block-start: var(--space-2); }
+.issueEvidenceHeading { display: flex; align-items: center; flex-wrap: wrap; gap: 4px var(--space-2); justify-content: space-between; }
+.issueEvidenceFile { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); justify-content: space-between; margin-block-start: var(--space-2); }
+.issueEvidenceFile bdi { overflow-wrap: anywhere; }
+
 @container (max-width: 720px) {
   .layout, .evidence { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 560px) {
+  .openIssueSummary, .openIssueColumns { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+  .openIssueColumns > :last-child { order: -1; }
 }
 @container (max-width: 440px) {
   .workspace { gap: var(--space-3); }

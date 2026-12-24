@@ -78,6 +78,8 @@ async function checkReviewCorrectionBrowser(api, fixture, accounts, browser, poo
     assert.equal(beforeIssue.issues.find(issue => issue.id === packing.id).viewedAt, null);
     await openPacking();
     await present(page, 'Viewed');
+    await present(page, '15 fewer per carton');
+    assert.deepEqual(await page.$$eval('dl[aria-label="Comparison"] dd', values => values.map(value => value.textContent)), ['40', '25']);
     const afterIssue = await check(held);
     assert.ok(afterIssue.issues.find(issue => issue.id === packing.id).viewedAt);
     assert.equal(afterIssue.history.filter(entry => entry.action === 'viewed' && entry.actorId === trader.user.id).length, 2);
@@ -94,6 +96,7 @@ async function checkReviewCorrectionBrowser(api, fixture, accounts, browser, poo
     await click(page, 'Return for correction', browserDialog + ' button');
     await page.waitForSelector(browserDialog, { hidden: true });
     await present(page, 'Waiting for the original worker to reply.');
+    await present(page, 'Awaiting upload');
     const returns = requests.commands.filter(row => row.path === held.apiPath + '/return');
     assert.equal(returns.length, 2);
     assert.deepEqual(returns[0].body, returns[1].body);
@@ -128,6 +131,9 @@ async function checkReviewCorrectionBrowser(api, fixture, accounts, browser, poo
     await click(page, 'Resolve issue', browserDialog + ' button');
     await page.waitForSelector(browserDialog, { hidden: true });
     await present(page, 'Issue resolved');
+    assert.deepEqual(await page.$$eval('main [role="tabpanel"] h4', rows => rows.map(row => row.textContent)), [
+      'Returned for correction', 'Worker replied', 'Issue resolved',
+    ]);
     const resolves = requests.commands.filter(row => row.path === held.apiPath + '/resolve');
     assert.equal(resolves.length, 2);
     assert.notEqual(resolves[0].body.clientOperationId, resolves[1].body.clientOperationId);
@@ -157,6 +163,20 @@ async function checkReviewCorrectionBrowser(api, fixture, accounts, browser, poo
     }));
     await api('/files/' + files[0].id + '/content', { token: worker.accessToken, status: 403 });
     await api('/files/' + files[0].id + '/content', { token: otherTrader.accessToken, status: 404 });
+    await path(page, route(held) + '&issue=' + packing.id);
+    await present(page, 'Uploaded');
+    assert.equal(await page.$('main [aria-label="Preview supplier_receipt.png"]'), null);
+    const issuePreview = 'main [aria-label="Preview supplier_invoice.png"]';
+    await page.click(issuePreview);
+    await page.waitForSelector(browserDialog + ' img[src^="blob:"]');
+    assert.equal(await page.$eval(browserDialog + ' a[download]', link => link.download), 'supplier_invoice.png');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector(browserDialog, { hidden: true });
+    await page.waitForFunction(selector => document.activeElement === document.querySelector(selector), {}, issuePreview);
+    await capture(page, 'issue-with-evidence');
+    await click(page, 'All issues');
+    await present(page, 'Extra cartons');
+    assert.equal(new URL(page.url()).searchParams.has('issue'), false);
     const verifyPaperwork = async () => {
       await present(page, 'Supplier receipt');
       await present(page, 'Supplier invoice');
@@ -351,8 +371,9 @@ async function checkReviewCorrectionBrowser(api, fixture, accounts, browser, poo
     assert.equal(new URL(ownerPage.url()).searchParams.get('warehouseId'), second);
     await path(page, '/orders/' + split.order.id + '?warehouseId=' + second);
     await present(page, 'This order is unavailable', '.record-state');
-    for (const [language, text, direction] of [
-      ['ar', 'إرسال العامل الأصلي', 'rtl'], ['zh-Hans', '原始提交', 'ltr'],
+    for (const [language, text, direction, issueActivity] of [
+      ['en', 'Original submission', 'ltr', 'Issue activity'],
+      ['ar', 'إرسال العامل الأصلي', 'rtl', 'سجل الملاحظة'], ['zh-Hans', '原始提交', 'ltr', '问题处理记录'],
     ]) {
       const localized = await pageFor(owner, language, true);
       await path(localized, route(split));
@@ -362,6 +383,14 @@ async function checkReviewCorrectionBrowser(api, fixture, accounts, browser, poo
         return [document.documentElement.dir, document.documentElement.scrollWidth <= window.innerWidth, region.scrollWidth <= region.clientWidth];
       }), [direction, true, true]);
       await capture(localized, 'review-' + language);
+      await localized.setViewport({ width: 320, height: 800 });
+      await path(localized, route(held) + '&issue=' + packing.id);
+      await present(localized, issueActivity, 'main [role="tabpanel"]');
+      assert.deepEqual(await localized.evaluate(() => {
+        const panel = document.querySelector('main [role="tabpanel"]');
+        return [document.documentElement.dir, document.documentElement.scrollWidth <= innerWidth, panel.scrollWidth <= panel.clientWidth];
+      }), [direction, true, true]);
+      await capture(localized, 'issue-' + language);
     }
     stage = 'legacy receipt keeps its finding action';
     await disableReview(warehouse);

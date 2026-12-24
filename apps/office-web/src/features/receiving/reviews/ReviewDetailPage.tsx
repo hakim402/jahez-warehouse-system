@@ -181,8 +181,8 @@ function ReviewWorkspace({ review, scope, reload }: {
         </aside>
       </div>}
       {section === 'issues' && (issue
-        ? <OpenReviewIssue key={issue.id} review={review} issue={issue} userId={userId} canEdit={canEdit}
-            evidence={evidence.isError ? undefined : evidence.data} act={action => setDraft({ issue, action })} back={() => open('issues')} />
+        ? <OpenReviewIssue key={issue.id} review={review} scope={scope} issue={issue} userId={userId} canEdit={canEdit}
+            evidence={files} evidenceLoading={evidence.isLoading} act={action => setDraft({ issue, action })} back={() => open('issues')} />
         : <ReviewIssues review={review} userId={userId} open={openIssue} />)}
       {section === 'history' && <ReviewHistoryPanel review={review} userId={userId} />}
       {(section === 'approval' || approvalVisited) && <div hidden={section !== 'approval'}>
