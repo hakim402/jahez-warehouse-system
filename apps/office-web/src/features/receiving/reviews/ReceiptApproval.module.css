@@ -52,4 +52,13 @@ div.details { display: block; }
 @media (max-width: 1050px) { .columns, .previewLayout { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 540px) { .fields { grid-template-columns: minmax(0, 1fr); } .paper { font-size: .65rem; } }
 
-@media (min-width: 1051px) { .approvedColumns { grid-template-columns: minmax(0, 1.55fr) minmax(18rem, 1fr); } }
+.approvedPanel { background: var(--jahez-white); border: 1px solid var(--jahez-border); border-radius: var(--radius-card); }
+.approvedPanel .totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin-block: var(--space-3); }
+.approvedPanel .totals > div { min-inline-size: 0; padding: var(--space-2); background: #f8f6fc; border-radius: 8px; }
+.approvedPanel .totals dd { font-size: clamp(1rem, 2.8cqw, 1.35rem); }
+.approvedPanel dl.details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-block-end: 0; }
+.balance { grid-column: 1 / -1; }
+.voucher { display: grid; min-inline-size: 0; gap: var(--space-2); padding-block-end: var(--space-3); border-block-end: 1px solid var(--jahez-border); }
+.voucher :global(.workspace-actions) { gap: var(--space-2); }
+.voucher :global(.record-details) { min-inline-size: 0; }
+@container (min-width: 700px) { .approvedColumns { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

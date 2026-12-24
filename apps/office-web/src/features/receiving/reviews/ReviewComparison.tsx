@@ -10,7 +10,7 @@ import type { ActualReviewLine, ExpectedReviewLine, ReceiptReview } from './revi
 import styles from './ReviewDetail.module.css';
 
 type Pack = { key: string; expected?: ExpectedReviewLine; original?: ActualReviewLine; revised?: ActualReviewLine; number: number; count: number };
-type Values = Array<{ label: string; expected: string; original: string; revised: string }>;
+type Values = Array<{ label: string; expected: string; original: string; revised: string; difference?: string }>;
 
 export function ReviewComparison({ review, note }: { review: ReceiptReview; note?: string }) {
   const { t } = useTranslation();
@@ -44,10 +44,17 @@ export function ReviewComparison({ review, note }: { review: ReceiptReview; note
     line?.unitsPerCarton == null && line?.totalUnitsObserved === false && line.totalUnits != null && expected?.unitsPerCarton != null
       ? t('reviewInferredValue', { value: format.quantity(expected.unitsPerCarton) })
       : numeric(line?.unitsPerCarton, unobserved);
+  const difference = (actual: number | null | undefined, ordered: number | null | undefined) => {
+    if (actual == null || ordered == null || actual === ordered) return undefined;
+    return (actual < ordered ? '−' : '+') + format.quantity(Math.abs(actual - ordered));
+  };
   const values: Values = [
-    { label: t('cartons'), expected: count > 1 ? '—' : numeric(expected?.cartons, missing), original: numeric(pack.original?.cartons, unobserved), revised: numeric(pack.revised?.cartons, unobserved) },
-    { label: t('unitsPerCarton'), expected: numeric(expected?.unitsPerCarton, missing), original: packSize(pack.original), revised: packSize(pack.revised) },
-    { label: t('reviewTotalPieces'), expected: count > 1 ? '—' : numeric(expected?.totalUnits, missing), original: total(pack.original), revised: total(pack.revised) },
+    { label: t('cartons'), expected: count > 1 ? '—' : numeric(expected?.cartons, missing), original: numeric(pack.original?.cartons, unobserved), revised: numeric(pack.revised?.cartons, unobserved),
+      difference: count === 1 ? difference(pack.revised?.cartons, expected?.cartons) : undefined },
+    { label: t('unitsPerCarton'), expected: numeric(expected?.unitsPerCarton, missing), original: packSize(pack.original), revised: packSize(pack.revised),
+      difference: difference(pack.revised?.unitsPerCarton, expected?.unitsPerCarton) },
+    { label: t('reviewTotalPieces'), expected: count > 1 ? '—' : numeric(expected?.totalUnits, missing), original: total(pack.original), revised: total(pack.revised),
+      difference: count === 1 && pack.revised?.totalUnitsObserved !== false ? difference(pack.revised?.totalUnits, expected?.totalUnits) : undefined },
     { label: t('reviewModel'), expected: expected?.modelNo ?? missing, original: source(pack.original, 'modelNo'), revised: source(pack.revised, 'modelNo') },
     ...([['lengthCm', 'reviewLength'], ['widthCm', 'reviewWidth'], ['heightCm', 'reviewHeight']] as const).map(([field, label]) => ({
       label: t(label), expected: numeric(expected?.[field], missing, 'cm'),
@@ -60,9 +67,10 @@ export function ReviewComparison({ review, note }: { review: ReceiptReview; note
   ];
   const inferred = [pack.original, pack.revised].some(item => item?.totalUnits != null && item.totalUnitsObserved === false);
   const showChanges = revised.revision !== original.revision;
+  const hasChanges = showChanges && values.some(value => value.original !== value.revised);
 
-  return <section className={'surface workspace-panel ' + styles.panel} aria-label={t('reviewComparison')}>
-    <div className={styles.panelHeading}>
+  return <section className={styles.panel + ' ' + styles.comparisonPanel} aria-label={t('reviewComparison')}>
+    <div className={styles.panelHeading + ' ' + styles.comparisonControls}>
       <div><h2><bdi>{name(pack)}</bdi></h2>{count > 1 && expected && <p className="secondary-line">
         {t('reviewSplitOrdered', { cartons: format.quantity(expected.cartons), pack: format.quantity(expected.unitsPerCarton), units: format.quantity(expected.totalUnits) })}
       </p>}</div>
@@ -80,20 +88,27 @@ export function ReviewComparison({ review, note }: { review: ReceiptReview; note
       })}
     </div>}
     {inferred && <p className={styles.notice}><TriangleAlert size={16} aria-hidden="true" />{t('reviewPackingInferred')}</p>}
-    {showChanges && <p className={styles.changeKey}><GitCompareArrows size={15} aria-hidden="true" />{t('reviewChangesSinceOriginal')}</p>}
     <div className="table-scroll" tabIndex={0} role="region" aria-label={t('reviewComparison')}>
       <table className={'records-table ' + styles.comparison}>
         <thead><tr><th scope="col">{t('reviewField')}</th><th scope="col">{t('ordered')}</th>
-          <th scope="col">{t('reviewOriginal')}<span className="secondary-line">{format.dateTime(original.createdAt)}</span></th>
-          {showChanges && <th scope="col">{t('reviewRevisionNumber', { revision: revised.revision })}<span className="secondary-line">{format.dateTime(revised.createdAt)}</span></th>}
+          <th scope="col" data-latest={!showChanges}>{t('reviewOriginal')}<span className="secondary-line">{format.dateTime(original.createdAt)}</span></th>
+          {showChanges && <th scope="col" data-latest>{t('reviewRevisionNumber', { revision: revised.revision })}<span className="secondary-line">{format.dateTime(revised.createdAt)}</span></th>}
         </tr></thead>
         <tbody>{values.map(value => <tr key={value.label}>
-          <th scope="row">{value.label}</th><td><bdi>{value.expected}</bdi></td><td><bdi>{value.original}</bdi></td>
-          {showChanges && <td data-changed={value.original !== value.revised}><bdi>{value.revised}</bdi>
-            {value.original !== value.revised && <span className="sr-only">{t('reviewChangedValue')}</span>}</td>}
+          <th scope="row">{value.label}</th><td><bdi>{value.expected}</bdi></td>
+          {showChanges && <td><bdi>{value.original}</bdi></td>}
+          <td data-changed={showChanges && value.original !== value.revised}>
+            <span className={styles.comparisonValue}><bdi>{showChanges ? value.revised : value.original}</bdi>
+              {value.difference && <bdi className={styles.difference} aria-label={t('reviewDifferenceValue', { value: value.difference })}>{value.difference}</bdi>}</span>
+            {showChanges && value.original !== value.revised && <span className="sr-only">{t('reviewChangedValue')}</span>}
+          </td>
         </tr>)}</tbody>
       </table>
     </div>
+    {(values.some(value => value.difference) || hasChanges) && <div className={styles.comparisonNotes}>
+      {values.some(value => value.difference) && <p>{t('reviewDifferenceLegend')}</p>}
+      {hasChanges && <p className={styles.changeKey}><GitCompareArrows size={15} aria-hidden="true" />{t('reviewChangesSinceOriginal')}</p>}
+    </div>}
     {note && <p className={styles.receiptNote}><strong>{t('reviewSubmissionNote')}</strong><br /><bdi>{note}</bdi></p>}
   </section>;
 }

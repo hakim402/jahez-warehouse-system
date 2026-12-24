@@ -40,12 +40,12 @@ async function poll(read, ready, label, timeout = 25_000) {
 }
 
 function makeApi(origin) {
-  return async function request(path, { token, json, form, method, status = 200, binary = false, headers = {} } = {}) {
+  return async function request(path, { token, json, form, method, status = 200, binary = false, headers = {}, timeout = 8_000 } = {}) {
     const response = await fetch(origin + '/api/v1' + path, {
       method: method ?? (json || form ? 'POST' : 'GET'),
       headers: { ...headers, ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(json ? { 'Content-Type': 'application/json' } : {}) },
       body: json ? JSON.stringify(json) : form,
-      signal: AbortSignal.timeout(8_000),
+      signal: AbortSignal.timeout(timeout),
     });
     const label = (method ?? (json || form ? 'POST' : 'GET')) + ' ' + path;
     if (Array.isArray(status)) assert.ok(status.includes(response.status), label + ' HTTP ' + response.status);

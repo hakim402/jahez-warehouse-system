@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Download, Mail, MessageCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +10,7 @@ import { internationalNumber } from '../../../shared/phone-number';
 import type { ExportJob } from '../report-types';
 import { useDownloadExport } from './ExportDocuments';
 import { ReceiptWhatsAppDialog, supportsPdfShare } from './ReceiptWhatsAppDialog';
+import styles from './ExportDocuments.module.css';
 
 type DeliveryStatus = {
   status: string; reason: string | null; recipient: string | null; documentStatus: string;
@@ -17,7 +18,7 @@ type DeliveryStatus = {
   canRecover: boolean; sendingEnabled: boolean;
 };
 
-export function DocumentSharing({ scope, kind, recordId, reference, job, number, email }: {
+export function DocumentSharing({ scope, kind, recordId, reference, job, number, email, documentActions }: {
   scope: WarehouseScope;
   kind: 'receipt' | 'order';
   recordId: string;
@@ -25,6 +26,7 @@ export function DocumentSharing({ scope, kind, recordId, reference, job, number,
   job: ExportJob;
   number?: string | null;
   email?: string | null;
+  documentActions?: ReactNode;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState<'whatsapp' | 'email'>();
@@ -54,14 +56,19 @@ export function DocumentSharing({ scope, kind, recordId, reference, job, number,
   const emailStatus = state?.status === 'accepted' && state.transport === 'hostinger'
     ? 'documentEmailHostingerAccepted' : 'documentEmail_' + state?.status;
 
-  return <div className="record-details">
+  const emailSummary = <div className={styles.emailSummary}>
     <p className="secondary-line" role="status">{query.isError ? t('loadFailed') :
       state ? t('documentEmailStatus', { value: t(emailStatus) }) : t('loadingRecords')}</p>
     {state && !state.sendingEnabled && <p className="secondary-line">{t('documentEmailDisabled')}</p>}
     {state?.recipient && <p className="secondary-line"><bdi>{state.recipient}</bdi></p>}
     {state?.reason === 'missing_email' && <p className="secondary-line">{t('documentEmailMissing')}</p>}
     {state?.status === 'uncertain' && <p className="secondary-line">{t('documentEmailUncertainHelp')}</p>}
+  </div>;
+
+  return <div className="record-details">
+    {!documentActions && emailSummary}
     <div className="workspace-actions">
+      {documentActions}
       {canOpenSharing && <button type="button" className="button" onClick={() => setOpen('whatsapp')}>
         <MessageCircle size={16} aria-hidden="true" />{t(whatsapp ? 'shareWhatsApp' : 'documentSharePdf')}
       </button>}
@@ -70,6 +77,7 @@ export function DocumentSharing({ scope, kind, recordId, reference, job, number,
       }}><Mail size={16} aria-hidden="true" />{t(kind === 'receipt' ? 'documentEmailRecover' : 'documentEmailOrder')}</button>}
     </div>
 
+    {documentActions && emailSummary}
     {open === 'whatsapp' && canOpenSharing && kind === 'receipt' && <ReceiptWhatsAppDialog
       key={job.id} scope={scope} job={job} number={number} whatsapp={whatsapp} close={() => setOpen(undefined)} />}
     {open === 'whatsapp' && ready && kind === 'order' && whatsapp && <OfficeDialog title={t('shareWhatsApp')} onClose={() => setOpen(undefined)}>

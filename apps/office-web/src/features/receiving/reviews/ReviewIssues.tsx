@@ -1,4 +1,5 @@
-import { CornerUpLeft, Check } from 'lucide-react';
+import { ArrowRight, Boxes, Check, ClipboardList, CornerUpLeft, Eye, MessageCircle } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRecordFormat } from '../../../shared/format-record';
 import { RecordState } from '../../../shared/ui/RecordState';
@@ -19,25 +20,54 @@ function issueNumbers(issue: ReviewIssue, format: ReturnType<typeof useRecordFor
   return [issue.expectedText ?? format.quantity(issue.expected), issue.actualText ?? format.quantity(issue.actual)];
 }
 
-export function ReviewIssues({ review, open, compact = false }: {
-  review: ReceiptReview; open: (id: string) => void; compact?: boolean;
+export function ReviewIssues({ review, userId, open, compact = false, onIssues }: {
+  review: ReceiptReview; userId: string; open: (id: string) => void; compact?: boolean; onIssues?: () => void;
 }) {
   const { t } = useTranslation();
   const format = useRecordFormat();
-  const issues = compact ? review.issues.filter(issue => issue.status !== 'resolved').slice(0, 3) : review.issues;
-  return <section className={'surface workspace-panel ' + styles.panel}>
-    <div className={styles.panelHeading}><h2>{t('reviewDetailIssues')}</h2>
-      <span className="secondary-line">{t('reviewOpenCount', { value: format.quantity(review.issues.filter(issue => issue.status !== 'resolved').length) })}</span></div>
-    {issues.length ? <ul className={styles.issueList}>{issues.map(issue => {
+  const openIssues = review.issues.filter(issue => issue.status !== 'resolved');
+  const issues = compact ? openIssues.slice(0, 3) : review.issues;
+  const resolutions = new Map(review.history.filter(row => row.action === 'resolved').map(row => [row.issueId, row]));
+  return <section className={compact ? styles.panel + ' ' + styles.summary : styles.issueWorkspace}>
+    <div className={compact ? styles.panelHeading : styles.panel + ' ' + styles.panelHeading}>
+      <div><h2>{t('reviewDetailIssues')}</h2>
+        <p className={styles.muted}>{t('reviewResolvedCount', { value: format.quantity(review.issues.length - openIssues.length) })}</p></div>
+      <span className={styles.issueStatus} data-status={openIssues.length ? 'returned' : 'resolved'}>
+        {t('reviewOpenCount', { value: format.quantity(openIssues.length) })}
+      </span>
+    </div>
+    {issues.length > 0 && <ul className={compact ? styles.compactIssues : styles.issueCards}>{issues.map(issue => {
       const [expected, actual] = issueNumbers(issue, format);
-      return <li key={issue.id}>
-        <div className={styles.splitHeading}><strong>{t('reviewKind_' + issue.kind)}</strong><ReviewIssueStatus issue={issue} /></div>
-        {expected !== '—' || actual !== '—' ? <p><bdi>{expected}</bdi> {t('expected')} · <bdi>{actual}</bdi> {t('actual')}</p> : null}
-        {issue.workerNote && <p><bdi>{issue.workerNote}</bdi></p>}
-        <button className="button" type="button" onClick={() => open(issue.id)}>{t('reviewOpenIssue')}</button>
+      const resolved = issue.status === 'resolved' ? resolutions.get(issue.id) : undefined;
+      return <li key={issue.id} className={compact ? undefined : styles.panel + ' ' + styles.issueCard}>
+        {!compact && <span className={styles.itemIcon}><Boxes size={17} aria-hidden="true" /></span>}
+        <div className={styles.issueContent}>
+          <h3>{t('reviewKind_' + issue.kind)}</h3>
+          {!compact && (expected !== '—' || actual !== '—') && <IssueValues expected={expected} actual={actual} />}
+          {!compact && issue.workerNote && <p><bdi>{issue.workerNote}</bdi></p>}
+          {!compact && resolved && <p className={styles.muted}>
+            <HistoryAuthor review={review} row={resolved} userId={userId} /> · {format.dateTime(resolved.createdAt)}
+          </p>}
+        </div>
+        <div className={styles.issueActions}>
+          {!compact && <ReviewIssueStatus issue={issue} />}
+          <button className={compact ? styles.textAction : 'button'} type="button" onClick={() => open(issue.id)}>{t('reviewOpenIssue')}</button>
+        </div>
       </li>;
-    })}</ul> : <RecordState state="empty" message={t(compact ? 'reviewNoIssues' : 'noFindings')} />}
+    })}</ul>}
+    {!compact && !issues.length && <RecordState state="empty" message={t('noFindings')} />}
+    {onIssues && <button type="button" className={styles.textAction} onClick={onIssues}>{t('reviewSeeIssues')}
+      <ArrowRight size={15} className="rtl-icon" aria-hidden="true" /></button>}
   </section>;
+}
+
+function IssueValues({ expected, actual }: { expected: string; actual: string }) {
+  const { t } = useTranslation();
+  return <div className={styles.issueValues}>
+    <span><strong><bdi>{expected}</bdi></strong> <span className={styles.muted}>{t('expected')}</span></span>
+    <ArrowRight size={14} className="rtl-icon" aria-hidden="true" />
+    <span><strong><bdi>{actual}</bdi></strong> <span className={styles.muted}>{t('actual')}</span></span>
+  </div>;
 }
 
 function HistoryAuthor({ review, row, userId }: { review: ReceiptReview; row: ReviewHistory; userId: string }) {
@@ -52,17 +82,33 @@ export function ReviewHistoryPanel({ review, userId, compact = false, onHistory 
 }) {
   const { t } = useTranslation();
   const format = useRecordFormat();
+  const [includeViews, setIncludeViews] = useState(false);
   const latest = [...review.history].reverse();
-  const rows = compact ? latest.filter(row => row.action !== 'viewed').slice(0, 3) : latest;
-  return <section className={'surface workspace-panel ' + styles.panel}>
+  const activity = latest.filter(row => row.action !== 'viewed');
+  const rows = compact ? activity.slice(0, 2) : includeViews ? latest : activity;
+  return <section className={styles.panel + (compact ? ' ' + styles.summary : '')}>
     <div className={styles.panelHeading}><h2>{t(compact ? 'reviewRecentActivity' : 'reviewDetailHistory')}</h2>
-      {onHistory && <button type="button" className="button" onClick={onHistory}>{t('reviewViewHistory')}</button>}</div>
-    {rows.length ? <ol className={styles.issueList}>{rows.map(row => <li key={row.id}>
-      <strong>{t('reviewAction_' + row.action)}</strong>
-      {row.issueId && <span className="secondary-line">{t('reviewKind_' + (review.issues.find(issue => issue.id === row.issueId)?.kind ?? 'manual'))}</span>}
-      <p className="secondary-line"><HistoryAuthor review={review} row={row} userId={userId} /> · {format.dateTime(row.createdAt)} · {t('reviewRevisionNumber', { revision: row.revision })}</p>
-      {row.note && <p className={styles.noteText}><bdi>{row.note}</bdi></p>}
-    </li>)}</ol> : <RecordState state="empty" />}
+      {!compact && latest.length !== activity.length && <label className={styles.viewToggle}>
+        <input type="checkbox" checked={includeViews} onChange={event => setIncludeViews(event.currentTarget.checked)} />
+        {t('reviewIncludeViews')}
+      </label>}
+    </div>
+    {rows.length ? <ol className={compact ? styles.recent : styles.timeline}>{rows.map(row => {
+      const Icon = row.action === 'approved' || row.action === 'resolved' ? Check : row.action === 'viewed' ? Eye :
+        row.action === 'replied' ? MessageCircle : row.action === 'returned' ? CornerUpLeft : ClipboardList;
+      return <li key={row.id}>
+        {!compact && <span data-action={row.action} className={styles.itemIcon}><Icon size={15} aria-hidden="true" /></span>}
+        <div className={styles.activityContent}>
+          <h3>{t('reviewAction_' + row.action)}</h3>
+          {row.issueId && <p className={styles.muted}>{t('reviewKind_' + (review.issues.find(issue => issue.id === row.issueId)?.kind ?? 'manual'))}</p>}
+          {!compact && <p className={styles.muted}><HistoryAuthor review={review} row={row} userId={userId} /> · {t('reviewRevisionNumber', { revision: row.revision })}</p>}
+          {!compact && row.note && <p className={styles.noteText}><bdi>{row.note}</bdi></p>}
+        </div>
+        <time className={styles.muted} dateTime={row.createdAt}>{format.dateTime(row.createdAt)}</time>
+      </li>;
+    })}</ol> : <RecordState state="empty" />}
+    {onHistory && <button type="button" className={styles.textAction} onClick={onHistory}>{t('reviewViewHistory')}
+      <ArrowRight size={15} className="rtl-icon" aria-hidden="true" /></button>}
   </section>;
 }
 
@@ -76,13 +122,13 @@ export function OpenReviewIssue({ review, issue, userId, canEdit, evidence, act,
   const [expected, actual] = issueNumbers(issue, format);
   const thread = review.history.filter(row => row.issueId === issue.id && ['returned', 'replied', 'resolved'].includes(row.action));
 
-  return <section className={'surface workspace-panel ' + styles.panel}>
+  return <section className={styles.panel}>
     <div className={styles.panelHeading}>
       <div><button type="button" className="button" onClick={back}>{t('reviewAllIssues')}</button>
         <h2>{t('reviewKind_' + issue.kind)}</h2></div><ReviewIssueStatus issue={issue} />
     </div>
     {(expected !== '—' || actual !== '—' || issue.workerNote) && <div className={styles.issueSection}>
-      {expected !== '—' || actual !== '—' ? <strong><bdi>{expected}</bdi> {t('expected')} · <bdi>{actual}</bdi> {t('actual')}</strong> : null}
+      {expected !== '—' || actual !== '—' ? <IssueValues expected={expected} actual={actual} /> : null}
       {issue.workerNote && <p className={styles.noteText}><bdi>{issue.workerNote}</bdi></p>}
     </div>}
     <div className={styles.issueSection}><h3>{t('reviewRequestedEvidence')}</h3>

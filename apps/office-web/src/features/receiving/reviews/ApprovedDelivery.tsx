@@ -38,34 +38,37 @@ export function ApprovedDelivery({ review, scope, remaining, active }: {
     </div></div>
     <div className={styles.columns + ' ' + styles.approvedColumns}>
       <div className={styles.stack}>
-        <section className={'surface workspace-panel ' + styles.panel}>
+        <section className={styles.panel + ' ' + styles.approvedPanel}>
           <div className={styles.heading}><h2>{t('approvalApprovedDelivery')}</h2>{remaining !== null && remaining > 0 && <span className={styles.pill}>{t('approvalPartial')}</span>}</div>
           <DeliveryTotals cartons={approved.totals.cartons} units={approved.totals.units}
             cbm={approved.totals.cbm === null ? null : Number(approved.totals.cbm)} />
           <dl className={'record-details ' + styles.details}>
             <div><dt>{t('approvalApprovedBy')}</dt><dd><bdi>{approver?.actorName || t('reviewActor_reviewer')}</bdi></dd></div>
             <div><dt>{t('approvalApprovedAt')}</dt><dd>{format.dateTime(approved.approvedAt)}</dd></div>
-            {remaining !== null && <div><dt>{t('approvalOrderBalance')}</dt><dd>{t('approvalPiecesOpen', { pieces: format.quantity(remaining) })}</dd></div>}
+            {remaining !== null && <div className={styles.balance}><dt>{t('approvalOrderBalance')}</dt><dd>{t('approvalPiecesOpen', { pieces: format.quantity(remaining) })}</dd></div>}
           </dl>
         </section>
-        <section className={'surface workspace-panel ' + styles.panel}>
+        <section className={styles.panel + ' ' + styles.approvedPanel}>
           <div className={styles.heading}><h2>{t('approvalApprovedCharges')}</h2><span className={styles.pill}>{t('approvalPrice_' + amount.decision)}</span></div>
           <dl className={'record-details ' + styles.details}>
-            <div><dt>{t('approvalRate')}</dt><dd><bdi>{amount.ratePerCbm === null ? '' : amount.currency + ' ' + amount.ratePerCbm}</bdi></dd></div>
+            <div><dt>{t('approvalRate')}</dt><dd><bdi>{amount.ratePerCbm === null ? '' : amount.currency + ' ' + amount.ratePerCbm.replace(/(\.\d{2}.*?)0+$/, '$1')}</bdi></dd></div>
             <div><dt>{t('approvalTotalCost')}</dt><dd><bdi>{amount.totalCost === null ? '' : amount.currency + ' ' + amount.totalCost}</bdi></dd></div>
           </dl>
         </section>
       </div>
       <div className={styles.stack}>
-        <section className={'surface workspace-panel ' + styles.panel}>
+        <section className={styles.panel + ' ' + styles.approvedPanel}>
           <h2>{t('documentApprovedReceipt')}</h2>
           <ExportDocument scope={scope} kind="receipt_voucher" recordId={review.receiptId} title={t('approvalVoucher')}
-            reference={approved.receiptNo} job={voucher.isError ? undefined : voucher.data} loading={voucher.isPending}
+            reference={approved.receiptNo} job={voucher.isError ? undefined : voucher.data} loading={voucher.isPending} primaryDownload
             unavailable={voucher.isError && !voucherMissing}
-            reload={voucher.isError && !voucherMissing && !denied(voucher.error) ? () => { void voucher.refetch(); } : undefined} />
-          {active && !voucher.isError && voucher.data &&
-            <DocumentSharing scope={scope} kind="receipt" recordId={review.receiptId} reference={approved.receiptNo}
-              job={voucher.data} number={approved.whatsAppNumber} email={approved.customerEmail} />}
+            reload={voucher.isError && !voucherMissing && !denied(voucher.error) ? () => { void voucher.refetch(); } : undefined}
+            layout={({ details, actions, feedback, job }) => <div className={styles.voucher}>
+              {details}
+              {active && job ? <DocumentSharing scope={scope} kind="receipt" recordId={review.receiptId} reference={approved.receiptNo}
+                job={job} number={approved.whatsAppNumber} email={approved.customerEmail} documentActions={actions} /> : actions}
+              {feedback}
+            </div>} />
           <ExportDocument scope={scope} kind="approved_receipt" recordId={review.receiptId} title={t('reportApprovedExcel')}
             job={workbook} loading={exports.isPending} unavailable={exports.isError}
             reload={exports.isError && !denied(exports.error) ? () => { void exports.refetch(); } : undefined} />

@@ -39,7 +39,7 @@ export function WhatsAppDelivery({ review, customer, number, receiptNo, query, u
     recovery.mutate(command, { onSettled: () => { submitting.current = false; } });
   }
 
-  return <section className={'surface workspace-panel ' + styles.panel}>
+  return <section className={styles.panel + ' ' + styles.approvedPanel}>
     <div className={styles.heading}><h2>{t('documentWhatsApp')}</h2>
       <span className={styles.pill} data-kind={status} role="status">{t('approvalDelivery_' + status)}</span>
     </div>

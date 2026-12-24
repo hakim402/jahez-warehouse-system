@@ -55,20 +55,23 @@ async function checkReviewCorrectionBrowser(api, fixture, accounts, browser, poo
     assert.deepEqual(await compare('Cartons'), ['10', '16']);
     assert.deepEqual(await compare('Units per carton'), ['40', '25']);
     assert.deepEqual(await compare('Total pieces'), ['400', '400']);
+    assert.deepEqual(await page.$$eval('table tbody td bdi[aria-label]', deltas => deltas.map(delta => delta.textContent)), ['+6', '−15']);
     assert.deepEqual(await compare('Model'), ['ORDERED-40', 'OBSERVED-25']);
     assert.deepEqual(await compare('Length'), ['50 cm', '40 cm']);
     assert.deepEqual(await compare('Weight (kg)'), ['Missing on order', '35 kg']);
     await capture(page, 'receipt-comparison');
-    await click(page, 'Issues', 'main nav button');
+    await page.focus('main [role="tab"][aria-selected="true"]');
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-selected') === 'true' && document.activeElement.textContent.trim() === 'Issues');
     await present(page, 'Packing discrepancy');
     await present(page, 'Extra cartons');
     const openPacking = async () => {
       const button = await page.waitForFunction(() => Array.from(document.querySelectorAll('main li')).find(
-        item => item.querySelector('strong')?.textContent === 'Packing discrepancy')?.querySelector('button'));
+        item => item.querySelector('h3')?.textContent === 'Packing discrepancy')?.querySelector('button'));
       await button.asElement().focus();
       await page.keyboard.press('Enter');
       await present(page, 'Packing discrepancy', 'main h2');
-      await page.waitForFunction(() => document.activeElement === document.querySelector('main [tabindex="-1"]:focus'));
+      await page.waitForFunction(() => document.activeElement === document.querySelector('main [role="tabpanel"]'));
     };
     const beforeIssue = await check(held);
     assert.ok(beforeIssue.viewedAt);
@@ -136,6 +139,10 @@ async function checkReviewCorrectionBrowser(api, fixture, accounts, browser, poo
     await click(page, 'History', 'main nav button');
     await present(page, reply.note);
     await present(page, draft);
+    const viewRows = () => page.$$eval('main [role="tabpanel"] li h3', rows => rows.filter(row => row.textContent === 'Viewed').length);
+    assert.equal(await viewRows(), 0);
+    await click(page, 'Include view activity', 'main [role="tabpanel"] label');
+    assert.ok(await viewRows() > 0);
 
     stage = 'private supplier paperwork on receipt and dispatch';
     const image = await readFile(join(__dirname, '../../server/dist/assets/receipt-documents/voucher-logo.png'));
@@ -218,7 +225,7 @@ async function checkReviewCorrectionBrowser(api, fixture, accounts, browser, poo
     await api(pdfPath + warehouse, { token: worker.accessToken, status: 403 });
     await api(pdfPath + warehouse, { token: otherTrader.accessToken, status: 403 });
     await api(pdfPath + second, { token: owner.accessToken, status: 404 });
-    const pdf = await api(pdfPath + warehouse, { token: trader.accessToken, binary: true });
+    const pdf = await api(pdfPath + warehouse, { token: trader.accessToken, binary: true, timeout: 15_000 });
     assert.ok(pdf.subarray(0, 5).equals(Buffer.from('%PDF-')));
     if (process.env.OFFICE_BROWSER_ARTIFACTS) {
       await writeFile(join(process.env.OFFICE_BROWSER_ARTIFACTS, 'verified-picking-list.pdf'), pdf);
@@ -352,7 +359,7 @@ async function checkReviewCorrectionBrowser(api, fixture, accounts, browser, poo
       await present(localized, text, 'table');
       assert.deepEqual(await localized.evaluate(() => {
         const region = document.querySelector('main [role="region"]');
-        return [document.documentElement.dir, document.documentElement.scrollWidth <= window.innerWidth, region.scrollWidth > region.clientWidth];
+        return [document.documentElement.dir, document.documentElement.scrollWidth <= window.innerWidth, region.scrollWidth <= region.clientWidth];
       }), [direction, true, true]);
       await capture(localized, 'review-' + language);
     }

@@ -304,6 +304,7 @@ async function checkReceiptDocumentsBrowser(api, fixture, accounts, browser, Wor
     ['zh-Hans', 'ltr', '已批准收货单文档', '预览 PDF'],
   ]) {
     const narrow = await pageFor(owner, language, true);
+    await narrow.setViewport({ width: 320, height: 800 });
     await path(narrow, location(many.receipt));
     await present(narrow, heading);
     assert.deepEqual(await narrow.evaluate(() => [document.documentElement.dir,
@@ -311,6 +312,15 @@ async function checkReceiptDocumentsBrowser(api, fixture, accounts, browser, Wor
     await narrow.waitForFunction(label => [...document.querySelectorAll('main button')].some(button => button.textContent.trim() === label),
       {}, preview);
     await capture(narrow, 'documents-' + language);
+    for (const index of [1, 2, 3, 4, 5]) {
+      const tab = 'main [role="tab"]:nth-child(' + index + ')';
+      await narrow.click(tab);
+      await narrow.waitForSelector(tab + '[aria-selected="true"]');
+      assert.deepEqual(await narrow.evaluate(() => {
+        const panel = document.querySelector('main [role="tabpanel"]');
+        return [document.documentElement.dir, document.documentElement.scrollWidth <= innerWidth, panel.scrollWidth <= panel.clientWidth];
+      }), [direction, true, true]);
+    }
     await narrow.close();
   }
   console.log('PASS document browser: one-click manual WhatsApp download and chat, native PDF share and cancellation, ordered and actual workbooks, private priced and multipage unpriced PDF preview/download, same voucher job retry, consent and disabled sending, owner uncertainty recovery, exact simulated PDF, keyboard focus, and English/Arabic/Chinese narrow layouts.');
