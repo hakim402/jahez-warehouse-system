@@ -21,10 +21,8 @@ void main() {
       );
       final strings = _strings(tester);
       expect(find.text(strings.activity), findsOneWidget);
-      expect(find.text(strings.activityMovementHistory), findsOneWidget);
-      expect(find.text(strings.activityMovementHistoryHelp), findsOneWidget);
-      expect(find.text(strings.activityLatestFirst), findsOneWidget);
-      expect(find.text(strings.activityRefresh), findsOneWidget);
+      expect(find.text(strings.workflowActivitySubtitle), findsOneWidget);
+      expect(find.byTooltip(strings.activityRefresh), findsOneWidget);
       for (final reference in ['RCPT-000014', 'DSP-000009', 'ADJ-000003']) {
         await _reveal(tester, find.text(reference));
       }
@@ -73,12 +71,17 @@ void main() {
     });
   }
 
-  testWidgets('reaching the end loads the next page once', (tester) async {
+  testWidgets('can load a next page that fits without scrolling', (
+    tester,
+  ) async {
     final repository = _ActivityRepository();
     await _show(tester, repository);
     expect(repository.cursors, [null]);
     await _reveal(tester, find.text('ADJ-000003'));
-    await _scrollToEnd(tester);
+    final more = find.text(_strings(tester).officeMore);
+    await _reveal(tester, more);
+    if (repository.cursors.length == 1) await tester.tap(more);
+    await tester.pumpAndSettle();
     expect(repository.cursors, [null, 'cursor-1']);
     expect(find.text('RCPT-000013'), findsOneWidget);
     await _scrollToEnd(tester);
@@ -345,7 +348,9 @@ class _ActivityRepository implements ActivityRepository {
     if (throwUnauthorized) throw const ApiFailure(401);
     if (fail) throw const ApiFailure(503);
     if (cursor == null) {
-      return pages.isEmpty ? const StockMovementPage(movements: []) : pages.first;
+      return pages.isEmpty
+          ? const StockMovementPage(movements: [])
+          : pages.first;
     }
     return _served++ == 0 && pages.length > 1
         ? pages[1]

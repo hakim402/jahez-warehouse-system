@@ -13,6 +13,7 @@ import '../../offline/office_reply_store.dart';
 import '../../offline/worker_database.dart';
 import '../photos/photo_capture.dart';
 import '../photos/receipt_photo_controller.dart';
+import '../../shared/widgets/worker_workflow.dart';
 import 'office_request_labels.dart';
 import 'office_request_screen.dart';
 import 'office_requests.dart';
@@ -25,6 +26,7 @@ class OfficeReplyScreen extends StatefulWidget {
     required this.receipt,
     required this.issueId,
     this.photos,
+    this.onOpenSync,
   });
 
   final OfficeRequests requests;
@@ -32,6 +34,7 @@ class OfficeReplyScreen extends StatefulWidget {
   final ReceiptAcknowledgment receipt;
   final String issueId;
   final ReceiptPhotoController? photos;
+  final VoidCallback? onOpenSync;
 
   @override
   State<OfficeReplyScreen> createState() => _OfficeReplyScreenState();
@@ -351,13 +354,20 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
         builder: (context, snapshot) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              s.officeEvidence,
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
+            WorkflowSection(s.workflowRequestedEvidence),
             for (final req in requests) ...[
               const SizedBox(height: 8),
-              Text(officeEvidenceLabel(s, req.kind.purpose)),
+              WorkflowPanel(
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    const WorkflowIcon(Icons.image_outlined),
+                    Expanded(
+                      child: Text(officeEvidenceLabel(s, req.kind.purpose)),
+                    ),
+                  ],
+                ),
+              ),
               for (final photo in snapshot.data ?? const [])
                 if (ReceiptPhotoKind.values.byName(photo.kind).purpose ==
                         req.kind.purpose &&
@@ -412,19 +422,28 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
       'photo' => s.officePhotoFailed,
       _ => null,
     };
+    final question = _review.question(widget.issueId);
     return Scaffold(
-      appBar: AppBar(),
+      backgroundColor: workerWorkflowBackground,
+      appBar: AppBar(backgroundColor: workerWorkflowBackground),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : SafeArea(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
                 children: [
-                  Text(s.officeReply, style: t.headlineMedium),
-                  Text(
-                    _receipt.number,
-                    style: const TextStyle(color: JahezColors.muted),
+                  WorkflowHeading(
+                    s.officeReply,
+                    subtitle:
+                        '${_receipt.number} · ${officeHeading(s, _issue?['kind'])}',
                   ),
+                  if (_command == null && question != null)
+                    WorkflowNotice(
+                      title: s.officeQuestion,
+                      message: question['note'] as String?,
+                      icon: Icons.chat_bubble_outline,
+                      tone: WorkerTone.accent,
+                    ),
                   if (notice != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 10),
@@ -432,7 +451,12 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
                     ),
                   if (_command != null) ...[
                     const SizedBox(height: 12),
-                    Text(s.officeReplay),
+                    WorkflowNotice(
+                      title: s.workflowReplyQueued,
+                      message: s.officeReplay,
+                      icon: Icons.cloud_off_outlined,
+                      tone: WorkerTone.attention,
+                    ),
                   ] else if (_needsRebase) ...[
                     const SizedBox(height: 12),
                     Text(s.officeStale),
@@ -563,13 +587,15 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
                     ),
                   ],
                   const SizedBox(height: 12),
+                  WorkflowSection(s.officeNote),
                   TextFormField(
                     controller: _note,
                     enabled: _editable,
-                    maxLines: 3,
+                    minLines: 2,
+                    maxLines: 4,
                     maxLength: 2000,
                     decoration: InputDecoration(
-                      labelText: s.officeNote,
+                      hintText: s.officeNote,
                       alignLabelWithHint: true,
                     ),
                     onChanged: (_) => _persistEdit(),
@@ -581,22 +607,34 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
             ),
       bottomNavigationBar: _loading
           ? null
-          : SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
-                child: FilledButton(
-                  onPressed: _saving || (!_editable && _command == null)
-                      ? null
-                      : _send,
-                  child: _saving
-                      ? const SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Text(
-                          _command == null ? s.officeSend : s.officeRetryReply,
-                        ),
-                ),
+          : WorkflowFooter(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_command != null && widget.onOpenSync != null)
+                    OutlinedButton.icon(
+                      onPressed: widget.onOpenSync,
+                      icon: const Icon(Icons.cloud_upload_outlined),
+                      label: Text(s.workflowViewSync),
+                    ),
+                  if (_command == null || widget.onOpenSync == null)
+                    FilledButton(
+                      onPressed: _saving || (!_editable && _command == null)
+                          ? null
+                          : _send,
+                      child: _saving
+                          ? const SizedBox.square(
+                              dimension: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Text(
+                              _command == null
+                                  ? s.officeSend
+                                  : s.officeRetryReply,
+                            ),
+                    ),
+                ],
               ),
             ),
     );

@@ -14,6 +14,7 @@ class ReceiptOrderEditor extends StatelessWidget {
     required this.repository,
     required this.onDone,
     this.photos,
+    this.onOpenOffice,
     this.onChanged,
     this.embedded = false,
   });
@@ -23,6 +24,7 @@ class ReceiptOrderEditor extends StatelessWidget {
   final ReceivingRepository repository;
   final VoidCallback onDone;
   final ReceiptPhotoController? photos;
+  final VoidCallback? onOpenOffice;
   final Future<void> Function()? onChanged;
   final bool embedded;
 
@@ -36,6 +38,7 @@ class ReceiptOrderEditor extends StatelessWidget {
       confirmed: data.receipts[order.id],
       sync: repository.sync,
       photos: photos,
+      onOpenOffice: onOpenOffice,
       embedded: embedded,
       onDone: onDone,
       onSave: (line, cartons) async {

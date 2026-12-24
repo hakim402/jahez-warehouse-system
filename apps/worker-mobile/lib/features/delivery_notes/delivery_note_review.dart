@@ -3,9 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../api/delivery_note_status.dart';
-import '../../app/worker_theme.dart';
 import '../../l10n/generated/worker_strings.dart';
-import '../../shared/widgets/worker_status_view.dart';
+import '../../shared/widgets/worker_workflow.dart';
 
 class DeliveryNoteReview extends StatefulWidget {
   const DeliveryNoteReview({
@@ -15,9 +14,13 @@ class DeliveryNoteReview extends StatefulWidget {
     required this.backLabel,
     required this.onRetake,
     required this.onOpenOrder,
+    this.capturedAt,
+    this.warehouseName,
   });
 
   final String noteReference;
+  final DateTime? capturedAt;
+  final String? warehouseName;
   final String backLabel;
   final Future<DeliveryNoteStatus?> Function({required bool extract})
   loadStatus;
@@ -107,54 +110,54 @@ class _DeliveryNoteReviewState extends State<DeliveryNoteReview> {
     final stage = _status?.stage;
     final order = _status?.order;
     final busy = _acting || _refreshing;
-    final (title, description, icon, color) = switch (stage) {
+    final (title, description, icon, tone) = switch (stage) {
       DeliveryNoteStage.queued || DeliveryNoteStage.processing => (
         strings.deliveryNoteExtracting,
         null,
         Icons.hourglass_top,
-        JahezColors.deep,
+        WorkerTone.accent,
       ),
       DeliveryNoteStage.waitingForReview => (
         strings.deliveryNoteUnderReview,
         strings.deliveryNoteReviewHelp,
         Icons.schedule,
-        JahezColors.deep,
+        WorkerTone.attention,
       ),
       DeliveryNoteStage.failed => (
         strings.deliveryNoteExtractionFailed,
         null,
         Icons.error_outline,
-        theme.colorScheme.error,
+        WorkerTone.attention,
       ),
       DeliveryNoteStage.retakeRequested => (
         strings.deliveryNoteRetakeRequested,
         strings.deliveryNoteRetakeHelp,
         Icons.document_scanner_outlined,
-        theme.colorScheme.error,
+        WorkerTone.attention,
       ),
       DeliveryNoteStage.orderReady => (
         strings.deliveryNoteOrderReady,
         strings.deliveryNoteReadyHelp,
         Icons.check_circle_outline,
-        Colors.green.shade800,
+        WorkerTone.success,
       ),
       DeliveryNoteStage.received => (
         strings.deliveryNoteReceived,
         null,
         Icons.check_circle_outline,
-        Colors.green.shade800,
+        WorkerTone.success,
       ),
       DeliveryNoteStage.cancelled => (
         strings.deliveryNoteCancelled,
         null,
         Icons.cancel_outlined,
-        JahezColors.muted,
+        WorkerTone.neutral,
       ),
       DeliveryNoteStage.uploaded || null => (
         strings.deliveryNoteUploaded,
         null,
         Icons.cloud_done_outlined,
-        JahezColors.deep,
+        WorkerTone.accent,
       ),
     };
     final action = switch (stage) {
@@ -174,6 +177,13 @@ class _DeliveryNoteReviewState extends State<DeliveryNoteReview> {
         onPressed: busy || order == null ? null : () => _openOrder(order.id),
         icon: const Icon(Icons.inventory_2_outlined),
         label: Text(strings.deliveryNoteOpenOrder),
+      ),
+      DeliveryNoteStage.waitingForReview ||
+      DeliveryNoteStage.queued ||
+      DeliveryNoteStage.processing => OutlinedButton.icon(
+        onPressed: busy ? null : _refresh,
+        icon: const Icon(Icons.refresh),
+        label: Text(strings.activityRefresh),
       ),
       _ => OutlinedButton(
         onPressed: () => Navigator.pop(context),
@@ -213,92 +223,103 @@ class _DeliveryNoteReviewState extends State<DeliveryNoteReview> {
           ),
       ],
     );
-    if (stage == DeliveryNoteStage.orderReady ||
-        stage == DeliveryNoteStage.waitingForReview) {
-      final ready = stage == DeliveryNoteStage.orderReady;
-      return WorkerStatusView(
-        illustration: ready
-            ? 'assets/brand/status-success.png'
-            : 'assets/brand/status-waiting.png',
-        title: title,
-        message: description!,
-        badge: ready
-            ? strings.deliveryNoteConfirmed
-            : strings.deliveryNoteInReview,
-        helper: ready && !_orderUnavailable
-            ? strings.deliveryNoteStartReceiving
-            : null,
-        infoIcon: ready
-            ? Icons.inventory_2_outlined
-            : Icons.cloud_done_outlined,
-        infoTitle: ready
-            ? (_orderUnavailable
-                  ? strings.deliveryNote
-                  : strings.deliveryNoteReadyToReceive)
-            : strings.deliveryNoteUploaded,
-        infoMessage: ready
-            ? strings.deliveryNoteOpenOrderHelp
-            : strings.deliveryNoteRefreshHelp,
-        reference:
-            order?.number ??
-            strings.deliveryNoteReference(widget.noteReference),
-        feedback: _acting || _refreshFailed || _orderUnavailable
-            ? feedback
-            : null,
-        action: ready
-            ? action
-            : FilledButton.icon(
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.arrow_back),
-                label: Text(widget.backLabel),
-              ),
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: ListView(
-            children: [
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: CircleAvatar(
-                  backgroundColor: color.withValues(alpha: .09),
-                  child: Icon(icon, color: color),
-                ),
-                title: Text(title, style: theme.textTheme.titleLarge),
-                subtitle: description == null ? null : Text(description),
-              ),
-              const SizedBox(height: 12),
-              Card(
-                color: JahezColors.lavender,
-                child: ListTile(
-                  leading: Icon(
-                    order == null
-                        ? Icons.description_outlined
-                        : Icons.inventory_2_outlined,
+    final dates = MaterialLocalizations.of(context);
+    final captured = widget.capturedAt?.toLocal();
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 620),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: ListView(
+                children: [
+                  WorkflowHeading(
+                    strings.deliveryNote,
+                    subtitle: [
+                      strings.deliveryNoteReference(widget.noteReference),
+                      ?widget.warehouseName,
+                    ].join(' · '),
+                    art: 'home-delivery-note',
                   ),
-                  title: Text(
-                    order?.number ??
-                        strings.deliveryNoteReference(widget.noteReference),
-                    textDirection: order == null ? null : TextDirection.ltr,
-                    textAlign: TextAlign.start,
+                  WorkflowNotice(
+                    title: title,
+                    message: description,
+                    icon: icon,
+                    tone: tone,
                   ),
-                  subtitle:
-                      order == null &&
-                          stage != null &&
-                          stage != DeliveryNoteStage.uploaded
-                      ? Text(strings.deliveryNoteUploaded)
-                      : null,
-                ),
+                  if (order != null) ...[
+                    WorkflowSection(strings.workflowLinkedOrder),
+                    WorkflowPanel(
+                      padding: EdgeInsets.zero,
+                      child: ListTile(
+                        leading: const WorkflowIcon(
+                          Icons.receipt_long_outlined,
+                        ),
+                        title: Text(
+                          order.number,
+                          textDirection: TextDirection.ltr,
+                          textAlign: TextAlign.start,
+                        ),
+                        onTap: stage == DeliveryNoteStage.orderReady && !busy
+                            ? () => _openOrder(order.id)
+                            : null,
+                        trailing: stage == DeliveryNoteStage.orderReady
+                            ? const Icon(Icons.chevron_right)
+                            : null,
+                      ),
+                    ),
+                  ],
+                  WorkflowSection(
+                    stage == DeliveryNoteStage.retakeRequested
+                        ? strings.workflowPreviousPhoto
+                        : strings.workflowSubmittedPhoto,
+                  ),
+                  WorkflowPanel(
+                    padding: EdgeInsets.zero,
+                    child: ListTile(
+                      leading: const WorkflowIcon(Icons.image_outlined),
+                      title: Text(strings.deliveryNotePhoto),
+                      subtitle: captured == null
+                          ? null
+                          : Text(
+                              [
+                                dates.formatMediumDate(captured),
+                                dates.formatTimeOfDay(
+                                  TimeOfDay.fromDateTime(captured),
+                                ),
+                              ].join(' · '),
+                            ),
+                      trailing: WorkflowBadge(
+                        strings.deliveryNoteUploaded,
+                        tone: WorkerTone.success,
+                      ),
+                    ),
+                  ),
+                  if (stage == DeliveryNoteStage.waitingForReview) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      strings.deliveryNoteRefreshHelp,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                  if (stage == DeliveryNoteStage.orderReady &&
+                      !_orderUnavailable) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      strings.deliveryNoteStartReceiving,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                  feedback,
+                ],
               ),
-              feedback,
-            ],
-          ),
+            ),
+            const SizedBox(height: 12),
+            action,
+          ],
         ),
-        const SizedBox(height: 12),
-        action,
-      ],
+      ),
     );
   }
 }

@@ -131,6 +131,7 @@ class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
           photos: widget.photos,
           alerts: _alerts,
           notificationId: notificationId,
+          onOpenSync: _openSync,
         ),
       ),
     );
@@ -212,6 +213,24 @@ class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
     );
   }
 
+  void _openSync() {
+    final receiving = _receiving();
+    if (receiving == null || !receiving.active) return;
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => ReceiptSyncScreen(
+          sync: widget.sync,
+          receiving: receiving,
+          photos: widget.photos,
+          notes: widget.notes,
+          requests: _requests,
+          warehouseName: widget.session.warehouse?.name,
+          onOpenOffice: _openOfficeInbox,
+        ),
+      ),
+    );
+  }
+
   void _openDeliveryNote() {
     final receiving = _receiving();
     final notes = widget.notes;
@@ -240,7 +259,7 @@ class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
     final isHome = _section == 0;
     final navigation = NavigationBar(
       selectedIndex: _section,
-      indicatorColor: Colors.transparent,
+      indicatorColor: JahezColors.border,
       onDestinationSelected: (section) {
         session.markActivity();
         if (session.phase == SessionPhase.ready) {
@@ -275,9 +294,13 @@ class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
     );
     return Scaffold(
       body: _section == 1 && dispatch != null
-          ? StockScreen(repository: dispatch)
+          ? StockScreen(
+              repository: dispatch,
+              warehouseName: warehouse.name,
+              onHome: () => setState(() => _section = 0),
+            )
           : _section == 2 && activity != null
-          ? ActivityScreen(repository: activity)
+          ? ActivityScreen(repository: activity, warehouseName: warehouse.name)
           : SafeArea(
               child: Center(
                 child: ConstrainedBox(
@@ -299,19 +322,7 @@ class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
                                 ? null
                                 : _openDeliveryNote,
                             onDispatch: dispatch == null ? null : _openDispatch,
-                            onSync: () {
-                              if (!receiving.active) return;
-                              Navigator.of(context).push<void>(
-                                MaterialPageRoute(
-                                  builder: (_) => ReceiptSyncScreen(
-                                    sync: widget.sync,
-                                    receiving: receiving,
-                                    photos: widget.photos,
-                                    notes: widget.notes,
-                                  ),
-                                ),
-                              );
-                            },
+                            onSync: _openSync,
                             onReceiving: () {
                               if (!receiving.active) return;
                               Navigator.of(context).push<void>(
@@ -321,6 +332,7 @@ class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
                                     warehouseName: warehouse.name,
                                     photos: widget.photos,
                                     notes: widget.notes,
+                                    onOpenOffice: _openOfficeInbox,
                                   ),
                                 ),
                               );

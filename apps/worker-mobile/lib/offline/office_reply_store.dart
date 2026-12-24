@@ -22,11 +22,15 @@ class OfficeReplyStore {
     _database.officeReplies,
   )..where((row) => _matches(row, key))).getSingleOrNull();
 
-  Future<List<OfficeReplyRow>> pending(String owner) =>
-      (_database.select(_database.officeReplies)..where(
-            (row) => row.ownerScope.equals(owner) & row.outgoing.isNotNull(),
-          ))
-          .get();
+  SimpleSelectStatement<$OfficeRepliesTable, OfficeReplyRow> _pending(
+    String owner,
+  ) => _database.select(_database.officeReplies)
+    ..where((row) => row.ownerScope.equals(owner) & row.outgoing.isNotNull());
+
+  Future<List<OfficeReplyRow>> pending(String owner) => _pending(owner).get();
+
+  Stream<List<OfficeReplyRow>> watchPending(String owner) =>
+      _pending(owner).watch();
 
   Future<int> countEditable(String owner) {
     final table = _database.officeReplies;

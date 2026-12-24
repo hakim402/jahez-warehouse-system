@@ -1,3 +1,4 @@
+import '../../shared/widgets/worker_workflow.dart';
 import '../../l10n/generated/worker_strings.dart';
 
 String reviewField(WorkerStrings s, String field) => switch (field) {
@@ -52,3 +53,16 @@ String reviewValue(WorkerStrings s, Object? value, String field) {
   }
   return value.toString();
 }
+
+WorkerTone reviewTone(Object? status) => switch (status) {
+  'approved' || 'resolved' => WorkerTone.success,
+  'returned' => WorkerTone.attention,
+  _ => WorkerTone.accent,
+};
+
+String officeIssueLabel(WorkerStrings s, Object? kind) => switch (kind) {
+  'packing' => s.workflowPackingDiscrepancy,
+  'units' => s.workflowPieceDiscrepancy,
+  'missing' || 'extra' => s.workflowCartonDiscrepancy,
+  _ => officeHeading(s, kind),
+};

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../api/worker_review.dart';
 import '../../app/worker_theme.dart';
 import '../../l10n/generated/worker_strings.dart';
+import '../../shared/widgets/worker_workflow.dart';
 import '../photos/receipt_photo_controller.dart';
 import 'office_request_labels.dart';
 import 'office_request_screen.dart';
@@ -15,9 +16,11 @@ class OfficeInboxScreen extends StatefulWidget {
     required this.requests,
     this.photos,
     this.alerts,
+    this.onOpenSync,
     this.notificationId,
   });
   final WorkerAlerts? alerts;
+  final VoidCallback? onOpenSync;
   final String? notificationId;
   final OfficeRequests requests;
   final ReceiptPhotoController? photos;
@@ -63,36 +66,50 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen> {
         await requests.open(item);
         if (!mounted || !requests.active) return;
         final current = requests.items[item.id]!;
-        await showDialog<void>(
+        await showModalBottomSheet<void>(
           context: context,
-          builder: (context) => AlertDialog(
-            title: Text(
-              current.subject ?? WorkerStrings.of(context).officeRequests,
-            ),
-            content: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (current.senderName case final sender?)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(
-                        sender,
-                        style: Theme.of(context).textTheme.labelLarge,
-                      ),
+          showDragHandle: true,
+          isScrollControlled: true,
+          useSafeArea: true,
+          backgroundColor: Colors.white,
+          builder: (context) {
+            final s = WorkerStrings.of(context);
+            final dates = MaterialLocalizations.of(context);
+            final time = current.createdAt.toLocal();
+            return SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: WorkflowIcon(Icons.chat_bubble_outline, big: true),
                     ),
-                  Text(current.message ?? ''),
-                ],
+                    const SizedBox(height: 10),
+                    WorkflowHeading(
+                      current.subject ?? s.workflowMessageFromOffice,
+                      subtitle: [
+                        current.senderName ?? s.officeStaff,
+                        dates.formatShortDate(time),
+                        dates.formatTimeOfDay(TimeOfDay.fromDateTime(time)),
+                      ].join(' · '),
+                    ),
+                    Text(
+                      current.message ?? '',
+                      style: Theme.of(context).textTheme.bodyLarge,
+                    ),
+                    const SizedBox(height: 16),
+                    OutlinedButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: Text(dates.closeButtonLabel),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: Text(MaterialLocalizations.of(context).closeButtonLabel),
-              ),
-            ],
-          ),
+            );
+          },
         );
       } catch (_) {
         if (!mounted || !requests.active) return;
@@ -109,11 +126,14 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen> {
           requests: requests,
           notification: item,
           photos: widget.photos,
+          onOpenSync: widget.onOpenSync,
         ),
       ),
     );
     if (!mounted || !requests.active) return;
-    setState(() => _previews.remove(item.id));
+    setState(() {
+      _previews.remove(item.id);
+    });
     if (available == false) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(WorkerStrings.of(context).officeUnavailable)),
@@ -127,7 +147,9 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen> {
     final s = WorkerStrings.of(context);
     final dates = MaterialLocalizations.of(context);
     return Scaffold(
+      backgroundColor: workerWorkflowBackground,
       appBar: AppBar(
+        backgroundColor: workerWorkflowBackground,
         actions: [
           if (widget.alerts case final alerts?)
             ListenableBuilder(
@@ -186,51 +208,41 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen> {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    s.officeRequests,
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.headlineMedium,
-                                  ),
-                                  Text(
-                                    requests.session.warehouse?.name ?? '',
-                                    style: const TextStyle(
-                                      color: JahezColors.muted,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Image.asset(
-                              'assets/brand/activity-history.png',
-                              width: 48,
-                              height: 51,
-                              excludeFromSemantics: true,
-                            ),
-                          ],
+                        WorkflowHeading(
+                          s.officeRequests,
+                          subtitle: requests.session.warehouse?.name,
+                          art: 'activity-history',
                         ),
-                        const SizedBox(height: 18),
-                        Wrap(
-                          spacing: 8,
-                          children: [
-                            ChoiceChip(
-                              label: Text(s.officeAll),
-                              selected: !_unread,
-                              onSelected: (_) =>
-                                  setState(() => _unread = false),
-                            ),
-                            ChoiceChip(
-                              label: Text(s.officeUnread),
-                              selected: _unread,
-                              onSelected: (_) => setState(() => _unread = true),
-                            ),
-                          ],
+                        WorkflowPanel(
+                          color: JahezColors.lavender,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: Row(
+                            spacing: 4,
+                            children: [
+                              for (final entry in [
+                                (false, s.officeAll),
+                                (true, s.officeUnread),
+                              ])
+                                Expanded(
+                                  child: ChoiceChip(
+                                    label: SizedBox(
+                                      width: double.infinity,
+                                      child: Text(
+                                        entry.$2,
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ),
+                                    selected: _unread == entry.$1,
+                                    selectedColor: Colors.white,
+                                    backgroundColor: JahezColors.lavender,
+                                    side: BorderSide.none,
+                                    showCheckmark: false,
+                                    onSelected: (_) =>
+                                        setState(() => _unread = entry.$1),
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
                         const SizedBox(height: 12),
                       ],
@@ -253,9 +265,22 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen> {
                             !requests.busy &&
                             !requests.failed &&
                             requests.cursor == null)
-                          Padding(
-                            padding: const EdgeInsets.all(18),
-                            child: Text(s.officeNoRequests),
+                          WorkflowEmpty(
+                            title: _unread
+                                ? s.workflowInboxCaughtUp
+                                : s.officeNoRequests,
+                            message: _unread
+                                ? s.workflowInboxUnreadHelp
+                                : s.workflowInboxHelp,
+                            icon: _unread
+                                ? Icons.mark_email_read_outlined
+                                : Icons.inbox_outlined,
+                            actionLabel: _unread
+                                ? s.workflowInboxShowAll
+                                : null,
+                            onAction: _unread
+                                ? () => setState(() => _unread = false)
+                                : null,
                           ),
                         if (requests.cursor != null && !requests.busy)
                           TextButton(
@@ -266,7 +291,11 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen> {
                     );
                   }
                   final item = items[index - 1];
-                  final date = DateUtils.dateOnly(item.createdAt.toLocal());
+                  final local = item.createdAt.toLocal();
+                  final time = dates.formatTimeOfDay(
+                    TimeOfDay.fromDateTime(local),
+                  );
+                  final date = DateUtils.dateOnly(local);
                   final previous = index <= 1
                       ? null
                       : DateUtils.dateOnly(
@@ -280,7 +309,7 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen> {
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 10),
                           child: Text(
-                            dates.formatMediumDate(date),
+                            _dayLabel(context, date),
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
                         ),
@@ -290,10 +319,7 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen> {
                         child: item.isMessage
                             ? ListTile(
                                 onTap: () => _open(item),
-                                leading: const Icon(
-                                  Icons.mail_outline,
-                                  color: JahezColors.deep,
-                                ),
+                                leading: const WorkflowIcon(Icons.mail_outline),
                                 title: Text(
                                   item.subject ?? s.officeRequests,
                                   style: TextStyle(
@@ -302,14 +328,16 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen> {
                                         : FontWeight.w700,
                                   ),
                                 ),
-                                subtitle: Text(item.senderName ?? ''),
-                                trailing: Text(
-                                  dates.formatTimeOfDay(
-                                    TimeOfDay.fromDateTime(
-                                      item.createdAt.toLocal(),
-                                    ),
-                                  ),
+                                subtitle: Text(
+                                  [
+                                    item.senderName ??
+                                        s.workflowMessageFromOffice,
+                                    time,
+                                  ].join(' · '),
                                 ),
+                                trailing: item.opened
+                                    ? const Icon(Icons.chevron_right)
+                                    : WorkflowBadge(s.officeUnread),
                               )
                             : FutureBuilder(
                                 future: item.reviewId == null
@@ -327,10 +355,11 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen> {
                                       item.kind;
                                   return ListTile(
                                     onTap: () => _open(item),
-                                    leading: Image.asset(
-                                      'assets/brand/queue-cartons-icon.png',
-                                      width: 40,
-                                      excludeFromSemantics: true,
+                                    leading: WorkflowIcon(
+                                      status == 'approved'
+                                          ? Icons.check_circle_outline
+                                          : Icons.assignment_outlined,
+                                      tone: reviewTone(status),
                                     ),
                                     title: Text(
                                       officeHeading(
@@ -353,31 +382,22 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen> {
                                           final number,
                                         ))
                                           Text(number),
-                                        Text(
-                                          reviewStatus(s, status),
-                                          style: const TextStyle(
-                                            color: JahezColors.deep,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    trailing: Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Text(
-                                          dates.formatTimeOfDay(
-                                            TimeOfDay.fromDateTime(
-                                              item.createdAt.toLocal(),
+                                        Wrap(
+                                          spacing: 6,
+                                          runSpacing: 4,
+                                          crossAxisAlignment:
+                                              WrapCrossAlignment.center,
+                                          children: [
+                                            WorkflowBadge(
+                                              reviewStatus(s, status),
+                                              tone: reviewTone(status),
                                             ),
-                                          ),
-                                        ),
-                                        const Icon(
-                                          Icons.chevron_right,
-                                          textDirection: null,
+                                            Text(time),
+                                          ],
                                         ),
                                       ],
                                     ),
+                                    trailing: const Icon(Icons.chevron_right),
                                   );
                                 },
                               ),
@@ -392,4 +412,12 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen> {
       ),
     );
   }
+}
+
+String _dayLabel(BuildContext context, DateTime date) {
+  final today = DateUtils.dateOnly(DateTime.now());
+  final s = WorkerStrings.of(context);
+  if (date == today) return s.activityToday;
+  if (date == DateUtils.addDaysToDate(today, -1)) return s.activityYesterday;
+  return MaterialLocalizations.of(context).formatMediumDate(date);
 }

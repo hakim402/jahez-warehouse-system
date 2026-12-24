@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../shared/widgets/worker_workflow.dart';
 import '../../api/dispatch.dart';
 import '../../app/worker_theme.dart';
 import '../../l10n/generated/worker_strings.dart';
@@ -8,9 +9,16 @@ import '../dispatch/dispatch_repository.dart';
 import 'stock_balance_card.dart';
 
 class StockScreen extends StatefulWidget {
-  const StockScreen({super.key, required this.repository});
+  const StockScreen({
+    super.key,
+    required this.repository,
+    this.warehouseName,
+    this.onHome,
+  });
 
   final DispatchRepository repository;
+  final String? warehouseName;
+  final VoidCallback? onHome;
 
   @override
   State<StockScreen> createState() => _StockScreenState();
@@ -21,6 +29,7 @@ enum _StockFilter { customer, supplier, brand, product }
 class _StockScreenState extends State<StockScreen> {
   List<WorkerStock>? _rows;
   _StockFilter _filter = _StockFilter.customer;
+  final _query = TextEditingController();
   String _search = '';
   bool _failed = false;
 
@@ -28,6 +37,17 @@ class _StockScreenState extends State<StockScreen> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  void _clearSearch() {
+    _query.clear();
+    setState(() => _search = '');
   }
 
   Future<void> _load() async {
@@ -65,7 +85,8 @@ class _StockScreenState extends State<StockScreen> {
       _StockFilter.brand: strings.stockBrand,
       _StockFilter.product: strings.stockProduct,
     };
-    final rows = (_rows ?? []).where((row) {
+    final available = (_rows ?? []).where((row) => row.cartons > 0).toList();
+    final rows = available.where((row) {
       final text = switch (_filter) {
         _StockFilter.customer => [
           row.customerMark,
@@ -75,193 +96,208 @@ class _StockScreenState extends State<StockScreen> {
         _StockFilter.brand => row.group.brand,
         _StockFilter.product => row.nameFor(language),
       };
-      return row.cartons > 0 &&
-          (_search.isEmpty || text?.toLowerCase().contains(_search) == true);
+      return _search.isEmpty || text?.toLowerCase().contains(_search) == true;
     }).toList();
-    final cartons = rows.fold(0, (total, row) => total + row.cartons);
+    final cartons = available.fold(0, (total, row) => total + row.cartons);
 
-    return SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 620),
-          child: RefreshIndicator(
-            onRefresh: _refresh,
-            child: CustomScrollView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: [
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 10),
-                  sliver: SliverToBoxAdapter(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Semantics(
-                                header: true,
-                                child: Text(
-                                  strings.stock,
-                                  style: theme.textTheme.headlineLarge
-                                      ?.copyWith(fontWeight: FontWeight.w700),
-                                ),
+    return ColoredBox(
+      color: workerWorkflowBackground,
+      child: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 620),
+            child: RefreshIndicator(
+              onRefresh: _refresh,
+              child: CustomScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(18, 8, 18, 10),
+                    sliver: SliverToBoxAdapter(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          WorkflowBrandBar(name: strings.workerBrandName),
+                          WorkflowHeading(
+                            strings.stock,
+                            subtitle: widget.warehouseName,
+                          ),
+                          _StockSummary(
+                            cartons: _rows == null ? null : cartons,
+                            items: _rows == null ? null : available.length,
+                          ),
+                          const SizedBox(height: 16),
+                          TextField(
+                            controller: _query,
+                            textInputAction: TextInputAction.search,
+                            decoration: InputDecoration(
+                              hintText: strings.searchStock,
+                              prefixIcon: const Icon(Icons.search),
+                              suffixIcon: _search.isEmpty
+                                  ? null
+                                  : IconButton(
+                                      tooltip: strings.workflowClearSearch,
+                                      onPressed: _clearSearch,
+                                      icon: const Icon(Icons.close),
+                                    ),
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 14,
                               ),
                             ),
-                            const SizedBox(width: 12),
-                            Image.asset(
-                              'assets/brand/jahez-icon-brand.png',
-                              width: 42,
-                              height: 34,
-                              excludeFromSemantics: true,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        _StockSummary(
-                          cartons: _rows == null ? null : cartons,
-                          items: _rows == null ? null : rows.length,
-                        ),
-                        const SizedBox(height: 16),
-                        TextField(
-                          textInputAction: TextInputAction.search,
-                          decoration: InputDecoration(
-                            hintText: strings.searchStock,
-                            prefixIcon: const Icon(Icons.search),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 14,
+                            onChanged: (value) => setState(
+                              () => _search = value.trim().toLowerCase(),
                             ),
                           ),
-                          onChanged: (value) => setState(
-                            () => _search = value.trim().toLowerCase(),
+                          const SizedBox(height: 10),
+                          Text(
+                            strings.stockSearchBy,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: JahezColors.muted,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          strings.stockSearchBy,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: JahezColors.muted,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: JahezColors.lavender,
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: LayoutBuilder(
-                            builder: (context, constraints) =>
-                                SingleChildScrollView(
-                                  scrollDirection: Axis.horizontal,
-                                  child: ConstrainedBox(
-                                    constraints: BoxConstraints(
-                                      minWidth: constraints.maxWidth,
-                                    ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 4,
+                          const SizedBox(height: 6),
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: JahezColors.lavender,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: LayoutBuilder(
+                              builder: (context, constraints) =>
+                                  SingleChildScrollView(
+                                    scrollDirection: Axis.horizontal,
+                                    child: ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        minWidth: constraints.maxWidth,
                                       ),
-                                      child: Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          for (final option in filters.entries)
-                                            ChoiceChip(
-                                              label: Text(option.value),
-                                              labelStyle: theme
-                                                  .textTheme
-                                                  .labelMedium
-                                                  ?.copyWith(
-                                                    fontSize: 13,
-                                                    fontWeight:
-                                                        _filter == option.key
-                                                        ? FontWeight.w600
-                                                        : FontWeight.w400,
-                                                    color: _filter == option.key
-                                                        ? JahezColors.deep
-                                                        : JahezColors.ink,
-                                                  ),
-                                              padding: const EdgeInsets.all(2),
-                                              labelPadding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 8,
-                                                  ),
-                                              backgroundColor:
-                                                  JahezColors.lavender,
-                                              selectedColor: Colors.white,
-                                              side: BorderSide(
-                                                color: _filter == option.key
-                                                    ? JahezColors.deep
-                                                    : Colors.transparent,
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 4,
+                                        ),
+                                        child: Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            for (final option
+                                                in filters.entries)
+                                              ChoiceChip(
+                                                label: Text(option.value),
+                                                labelStyle: theme
+                                                    .textTheme
+                                                    .labelMedium
+                                                    ?.copyWith(
+                                                      fontSize: 13,
+                                                      fontWeight:
+                                                          _filter == option.key
+                                                          ? FontWeight.w600
+                                                          : FontWeight.w400,
+                                                      color:
+                                                          _filter == option.key
+                                                          ? JahezColors.deep
+                                                          : JahezColors.ink,
+                                                    ),
+                                                padding: const EdgeInsets.all(
+                                                  2,
+                                                ),
+                                                labelPadding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 8,
+                                                    ),
+                                                backgroundColor:
+                                                    JahezColors.lavender,
+                                                selectedColor: Colors.white,
+                                                side: BorderSide(
+                                                  color: _filter == option.key
+                                                      ? JahezColors.deep
+                                                      : Colors.transparent,
+                                                ),
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius:
+                                                      BorderRadius.circular(11),
+                                                ),
+                                                showCheckmark: false,
+                                                selected: _filter == option.key,
+                                                onSelected: (_) => setState(
+                                                  () => _filter = option.key,
+                                                ),
                                               ),
-                                              shape: RoundedRectangleBorder(
-                                                borderRadius:
-                                                    BorderRadius.circular(11),
-                                              ),
-                                              showCheckmark: false,
-                                              selected: _filter == option.key,
-                                              onSelected: (_) => setState(
-                                                () => _filter = option.key,
-                                              ),
-                                            ),
-                                        ],
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
-                          ),
-                        ),
-                        if (_failed) ...[
-                          const SizedBox(height: 12),
-                          Semantics(
-                            liveRegion: true,
-                            child: Text(
-                              _rows == null
-                                  ? strings.serviceUnavailable
-                                  : strings.cachedStock,
                             ),
                           ),
-                          Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: TextButton(
-                              onPressed: _refresh,
-                              child: Text(strings.retry),
-                            ),
-                          ),
-                        ] else if (_rows == null) ...[
-                          const SizedBox(height: 12),
-                          const LinearProgressIndicator(),
-                        ],
-                        if (_rows != null) ...[
-                          const SizedBox(height: 14),
-                          Semantics(
-                            header: true,
-                            child: Text(
-                              strings.dispatchAvailableStock,
-                              style: theme.textTheme.titleSmall,
-                            ),
-                          ),
-                          if (rows.isEmpty) ...[
+                          if (_failed) ...[
                             const SizedBox(height: 12),
-                            Text(strings.noMatchingStock),
+                            Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                _rows == null
+                                    ? strings.serviceUnavailable
+                                    : strings.cachedStock,
+                              ),
+                            ),
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: TextButton(
+                                onPressed: _refresh,
+                                child: Text(strings.retry),
+                              ),
+                            ),
+                          ] else if (_rows == null) ...[
+                            const SizedBox(height: 12),
+                            const LinearProgressIndicator(),
+                          ],
+                          if (_rows != null) ...[
+                            const SizedBox(height: 14),
+                            Semantics(
+                              header: true,
+                              child: Text(
+                                strings.dispatchAvailableStock,
+                                style: theme.textTheme.titleSmall,
+                              ),
+                            ),
+                            if (rows.isEmpty &&
+                                (!_failed || available.isNotEmpty)) ...[
+                              const SizedBox(height: 12),
+                              WorkflowEmpty(
+                                title: available.isEmpty
+                                    ? strings.workflowStockEmpty
+                                    : strings.noMatchingStock,
+                                message: available.isEmpty
+                                    ? strings.workflowStockHelp
+                                    : strings.workflowSearchStockHelp,
+                                icon: available.isEmpty
+                                    ? Icons.inventory_2_outlined
+                                    : Icons.search_off,
+                                actionLabel: available.isEmpty
+                                    ? strings.workflowBackHome
+                                    : strings.workflowClearSearch,
+                                onAction: available.isEmpty
+                                    ? widget.onHome
+                                    : _clearSearch,
+                              ),
+                            ],
                           ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
-                ),
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
-                  sliver: SliverList.builder(
-                    itemCount: rows.length,
-                    itemBuilder: (context, index) => Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: StockBalanceCard(stock: rows[index]),
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+                    sliver: SliverList.builder(
+                      itemCount: rows.length,
+                      itemBuilder: (context, index) => Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: StockBalanceCard(stock: rows[index]),
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -349,8 +385,8 @@ class _StockMetric extends StatelessWidget {
       label: semantics,
       child: ExcludeSemantics(
         child: Container(
-          constraints: const BoxConstraints(minHeight: 104),
-          padding: const EdgeInsetsDirectional.fromSTEB(14, 14, 8, 14),
+          constraints: const BoxConstraints(minHeight: 82),
+          padding: const EdgeInsetsDirectional.fromSTEB(11, 9, 8, 9),
           decoration: BoxDecoration(
             color: primary ? JahezColors.deep : JahezColors.lavender,
             borderRadius: BorderRadius.circular(14),
@@ -364,7 +400,7 @@ class _StockMetric extends StatelessWidget {
                   children: [
                     Text(
                       value,
-                      style: textTheme.headlineLarge?.copyWith(
+                      style: textTheme.headlineMedium?.copyWith(
                         color: foreground,
                         fontWeight: FontWeight.w700,
                         height: 1.1,
@@ -379,7 +415,7 @@ class _StockMetric extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 4),
-              Image.asset(asset, width: 64, height: 70, fit: BoxFit.contain),
+              Image.asset(asset, width: 53, height: 49, fit: BoxFit.contain),
             ],
           ),
         ),

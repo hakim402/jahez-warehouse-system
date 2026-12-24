@@ -6,6 +6,7 @@ import '../../../../app/worker_theme.dart';
 import '../../../../l10n/generated/worker_strings.dart';
 import '../../../../offline/receipt_sync_controller.dart';
 import '../../../../offline/receiving_receipt.dart';
+import '../../../../shared/widgets/worker_workflow.dart';
 import '../../../photos/receipt_photo_controller.dart';
 import '../../../photos/receipt_photo_evidence.dart';
 import 'receipt_summary.dart';
@@ -28,12 +29,14 @@ class ReceiptStatusPanel extends StatelessWidget {
     required this.onDone,
     this.sync,
     this.photos,
+    this.onOpenOffice,
   });
 
   final LocalReceipt initialReceipt;
   final VoidCallback onDone;
   final ReceiptSyncController? sync;
   final ReceiptPhotoController? photos;
+  final VoidCallback? onOpenOffice;
 
   @override
   Widget build(BuildContext context) {
@@ -74,6 +77,8 @@ class ReceiptStatusPanel extends StatelessWidget {
     final theme = Theme.of(context);
     final locale = Localizations.localeOf(context).languageCode;
     final acknowledgment = receipt.acknowledgment;
+    final currentLines =
+        (current ?? acknowledgment)?.lines ?? const <Map<String, Object?>>[];
     final heldSubmission = acknowledgment?.stockState == 'held';
     final released = current?.stockState == 'released';
     final failed = receipt.failureStatus != null;
@@ -90,109 +95,167 @@ class ReceiptStatusPanel extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(18, 4, 18, 16),
             children: [
-              Row(
-                children: [
-                  Container(
-                    height: 48,
-                    width: 48,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: synced
-                          ? const Color(0xffdff5e4)
-                          : failed
-                          ? const Color(0xfffff2da)
-                          : JahezColors.lavender,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(
-                      synced
-                          ? Icons.check_rounded
-                          : failed
-                          ? Icons.warning_amber_rounded
-                          : Icons.cloud_download_outlined,
-                      color: synced
-                          ? Colors.green.shade800
-                          : failed
-                          ? Colors.orange.shade900
-                          : JahezColors.deep,
-                      size: 30,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(title, style: theme.textTheme.headlineMedium),
-                        Text(
-                          synced
-                              ? heldSubmission
-                                    ? current == null
-                                          ? strings.releaseUnknown
-                                          : released
-                                          ? strings.dispatchCartons(
-                                              current.releasedCartons,
-                                            )
-                                          : '${strings.heldStock} · ${strings.dispatchCartons(current.lines.fold<int>(0, (sum, p) => sum + (p['cartons'] as int)))}'
-                                    : strings.receiptStockUpdated
-                              : receipt.needsReview
-                              ? strings.receiptReviewSyncPrompt
-                              : failed
-                              ? (receipt.retryable
-                                    ? strings.receiptRetryHelp
-                                    : strings.receiptOfficeReview)
-                              : strings.receiptWaitingForSync,
-                          style: theme.textTheme.bodyLarge,
+              if (heldSubmission) ...[
+                WorkflowHeading(title, subtitle: receipt.reference),
+                WorkflowNotice(
+                  title: released
+                      ? strings.workflowReceiptApproved
+                      : strings.heldStock,
+                  icon: released ? Icons.check_circle_outline : Icons.schedule,
+                  tone: released ? WorkerTone.success : WorkerTone.attention,
+                  message: released
+                      ? strings.dispatchCartons(current!.releasedCartons)
+                      : current == null
+                      ? strings.releaseUnknown
+                      : strings.workflowHeldHelp,
+                ),
+                WorkflowSection(strings.workflowSubmittedQuantities),
+                WorkflowPanel(
+                  child: Wrap(
+                    spacing: 18,
+                    runSpacing: 6,
+                    children: [
+                      Text(
+                        strings.dispatchCartons(
+                          currentLines.fold<int>(
+                            0,
+                            (sum, line) => sum + (line['cartons'] as int),
+                          ),
                         ),
-                      ],
+                      ),
+                      if (currentLines.isNotEmpty &&
+                          currentLines.every(
+                            (line) => line['totalUnits'] is int,
+                          ))
+                        Text(
+                          strings.piecesCount(
+                            currentLines.fold<int>(
+                              0,
+                              (sum, line) => sum + (line['totalUnits'] as int),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                WorkflowSection(strings.officeHistory),
+                WorkflowPanel(
+                  padding: EdgeInsets.zero,
+                  child: ListTile(
+                    leading: const WorkflowIcon(Icons.send_outlined),
+                    title: Text(strings.officeSubmitted),
+                    subtitle: Text(
+                      [
+                        strings.officeWorker,
+                        if (DateTime.tryParse(
+                              receipt.payload['receivedAt'] as String? ?? '',
+                            )?.toLocal()
+                            case final local?)
+                          MaterialLocalizations.of(
+                            context,
+                          ).formatShortDate(local),
+                      ].join(' · '),
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Container(
-                decoration: BoxDecoration(
-                  color: JahezColors.lavender,
-                  borderRadius: BorderRadius.circular(14),
                 ),
-                padding: const EdgeInsets.symmetric(
-                  vertical: 10,
-                  horizontal: 14,
-                ),
-                child: Row(
+                const SizedBox(height: 12),
+              ] else ...[
+                Row(
                   children: [
-                    const Icon(
-                      Icons.receipt_long_outlined,
-                      color: JahezColors.deep,
-                      size: 30,
+                    Container(
+                      height: 48,
+                      width: 48,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: synced
+                            ? const Color(0xffdff5e4)
+                            : failed
+                            ? const Color(0xfffff2da)
+                            : JahezColors.lavender,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        synced
+                            ? Icons.check_rounded
+                            : failed
+                            ? Icons.warning_amber_rounded
+                            : Icons.cloud_download_outlined,
+                        color: synced
+                            ? Colors.green.shade800
+                            : failed
+                            ? Colors.orange.shade900
+                            : JahezColors.deep,
+                        size: 30,
+                      ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          Text(title, style: theme.textTheme.headlineMedium),
                           Text(
-                            receipt.reference,
-                            semanticsLabel:
-                                '${synced ? strings.officialReceiptNumber : strings.temporaryReference} ${receipt.reference}',
-                            style: theme.textTheme.titleLarge,
-                          ),
-                          Text(
-                            [
-                              receipt.order.supplierFor(locale),
-                              ?receipt.order.shippingMark,
-                            ].join(' · '),
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: JahezColors.muted,
-                            ),
+                            synced
+                                ? strings.receiptStockUpdated
+                                : receipt.needsReview
+                                ? strings.receiptReviewSyncPrompt
+                                : failed
+                                ? (receipt.retryable
+                                      ? strings.receiptRetryHelp
+                                      : strings.receiptOfficeReview)
+                                : strings.receiptWaitingForSync,
+                            style: theme.textTheme.bodyLarge,
                           ),
                         ],
                       ),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 14),
+                const SizedBox(height: 14),
+                Container(
+                  decoration: BoxDecoration(
+                    color: JahezColors.lavender,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 10,
+                    horizontal: 14,
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.receipt_long_outlined,
+                        color: JahezColors.deep,
+                        size: 30,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              receipt.reference,
+                              semanticsLabel:
+                                  '${synced ? strings.officialReceiptNumber : strings.temporaryReference} ${receipt.reference}',
+                              style: theme.textTheme.titleLarge,
+                            ),
+                            Text(
+                              [
+                                receipt.order.supplierFor(locale),
+                                ?receipt.order.shippingMark,
+                              ].join(' · '),
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: JahezColors.muted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+              ],
               if (receipt.payload['workerNote'] case final String note)
                 Text('${strings.deliveryNoteText} · $note'),
               ReceiptSummary(
@@ -278,9 +341,21 @@ class ReceiptStatusPanel extends StatelessWidget {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-          child: FilledButton(
-            onPressed: onDone,
-            child: Text(strings.backToReceiving),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (heldSubmission && !released && onOpenOffice != null)
+                OutlinedButton.icon(
+                  onPressed: onOpenOffice,
+                  icon: const Icon(Icons.inbox_outlined),
+                  label: Text(strings.workflowViewOffice),
+                ),
+              FilledButton(
+                onPressed: onDone,
+                child: Text(strings.backToReceiving),
+              ),
+            ],
           ),
         ),
       ],

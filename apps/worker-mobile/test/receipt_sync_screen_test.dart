@@ -100,7 +100,8 @@ void main() {
     expect(find.text('Waiting to upload'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('Sync & uploads'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Sync & uploads'), -200);
+    expect(find.text('Sync & uploads').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -199,7 +200,7 @@ void main() {
       final photos = _Photos()..entries.clear();
       final notes = _Notes()..entries.clear();
       await showScreen(tester, sync, photos: photos, notes: notes);
-      expect(find.text('Confirmed receipts will appear here.'), findsOneWidget);
+      expect(find.text('Nothing waiting to sync'), findsOneWidget);
       expect(find.text('Photos'), findsNothing);
       expect(find.text('Delivery notes'), findsNothing);
       sync.failRead = true;
@@ -361,6 +362,9 @@ class _Sync extends ChangeNotifier implements ReceiptSyncController {
 
   @override
   bool get busy => isBusy;
+
+  @override
+  bool? get lastCheckSucceeded => true;
 
   @override
   Future<List<LocalReceipt>> history() async {

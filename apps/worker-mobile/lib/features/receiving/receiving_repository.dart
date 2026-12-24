@@ -13,6 +13,8 @@ class ReceivingRepository {
   final String _ownerScope;
   final ReceiptSyncController sync;
 
+  String? get warehouseName => active ? _session.warehouse?.name : null;
+
   bool get active => _session.receivingScope == _scope;
 
   Future<CachedReceiving> read() =>

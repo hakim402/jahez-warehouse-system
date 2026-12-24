@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../shared/widgets/worker_workflow.dart';
 import '../../../api/worker_order.dart';
 import '../../../app/worker_theme.dart';
 import '../../../l10n/generated/worker_strings.dart';
@@ -13,7 +14,6 @@ import '../receiving_repository.dart';
 import '../../photos/receipt_photo_controller.dart';
 import 'receipt/receipt_order_editor.dart';
 import 'receipt/receipt_status_panel.dart';
-import 'receiving_header.dart';
 import 'receiving_order_card.dart';
 
 class ReceivingQueueScreen extends StatefulWidget {
@@ -22,12 +22,14 @@ class ReceivingQueueScreen extends StatefulWidget {
     required this.repository,
     required this.warehouseName,
     this.photos,
+    this.onOpenOffice,
     this.notes,
   });
 
   final ReceivingRepository repository;
   final String warehouseName;
   final ReceiptPhotoController? photos;
+  final VoidCallback? onOpenOffice;
   final DeliveryNoteController? notes;
 
   @override
@@ -117,6 +119,7 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
     data: _data,
     repository: widget.repository,
     photos: widget.photos,
+    onOpenOffice: widget.onOpenOffice,
     onDone: onDone,
     embedded: embedded,
     onChanged: () async {
@@ -128,15 +131,17 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
   Widget build(BuildContext context) {
     final strings = WorkerStrings.of(context);
     return Scaffold(
-      appBar: ReceivingAppBar(
-        step: 1,
-        centerTitle: true,
-        action: IconButton(
-          tooltip: strings.retry,
-          color: JahezColors.deep,
-          icon: const Icon(Icons.refresh),
-          onPressed: _refreshing ? null : _refresh,
-        ),
+      backgroundColor: workerWorkflowBackground,
+      appBar: AppBar(
+        backgroundColor: workerWorkflowBackground,
+        actions: [
+          IconButton(
+            tooltip: strings.retry,
+            color: JahezColors.deep,
+            icon: const Icon(Icons.refresh),
+            onPressed: _refreshing ? null : _refresh,
+          ),
+        ],
       ),
       body: SafeArea(
         child: LayoutBuilder(
@@ -195,104 +200,67 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 4, 18, 24),
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      strings.receivingQueue,
-                      style: Theme.of(context).textTheme.headlineMedium,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.location_on,
-                        color: JahezColors.deep,
-                        size: 18,
-                      ),
-                      const SizedBox(width: 4),
-                      Flexible(
-                        child: Text(
-                          widget.warehouseName,
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(color: JahezColors.muted),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Image.asset(
-              'assets/brand/queue-carton.png',
-              width: 90,
-              excludeFromSemantics: true,
-            ),
-          ],
+        WorkflowHeading(
+          strings.receivingQueue,
+          subtitle: widget.warehouseName,
+          art: 'home-receiving',
         ),
-        const SizedBox(height: 16),
         TextField(
           textInputAction: TextInputAction.search,
           onChanged: (value) => setState(() => _search = value),
           decoration: InputDecoration(
             prefixIcon: const Icon(Icons.search),
             hintText: strings.searchReceiving,
-            fillColor: JahezColors.lavender,
+            fillColor: Colors.white,
           ),
         ),
         const SizedBox(height: 8),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final options = <Widget>[
-              for (final (status, label) in [
-                (null, strings.allOrders),
-                (ReceivingOrderStatus.ready, strings.readyOrder),
-                (ReceivingOrderStatus.partlyReceived, strings.partlyReceived),
-              ])
-                ChoiceChip(
-                  label: SizedBox(
-                    width: double.infinity,
-                    child: Text(label, textAlign: TextAlign.center),
+        if (byId.isNotEmpty)
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final options = <Widget>[
+                for (final (status, label) in [
+                  (null, strings.allOrders),
+                  (ReceivingOrderStatus.ready, strings.readyOrder),
+                  (ReceivingOrderStatus.partlyReceived, strings.partlyReceived),
+                ])
+                  ChoiceChip(
+                    label: SizedBox(
+                      width: double.infinity,
+                      child: Text(label, textAlign: TextAlign.center),
+                    ),
+                    labelPadding: EdgeInsets.zero,
+                    labelStyle: TextStyle(
+                      color: _filter == status ? Colors.white : JahezColors.ink,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    selected: _filter == status,
+                    selectedColor: JahezColors.deep,
+                    backgroundColor: JahezColors.lavender,
+                    side: BorderSide.none,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    showCheckmark: false,
+                    onSelected: (_) => setState(() => _filter = status),
                   ),
-                  labelPadding: EdgeInsets.zero,
-                  labelStyle: TextStyle(
-                    color: _filter == status ? Colors.white : JahezColors.ink,
-                    fontWeight: FontWeight.w600,
-                  ),
-                  selected: _filter == status,
-                  selectedColor: JahezColors.deep,
-                  backgroundColor: JahezColors.lavender,
-                  side: BorderSide.none,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  showCheckmark: false,
-                  onSelected: (_) => setState(() => _filter = status),
-                ),
-            ];
-            if (constraints.maxWidth < 290 ||
-                MediaQuery.textScalerOf(context).scale(14) > 20) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: options,
+              ];
+              if (constraints.maxWidth < 290 ||
+                  MediaQuery.textScalerOf(context).scale(14) > 20) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: options,
+                );
+              }
+              return Row(
+                spacing: 8,
+                children: [
+                  for (var i = 0; i < options.length; i++)
+                    Expanded(flex: i == 2 ? 4 : 3, child: options[i]),
+                ],
               );
-            }
-            return Row(
-              spacing: 8,
-              children: [
-                for (var i = 0; i < options.length; i++)
-                  Expanded(flex: i == 2 ? 4 : 3, child: options[i]),
-              ],
-            );
-          },
-        ),
+            },
+          ),
         const SizedBox(height: 12),
         if (_refreshing) const LinearProgressIndicator(),
         if (_storageFailed || _refreshFailed)
@@ -306,13 +274,19 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
                   : strings.cachedQueue,
             ),
           ),
-        if (!_refreshing && !_storageFailed && !_refreshFailed && shown.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 24),
-            child: Text(
-              byId.isEmpty ? strings.noOrders : strings.noMatchingOrders,
-            ),
+        if (!_refreshing &&
+            !_storageFailed &&
+            !_refreshFailed &&
+            shown.isEmpty) ...[
+          WorkflowSection(strings.workflowAwaitingReceipt),
+          WorkflowEmpty(
+            title: byId.isEmpty ? strings.noOrders : strings.noMatchingOrders,
+            message: byId.isEmpty
+                ? strings.workflowReceivingHelp
+                : strings.workflowReceivingSearchHelp,
+            icon: byId.isEmpty ? Icons.inventory_2_outlined : Icons.search_off,
           ),
+        ],
         for (final order in shown)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),

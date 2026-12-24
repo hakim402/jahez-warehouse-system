@@ -1,14 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../app/worker_theme.dart';
 import '../../../l10n/generated/worker_strings.dart';
 import '../../../offline/receipt_sync_controller.dart';
 import '../../../offline/receiving_receipt.dart';
+import '../../../offline/worker_database.dart';
+import '../../../shared/widgets/worker_workflow.dart';
 import '../../../shared/widgets/sync_upload_section.dart';
 import '../../delivery_notes/delivery_note_controller.dart';
 import '../../delivery_notes/delivery_note_screen.dart';
 import '../../delivery_notes/delivery_note_uploads.dart';
 import '../../photos/receipt_photo_controller.dart';
+import '../../office_requests/office_requests.dart';
 import '../../photos/receipt_photo_evidence.dart';
 import '../receiving_repository.dart';
 import 'receipt/receipt_status_panel.dart';
@@ -21,107 +26,201 @@ class ReceiptSyncScreen extends StatelessWidget {
     required this.receiving,
     this.photos,
     this.notes,
+    this.requests,
+    this.warehouseName,
+    this.onOpenOffice,
   });
 
   final ReceiptSyncController sync;
   final ReceivingRepository receiving;
   final ReceiptPhotoController? photos;
   final DeliveryNoteController? notes;
+  final OfficeRequests? requests;
+  final String? warehouseName;
+  final VoidCallback? onOpenOffice;
 
-  Future<(List<LocalReceipt>, DateTime?)> _read() async =>
-      (await sync.history(), await sync.lastChecked());
+  Future<bool> _hasUploads(Future<List<Object?>>? pending) async {
+    try {
+      return (await pending)?.isNotEmpty ?? false;
+    } catch (_) {
+      // Keep upload errors in their own section and avoid a false empty state.
+      return true;
+    }
+  }
+
+  Future<(List<LocalReceipt>, DateTime?, bool)> _read() async {
+    final (receipts, checkedAt, hasPhotos, hasNotes) = await (
+      sync.history(),
+      sync.lastChecked(),
+      _hasUploads(photos?.list()),
+      _hasUploads(notes?.list()),
+    ).wait;
+    return (receipts, checkedAt, hasPhotos || hasNotes);
+  }
 
   @override
   Widget build(BuildContext context) {
     final strings = WorkerStrings.of(context);
+    final settings = requests;
     return Scaffold(
+      backgroundColor: workerWorkflowBackground,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: workerWorkflowBackground,
         foregroundColor: JahezColors.deep,
         scrolledUnderElevation: 0,
       ),
       body: SafeArea(
+        bottom: false,
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 620),
-            child: ListenableBuilder(
-              listenable: sync,
-              builder: (context, _) => FutureBuilder(
-                future: _read(),
-                builder: (context, snapshot) {
-                  final (receipts, checkedAt) =
-                      snapshot.data ?? (<LocalReceipt>[], null);
-                  final theme = Theme.of(context);
-                  return ListView(
-                    padding: const EdgeInsets.fromLTRB(18, 4, 18, 24),
-                    children: [
-                      Text(
-                        strings.syncAndUploads,
-                        style: theme.textTheme.headlineMedium,
-                      ),
-                      if (checkedAt != null) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          strings.syncLastChecked(
-                            MaterialLocalizations.of(context).formatTimeOfDay(
-                              TimeOfDay.fromDateTime(checkedAt.toLocal()),
-                            ),
+            child: StreamBuilder<List<OfficeReplyRow>>(
+              stream: settings?.drafts.watchPending(settings.owner),
+              builder: (context, replies) => ListenableBuilder(
+                listenable: Listenable.merge([sync, photos, notes]),
+                builder: (context, _) => FutureBuilder(
+                  future: _read(),
+                  builder: (context, snapshot) {
+                    final (receipts, checkedAt, hasUploads) =
+                        snapshot.data ?? (<LocalReceipt>[], null, false);
+                    final pending = receipts
+                        .where((item) => item.acknowledgment == null)
+                        .toList();
+                    final synced = receipts.where(
+                      (item) => item.acknowledgment != null,
+                    );
+                    final pendingReplies = settings?.active == true
+                        ? replies.data ?? const <OfficeReplyRow>[]
+                        : const <OfficeReplyRow>[];
+                    final ready =
+                        snapshot.hasData &&
+                        (settings == null || replies.hasData);
+                    final failed = snapshot.hasError || replies.hasError;
+                    final empty =
+                        ready &&
+                        !failed &&
+                        receipts.isEmpty &&
+                        !hasUploads &&
+                        pendingReplies.isEmpty;
+                    return Column(
+                      children: [
+                        Expanded(
+                          child: ListView(
+                            padding: workerWorkflowPadding,
+                            children: [
+                              WorkflowHeading(
+                                strings.syncAndUploads,
+                                subtitle: warehouseName,
+                              ),
+                              if (checkedAt != null)
+                                Text(
+                                  strings.syncLastChecked(
+                                    MaterialLocalizations.of(
+                                      context,
+                                    ).formatTimeOfDay(
+                                      TimeOfDay.fromDateTime(
+                                        checkedAt.toLocal(),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              if (sync.busy || !ready && !failed)
+                                const LinearProgressIndicator(),
+                              if (failed) Text(strings.draftStorageError),
+                              if (sync.lastCheckSucceeded == false &&
+                                  !empty) ...[
+                                const SizedBox(height: 8),
+                                WorkflowNotice(
+                                  title: strings.homeSyncUnavailable,
+                                  message: strings.workflowSyncOfflineHelp,
+                                  tone: WorkerTone.attention,
+                                  icon: Icons.cloud_off_outlined,
+                                ),
+                              ],
+                              if (empty)
+                                WorkflowEmpty(
+                                  title: strings.workflowSyncEmpty,
+                                  message: strings.workflowSyncHelp,
+                                  icon: Icons.cloud_done_outlined,
+                                ),
+                              if (pending.isNotEmpty ||
+                                  pendingReplies.isNotEmpty)
+                                SyncUploadSection(
+                                  title: strings.workflowPendingOnDevice,
+                                  children: [
+                                    for (final receipt in pending)
+                                      _ReceiptRow(
+                                        key: ValueKey(receipt.operationId),
+                                        receipt: receipt,
+                                        onTap: () => _open(context, receipt),
+                                      ),
+                                    for (final reply in pendingReplies)
+                                      SyncUploadRow(
+                                        icon: Icons.reply,
+                                        title: strings.workflowReplyQueued,
+                                        subtitle: strings.officeRevision(
+                                          reply.revision,
+                                        ),
+                                        trailing: WorkflowBadge(
+                                          strings.syncReceiptPending,
+                                          tone: WorkerTone.attention,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              if (synced.isNotEmpty)
+                                SyncUploadSection(
+                                  title: strings.workflowRecentlySynced,
+                                  children: [
+                                    for (final receipt in synced)
+                                      _ReceiptRow(
+                                        key: ValueKey(receipt.operationId),
+                                        receipt: receipt,
+                                        onTap: () => _open(context, receipt),
+                                      ),
+                                  ],
+                                ),
+                              if (photos case final controller?)
+                                _PhotoUploads(controller: controller),
+                              if (notes case final controller?)
+                                DeliveryNoteUploads(
+                                  controller: controller,
+                                  onOpen: (id) =>
+                                      Navigator.of(context).push<void>(
+                                        MaterialPageRoute(
+                                          builder: (_) => DeliveryNoteScreen(
+                                            controller: controller,
+                                            receiving: receiving,
+                                            initialNoteId: id,
+                                            photos: photos,
+                                          ),
+                                        ),
+                                      ),
+                                ),
+                            ],
                           ),
-                          style: theme.textTheme.bodyLarge?.copyWith(
-                            color: JahezColors.muted,
-                          ),
+                        ),
+                        WorkflowFooter(
+                          child: empty
+                              ? OutlinedButton.icon(
+                                  onPressed: sync.busy
+                                      ? null
+                                      : () => sync.sync(refreshQueue: true),
+                                  icon: const Icon(Icons.refresh),
+                                  label: Text(strings.activityRefresh),
+                                )
+                              : FilledButton.icon(
+                                  onPressed: sync.busy
+                                      ? null
+                                      : () => sync.sync(refreshQueue: true),
+                                  icon: const Icon(Icons.sync),
+                                  label: Text(strings.syncNow),
+                                ),
                         ),
                       ],
-                      SyncUploadSection(
-                        title: strings.receiptsTitle,
-                        action: FilledButton.icon(
-                          onPressed: sync.busy
-                              ? null
-                              : () => sync.sync(refreshQueue: true),
-                          icon: const Icon(Icons.sync),
-                          label: Text(strings.syncNow),
-                        ),
-                        children: [
-                          if (sync.busy ||
-                              !snapshot.hasData && !snapshot.hasError)
-                            const LinearProgressIndicator(),
-                          if (snapshot.hasError)
-                            Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Text(strings.draftStorageError),
-                            )
-                          else if (receipts.isEmpty && snapshot.hasData)
-                            Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Text(strings.noReceiptSyncItems),
-                            ),
-                          for (final receipt in receipts)
-                            _ReceiptRow(
-                              key: ValueKey(receipt.operationId),
-                              receipt: receipt,
-                              onTap: () => _open(context, receipt),
-                            ),
-                        ],
-                      ),
-                      if (photos case final controller?)
-                        _PhotoUploads(controller: controller),
-                      if (notes case final controller?)
-                        DeliveryNoteUploads(
-                          controller: controller,
-                          onOpen: (id) => Navigator.of(context).push<void>(
-                            MaterialPageRoute(
-                              builder: (_) => DeliveryNoteScreen(
-                                controller: controller,
-                                receiving: receiving,
-                                initialNoteId: id,
-                                photos: photos,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  );
-                },
+                    );
+                  },
+                ),
               ),
             ),
           ),
@@ -140,6 +239,7 @@ class ReceiptSyncScreen extends StatelessWidget {
               initialReceipt: receipt,
               sync: sync,
               photos: photos,
+              onOpenOffice: onOpenOffice,
               onDone: () =>
                   Navigator.of(context).popUntil((route) => route.isFirst),
             ),

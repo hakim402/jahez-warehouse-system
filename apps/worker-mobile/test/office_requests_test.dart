@@ -9,6 +9,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:worker_mobile/api/receipt_evidence.dart';
+import 'package:worker_mobile/api/receipt_sync.dart';
 import 'package:worker_mobile/api/worker_api.dart';
 import 'package:worker_mobile/api/worker_review.dart';
 import 'package:worker_mobile/app/session/session_controller.dart';
@@ -52,7 +53,7 @@ void main() {
     expect(find.text('Please confirm the delivery time.'), findsNothing);
     await tester.tap(find.text('Warehouse message'));
     await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.byType(BottomSheet), findsOneWidget);
     expect(find.text('Please confirm the delivery time.'), findsOneWidget);
     expect(requests.items['direct']!.opened, isTrue);
     expect(tester.takeException(), isNull);
@@ -62,7 +63,7 @@ void main() {
     await tester.tap(
       find.text(
         MaterialLocalizations.of(
-          tester.element(find.byType(AlertDialog)),
+          tester.element(find.byType(BottomSheet)),
         ).closeButtonLabel,
       ),
     );
@@ -70,6 +71,37 @@ void main() {
     await tester.tap(find.text(strings.officeUnread));
     await tester.pumpAndSettle();
     expect(find.text('Warehouse message'), findsNothing);
+    expect(find.text(strings.workflowInboxCaughtUp), findsOneWidget);
+    await tester.tap(find.text(strings.workflowInboxShowAll));
+    await tester.pumpAndSettle();
+    expect(find.text('Warehouse message'), findsOneWidget);
+  });
+
+  testWidgets('returning from a receipt refreshes its inbox preview', (
+    tester,
+  ) async {
+    final session = _ReviewScreenSession();
+    final db = WorkerDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final requests = OfficeRequests(session, OfficeReplyStore(db));
+    addTearDown(requests.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: WorkerStrings.localizationsDelegates,
+        supportedLocales: WorkerStrings.supportedLocales,
+        home: OfficeInboxScreen(requests: requests),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirm carton packing'));
+    await tester.pumpAndSettle();
+    expect(find.byType(OfficeRequestScreen), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(OfficeInboxScreen), findsOneWidget);
+    expect(find.text('Confirm carton packing'), findsOneWidget);
+    expect(session.opened, isTrue);
+    expect(tester.takeException(), isNull);
   });
 
   for (final language in ['en', 'ar', 'zh']) {
@@ -682,6 +714,82 @@ class _MessageSession extends Fake implements SessionController {
     opened = true;
     return WorkerInboxItem(message);
   }
+}
+
+class _ReviewScreenSession extends _MessageSession {
+  ReviewJson get item => {
+    'id': 'review-notice',
+    'warehouseId': _warehouse,
+    'reviewId': 'review',
+    'issueId': 'packing',
+    'kind': 'returned',
+    'createdAt': '2026-12-18T08:32:00Z',
+    if (opened) 'openedAt': '2026-12-18T08:33:00Z',
+  };
+
+  @override
+  Future<WorkerInboxPage> fetchOfficeInbox(
+    String scope, {
+    String? after,
+  }) async => WorkerInboxPage({
+    'items': [item],
+    'nextCursor': null,
+  });
+
+  @override
+  Future<WorkerInboxItem> openOfficeRequest(String scope, String id) async {
+    expect(id, 'review-notice');
+    opened = true;
+    return WorkerInboxItem(item);
+  }
+
+  @override
+  Future<WorkerReview> fetchOfficeReview(String scope, String id) async =>
+      WorkerReview({
+        'id': 'review',
+        'warehouseId': _warehouse,
+        'receiptId': 'receipt',
+        'orderId': 'order',
+        'workerId': 'worker-a',
+        'revision': 2,
+        'status': 'returned',
+        'viewedAt': '2026-12-18T08:33:00Z',
+        'expectedLines': [
+          {
+            'orderLineId': 'line',
+            'cartons': 10,
+            'unitsPerCarton': 40,
+            'totalUnits': 400,
+          },
+        ],
+        'actualRevisions': [
+          {'revision': 2, 'lines': _OfficeFixture._lines},
+        ],
+        'issues': [
+          {
+            'id': 'packing',
+            'kind': 'packing',
+            'status': 'returned',
+            'viewedAt': '2026-12-18T08:33:00Z',
+          },
+        ],
+        'history': [],
+      });
+
+  @override
+  Future<ReceiptAcknowledgment> fetchOfficeReceipt(
+    String scope,
+    WorkerReview review,
+  ) async => ReceiptAcknowledgment.fromJson({
+    'id': 'receipt',
+    'receiptNo': 'RCPT-000001',
+    'orderId': 'order',
+    'warehouseId': _warehouse,
+    'orderStatus': 'received',
+    'stockState': 'held',
+    'findings': [],
+    'lines': _OfficeFixture._lines,
+  });
 }
 
 class _OfficeFixture {

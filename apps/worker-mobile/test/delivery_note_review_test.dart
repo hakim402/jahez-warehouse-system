@@ -769,6 +769,8 @@ class _CaptureController extends ChangeNotifier
 
 class _UnusedReceivingRepository implements ReceivingRepository {
   @override
+  String? get warehouseName => null;
+  @override
   dynamic noSuchMethod(Invocation invocation) => throw UnsupportedError(
     'Unexpected receiving call: ${invocation.memberName}',
   );

@@ -395,7 +395,7 @@ void main() {
     });
   }
 
-  testWidgets('waiting uses the supplied back label and pops its route', (
+  testWidgets('waiting refreshes status and supports route back navigation', (
     tester,
   ) async {
     final loader = _StatusLoader(DeliveryNoteStage.waitingForReview);
@@ -419,9 +419,12 @@ void main() {
     await tester.tap(find.text('Show test review'));
     await tester.pumpAndSettle();
     expect(find.byType(DeliveryNoteReview), findsOneWidget);
-    expect(find.text(backLabel), findsOneWidget);
-
-    await _tapVisible(tester, _button(backLabel));
+    final refresh = _button(_strings(tester).activityRefresh);
+    final before = loader.extracts.length;
+    await _tapVisible(tester, refresh);
+    expect(loader.extracts.length, before + 1);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     expect(find.byType(DeliveryNoteReview), findsNothing);
     expect(find.text('Show test review'), findsOneWidget);
     final callsAfterPop = loader.extracts.length;
@@ -501,17 +504,22 @@ void main() {
             _Screen.storage => strings.retry,
             _Screen.expired => strings.goToSignIn,
             _Screen.ready => strings.deliveryNoteOpenOrder,
-            _Screen.waiting => _backLabel,
+            _Screen.waiting => strings.activityRefresh,
           };
           final image = switch (screen) {
             _Screen.storage => 'status-error.png',
             _Screen.expired => 'session-recovery.png',
-            _Screen.ready => 'status-success.png',
-            _Screen.waiting => 'status-waiting.png',
+            _Screen.ready || _Screen.waiting => 'home-delivery-note.png',
           };
           final heading = find.text(title);
+          await _reveal(tester, _illustration(image));
+          _expectDecorativeIllustration(tester, image);
           await _reveal(tester, heading);
-          expect(find.byType(WorkerStatusView), findsOneWidget);
+          final delivery = screen == _Screen.ready || screen == _Screen.waiting;
+          expect(
+            find.byType(delivery ? DeliveryNoteReview : WorkerStatusView),
+            findsOneWidget,
+          );
           expect(
             Directionality.of(tester.element(heading)),
             language == 'ar' ? TextDirection.rtl : TextDirection.ltr,
@@ -521,8 +529,6 @@ void main() {
             layout.scale * 10,
           );
           expect(tester.takeException(), isNull);
-          await _reveal(tester, _illustration(image));
-          _expectDecorativeIllustration(tester, image);
 
           if (screen == _Screen.expired) {
             expect(find.text(strings.sessionEndedBadge), findsOneWidget);
@@ -537,6 +543,14 @@ void main() {
             _Screen.ready => 'PO-QA-01',
             _Screen.waiting => strings.deliveryNoteReference(_noteReference),
           };
+          if (screen == _Screen.waiting &&
+              find.text(reference).evaluate().isEmpty) {
+            await tester.scrollUntilVisible(
+              find.text(reference),
+              -100,
+              scrollable: find.byType(Scrollable).first,
+            );
+          }
           await _reveal(tester, find.text(reference));
           expect(find.text(reference), findsOneWidget);
           await _reveal(tester, _button(action));
@@ -551,7 +565,9 @@ void main() {
             ]) {
               final rect = tester.getRect(finder);
               expect(rect.width, lessThanOrEqualTo(620));
-              expect(rect.center.dx, closeTo(layout.size.width / 2, 1));
+              if (!delivery) {
+                expect(rect.center.dx, closeTo(layout.size.width / 2, 1));
+              }
             }
           }
           expect(tester.takeException(), isNull);

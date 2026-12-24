@@ -9,6 +9,7 @@ import '../photos/receipt_photo_controller.dart';
 import '../receiving/receiving_repository.dart';
 import '../receiving/screens/receipt/receipt_order_editor.dart';
 import 'delivery_note_controller.dart';
+import '../../shared/widgets/worker_workflow.dart';
 import 'delivery_note_review.dart';
 import 'delivery_note_uploads.dart';
 
@@ -114,9 +115,11 @@ class _DeliveryNoteScreenState extends State<DeliveryNoteScreen> {
         widget.backLabel ??
         (widget.initialNoteId == null ? strings.backToReceiving : strings.done);
     return Scaffold(
+      backgroundColor: noteId == null ? Colors.white : workerWorkflowBackground,
       appBar: AppBar(
-        title: noteId == null ? null : Text(strings.deliveryNote),
-        backgroundColor: Colors.white,
+        backgroundColor: noteId == null
+            ? Colors.white
+            : workerWorkflowBackground,
         foregroundColor: JahezColors.deep,
         surfaceTintColor: Colors.transparent,
         scrolledUnderElevation: 0,
@@ -135,6 +138,8 @@ class _DeliveryNoteScreenState extends State<DeliveryNoteScreen> {
                       review: (note) => DeliveryNoteReview(
                         key: ValueKey(note.id),
                         noteReference: note.id.split('-').first,
+                        capturedAt: note.capturedAt,
+                        warehouseName: widget.receiving.warehouseName,
                         backLabel: backLabel,
                         loadStatus: ({required extract}) =>
                             widget.controller.status(note, extract: extract),

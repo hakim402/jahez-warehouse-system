@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../shared/widgets/worker_workflow.dart';
 import '../../api/stock_movement.dart';
 import '../../app/worker_theme.dart';
 import '../../l10n/generated/worker_strings.dart';
@@ -7,9 +8,14 @@ import '../../shared/widgets/carton_quantity_dialog.dart';
 import 'activity_repository.dart';
 
 class ActivityScreen extends StatefulWidget {
-  const ActivityScreen({super.key, required this.repository});
+  const ActivityScreen({
+    super.key,
+    required this.repository,
+    this.warehouseName,
+  });
 
   final ActivityRepository repository;
+  final String? warehouseName;
 
   @override
   State<ActivityScreen> createState() => _ActivityScreenState();
@@ -73,7 +79,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
 
   Future<void> _loadMore() async {
     final cursor = _cursor;
-    if (cursor == null || _loadingMore) return;
+    if (cursor == null || _loadingMore || _refreshing) return;
     setState(() => _loadingMore = true);
     try {
       final page = await widget.repository.movements(cursor: cursor);
@@ -117,77 +123,88 @@ class _ActivityScreenState extends State<ActivityScreen> {
     return entries;
   }
 
-  Future<void> _openDetails(StockMovement movement) => showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    useSafeArea: true,
-    isScrollControlled: true,
-    backgroundColor: Colors.white,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-    ),
-    constraints: const BoxConstraints(maxWidth: 560),
-    builder: (context) => _MovementDetails(movement: movement),
-  );
+  Future<void> _openDetails(StockMovement movement) =>
+      showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        useSafeArea: true,
+        isScrollControlled: true,
+        backgroundColor: Colors.white,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        constraints: const BoxConstraints(maxWidth: 560),
+        builder: (context) => _MovementDetails(movement: movement),
+      );
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final strings = WorkerStrings.of(context);
     final movements = _movements;
     final entries = _entries(context, movements ?? const []);
-    return SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 620),
-          child: RefreshIndicator(
-            onRefresh: _refresh,
-            child: ListView.builder(
-              controller: _scroll,
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(18, 8, 18, 16),
-              itemCount: entries.length + 2,
-              itemBuilder: (context, index) {
-                if (index == 0) {
-                  return _ActivityHeader(
-                    failed: _failed,
-                    loaded: movements != null,
-                    empty: movements != null && movements.isEmpty && !_failed,
-                    refreshing: _refreshing,
-                    onRefresh: _refresh,
-                  );
-                }
-                if (index == entries.length + 1) {
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: _loadingMore
-                        ? const LinearProgressIndicator()
-                        : const SizedBox.shrink(),
-                  );
-                }
-                final entry = entries[index - 1];
-                final movement = entry.movement;
-                if (movement == null) {
-                  return Padding(
-                    padding: const EdgeInsets.fromLTRB(2, 14, 2, 8),
-                    child: Semantics(
-                      header: true,
-                      child: Text(
-                        entry.label!,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
+    return ColoredBox(
+      color: workerWorkflowBackground,
+      child: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 620),
+            child: RefreshIndicator(
+              onRefresh: _refresh,
+              child: ListView.builder(
+                controller: _scroll,
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(18, 8, 18, 16),
+                itemCount: entries.length + 2,
+                itemBuilder: (context, index) {
+                  if (index == 0) {
+                    return _ActivityHeader(
+                      warehouseName: widget.warehouseName,
+                      failed: _failed,
+                      loaded: movements != null,
+                      empty: movements != null && movements.isEmpty && !_failed,
+                      refreshing: _refreshing,
+                      onRefresh: _refresh,
+                    );
+                  }
+                  if (index == entries.length + 1) {
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: _loadingMore
+                          ? const LinearProgressIndicator()
+                          : _cursor == null
+                          ? const SizedBox.shrink()
+                          : TextButton(
+                              onPressed: _refreshing ? null : _loadMore,
+                              child: Text(strings.officeMore),
+                            ),
+                    );
+                  }
+                  final entry = entries[index - 1];
+                  final movement = entry.movement;
+                  if (movement == null) {
+                    return Padding(
+                      padding: const EdgeInsets.fromLTRB(2, 14, 2, 8),
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          entry.label!,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
+                    );
+                  }
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: _MovementCard(
+                      movement: movement,
+                      onTap: () => _openDetails(movement),
                     ),
                   );
-                }
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: _MovementCard(
-                    movement: movement,
-                    onTap: () => _openDetails(movement),
-                  ),
-                );
-              },
+                },
+              ),
             ),
           ),
         ),
@@ -198,6 +215,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
 
 class _ActivityHeader extends StatelessWidget {
   const _ActivityHeader({
+    required this.warehouseName,
     required this.failed,
     required this.loaded,
     required this.empty,
@@ -205,6 +223,7 @@ class _ActivityHeader extends StatelessWidget {
     required this.onRefresh,
   });
 
+  final String? warehouseName;
   final bool failed;
   final bool loaded;
   final bool empty;
@@ -218,87 +237,21 @@ class _ActivityHeader extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Semantics(
-                header: true,
-                child: Text(
-                  strings.activity,
-                  style: theme.textTheme.headlineLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Image.asset(
-              'assets/brand/jahez-icon-brand.png',
-              width: 42,
-              height: 34,
-              excludeFromSemantics: true,
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          decoration: BoxDecoration(
-            color: JahezColors.lavender,
-            border: Border.all(color: JahezColors.border),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      strings.activityMovementHistory,
-                      style: theme.textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      strings.activityMovementHistoryHelp,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: JahezColors.muted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Image.asset(
-                'assets/brand/activity-history.png',
-                width: 96,
-                height: 96,
-                fit: BoxFit.contain,
-                excludeFromSemantics: true,
-              ),
-            ],
+        WorkflowBrandBar(
+          name: strings.workerBrandName,
+          action: IconButton(
+            onPressed: refreshing ? null : onRefresh,
+            tooltip: strings.activityRefresh,
+            icon: const Icon(Icons.refresh),
           ),
         ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                strings.activityLatestFirst,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: JahezColors.muted,
-                ),
-              ),
-            ),
-            TextButton.icon(
-              onPressed: refreshing ? null : onRefresh,
-              icon: const Icon(Icons.refresh, size: 20),
-              label: Text(strings.activityRefresh),
-              style: TextButton.styleFrom(
-                foregroundColor: JahezColors.brand,
-              ),
-            ),
-          ],
+        WorkflowHeading(
+          strings.activity,
+          subtitle: [
+            strings.workflowActivitySubtitle,
+            ?warehouseName,
+          ].join(' · '),
+          art: 'activity-history',
         ),
         if (!loaded && !failed)
           const Padding(
@@ -329,14 +282,10 @@ class _ActivityHeader extends StatelessWidget {
             ),
           ),
         if (empty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Text(
-              strings.activityNoMovements,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: JahezColors.muted,
-              ),
-            ),
+          WorkflowEmpty(
+            title: strings.activityNoMovements,
+            message: strings.workflowActivityHelp,
+            icon: Icons.fact_check_outlined,
           ),
       ],
     );
@@ -374,10 +323,10 @@ class _MovementCard extends StatelessWidget {
     final reference = movement.reference;
     final local = movement.createdAt.toLocal();
     final quantityColor = switch (movement.kind) {
-      StockMovementKind.dispatch => JahezColors.ink,
+      StockMovementKind.dispatch => JahezColors.deep,
       StockMovementKind.adjust =>
         movement.cartons < 0 ? const Color(0xffc7771a) : JahezColors.brand,
-      StockMovementKind.receipt => JahezColors.brand,
+      StockMovementKind.receipt => WorkerTone.success.foreground,
     };
     return Material(
       color: Colors.white,
@@ -394,9 +343,9 @@ class _MovementCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                width: 60,
-                height: 60,
-                padding: const EdgeInsets.all(6),
+                width: 40,
+                height: 40,
+                padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
                   color: movement.kind == StockMovementKind.adjust
                       ? const Color(0xfffff1e4)

@@ -30,6 +30,7 @@ class ReceiptDraftScreen extends StatefulWidget {
     this.onSaveNote,
     this.sync,
     this.photos,
+    this.onOpenOffice,
     this.embedded = true,
   });
 
@@ -44,6 +45,7 @@ class ReceiptDraftScreen extends StatefulWidget {
   final VoidCallback onDone;
   final ReceiptSyncController? sync;
   final ReceiptPhotoController? photos;
+  final VoidCallback? onOpenOffice;
   final bool embedded;
 
   @override
@@ -280,6 +282,7 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
         onDone: widget.onDone,
         sync: widget.sync,
         photos: widget.photos,
+        onOpenOffice: widget.onOpenOffice,
       );
       if (!widget.embedded) return panel;
       return Column(

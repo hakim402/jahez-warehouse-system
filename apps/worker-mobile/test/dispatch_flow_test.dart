@@ -186,7 +186,7 @@ void main() {
     expect(find.text(strings.dispatchStage(1)), findsOneWidget);
     await _selectCustomer(tester, 'TEST-A');
     expect(find.text(strings.dispatchAvailableStock), findsOneWidget);
-    expect(find.text(strings.dispatchCartonsToShip), findsWidgets);
+    expect(find.byTooltip(strings.increaseCartons), findsOneWidget);
     expect(find.text(strings.dispatchTotalSelected), findsOneWidget);
     expect(find.text(strings.dispatchItemCount(1)), findsOneWidget);
     expect(
@@ -325,7 +325,7 @@ void main() {
     final repository = _SelectionFixture(stock: []);
     await _showScreen(tester, repository);
     final strings = _strings(tester);
-    expect(find.text(strings.noDispatchStock), findsOneWidget);
+    expect(find.text(strings.workflowDispatchEmpty), findsOneWidget);
     expect(find.text(strings.serviceUnavailable), findsNothing);
     expect(find.byType(DropdownButton<String>), findsNothing);
     expect(find.byTooltip(strings.increaseCartons), findsNothing);
@@ -344,7 +344,7 @@ void main() {
     final strings = _strings(tester);
     expect(find.text(strings.serviceUnavailable), findsOneWidget);
     expect(find.text(strings.cachedStock), findsNothing);
-    expect(find.text(strings.noDispatchStock), findsNothing);
+    expect(find.text(strings.workflowDispatchEmpty), findsNothing);
     expect(find.byType(DropdownButton<String>), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsNothing);
     _expectNoEnabledSelectionActions(tester, strings);

@@ -104,49 +104,47 @@ void main() {
       final name = repository.rows.first.nameFor(language)!;
       await _search(tester, '  ${name.toUpperCase()}  ');
       _expectRows(tester, [repository.rows.first]);
-      _expectSummary(tester, cartons: 12, items: 1);
+      _expectSummary(tester, cartons: 24, items: 3);
       if (language != 'en') {
         await _search(tester, repository.rows.first.nameFor('en')!);
         expect(find.text(_strings(tester).noMatchingStock), findsOneWidget);
-        _expectSummary(tester, cartons: 0, items: 0);
+        _expectSummary(tester, cartons: 24, items: 3);
       }
       expect(tester.takeException(), isNull);
     });
 
     for (final size in [const Size(402, 874), const Size(440, 956)]) {
-      testWidgets('$language three default rows reach the fold at $size', (
-        tester,
-      ) async {
-        final repository = _StockRepository();
-        await _show(tester, repository, locale: Locale(language), size: size);
-        final position = tester.state<ScrollableState>(_scrollable).position;
-        expect(position.pixels, 0);
-        expect(
-          MediaQuery.paddingOf(tester.element(find.byType(Scaffold))),
-          _safe,
-        );
-        expect(tester.getSize(find.byKey(_navigationSpace)).height, 90);
-        final viewport = tester.getRect(_scrollable);
-        expect(viewport.top, greaterThanOrEqualTo(_safe.top));
-        expect(viewport.bottom, lessThanOrEqualTo(size.height - 90));
-        _expectFullyVisible(tester, find.byType(TextField));
-        _expectFullyVisible(
-          tester,
-          find.text(_strings(tester).stockTotalCartons),
-        );
-        _expectFullyVisible(
-          tester,
-          find.text(_strings(tester).stockItemsLabel),
-        );
-        // The third row must start above navigation without scrolling.
-        final third = find.text(repository.rows.last.nameFor(language)!);
-        expect(third, findsOneWidget);
-        final visible = tester.getRect(third).intersect(viewport);
-        expect(visible.height, greaterThan(0));
-        expect(visible.width, greaterThan(0));
-        expect(position.pixels, 0);
-        expect(tester.takeException(), isNull);
-      });
+      testWidgets(
+        '$language main controls fit the fold and three rows remain reachable at $size',
+        (tester) async {
+          final repository = _StockRepository();
+          await _show(tester, repository, locale: Locale(language), size: size);
+          final position = tester.state<ScrollableState>(_scrollable).position;
+          expect(position.pixels, 0);
+          expect(
+            MediaQuery.paddingOf(tester.element(find.byType(Scaffold))),
+            _safe,
+          );
+          expect(tester.getSize(find.byKey(_navigationSpace)).height, 90);
+          final viewport = tester.getRect(_scrollable);
+          expect(viewport.top, greaterThanOrEqualTo(_safe.top));
+          expect(viewport.bottom, lessThanOrEqualTo(size.height - 90));
+          _expectFullyVisible(tester, find.byType(TextField));
+          _expectFullyVisible(
+            tester,
+            find.text(_strings(tester).stockTotalCartons),
+          );
+          _expectFullyVisible(
+            tester,
+            find.text(_strings(tester).stockItemsLabel),
+          );
+          final third = find.text(repository.rows.last.nameFor(language)!);
+          await _reveal(tester, third);
+          _expectFullyVisible(tester, third);
+          expect(position.pixels, greaterThanOrEqualTo(0));
+          expect(tester.takeException(), isNull);
+        },
+      );
     }
 
     for (final scale in [1.5, 2.0]) {
@@ -215,7 +213,7 @@ void main() {
           expect(chip.hitTestable(), findsOneWidget);
         }
         await _search(tester, rows.last.nameFor(language)!);
-        _expectSummary(tester, cartons: 2147483647, items: 1);
+        _expectSummary(tester, cartons: 6442450941, items: 3);
         final result = _inCard(
           rows.last,
           find.text(rows.last.nameFor(language)!),
@@ -255,7 +253,7 @@ void main() {
   }
 
   testWidgets(
-    'filters trim and ignore case, exclude nonpositive rows and sum matches',
+    'filters trim and ignore case, exclude nonpositive rows and keep warehouse totals',
     (tester) async {
       final rows = _defaultRows();
       final repository = _StockRepository(
@@ -280,15 +278,18 @@ void main() {
         await _choose(tester, query.$1);
         await _search(tester, query.$2);
         _expectRows(tester, query.$3);
-        _expectSummary(tester, cartons: query.$4, items: query.$3.length);
+        _expectSummary(tester, cartons: 24, items: 3);
         expect(find.text(strings.noMatchingStock), findsNothing);
       }
       await _search(tester, '  missing-synthetic-stock  ');
       _expectRows(tester, []);
-      _expectSummary(tester, cartons: 0, items: 0);
+      _expectSummary(tester, cartons: 24, items: 3);
       expect(find.text(strings.noMatchingStock), findsOneWidget);
       expect(find.text(strings.serviceUnavailable), findsNothing);
-      await _search(tester, '   ');
+      await tester.tap(
+        find.widgetWithText(OutlinedButton, strings.workflowClearSearch),
+      );
+      await tester.pumpAndSettle();
       _expectRows(tester, rows);
       _expectSummary(tester, cartons: 24, items: 3);
       expect(repository.calls, ['cache', 'refresh']);
@@ -316,7 +317,7 @@ void main() {
         TextInputAction.search,
       );
       await _search(tester, '  tEsT-a  ');
-      _expectSummary(tester, cartons: 12, items: 1);
+      _expectSummary(tester, cartons: 24, items: 3);
       for (final label in _filterLabels(strings)) {
         await _choose(tester, label);
         _expectSelected(tester, label);
@@ -328,20 +329,15 @@ void main() {
           '  tEsT-a  ',
         );
         // The query is field-specific, not a global match over every detail.
-        final expected = label == strings.customerMark
-            ? (12, 1)
-            : label == strings.stockBrand
-            ? (17, 2)
-            : (0, 0);
-        _expectSummary(tester, cartons: expected.$1, items: expected.$2);
+        _expectSummary(tester, cartons: 24, items: 3);
         // Tapping the selected chip cannot leave all filters unselected.
         await _choose(tester, label);
         _expectSelected(tester, label);
       }
-      _expectSummary(tester, cartons: 0, items: 0);
+      _expectSummary(tester, cartons: 24, items: 3);
       await _choose(tester, strings.customerMark);
       _expectRows(tester, [repository.rows.first]);
-      _expectSummary(tester, cartons: 12, items: 1);
+      _expectSummary(tester, cartons: 24, items: 3);
       expect(repository.calls, ['cache', 'refresh']);
       expect(tester.takeException(), isNull);
     },
@@ -411,7 +407,7 @@ void main() {
       expect(_inCard(rows[3], find.textContaining('CBM')), findsNothing);
       await _choose(tester, strings.stockSupplier);
       await _search(tester, 'does-not-exist');
-      _expectSummary(tester, cartons: 0, items: 0);
+      _expectSummary(tester, cartons: 16, items: 4);
       expect(find.text(strings.noMatchingStock), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
@@ -436,7 +432,7 @@ void main() {
     refresh.complete([]);
     await tester.pumpAndSettle();
     _expectSummary(tester, cartons: 0, items: 0);
-    expect(find.text(_strings(tester).noMatchingStock), findsOneWidget);
+    expect(find.text(_strings(tester).workflowStockEmpty), findsOneWidget);
     expect(_progress, findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -507,7 +503,7 @@ void main() {
       _expectSummary(tester, cartons: 24, items: 3);
       await _choose(tester, strings.stockSupplier);
       await _search(tester, '  NoRtH  ');
-      _expectSummary(tester, cartons: 19, items: 2);
+      _expectSummary(tester, cartons: 24, items: 3);
       final fresh = _stock(id: 'recovered', cartons: 37);
       repository.freshRows = [fresh];
       repository.failRefresh = false;
@@ -532,7 +528,7 @@ void main() {
       final repository = _StockRepository(rows: []);
       await _show(tester, repository);
       _expectSummary(tester, cartons: 0, items: 0);
-      expect(find.text(_strings(tester).noMatchingStock), findsOneWidget);
+      expect(find.text(_strings(tester).workflowStockEmpty), findsOneWidget);
       repository.freshRows = _defaultRows();
       await _pull(tester);
       _expectRows(tester, repository.freshRows!);

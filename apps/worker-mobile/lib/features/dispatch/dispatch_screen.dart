@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../shared/widgets/worker_workflow.dart';
 import '../../api/dispatch.dart';
 import '../../api/worker_api.dart';
 import '../../app/worker_theme.dart';
@@ -264,10 +265,13 @@ class _DispatchScreenState extends State<DispatchScreen> {
     final language = Localizations.localeOf(context).languageCode;
     final selecting = _stage == _Stage.select;
     final reviewing = _stage == _Stage.review;
+    final empty =
+        selecting && _customers.isEmpty && _hasCache && !_offline && !_error;
     return Scaffold(
+      backgroundColor: workerWorkflowBackground,
       resizeToAvoidBottomInset: false,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: workerWorkflowBackground,
         foregroundColor: JahezColors.deep,
         scrolledUnderElevation: 0,
         centerTitle: selecting || reviewing,
@@ -335,7 +339,15 @@ class _DispatchScreenState extends State<DispatchScreen> {
                   ),
                 ),
                 if (reviewing || (selecting && _customer != null))
-                  _dispatchActions(reviewing: reviewing),
+                  _dispatchActions(reviewing: reviewing)
+                else if (empty)
+                  WorkflowFooter(
+                    child: OutlinedButton.icon(
+                      onPressed: () => Navigator.of(context).maybePop(),
+                      icon: const Icon(Icons.home_outlined),
+                      label: Text(strings.workflowBackHome),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -345,46 +357,34 @@ class _DispatchScreenState extends State<DispatchScreen> {
   }
 
   Widget _dispatchHeader({required bool reviewing}) {
-    final text = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 20),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  reviewing ? _strings.confirmDispatch : _strings.dispatch,
-                  style: reviewing
-                      ? text.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        )
-                      : text.headlineMedium,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        WorkflowHeading(
+          reviewing ? _strings.confirmDispatch : _strings.dispatch,
+          subtitle: reviewing
+              ? _strings.dispatchReviewHint
+              : _strings.dispatchFromStock,
+          art: 'home-dispatch',
+        ),
+        Row(
+          children: [
+            for (final step in [1, 2])
+              Container(
+                margin: const EdgeInsetsDirectional.only(end: 5),
+                width: 35,
+                height: 3,
+                decoration: BoxDecoration(
+                  color: step == 1 || reviewing
+                      ? JahezColors.deep
+                      : JahezColors.border,
+                  borderRadius: BorderRadius.circular(3),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  reviewing
-                      ? _strings.dispatchReviewHint
-                      : _strings.dispatchFromStock,
-                  style: text.bodyLarge?.copyWith(color: JahezColors.muted),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(14),
-            child: Image.asset(
-              'assets/brand/home-dispatch.png',
-              width: reviewing ? 80 : 90,
-              height: 72,
-              fit: BoxFit.cover,
-              excludeFromSemantics: true,
-            ),
-          ),
-        ],
-      ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 14),
+      ],
     );
   }
 
@@ -394,7 +394,12 @@ class _DispatchScreenState extends State<DispatchScreen> {
     final text = Theme.of(context).textTheme;
     final groups = _groups;
     return [
-      if (customers.isEmpty && _hasCache) Text(strings.noDispatchStock),
+      if (customers.isEmpty && _hasCache && !_offline && !_error)
+        WorkflowEmpty(
+          title: strings.workflowDispatchEmpty,
+          message: strings.workflowDispatchHelp,
+          icon: Icons.inventory_2_outlined,
+        ),
       if (customers.isNotEmpty) ...[
         Text(strings.customerMark, style: text.bodyMedium),
         const SizedBox(height: 6),
@@ -497,6 +502,7 @@ class _DispatchScreenState extends State<DispatchScreen> {
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 12, 18, 4),
       decoration: const BoxDecoration(
+        color: Colors.white,
         border: Border(top: BorderSide(color: JahezColors.border)),
       ),
       child: Column(
@@ -517,7 +523,7 @@ class _DispatchScreenState extends State<DispatchScreen> {
                 child: Text(
                   strings.dispatchCartons(_total),
                   textAlign: TextAlign.end,
-                  style: text.titleLarge?.copyWith(color: JahezColors.deep),
+                  style: text.titleMedium?.copyWith(color: JahezColors.deep),
                 ),
               ),
             ],
@@ -546,10 +552,10 @@ class _DispatchScreenState extends State<DispatchScreen> {
                 ? _confirm
                 : () => _save(review: true),
             style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 56),
+              minimumSize: const Size(0, 46),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(12),
               ),
             ),
             child: Row(

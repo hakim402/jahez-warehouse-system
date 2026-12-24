@@ -7,7 +7,9 @@ import '../../api/worker_api.dart';
 import '../../api/worker_review.dart';
 import '../../app/worker_theme.dart';
 import '../../l10n/generated/worker_strings.dart';
+import '../../shared/widgets/worker_workflow.dart';
 import '../photos/receipt_photo_controller.dart';
+import '../../api/receipt_evidence.dart';
 import 'office_reply_screen.dart';
 import 'office_request_labels.dart';
 import 'office_requests.dart';
@@ -18,10 +20,12 @@ class OfficeRequestScreen extends StatefulWidget {
     required this.requests,
     required this.notification,
     this.photos,
+    this.onOpenSync,
   });
   final OfficeRequests requests;
   final WorkerInboxItem notification;
   final ReceiptPhotoController? photos;
+  final VoidCallback? onOpenSync;
 
   @override
   State<OfficeRequestScreen> createState() => _OfficeRequestScreenState();
@@ -37,6 +41,7 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
   bool _markedOpened = false;
   bool _viewing = false;
   bool _replyDraft = false;
+  bool _fullHistory = false;
 
   OfficeRequests get requests => widget.requests;
 
@@ -156,10 +161,11 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
   }
 
   Future<void> _selectIssue(String? id) async {
-    if (_viewing) return;
+    if (_viewing || _loading) return;
     setState(() {
       _selectedIssue = id;
       _replyDraft = false;
+      _fullHistory = false;
     });
     await _load();
   }
@@ -173,6 +179,7 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
           receipt: _receipt!,
           issueId: issueId,
           photos: widget.photos,
+          onOpenSync: widget.onOpenSync,
         ),
       ),
     );
@@ -182,16 +189,33 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
   @override
   Widget build(BuildContext context) {
     final s = WorkerStrings.of(context);
-    final dates = MaterialLocalizations.of(context);
     final review = _review;
     final selected = _selectedIssue;
     final issue = review?.issue(selected);
-    final question = selected == null ? null : review?.question(selected);
-    final theme = Theme.of(context);
     final canReply = issue?['status'] == 'returned' || _replyDraft;
-    final status = issue?['status'] ?? review?.status;
     return Scaffold(
+      backgroundColor: workerWorkflowBackground,
       appBar: AppBar(
+        backgroundColor: workerWorkflowBackground,
+        leadingWidth: Navigator.canPop(context) ? 195 : null,
+        leading: Navigator.canPop(context)
+            ? TextButton.icon(
+                onPressed: () => selected != null
+                    ? _selectIssue(null)
+                    : Navigator.pop(context),
+                icon: const BackButtonIcon(),
+                label: SizedBox(
+                  width: 142,
+                  child: Text(
+                    selected != null
+                        ? s.workflowReceiptReview
+                        : s.officeRequests,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              )
+            : null,
         actions: [
           IconButton(
             tooltip: s.retry,
@@ -201,6 +225,7 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
         ],
       ),
       body: SafeArea(
+        bottom: false,
         child: _loading
             ? const Center(child: CircularProgressIndicator())
             : _loadFailed || review == null
@@ -211,183 +236,9 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
                 ),
               )
             : ListView(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-                children: [
-                  Text(
-                    officeHeading(
-                      s,
-                      issue?['kind'] ?? widget.notification.kind,
-                    ),
-                    style: theme.textTheme.headlineMedium,
-                  ),
-                  Text(
-                    _receipt!.number,
-                    style: const TextStyle(color: JahezColors.muted),
-                  ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 4,
-                    children: [
-                      Chip(
-                        label: Text(reviewStatus(s, status)),
-                        backgroundColor: const Color(0xfffff1de),
-                      ),
-                      if ((issue == null
-                          ? review.viewed
-                          : issue['viewedAt'] != null))
-                        Chip(
-                          label: Text(s.officeViewed),
-                          avatar: const Icon(Icons.done, size: 16),
-                        ),
-                    ],
-                  ),
-                  if (_viewFailed)
-                    TextButton(
-                      onPressed: _load,
-                      child: Text(s.officeViewFailed),
-                    ),
-                  if (widget.notification.issueId == null &&
-                      review.issues.isNotEmpty)
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      children: [
-                        ChoiceChip(
-                          label: Text(s.officeAll),
-                          selected: selected == null,
-                          onSelected: (_) => _selectIssue(null),
-                        ),
-                        for (final (index, row) in review.issues.indexed)
-                          ChoiceChip(
-                            label: Text(
-                              '${index + 1}. ${officeHeading(s, row['kind'])}',
-                            ),
-                            selected: row['id'] == selected,
-                            onSelected: (_) =>
-                                _selectIssue(row['id'] as String),
-                          ),
-                      ],
-                    ),
-                  if (question != null)
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      margin: const EdgeInsets.symmetric(vertical: 12),
-                      decoration: BoxDecoration(
-                        color: JahezColors.lavender,
-                        borderRadius: BorderRadius.circular(13),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.chat_bubble_outline,
-                                size: 18,
-                                color: JahezColors.deep,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  s.officeQuestion,
-                                  style: theme.textTheme.titleMedium?.copyWith(
-                                    color: JahezColors.deep,
-                                  ),
-                                ),
-                              ),
-                              Text(_time(dates, question['createdAt'])),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            question['note'] as String? ?? '',
-                            style: theme.textTheme.bodyLarge,
-                          ),
-                        ],
-                      ),
-                    ),
-                  if (issue?['requiredEvidence'] case final List purposes
-                      when purposes.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8, bottom: 8),
-                      child: Text(
-                        '${s.officeEvidence}\n${purposes.map((purpose) => officeEvidenceLabel(s, purpose as String)).join(' · ')}',
-                      ),
-                    ),
-                  const SizedBox(height: 12),
-                  for (final (index, revision)
-                      in review.revisions.reversed.indexed)
-                    if (index == 0)
-                      OfficeComparison(
-                        review: review,
-                        issue: issue,
-                        lines: reviewRows(revision['lines']),
-                      )
-                    else
-                      ExpansionTile(
-                        tilePadding: EdgeInsets.zero,
-                        title: Text(
-                          index == review.revisions.length - 1
-                              ? s.officeOriginal
-                              : s.officeRevision(revision['revision'] as int),
-                        ),
-                        children: [
-                          OfficeComparison(
-                            review: review,
-                            issue: issue,
-                            lines: reviewRows(revision['lines']),
-                          ),
-                        ],
-                      ),
-                  const SizedBox(height: 18),
-                  Text(s.officeHistory, style: theme.textTheme.titleLarge),
-                  for (final event
-                      in (selected == null
-                          ? review.history
-                          : review.changesFor(selected)))
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 7),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Padding(
-                            padding: EdgeInsets.only(top: 5),
-                            child: Icon(
-                              Icons.circle,
-                              size: 7,
-                              color: JahezColors.deep,
-                            ),
-                          ),
-                          const SizedBox(width: 9),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '${event['actorId'] == review.workerId ? s.officeWorker : s.officeStaff} · ${_action(s, event)}',
-                                ),
-                                if (event['note'] case final String note
-                                    when event['id'] != question?['id'] ||
-                                        question == null)
-                                  Text(
-                                    note,
-                                    style: const TextStyle(
-                                      color: JahezColors.muted,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            _time(dates, event['createdAt']),
-                            style: theme.textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
+                key: ValueKey(selected),
+                padding: workerWorkflowPadding.copyWith(bottom: 28),
+                children: _reviewContent(context, s, review, issue),
               ),
       ),
       bottomNavigationBar:
@@ -397,16 +248,242 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
               review == null ||
               selected == null
           ? null
-          : SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
-                child: FilledButton(
-                  onPressed: () => _reply(review, selected),
-                  child: Text(s.officeReply),
-                ),
+          : WorkflowFooter(
+              child: FilledButton.icon(
+                onPressed: () => _reply(review, selected),
+                icon: const Icon(Icons.reply),
+                label: Text(s.officeReply),
               ),
             ),
     );
+  }
+
+  List<Widget> _reviewContent(
+    BuildContext context,
+    WorkerStrings s,
+    WorkerReview review,
+    ReviewJson? issue,
+  ) {
+    final dates = MaterialLocalizations.of(context);
+    final text = Theme.of(context).textTheme;
+    final receipt = _receipt!;
+    final issueId = _selectedIssue;
+    final question = issueId == null ? null : review.question(issueId);
+    final history =
+        (issueId == null ? review.history : review.changesFor(issueId)).reversed
+            .toList();
+    final recent = history
+        .where((e) => e['action'] != 'viewed')
+        .take(2)
+        .toList();
+    final shown = _fullHistory
+        ? history
+        : recent.isEmpty
+        ? history.take(2)
+        : recent;
+    final status = issue?['status'] ?? review.status;
+    final purposes =
+        (issue?['requiredEvidence'] as List?)?.whereType<String>().toList() ??
+        [];
+    return [
+      WorkflowHeading(
+        issue == null
+            ? s.workflowReceiptReview
+            : issue['kind'] == 'packing'
+            ? s.officePacking
+            : officeIssueLabel(s, issue['kind']),
+        subtitle: receipt.number,
+      ),
+      if (issue == null && status == 'approved')
+        WorkflowNotice(
+          title: s.workflowReceiptApproved,
+          icon: Icons.check_circle_outline,
+          tone: WorkerTone.success,
+          message: receipt.stockState == 'released'
+              ? '${s.workflowStockReleased} · ${s.dispatchCartons(receipt.releasedCartons)}'
+              : null,
+        )
+      else
+        Wrap(
+          spacing: 10,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            WorkflowBadge(reviewStatus(s, status), tone: reviewTone(status)),
+            if (issue == null ? review.viewed : issue['viewedAt'] != null)
+              Text(
+                s.officeViewed,
+                style: text.bodySmall?.copyWith(color: JahezColors.muted),
+              ),
+          ],
+        ),
+      if (_viewFailed)
+        TextButton(onPressed: _load, child: Text(s.officeViewFailed)),
+      if (question != null) ...[
+        const SizedBox(height: 12),
+        WorkflowNotice(
+          title: s.officeQuestion,
+          message: question['note'] as String?,
+          metadata: _time(dates, question['createdAt']),
+          icon: Icons.chat_bubble_outline,
+          tone: WorkerTone.accent,
+        ),
+      ],
+      if (purposes.isNotEmpty) ...[
+        WorkflowSection(s.workflowRequestedEvidence),
+        _RequestedEvidence(
+          purposes: purposes,
+          issue: issue!,
+          receipt: receipt,
+          photos: widget.photos,
+        ),
+      ],
+      WorkflowSection(s.workflowComparison),
+      OfficeComparison(
+        review: review,
+        issue: issue,
+        lines: review.latestLines,
+        compact: true,
+      ),
+      if (issue == null && review.issues.isNotEmpty) ...[
+        WorkflowSection(s.workflowIssues),
+        WorkflowPanel(
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: [
+              for (final (index, row) in review.issues.indexed) ...[
+                if (index > 0)
+                  const Divider(height: 1, color: JahezColors.border),
+                ListTile(
+                  dense: true,
+                  onTap: () => _selectIssue(row['id'] as String),
+                  leading: WorkflowIcon(
+                    Icons.fact_check_outlined,
+                    tone: reviewTone(row['status']),
+                  ),
+                  title: Text(
+                    officeIssueLabel(s, row['kind']),
+                    style: text.titleSmall,
+                  ),
+                  subtitle: Text(
+                    [
+                      reviewStatus(s, row['status']),
+                      if (row['expected'] != null && row['actual'] != null)
+                        '${row['expected']} → ${row['actual']}',
+                    ].join(' · '),
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+      const SizedBox(height: 8),
+      WorkflowPanel(
+        padding: EdgeInsets.zero,
+        child: Column(
+          children: [
+            ExpansionTile(
+              dense: true,
+              leading: const WorkflowIcon(Icons.straighten),
+              title: Text(s.officeOtherFields),
+              childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              children: [
+                OfficeComparison(
+                  review: review,
+                  issue: issue,
+                  lines: review.latestLines,
+                  otherOnly: true,
+                ),
+              ],
+            ),
+            if (review.revisions.length > 1)
+              const Divider(height: 1, color: JahezColors.border),
+            for (final (index, revision) in review.revisions.reversed.indexed)
+              if (index != 0)
+                ExpansionTile(
+                  dense: true,
+                  leading: const WorkflowIcon(Icons.history),
+                  title: Text(
+                    index == review.revisions.length - 1
+                        ? s.officeOriginal
+                        : s.officeRevision(revision['revision'] as int),
+                  ),
+                  childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                  children: [
+                    OfficeComparison(
+                      review: review,
+                      issue: issue,
+                      lines: reviewRows(revision['lines']),
+                    ),
+                  ],
+                ),
+          ],
+        ),
+      ),
+      WorkflowSection(
+        s.officeHistory,
+        trailing: history.length <= shown.length && !_fullHistory
+            ? null
+            : TextButton(
+                onPressed: () => setState(() => _fullHistory = !_fullHistory),
+                child: Text(
+                  _fullHistory
+                      ? s.workflowRecentHistory
+                      : s.workflowFullHistory,
+                ),
+              ),
+      ),
+      for (final event in shown)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 8,
+            children: [
+              WorkflowIcon(
+                switch (event['action']) {
+                  'approved' || 'resolved' => Icons.check_circle_outline,
+                  'viewed' => Icons.visibility_outlined,
+                  'replied' => Icons.reply,
+                  _ => Icons.history,
+                },
+                tone: switch (event['action']) {
+                  'approved' || 'resolved' => WorkerTone.success,
+                  _ => WorkerTone.accent,
+                },
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _action(s, event),
+                      style: text.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      [
+                        event['actorId'] == review.workerId
+                            ? s.officeWorker
+                            : s.officeStaff,
+                        _time(dates, event['createdAt']),
+                      ].join(' · '),
+                      style: text.bodySmall?.copyWith(color: JahezColors.muted),
+                    ),
+                    if (event['note'] case final String note
+                        when note.isNotEmpty &&
+                            (question == null || event['id'] != question['id']))
+                      Text(note, style: text.bodySmall),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+    ];
   }
 }
 
@@ -440,16 +517,94 @@ String officeEvidenceLabel(WorkerStrings s, String purpose) =>
       _ => s.officeReceiptPhoto,
     };
 
+class _RequestedEvidence extends StatelessWidget {
+  const _RequestedEvidence({
+    required this.purposes,
+    required this.issue,
+    required this.receipt,
+    this.photos,
+  });
+
+  final List<String> purposes;
+  final ReviewJson issue;
+  final ReceiptAcknowledgment receipt;
+  final ReceiptPhotoController? photos;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = WorkerStrings.of(context);
+    final controller = photos;
+    Widget panel(Set<String> uploaded) => WorkflowPanel(
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          for (final (index, purpose) in purposes.indexed) ...[
+            if (index > 0) const Divider(height: 1, color: JahezColors.border),
+            ListTile(
+              leading: WorkflowIcon(
+                Icons.image_outlined,
+                tone: uploaded.contains(purpose)
+                    ? WorkerTone.success
+                    : WorkerTone.accent,
+              ),
+              title: Text(
+                purpose == 'receipt_photo' && issue['receiptLineId'] != null
+                    ? s.workflowItemPhoto
+                    : officeEvidenceLabel(s, purpose),
+              ),
+              subtitle: uploaded.contains(purpose)
+                  ? Text(s.workflowEvidenceConfirmed)
+                  : issue['status'] == 'returned'
+                  ? Text(s.workflowEvidenceHelp)
+                  : null,
+              trailing: uploaded.contains(purpose)
+                  ? WorkflowBadge(s.officePhotoSent, tone: WorkerTone.success)
+                  : issue['status'] == 'returned'
+                  ? WorkflowBadge(
+                      s.workflowEvidenceRequired,
+                      tone: WorkerTone.attention,
+                    )
+                  : null,
+            ),
+          ],
+        ],
+      ),
+    );
+    if (controller == null) return panel({});
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => FutureBuilder(
+        future: controller.list(),
+        builder: (context, snapshot) => panel({
+          for (final photo in snapshot.data ?? const [])
+            if (photo.fileId != null)
+              for (final kind in ReceiptPhotoKind.values)
+                if (kind.name == photo.kind &&
+                    photo.entityId ==
+                        (kind.receiptLevel
+                            ? receipt.id
+                            : issue['receiptLineId'] ?? receipt.id))
+                  kind.purpose,
+        }),
+      ),
+    );
+  }
+}
+
 class OfficeComparison extends StatelessWidget {
   const OfficeComparison({
     super.key,
     required this.review,
     required this.issue,
     required this.lines,
+    this.compact = false,
+    this.otherOnly = false,
   });
   final WorkerReview review;
   final ReviewJson? issue;
   final List<ReviewJson> lines;
+  final bool compact;
+  final bool otherOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -467,13 +622,17 @@ class OfficeComparison extends StatelessWidget {
             ),
           _PackingTable(
             actual: pack,
+            compact: compact,
+            otherOnly: otherOnly,
             expected: review.expected
                 .where((line) => line['orderLineId'] == pack['orderLineId'])
                 .firstOrNull,
           ),
-          if (pack['unitsPerCarton'] == null)
+          if (!otherOnly && pack['unitsPerCarton'] == null)
             Text(s.officeInferredPacking, style: text.bodySmall),
-          if (pack['totalUnitsObserved'] == false && pack['totalUnits'] != null)
+          if (!otherOnly &&
+              pack['totalUnitsObserved'] == false &&
+              pack['totalUnits'] != null)
             Text(s.officeInferred, style: text.bodySmall),
         ],
       ],
@@ -482,60 +641,92 @@ class OfficeComparison extends StatelessWidget {
 }
 
 class _PackingTable extends StatelessWidget {
-  const _PackingTable({required this.actual, required this.expected});
+  const _PackingTable({
+    required this.actual,
+    required this.expected,
+    required this.compact,
+    required this.otherOnly,
+  });
   final ReviewJson actual;
   final ReviewJson? expected;
+  final bool compact;
+  final bool otherOnly;
 
   @override
   Widget build(BuildContext context) {
     final s = WorkerStrings.of(context);
-    Widget cell(String label, {bool bold = false}) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 3),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontWeight: bold ? FontWeight.w700 : FontWeight.normal,
+    final text = Theme.of(context).textTheme;
+    Widget cell(
+      String label, {
+      bool start = false,
+      bool bold = false,
+      Color? background,
+    }) => ColoredBox(
+      color: background ?? Colors.transparent,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 8),
+        child: Text(
+          label,
+          textAlign: start ? TextAlign.start : TextAlign.end,
+          style: (bold ? text.labelMedium : text.bodyMedium)?.copyWith(
+            fontWeight: bold ? FontWeight.w700 : null,
+          ),
         ),
       ),
     );
-    TableRow row(List<Widget> cells, {bool rule = true}) => TableRow(
-      decoration: rule
-          ? const BoxDecoration(
-              border: Border(bottom: BorderSide(color: JahezColors.border)),
-            )
-          : null,
-      children: cells,
+    const rule = BoxDecoration(
+      border: Border(bottom: BorderSide(color: JahezColors.border)),
     );
     Widget table(Iterable<String> fields, {bool headings = true}) => Table(
+      defaultVerticalAlignment: TableCellVerticalAlignment.middle,
       columnWidths: const {
-        0: FlexColumnWidth(1.5),
+        0: FlexColumnWidth(1.65),
         1: FlexColumnWidth(),
         2: FlexColumnWidth(),
       },
       children: [
         if (headings)
-          row([
-            cell(''),
-            cell(s.officeOrdered, bold: true),
-            cell(s.officeObserved, bold: true),
-          ]),
+          TableRow(
+            decoration: const BoxDecoration(color: Color(0xfff8f5fc)),
+            children: [
+              cell(s.workflowQuantity, start: true, bold: true),
+              cell(s.officeOrdered, bold: true),
+              cell(s.officeObserved, bold: true),
+            ],
+          ),
         for (final field in fields)
-          row([
-            cell(reviewField(s, field)),
-            cell(reviewValue(s, expected?[field], field)),
-            cell(reviewValue(s, actual[field], field), bold: true),
-          ]),
+          TableRow(
+            decoration: rule,
+            children: [
+              cell(reviewField(s, field), start: true),
+              cell(reviewValue(s, expected?[field], field)),
+              cell(
+                reviewValue(s, actual[field], field),
+                bold: true,
+                background:
+                    expected?[field] != null &&
+                        actual[field] != null &&
+                        expected?[field] != actual[field]
+                    ? WorkerTone.attention.background
+                    : null,
+              ),
+            ],
+          ),
       ],
     );
-    return Column(
-      children: [
-        table(reviewFields.take(3)),
-        ExpansionTile(
-          tilePadding: EdgeInsets.zero,
-          title: Text(s.officeOtherFields),
-          children: [table(reviewFields.skip(3))],
-        ),
-      ],
+    if (otherOnly) return table(reviewFields.skip(3), headings: false);
+    return WorkflowPanel(
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          table(reviewFields.take(3)),
+          if (!compact)
+            ExpansionTile(
+              title: Text(s.officeOtherFields),
+              children: [table(reviewFields.skip(3), headings: false)],
+            ),
+        ],
+      ),
     );
   }
 }
