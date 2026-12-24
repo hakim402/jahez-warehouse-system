@@ -136,3 +136,13 @@ Append `--staff-invitations-only` after the profile or upgrade flag to run the m
 ### Owner two-step verification
 
 Run the regional pilot with `--owner-mfa-only` and repeat with `--upgrade-owner-mfa --owner-mfa-only` to check migration from 0034. The disposable fixture supplies a synthetic encryption key and exercises owner enrollment, the sign-in challenge before session creation, expired and reused credentials, account-based throttling, password reset, recovery, replacement and session enforcement. For Chrome, use the synthetic Office bundle above and run `international --owner-mfa-browser`. The browser flow exercises the QR and manual key display, keyboard setup, authenticator and recovery sign-in, trader denial and narrow EN/AR/ZH. The fixture uses a local authenticator code generator.
+
+### Sign-in protection and Office cookie sessions
+
+```sh
+node apps/office-web/test/pilot-smoke.cjs international --sign-in-protection
+node apps/office-web/test/pilot-smoke.cjs international --upgrade-sign-in-protection --sign-in-protection
+OFFICE_BROWSER_DIST="$test_dist" node apps/office-web/test/pilot-smoke.cjs international --sign-in-browser
+```
+
+The API checks exercise concurrent throttling across email and phone, network limits, generic failures, cookie origin enforcement, replay and logout, and legacy bearer compatibility. The browser checks the approved layout, temporary cooldown, localized narrow layouts and Office logout. The owner MFA browser mode checks that the refresh cookie rotates when the access token expires.

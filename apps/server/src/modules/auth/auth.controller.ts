@@ -1,31 +1,34 @@
-import { Body, Controller, Delete, Get, Header, Headers, HttpCode, HttpStatus, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Headers, HttpCode, HttpStatus, Param, Post, Req, Res, UseGuards } from '@nestjs/common';
+import type { Request, Response } from 'express';
 import { AuthGuard } from '../tenancy/auth.guard';
 import { AuthenticatedRequest } from '../tenancy/types';
-import { AuthService } from './auth.service';
+import { AuthService, type LoginInput } from './auth.service';
+import { SignInBudget, signInRequest } from './sign-in-budget';
 
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(private readonly auth: AuthService, private readonly budget: SignInBudget) {}
 
   @Post('login')
   @Header('Cache-Control', 'private, no-store')
-  login(@Headers('user-agent') userAgent: string | undefined, @Body() body: { phone?: unknown; email?: unknown; password?: unknown; tenantId?: unknown; deviceId?: unknown }) {
-    return this.auth.login(body ?? {}, userAgent);
+  login(@Req() request: Request, @Res({ passthrough: true }) response: Response, @Body() body: LoginInput) {
+    return signInRequest(this.budget, request, response, () => this.auth.login(body ?? {}, request.headers['user-agent']));
   }
 
   @Post('login/worker-email')
   @Header('Cache-Control', 'private, no-store')
-  workerEmailLogin(@Headers('user-agent') userAgent: string | undefined, @Body() body: { phone?: unknown; email?: unknown; password?: unknown; tenantId?: unknown; deviceId?: unknown }) {
-    return this.auth.login(body ?? {}, userAgent, true);
+  workerEmailLogin(@Req() request: Request, @Res({ passthrough: true }) response: Response, @Body() body: LoginInput) {
+    return signInRequest(this.budget, request, response, () => this.auth.login(body ?? {}, request.headers['user-agent'], true));
   }
 
   @Post('login/mfa')
   @Header('Cache-Control', 'private, no-store')
-  completeMfa(@Headers('user-agent') userAgent: string | undefined, @Body() body: { challengeToken?: unknown; code?: unknown }) {
-    return this.auth.completeMfa(body?.challengeToken, body?.code, userAgent);
+  completeMfa(@Req() request: Request, @Res({ passthrough: true }) response: Response, @Body() body: { challengeToken?: unknown; code?: unknown }) {
+    return signInRequest(this.budget, request, response, () => this.auth.completeMfa(body?.challengeToken, body?.code, request.headers['user-agent']));
   }
 
   @Post('refresh')
+  @Header('Cache-Control', 'private, no-store')
   refresh(@Headers('user-agent') userAgent: string | undefined, @Body() body: { refreshToken?: unknown }) {
     return this.auth.refresh(body?.refreshToken, userAgent);
   }

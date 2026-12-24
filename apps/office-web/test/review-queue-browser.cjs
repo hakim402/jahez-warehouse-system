@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
+const { createServer, request: proxyRequest } = require('node:http');
 const { readFile } = require('node:fs/promises');
 const { createRequire } = require('node:module');
 const { resolve, extname, join } = require('node:path');
@@ -9,7 +10,6 @@ const { approvalDetails } = require('../../server/test/receipt-approval-fixture.
 const fromServer = createRequire(resolve(__dirname, '../../server/package.json'));
 const { checkReceiptApprovalBrowser } = require('./receipt-approval-browser.cjs');
 const { checkReviewCorrectionBrowser } = require('./review-correction-browser.cjs');
-const browserOrigin = 'http://localhost';
 const mimeTypes = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2',
 };
@@ -65,6 +65,18 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
     executablePath: process.env.CHROME_EXECUTABLE || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     headless: true, args: ['--no-sandbox', '--disable-background-networking', '--disable-component-update'],
   });
+  // Let Chrome handle Office cookies and Origin headers over a real same-origin connection.
+  const gateway = createServer((incoming, outgoing) => {
+    if (!incoming.url?.startsWith('/api/v1/auth/office/')) return outgoing.writeHead(404).end();
+    const upstream = proxyRequest(origin + incoming.url, { method: incoming.method, headers: incoming.headers }, response => {
+      outgoing.writeHead(response.statusCode, response.headers);
+      response.pipe(outgoing);
+    });
+    upstream.on('error', () => { if (!outgoing.headersSent) outgoing.writeHead(502); outgoing.end(); });
+    incoming.pipe(upstream);
+  });
+  await new Promise(resolve => gateway.listen(0, '127.0.0.1', resolve));
+  const browserOrigin = 'http://127.0.0.1:' + gateway.address().port;
   const assets = resolve(process.env.OFFICE_BROWSER_DIST ?? join(__dirname, '../dist'));
   let dashboardCursors = 0;
   let ownerDetailRequests = 0;
@@ -85,6 +97,7 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
     page.on('request', async request => {
       const url = new URL(request.url());
       if (url.origin !== browserOrigin || url.pathname.startsWith('/socket.io/')) return request.abort();
+      if (url.pathname.startsWith('/api/v1/auth/office/')) return request.continue();
       if (url.pathname.startsWith('/api/v1/')) {
         const dashboard = url.pathname.endsWith('/receipt-reviews/dashboard');
         if (dashboard && url.searchParams.has('after')) dashboardCursors += 1;
@@ -503,7 +516,11 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
     throw new Error(stage + ': ' + error.message, { cause: error });
   } finally {
     try { await Promise.race([browser.close(), delay(4_000, { ref: false })]); }
-    finally { browser.process()?.kill(); }
+    finally {
+      browser.process()?.kill();
+      gateway.closeAllConnections();
+      await new Promise(resolve => gateway.close(resolve));
+    }
   }
 }
 

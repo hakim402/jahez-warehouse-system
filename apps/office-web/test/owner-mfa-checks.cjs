@@ -206,6 +206,19 @@ async function checkOwnerMfaBrowser(fixture, { owner, trader }, browser) {
   await auth.locator('[name=code]').fill(await authenticatorCode(secret));
   await click(auth, 'Verify and sign in');
   await auth.waitForSelector('header button[data-profile-menu]');
+  const beforeRefresh = await auth.browserContext().cookies();
+  const refreshCookie = beforeRefresh.find(cookie => cookie.name === '__Host-jahez-office-refresh');
+  assert.ok(refreshCookie?.httpOnly && refreshCookie.secure && refreshCookie.sameSite === 'Strict');
+  assert.equal(await auth.evaluate(() => JSON.parse(sessionStorage.getItem('jahez.office.session')).session.refreshToken), undefined);
+  await auth.evaluate(() => {
+    const saved = JSON.parse(sessionStorage.getItem('jahez.office.session'));
+    saved.session.expiresAt = Date.now() - 1;
+    sessionStorage.setItem('jahez.office.session', JSON.stringify(saved));
+  });
+  await auth.reload({ waitUntil: 'domcontentloaded' });
+  await auth.waitForSelector('header button[data-profile-menu]');
+  const afterRefresh = (await auth.browserContext().cookies()).find(cookie => cookie.name === refreshCookie.name);
+  assert.ok(afterRefresh && afterRefresh.value !== refreshCookie.value);
   await auth.close();
 
   for (const [locale, signInLabel, challengeTitle] of [

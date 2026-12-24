@@ -61,15 +61,17 @@ export type RequestOptions = Omit<RequestInit, 'body' | 'headers'> & {
   json?: unknown;
   form?: FormData;
   token?: string;
+  officeSession?: boolean;
 };
 
 async function requestResponse(
   path: string,
-  { json, form, token, signal, ...options }: RequestOptions = {},
+  { json, form, token, signal, officeSession, ...options }: RequestOptions = {},
 ): Promise<Response> {
   const headers = new Headers({ Accept: 'application/json' });
   if (json !== undefined) headers.set('Content-Type', 'application/json');
   if (token) headers.set('Authorization', 'Bearer ' + token);
+  if (officeSession) headers.set('X-Jahez-Office', '1');
 
   const timeout = AbortSignal.timeout(15_000);
   const response = await fetch(apiBase + path, {

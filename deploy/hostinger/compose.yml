@@ -21,6 +21,7 @@ services:
     command: ["node", "apps/server/dist/main.js"]
     environment:
       MIGRATION_DATABASE_URL: !reset null
+      AUTH_PROXY_HOPS: "2"
     ports:
       - "127.0.0.1:18744:3000"
     cpus: 1.0

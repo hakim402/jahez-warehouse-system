@@ -1,5 +1,5 @@
-import { useRef, useState, type FormEvent } from 'react';
-import { Eye, EyeOff } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { ArrowRight, Eye, EyeOff, LockKeyhole, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useLocation } from 'react-router';
 import type { MfaChallenge } from '../../../../api/auth';
@@ -25,6 +25,14 @@ export function SignInPage() {
   const [missing, setMissing] = useState({ identifier: false, password: false });
   const [error, setError] = useState<SignInError>();
   const [challenge, setChallenge] = useState<MfaChallenge>();
+  const [retryAt, setRetryAt] = useState(0);
+  const [now, setNow] = useState(Date.now);
+  const retrySeconds = Math.max(0, Math.ceil((retryAt - now) / 1000));
+  useEffect(() => {
+    if (!retrySeconds) return;
+    const timer = window.setTimeout(() => setNow(Date.now()), 1000);
+    return () => window.clearTimeout(timer);
+  }, [retrySeconds, now]);
 
   const { state } = useLocation();
   if (restoring || session && workspace.isPending) return <main className="session-status" role="status">{t('loadingSession')}</main>;
@@ -40,7 +48,7 @@ export function SignInPage() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || Date.now() < retryAt) return;
 
     const identifier = identifierInput.current?.value.trim() ?? '';
     const password = passwordInput.current?.value ?? '';
@@ -52,6 +60,7 @@ export function SignInPage() {
     }
 
     setPending(true);
+    setShowPassword(false);
     try {
       setChallenge(await signIn(identifier, password) || undefined);
     } catch (failure) {
@@ -59,6 +68,12 @@ export function SignInPage() {
       else if (failure instanceof ApiError && failure.status === 401) setError('invalidLogin');
       else if (failure instanceof ApiError && failure.details.code === 'MFA_RATE_LIMITED') setError('mfaRateLimited');
       else if (failure instanceof ApiError && failure.details.code === 'MFA_UNAVAILABLE') setError('mfaUnavailable');
+      else if (failure instanceof ApiError && failure.status === 429) {
+        const at = Date.now();
+        const supplied = failure.details.retryAfter;
+        setNow(at);
+        setRetryAt(at + (typeof supplied === 'number' && Number.isFinite(supplied) ? Math.max(1, supplied) : 60) * 1000);
+      }
       else setError('unavailableLogin');
     } finally {
       setPending(false);
@@ -72,15 +87,20 @@ export function SignInPage() {
   return (
     <SignInCard title={t('signIn')} help={t('signInHelp')}>
       <form className={styles.form} onSubmit={submit} noValidate aria-busy={pending}>
-        <LabeledField label={t('signInIdentifier')} placeholder={t('signInIdentifier')} error={missing.identifier ? t('signInIdentifierRequired') : undefined}>
-          {attributes => <input {...attributes} ref={identifierInput} name="identifier" type="text"
-            dir="ltr" autoComplete="username" autoCapitalize="none" spellCheck={false} required onChange={() => clearFieldError('identifier')} />}
+        <LabeledField control="custom" label={t('signInIdentifier')} error={missing.identifier ? t('signInIdentifierRequired') : undefined}>
+          {attributes => <div className={styles.inputWithIcon}>
+            <UserRound size={17} aria-hidden="true" />
+            <input {...attributes} ref={identifierInput} name="identifier" type="text" placeholder="office@example.com"
+              dir="ltr" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={254}
+              required onChange={() => clearFieldError('identifier')} />
+          </div>}
         </LabeledField>
-        <LabeledField label={t('password')} placeholder={t('passwordPlaceholder')}
+        <LabeledField control="custom" label={t('password')}
           error={missing.password ? t('passwordRequired') : undefined}>
-          {attributes => <div className={styles.password}>
+          {attributes => <div className={styles.inputWithIcon + ' ' + styles.password}>
+            <LockKeyhole size={17} aria-hidden="true" />
             <input {...attributes} ref={passwordInput} name="password" type={showPassword ? 'text' : 'password'}
-              autoComplete="current-password" required onChange={() => clearFieldError('password')} />
+              placeholder={t('passwordPlaceholder')} autoComplete="current-password" required onChange={() => clearFieldError('password')} />
             <button type="button" className={styles.visibility + ' icon-button'}
               aria-label={showPassword ? t('hidePassword') : t('showPassword')}
               onClick={() => setShowPassword((visible) => !visible)}>
@@ -89,8 +109,9 @@ export function SignInPage() {
           </div>}
         </LabeledField>
         {error && <p className="field-error" role="alert">{t(error)}</p>}
-        <button type="submit" className="button button-primary" disabled={pending}>
-          {t(pending ? 'signingIn' : 'signIn')}
+        {retrySeconds > 0 && <p className={styles.retryMessage}>{t('signInRateLimited', { seconds: retrySeconds })}</p>}
+        <button type="submit" className="button button-primary" disabled={pending || retrySeconds > 0}>
+          {t(pending ? 'signingIn' : 'signIn')}<ArrowRight size={16} className="rtl-icon" aria-hidden="true" />
         </button>
         <Link className={styles.secondaryLink} to="/forgot-password">{t('forgotPassword')}</Link>
       </form>

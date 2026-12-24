@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { completeMfaLogin, isOfficeRole, logIn, logOut, refreshAuth, type AuthSession } from '../api/auth';
+import { completeMfaLogin, isOfficeRole, logIn, logOut, logOutOffice, refreshAuth, type AuthSession } from '../api/auth';
 import { ApiError, requestBlob, requestJson, type RequestOptions } from '../api/client';
 import { claimPushSession, clearBrowserPush, pushBinding } from './browser-push';
 import { queryClient } from './query-client';
@@ -17,7 +17,7 @@ function readSession(): OfficeSession | null {
     } | null;
     const session = stored?.session;
     if (
-      typeof session?.accessToken === 'string' && typeof session.refreshToken === 'string' &&
+      typeof session?.accessToken === 'string' &&
       typeof session.sessionId === 'string' && isOfficeRole(session.user?.role) &&
       typeof session.user.name === 'string' && typeof session.user.tenantId === 'string' &&
       typeof session.user.id === 'string' && Number.isFinite(session.expiresAt) &&
@@ -25,7 +25,11 @@ function readSession(): OfficeSession | null {
       Date.now() - stored.lastActivity < idleLimit
     ) {
       lastActivity = stored.lastActivity;
-      return session;
+      const { accessToken, expiresAt, expiresIn, sessionId, user } = session;
+      const shortSession = { accessToken, expiresAt, expiresIn, sessionId, user };
+      // Strip the older browser refresh credential without disturbing a still-valid access token.
+      sessionStorage.setItem(storageKey, JSON.stringify({ session: shortSession, lastActivity }));
+      return shortSession;
     }
     sessionStorage.removeItem(storageKey);
   } catch {
@@ -116,7 +120,7 @@ async function refresh(session: OfficeSession) {
   // A refresh token can only be used once even when several requests get a 401.
   const activeRefresh = pendingRefresh?.sessionId === session.sessionId
     ? pendingRefresh
-    : { sessionId: session.sessionId, request: refreshAuth(session.refreshToken) };
+    : { sessionId: session.sessionId, request: refreshAuth(session.sessionId) };
   pendingRefresh = activeRefresh;
   try {
     const renewed = await activeRefresh.request;
@@ -160,15 +164,15 @@ export async function signOut() {
   try {
     let token = session.accessToken;
     if (activeRefresh) token = (await activeRefresh.request).accessToken;
-    else if (Date.now() >= session.expiresAt) token = (await refreshAuth(session.refreshToken)).accessToken;
-    try {
+    if (Date.now() < session.expiresAt || activeRefresh) try {
       await requestJson('/staff/push/web', { method: 'DELETE', token, signal: AbortSignal.timeout(2_000) });
     } catch {
       // Logout revokes server delivery even if subscription cleanup fails.
     }
-    await logOut(token);
+    await logOutOffice(session.sessionId).catch(() => logOut(token));
   } catch {
-    // Local credentials are cleared even if session revocation cannot be reached.
+    try { await logOutOffice(session.sessionId); }
+    catch { /* Local credentials are cleared if the server cannot be reached. */ }
   }
 }
 

@@ -48,6 +48,7 @@ export interface ServerConfig {
   migrationDatabaseUrl?: string;
   databasePoolMax: number;
   databaseTimeoutMs: number;
+  authProxyHops: number;
   storage: StorageConfig;
   invoiceAi: InvoiceAiConfig;
 }
@@ -55,6 +56,7 @@ export interface ServerConfig {
 export function validateServerConfig(env: NodeJS.ProcessEnv): ServerConfig {
   const errors: string[] = [];
   const port = parseInteger(env.PORT ?? '3000', 'PORT', 1, 65535, errors);
+  const authProxyHops = parseInteger(env.AUTH_PROXY_HOPS ?? '0', 'AUTH_PROXY_HOPS', 0, 8, errors);
   const databasePoolMax = parseInteger(
     env.DATABASE_POOL_MAX ?? '10',
     'DATABASE_POOL_MAX',
@@ -107,6 +109,7 @@ export function validateServerConfig(env: NodeJS.ProcessEnv): ServerConfig {
     migrationDatabaseUrl,
     databasePoolMax,
     databaseTimeoutMs,
+    authProxyHops,
     storage,
     invoiceAi,
   };

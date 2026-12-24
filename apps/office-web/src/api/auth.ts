@@ -1,9 +1,8 @@
 import { installationId } from '../app/installation-id';
-import { requestJson } from './client';
+import { requestJson, type RequestOptions } from './client';
 
 export type AuthSession = {
   accessToken: string;
-  refreshToken: string;
   expiresIn: number;
   sessionId: string;
   user: {
@@ -20,24 +19,30 @@ export function isOfficeRole(role: AuthSession['user']['role'] | undefined) {
   return role === 'owner' || role === 'trader';
 }
 
+async function officeRequest<T>(path: string, json: RequestOptions['json']): Promise<T> {
+  const request = () => requestJson<T>('/auth/office' + path, {
+    method: 'POST', json, credentials: 'same-origin', officeSession: true,
+  });
+  // The refresh cookie is shared across tabs and rotates once per request.
+  return navigator.locks ? navigator.locks.request('jahez-office-session', request) : request();
+}
+
 export function logIn(identifier: string, password: string) {
   const tenantId = import.meta.env.VITE_TENANT_ID?.trim() || undefined;
   const identity = identifier.includes('@') ? { email: identifier } : { phone: identifier };
-  return requestJson<AuthSession | MfaChallenge>('/auth/login', {
-    method: 'POST',
-    json: { ...identity, password, tenantId, deviceId: installationId() },
-  });
+  return officeRequest<AuthSession | MfaChallenge>('/login', { ...identity, password, tenantId, deviceId: installationId() });
 }
 
 export function completeMfaLogin(challengeToken: string, code: string) {
-  return requestJson<AuthSession>('/auth/login/mfa', { method: 'POST', json: { challengeToken, code } });
+  return officeRequest<AuthSession>('/login/mfa', { challengeToken, code });
 }
 
-export function refreshAuth(refreshToken: string) {
-  return requestJson<AuthSession>('/auth/refresh', {
-    method: 'POST',
-    json: { refreshToken },
-  });
+export function refreshAuth(sessionId: string) {
+  return officeRequest<AuthSession>('/session/refresh', { sessionId });
+}
+
+export function logOutOffice(sessionId: string) {
+  return officeRequest<void>('/session/logout', { sessionId });
 }
 
 export function logOut(token: string) {
