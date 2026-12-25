@@ -100,7 +100,11 @@ class SessionScreen extends StatelessWidget {
                   ? strings.sharedDeviceProtection
                   : strings.statusHelpTitle,
               infoMessage: expired
-                  ? strings.sessionIdleProtection(session.idleLimit.inMinutes)
+                  ? (session.idleLimit == SessionController.sessionLifetime
+                        ? strings.sessionWeeklyProtection
+                        : strings.sessionIdleProtection(
+                            session.idleLimit.inMinutes,
+                          ))
                   : strings.statusHelpMessage,
               action: expired
                   ? FilledButton.icon(

@@ -47,9 +47,11 @@ class SessionController extends ChangeNotifier {
     required this._store,
     this._purgePrivateData,
     this.onSessionEnded,
-    this.idleLimit = const Duration(minutes: 15),
+    this.idleLimit = sessionLifetime,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
+
+  static const sessionLifetime = Duration(days: 7);
 
   final WorkerConfig config;
   final WorkerApi _api;
@@ -69,6 +71,7 @@ class SessionController extends ChangeNotifier {
       receivingScope == null ? null : _credentials?.accessToken;
   Warehouse? _warehouse;
   DateTime? _lastActivity;
+  DateTime? _expiresAt;
   DateTime? _lastSnapshot;
   Timer? _idleTimer;
   Future<Credentials>? _refreshing;
@@ -144,7 +147,9 @@ class SessionController extends ChangeNotifier {
         _warehouse = warehouse;
       }
       _lastActivity = stored.lastActivity;
-      if (_remainingIdle <= Duration.zero) {
+      _expiresAt = stored.expiresAt ?? stored.lastActivity.add(sessionLifetime);
+      _limitExpiry(stored.credentials);
+      if (_remainingSession <= Duration.zero) {
         await _end(SessionPhase.expired, revoke: true);
         return;
       }
@@ -160,7 +165,11 @@ class SessionController extends ChangeNotifier {
     _show(SessionPhase.storageBlocked, issue);
   }
 
-  Future<void> signIn(String identifier, String password) async {
+  Future<void> signIn(
+    String identifier,
+    String password, {
+    VoidCallback? onAuthenticated,
+  }) async {
     if (_phase != SessionPhase.signedOut) return;
     if (config.apiUri == null) {
       _show(SessionPhase.signedOut, SessionIssue.configuration);
@@ -196,8 +205,10 @@ class SessionController extends ChangeNotifier {
         return;
       }
       _lastActivity = _clock();
+      _expiresAt = _lastActivity!.add(sessionLifetime);
+      _limitExpiry(credentials);
       _scheduleIdle();
-      await _verifyWarehouse();
+      await _verifyWarehouse(onAuthenticated: onAuthenticated);
     } on ApiFailure catch (failure) {
       _show(SessionPhase.signedOut, switch (failure) {
         ApiFailure(status: 401) => SessionIssue.credentials,
@@ -222,14 +233,16 @@ class SessionController extends ChangeNotifier {
       warehouse.id == config.warehouseId &&
       warehouse.tenantId == credentials.tenantId;
 
-  Future<void> _verifyWarehouse() async {
+  Future<void> _verifyWarehouse({VoidCallback? onAuthenticated}) async {
     final credentials = _credentials;
     if (credentials == null || _verifyingSession == credentials.sessionId) {
       return;
     }
     final sessionId = credentials.sessionId;
     _verifyingSession = sessionId;
-    if (_phase != SessionPhase.ready) _show(SessionPhase.checking);
+    if (_phase != SessionPhase.ready && _phase != SessionPhase.signingIn) {
+      _show(SessionPhase.checking);
+    }
     try {
       final result = await _authorized(
         credentials,
@@ -247,6 +260,7 @@ class SessionController extends ChangeNotifier {
       _warehouse = result;
       await _saveSession();
       if (!_isCurrent(sessionId)) return;
+      onAuthenticated?.call();
       _show(SessionPhase.ready);
     } on ApiFailure catch (failure) {
       if (!_isCurrent(sessionId)) return;
@@ -425,6 +439,13 @@ class SessionController extends ChangeNotifier {
         revokeWarehouse: false,
       );
 
+  Future<Uint8List> catalogPhotoContent(String scope, String digest) =>
+      _warehouseRequest(
+        scope,
+        (token) => _api.catalogPhotoContent(config.warehouseId, digest, token),
+        revokeWarehouse: false,
+      );
+
   Future<Uint8List> receiptPhotoContent(String scope, String fileId) =>
       _warehouseRequest(
         scope,
@@ -529,6 +550,9 @@ class SessionController extends ChangeNotifier {
     final refreshed = await _refresh(credentials);
     if (!_isCurrent(credentials.sessionId)) throw const ApiFailure(401);
     _credentials = refreshed;
+    _limitExpiry(refreshed);
+    if (_remainingSession <= Duration.zero) throw const ApiFailure(401);
+    _scheduleIdle();
     // Store the new pair before retrying the request. The old refresh token is now invalid.
     await _saveSession();
     if (!_isCurrent(credentials.sessionId)) throw const ApiFailure(401);
@@ -587,6 +611,7 @@ class SessionController extends ChangeNotifier {
     _installationId = null;
     _warehouse = null;
     _lastActivity = null;
+    _expiresAt = null;
     _lastSnapshot = null;
     _idleTimer?.cancel();
     _show(SessionPhase.signingOut);
@@ -654,9 +679,25 @@ class SessionController extends ChangeNotifier {
     return elapsed.isNegative ? Duration.zero : idleLimit - elapsed;
   }
 
+  void _limitExpiry(Credentials credentials) {
+    final serverExpiry = credentials.sessionExpiresAt;
+    if (serverExpiry != null &&
+        (_expiresAt == null || serverExpiry.isBefore(_expiresAt!))) {
+      _expiresAt = serverExpiry;
+    }
+  }
+
+  Duration get _remainingSession {
+    final expiry = _expiresAt;
+    if (expiry == null) return Duration.zero;
+    final absolute = expiry.difference(_clock());
+    final idle = _remainingIdle;
+    return absolute < idle ? absolute : idle;
+  }
+
   void markActivity() {
     if (_phase != SessionPhase.ready) return;
-    if (_remainingIdle <= Duration.zero) {
+    if (_remainingSession <= Duration.zero) {
       unawaited(_end(SessionPhase.expired, revoke: true));
       return;
     }
@@ -676,7 +717,7 @@ class SessionController extends ChangeNotifier {
 
   Future<void> resumed() async {
     if (_credentials == null) return;
-    if (_remainingIdle <= Duration.zero) {
+    if (_remainingSession <= Duration.zero) {
       await _end(SessionPhase.expired, revoke: true);
     } else if (_phase == SessionPhase.ready || _phase == SessionPhase.blocked) {
       await _verifyWarehouse();
@@ -686,7 +727,7 @@ class SessionController extends ChangeNotifier {
   void _scheduleIdle() {
     _idleTimer?.cancel();
     _idleTimer = Timer(
-      _remainingIdle,
+      _remainingSession,
       () => unawaited(_end(SessionPhase.expired, revoke: true)),
     );
   }
@@ -708,6 +749,7 @@ class SessionController extends ChangeNotifier {
         _lastActivity!,
         warehouse: _warehouse,
         installationId: _installationId,
+        expiresAt: _expiresAt,
       ),
     );
   }

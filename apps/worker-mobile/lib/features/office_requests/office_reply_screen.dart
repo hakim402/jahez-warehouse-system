@@ -502,6 +502,8 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
                           : s.officePacking,
                       style: t.titleLarge,
                     ),
+                    if (_review.productFor(line) case final product?)
+                      ReviewProductRow(product: product),
                     if (line['modelNo'] case final String model)
                       Text(
                         model,

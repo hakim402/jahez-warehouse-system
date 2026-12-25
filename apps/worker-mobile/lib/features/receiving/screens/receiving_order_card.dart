@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../shared/widgets/product_thumbnail.dart';
 import '../../../api/worker_order.dart';
 import '../../../app/worker_theme.dart';
 import '../../../l10n/generated/worker_strings.dart';
@@ -54,13 +55,19 @@ class ReceivingOrderCard extends StatelessWidget {
             child: Row(
               spacing: 10,
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Image.asset(
-                    'assets/brand/queue-cartons-icon.png',
-                    width: 52,
-                    height: 52,
-                    excludeFromSemantics: true,
+                ProductThumbnail(
+                  reference: order.lines.length == 1
+                      ? order.lines.single.photoUrl
+                      : null,
+                  size: 52,
+                  fallback: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.asset(
+                      'assets/brand/queue-cartons-icon.png',
+                      width: 52,
+                      height: 52,
+                      excludeFromSemantics: true,
+                    ),
                   ),
                 ),
                 Expanded(

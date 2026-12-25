@@ -31,6 +31,7 @@ class Credentials {
     required this.userId,
     required this.tenantId,
     required this.role,
+    this.sessionExpiresAt,
   });
 
   factory Credentials.fromJson(Map<String, Object?> json) {
@@ -42,6 +43,9 @@ class Credentials {
       userId: user['id'] as String,
       tenantId: user['tenantId'] as String,
       role: user['role'] as String,
+      sessionExpiresAt: json['sessionExpiresAt'] == null
+          ? null
+          : DateTime.parse(json['sessionExpiresAt'] as String).toUtc(),
     );
     final fields = [
       credentials.accessToken,
@@ -63,11 +67,14 @@ class Credentials {
   final String userId;
   final String tenantId;
   final String role;
+  final DateTime? sessionExpiresAt;
 
   Map<String, Object?> toJson() => {
     'accessToken': accessToken,
     'refreshToken': refreshToken,
     'sessionId': sessionId,
+    if (sessionExpiresAt != null)
+      'sessionExpiresAt': sessionExpiresAt!.toIso8601String(),
     'user': {'id': userId, 'tenantId': tenantId, 'role': role},
   };
 }
@@ -414,6 +421,18 @@ class WorkerApi {
       '/receipts/$receiptId',
       accessToken: accessToken,
     ),
+  );
+
+  Future<Uint8List> catalogPhotoContent(
+    String warehouseId,
+    String digest,
+    String token,
+  ) => _request<Uint8List>(
+    'GET',
+    '/stock/product-photos/${Uri.encodeComponent(digest)}',
+    query: {'warehouseId': warehouseId},
+    accessToken: token,
+    binary: true,
   );
 
   Future<Uint8List> receiptPhotoContent(String fileId, String token) =>

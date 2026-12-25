@@ -11,6 +11,10 @@ node apps/office-web/test/pilot-smoke.cjs international
 node apps/office-web/test/pilot-smoke.cjs cn-mainland
 ```
 
+For an isolated worker catalog-photo regression, use the same disposable database connection and run `node apps/office-web/test/pilot-smoke.cjs international --worker-product-photos`. This checks the image authorization boundaries and product metadata in the worker queue, stock, movements, dispatch and held receipt review.
+
+Run `node apps/office-web/test/pilot-smoke.cjs international --worker-session-week` to verify the worker seven-day expiry, refresh rotation, existing-session cap, bearer expiry, and owner session behavior on a disposable database.
+
 Use the same release revision in both staging environments. Record the region, deployed revision, latest migration, test time, role and test result for each row in the [Office Web Step 8 progress log](../../../documents/progress/office-web/PROGRESS.md#step-8--regional-pilot-verification). Keep synthetic credentials and raw logs that contain tokens outside Git. Setup, backup and restore checks live in the [deployment runbook](../../../deploy/RUNBOOK.md).
 
 | Check | Staging acceptance |

@@ -68,6 +68,7 @@ interface QueueLineRow extends LineRow, ReceivingProgressRow {
   name_en: string | null;
   name_cn: string | null;
   model_no: string | null;
+  photo_url: string | null;
 }
 
 interface NormalizedLine {
@@ -240,7 +241,7 @@ export class OrdersService {
       if (orders.rows.length === 0) return [];
       const ids = orders.rows.map((row) => row.id);
       const lines = await client.query<QueueLineRow>(
-        `SELECT l.*, p.name_ar, p.name_en, p.name_cn, p.model_no,
+        `SELECT l.*, p.name_ar, p.name_en, p.name_cn, p.model_no, p.photo_url,
                 progress.*
          FROM order_lines l
          JOIN products p ON p.id = l.product_id
@@ -525,6 +526,7 @@ function toWorkerOrder(row: QueueOrderRow, lines: QueueLineRow[]) {
         nameEn: line.name_en,
         nameCn: line.name_cn,
         modelNo: line.model_no,
+        photoUrl: line.photo_url,
       },
       brand: line.brand,
       size: line.size,

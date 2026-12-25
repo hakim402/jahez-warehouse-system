@@ -38,6 +38,26 @@ void main() {
     );
   });
 
+  test(
+    'activity and token rotation cannot extend the seven-day deadline',
+    () async {
+      await session.start();
+      await session.signIn('fixture-worker', 'fixture-password');
+      final deadline = clock.add(const Duration(days: 7));
+      expect((await store.read())!.expiresAt, deadline);
+      clock = clock.add(const Duration(days: 6));
+      session.markActivity();
+      api.expired = true;
+      await session.resumed();
+      expect(session.phase, SessionPhase.ready);
+      expect((await store.read())!.expiresAt, deadline);
+      clock = deadline;
+      await session.resumed();
+      expect(session.phase, SessionPhase.expired);
+      expect(await store.read(), isNull);
+    },
+  );
+
   test('email sign-in keeps the worker identity and installation ID', () async {
     await session.start();
     final installation = await store.deviceId();
@@ -178,13 +198,13 @@ void main() {
   });
 
   test(
-    'ends an idle session on return and keeps identity scoped to the next worker',
+    'ends a seven-day session on return and keeps identity scoped to the next worker',
     () async {
       await session.start();
       await session.signIn('fixture-worker', 'fixture-password');
       final device = api.deviceId;
       session.backgrounded();
-      clock = clock.add(const Duration(minutes: 15));
+      clock = clock.add(const Duration(days: 7));
       await session.resumed();
       expect(session.phase, SessionPhase.expired);
       expect(await store.read(), isNull);
@@ -213,7 +233,7 @@ void main() {
       await restarted.start();
       expect(restarted.phase, SessionPhase.ready);
 
-      clock = clock.add(const Duration(minutes: 16));
+      clock = clock.add(const Duration(days: 7, minutes: 1));
       final stale = SessionController(
         config: _config,
         api: api,

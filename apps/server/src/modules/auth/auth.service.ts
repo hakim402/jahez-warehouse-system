@@ -24,6 +24,7 @@ import { SignInBudget } from './sign-in-budget';
 
 const missingPasswordHash = hashPassword(randomBytes(32).toString('hex'));
 const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
+const WORKER_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 interface LoginUserRow {
@@ -61,6 +62,7 @@ export interface AuthTokens {
   tokenType: 'Bearer';
   expiresIn: number;
   sessionId: string;
+  sessionExpiresAt?: string;
   user: {
     id: string;
     tenantId: string;
@@ -162,7 +164,7 @@ export class AuthService {
     mfaVerified = false, officeCookie = false) {
     const device = describeSessionDevice(userAgent);
     const refreshToken = randomBytes(32).toString('hex');
-    const expiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
+    const expiresAt = new Date(Date.now() + (user.role === 'worker' ? WORKER_SESSION_TTL_MS : REFRESH_TOKEN_TTL_MS));
     const { rows: [session] } = await client.query<{ id: string }>(
       `INSERT INTO auth_sessions (tenant_id, user_id, device_id, refresh_token_hash, expires_at, device_browser, device_platform,
          mfa_verified_at, office_cookie) VALUES ($1, $2, $3, $4, $5, $6, $7, CASE WHEN $8 THEN now() END, $9) RETURNING id`,
@@ -173,7 +175,7 @@ export class AuthService {
        VALUES ($1, $2, 'auth_session', $3, 'auth.sign_in', $4)`,
       [user.tenant_id, user.id, session.id, JSON.stringify({ deviceId })],
     );
-    return this.buildTokens(user, session.id, refreshToken);
+    return this.buildTokens(user, session.id, refreshToken, expiresAt);
   }
 
   private async findRefreshSession(refreshToken: string) {
@@ -231,7 +233,7 @@ export class AuthService {
       },
     );
 
-    return this.buildTokens(user, session.id, nextRefreshToken);
+    return this.buildTokens(user, session.id, nextRefreshToken, session.expires_at);
   }
 
   async logoutOffice(refreshToken: string, sessionId: string) {
@@ -325,7 +327,7 @@ export class AuthService {
     });
   }
 
-  private buildTokens(user: LoginUserRow, sessionId: string, refreshToken: string): AuthTokens {
+  private buildTokens(user: LoginUserRow, sessionId: string, refreshToken: string, expiresAt: Date): AuthTokens {
     const accessToken = sign(
       { sub: user.id, tenantId: user.tenant_id, role: user.role, sid: sessionId },
       this.config.jwtSecret,
@@ -338,6 +340,7 @@ export class AuthService {
       tokenType: 'Bearer',
       expiresIn: ACCESS_TOKEN_TTL_SECONDS,
       sessionId,
+      ...(user.role === 'worker' ? { sessionExpiresAt: expiresAt.toISOString() } : {}),
       user: {
         id: user.id,
         tenantId: user.tenant_id,

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../shared/widgets/product_thumbnail.dart';
 import '../../api/dispatch.dart';
 import '../../app/worker_theme.dart';
 import '../../l10n/generated/worker_strings.dart';
@@ -90,7 +91,11 @@ class DispatchQuantityCard extends StatelessWidget {
               spacing: 8,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const WorkflowIcon(Icons.inventory_2_outlined),
+                ProductThumbnail(
+                  reference: stock.photoUrl,
+                  size: 34,
+                  fallback: const WorkflowIcon(Icons.inventory_2_outlined),
+                ),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

@@ -14,11 +14,18 @@ class StoredSession {
     this.lastActivity, {
     this.warehouse,
     this.installationId,
+    this.expiresAt,
   });
 
   StoredSession.fromJson(Map<String, Object?> json)
     : installationId = json['installationId'] as String?,
       scope = json['scope'] as String,
+      expiresAt = json['expiresAt'] == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(
+              json['expiresAt'] as int,
+              isUtc: true,
+            ),
       credentials = Credentials.fromJson(
         json['credentials'] as Map<String, Object?>,
       ),
@@ -34,6 +41,7 @@ class StoredSession {
   final String scope;
   final Credentials credentials;
   final DateTime lastActivity;
+  final DateTime? expiresAt;
   final Warehouse? warehouse;
 
   Map<String, Object?> toJson() => {
@@ -41,6 +49,7 @@ class StoredSession {
     'installationId': installationId,
     'credentials': credentials.toJson(),
     'lastActivity': lastActivity.millisecondsSinceEpoch,
+    if (expiresAt != null) 'expiresAt': expiresAt!.millisecondsSinceEpoch,
     'warehouse': warehouse?.toJson(),
   };
 }

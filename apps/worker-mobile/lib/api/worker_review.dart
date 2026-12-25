@@ -1,3 +1,5 @@
+import 'product_photo.dart';
+
 typedef ReviewJson = Map<String, Object?>;
 
 List<ReviewJson> reviewRows(Object? value) =>
@@ -52,7 +54,11 @@ class WorkerReview {
       expected = reviewRows(json['expectedLines']),
       revisions = reviewRows(json['actualRevisions']),
       issues = reviewRows(json['issues']),
-      history = reviewRows(json['history']);
+      history = reviewRows(json['history']),
+      products = {
+        for (final row in reviewRows(json['products'] ?? const []))
+          if (row['id'] case final String id) id: ReviewProduct(row),
+      };
 
   final String id;
   final String warehouseId;
@@ -66,6 +72,9 @@ class WorkerReview {
   final List<ReviewJson> revisions;
   final List<ReviewJson> issues;
   final List<ReviewJson> history;
+  final Map<String, ReviewProduct> products;
+
+  ReviewProduct? productFor(ReviewJson line) => products[line['productId']];
 
   List<ReviewJson> get latestLines => reviewRows(revisions.last['lines']);
 
@@ -89,4 +98,24 @@ class WorkerReview {
       return true;
     }).toList();
   }
+}
+
+class ReviewProduct {
+  const ReviewProduct(this.details);
+
+  final ReviewJson details;
+
+  String? get photoUrl => productPhotoReference(details['photoUrl']);
+
+  String? nameFor(String language) => [
+    details[switch (language) {
+      'ar' => 'nameAr',
+      'zh' => 'nameCn',
+      _ => 'nameEn',
+    }],
+    details['nameEn'],
+    details['nameCn'],
+    details['nameAr'],
+    details['modelNo'],
+  ].whereType<String>().where((value) => value.trim().isNotEmpty).firstOrNull;
 }

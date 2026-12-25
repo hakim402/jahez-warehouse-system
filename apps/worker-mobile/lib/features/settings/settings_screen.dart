@@ -121,7 +121,9 @@ class SettingsScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      strings.settingsIdleSignOut(idleLimit.inMinutes),
+                      idleLimit == const Duration(days: 7)
+                          ? strings.settingsWeeklySignOut
+                          : strings.settingsIdleSignOut(idleLimit.inMinutes),
                       style: textTheme.bodyMedium?.copyWith(
                         color: JahezColors.muted,
                       ),

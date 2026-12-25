@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
 import { AuthGuard } from '../tenancy/auth.guard';
 import { AuthenticatedRequest, isUuid } from '../tenancy/types';
 import { WarehouseAccessGuard } from '../tenancy/warehouse-access.guard';
@@ -17,6 +18,17 @@ export class InventoryController {
   @UseGuards(WarehouseAccessGuard)
   balances(@Req() request: AuthenticatedRequest, @Query() query: Record<string, unknown>) {
     return this.inventory.listBalances(this.membership(request), filters(query));
+  }
+
+  @Get('product-photos/:digest')
+  @UseGuards(WarehouseAccessGuard)
+  async productPhoto(@Req() request: AuthenticatedRequest, @Param('digest') digest: string, @Res() response: Response) {
+    const photo = await this.inventory.productPhoto(this.membership(request), digest);
+    response.set({
+      'Content-Type': 'image/' + photo.extension,
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+    }).send(photo.buffer);
   }
 
   @Get('movements')

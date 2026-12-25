@@ -88,8 +88,16 @@ export class ReceiptReviewsService {
          ${office ? 'LEFT JOIN users actor ON actor.id = h.actor_id AND actor.tenant_id = app_current_tenant_id()' : ''}
          WHERE h.review_id = $1 ORDER BY h.id`, [review.id],
       );
+      const products = await client.query(
+        `SELECT DISTINCT p.id, p.name_ar AS "nameAr", p.name_en AS "nameEn",
+                p.name_cn AS "nameCn", p.model_no AS "modelNo", p.photo_url AS "photoUrl"
+         FROM order_lines ol JOIN products p ON p.id = ol.product_id
+         WHERE ol.order_id = $1`,
+        [review.order_id],
+      );
       return {
         ...summary({ ...review, viewed_at: view.rows[0]?.viewed_at }),
+        products: products.rows,
         expectedLines: review.expected_lines,
         actualRevisions: revisions.rows,
         comparisonGaps: comparisonGaps(review.expected_lines, revisions.rows.at(-1)?.lines ?? []),

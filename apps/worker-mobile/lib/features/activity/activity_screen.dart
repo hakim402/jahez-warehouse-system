@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../shared/widgets/product_thumbnail.dart';
 import '../../shared/widgets/worker_workflow.dart';
 import '../../api/stock_movement.dart';
 import '../../app/worker_theme.dart';
@@ -342,27 +343,31 @@ class _MovementCard extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 40,
-                height: 40,
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: movement.kind == StockMovementKind.adjust
-                      ? const Color(0xfffff1e4)
-                      : JahezColors.lavender,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Image.asset(
-                  switch (movement.kind) {
-                    StockMovementKind.receipt =>
-                      'assets/brand/activity-received.png',
-                    StockMovementKind.dispatch =>
-                      'assets/brand/activity-dispatched.png',
-                    StockMovementKind.adjust =>
-                      'assets/brand/activity-adjusted.png',
-                  },
-                  fit: BoxFit.contain,
-                  excludeFromSemantics: true,
+              ProductThumbnail(
+                reference: movement.photoUrl,
+                size: 40,
+                fallback: Container(
+                  width: 40,
+                  height: 40,
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: movement.kind == StockMovementKind.adjust
+                        ? const Color(0xfffff1e4)
+                        : JahezColors.lavender,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Image.asset(
+                    switch (movement.kind) {
+                      StockMovementKind.receipt =>
+                        'assets/brand/activity-received.png',
+                      StockMovementKind.dispatch =>
+                        'assets/brand/activity-dispatched.png',
+                      StockMovementKind.adjust =>
+                        'assets/brand/activity-adjusted.png',
+                    },
+                    fit: BoxFit.contain,
+                    excludeFromSemantics: true,
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
@@ -481,27 +486,31 @@ class _MovementDetails extends StatelessWidget {
           children: [
             Row(
               children: [
-                Container(
-                  width: 56,
-                  height: 56,
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: movement.kind == StockMovementKind.adjust
-                        ? const Color(0xfffff1e4)
-                        : JahezColors.lavender,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Image.asset(
-                    switch (movement.kind) {
-                      StockMovementKind.receipt =>
-                        'assets/brand/activity-received.png',
-                      StockMovementKind.dispatch =>
-                        'assets/brand/activity-dispatched.png',
-                      StockMovementKind.adjust =>
-                        'assets/brand/activity-adjusted.png',
-                    },
-                    fit: BoxFit.contain,
-                    excludeFromSemantics: true,
+                ProductThumbnail(
+                  reference: movement.photoUrl,
+                  size: 56,
+                  fallback: Container(
+                    width: 56,
+                    height: 56,
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: movement.kind == StockMovementKind.adjust
+                          ? const Color(0xfffff1e4)
+                          : JahezColors.lavender,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Image.asset(
+                      switch (movement.kind) {
+                        StockMovementKind.receipt =>
+                          'assets/brand/activity-received.png',
+                        StockMovementKind.dispatch =>
+                          'assets/brand/activity-dispatched.png',
+                        StockMovementKind.adjust =>
+                          'assets/brand/activity-adjusted.png',
+                      },
+                      fit: BoxFit.contain,
+                      excludeFromSemantics: true,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 14),

@@ -1,3 +1,5 @@
+import 'product_photo.dart';
+
 enum StockMovementKind {
   receipt,
   dispatch,
@@ -42,6 +44,8 @@ class StockMovement {
   final String? reason;
   final DateTime createdAt;
   final Map<String, Object?> _product;
+
+  String? get photoUrl => productPhotoReference(_product['photoUrl']);
 
   String? get customerLabel => _firstText([customerMark, customerName]);
 

@@ -195,7 +195,12 @@ void main() {
         size: size,
         safeArea: _safe,
       );
-      for (final finder in [find.byType(Form), _phone, _password, _submit]) {
+      final form = tester.getRect(find.byType(Form));
+      expect(form.width, lessThanOrEqualTo(480));
+      expect(form.center.dx, closeTo(size.width / 2, 1));
+      expect(form.top, greaterThanOrEqualTo(_safe.top));
+      expect(form.bottom, lessThanOrEqualTo(size.height - _safe.bottom));
+      for (final finder in [_phone, _password, _submit]) {
         final rect = tester.getRect(finder);
         expect(rect.width, lessThanOrEqualTo(480));
         expect(rect.center.dx, closeTo(size.width / 2, 1));
@@ -260,6 +265,31 @@ void main() {
     expect(find.text(_strings(tester).passwordRequired), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'offers platform credential saving only after successful opt-in sign-in',
+    (tester) async {
+      final session = await _show(tester);
+      await tester.enterText(_phone, 'worker@example.test');
+      await tester.enterText(_password, 'fixture-password');
+      final choice = find.byType(CheckboxListTile);
+      expect(tester.widget<CheckboxListTile>(choice).value, isFalse);
+      await _tap(tester, choice);
+      expect(tester.widget<CheckboxListTile>(choice).value, isTrue);
+      session.successfulSignIn = true;
+      await _tap(tester, _submit);
+      expect(session.calls, [('worker@example.test', 'fixture-password')]);
+      expect(
+        tester.testTextInput.log.any(
+          (call) =>
+              call.method == 'TextInput.finishAutofillContext' &&
+              call.arguments == true,
+        ),
+        isTrue,
+      );
+      expect(_editable(tester, 1).controller.text, isEmpty);
+    },
+  );
 
   testWidgets('password visibility toggles without changing the value', (
     tester,
@@ -580,17 +610,23 @@ class _Session extends ChangeNotifier implements SessionController {
   @override
   SessionIssue? issue;
   SessionIssue? signInIssue;
+  bool successfulSignIn = false;
   final calls = <(String, String)>[];
   Future<void> Function()? onSignIn;
 
   @override
-  Future<void> signIn(String phone, String password) async {
+  Future<void> signIn(
+    String phone,
+    String password, {
+    VoidCallback? onAuthenticated,
+  }) async {
     // Deliberately no fake guard: duplicate calls must be stopped by the screen.
     calls.add((phone, password));
     phase = SessionPhase.signingIn;
     issue = null;
     notifyListeners();
     await onSignIn?.call();
+    if (successfulSignIn) onAuthenticated?.call();
     phase = SessionPhase.signedOut;
     issue = signInIssue;
     notifyListeners();

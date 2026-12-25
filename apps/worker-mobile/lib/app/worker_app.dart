@@ -8,6 +8,7 @@ import '../features/office_requests/worker_alerts.dart';
 import '../features/delivery_notes/delivery_note_controller.dart';
 import '../features/photos/receipt_photo_controller.dart';
 import '../l10n/generated/worker_strings.dart';
+import '../shared/widgets/product_thumbnail.dart';
 import '../offline/open_worker_database.dart';
 import '../offline/dispatch_store.dart';
 import '../offline/office_reply_store.dart';
@@ -170,17 +171,24 @@ class _WorkerAppState extends State<WorkerApp> with WidgetsBindingObserver {
       supportedLocales: WorkerStrings.supportedLocales,
       localizationsDelegates: WorkerStrings.localizationsDelegates,
       theme: workerTheme(_locale),
-      builder: (context, child) => Listener(
-        behavior: HitTestBehavior.translucent,
-        onPointerDown: (_) => _session.markActivity(),
-        onPointerSignal: (_) => _session.markActivity(),
-        child: Focus(
-          canRequestFocus: false,
-          onKeyEvent: (_, _) {
-            _session.markActivity();
-            return KeyEventResult.ignored;
-          },
-          child: child!,
+      builder: (context, child) => ListenableBuilder(
+        listenable: _session,
+        builder: (context, _) => ProductPhotoScope(
+          session: _session,
+          scope: _session.receivingScope,
+          child: Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: (_) => _session.markActivity(),
+            onPointerSignal: (_) => _session.markActivity(),
+            child: Focus(
+              canRequestFocus: false,
+              onKeyEvent: (_, _) {
+                _session.markActivity();
+                return KeyEventResult.ignored;
+              },
+              child: child!,
+            ),
+          ),
         ),
       ),
       home: ListenableBuilder(

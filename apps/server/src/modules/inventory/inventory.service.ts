@@ -1,7 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PoolClient } from 'pg';
 import { DatabaseService } from '../../platform/database.service';
 import { isUuid, WarehouseAccess } from '../tenancy/types';
+import { catalogPhotoDigest, catalogPhotoPath, readProductPhoto } from '../catalog/product-photo';
 
 const MAX_MOVEMENT_PAGE_SIZE = 200;
 
@@ -126,7 +127,7 @@ export class InventoryService {
       const result = await client.query(
         `SELECT m.warehouse_id, m.supplier_id, s.name AS supplier_name,
                 m.customer_id, c.name AS customer_name, c.shipping_mark AS customer_mark,
-                m.brand, m.product_id, p.name_ar, p.name_en, p.name_cn, p.model_no,
+                m.brand, m.product_id, p.name_ar, p.name_en, p.name_cn, p.model_no, p.photo_url,
                 SUM(m.cartons) AS cartons,
                 SUM(m.qty) AS qty,
                 SUM(m.cbm) AS cbm
@@ -136,7 +137,7 @@ export class InventoryService {
          LEFT JOIN products p ON p.id = m.product_id
          WHERE ${where}
          GROUP BY m.warehouse_id, m.supplier_id, s.name, m.customer_id, c.name, c.shipping_mark,
-                  m.brand, m.product_id, p.name_ar, p.name_en, p.name_cn, p.model_no
+                  m.brand, m.product_id, p.name_ar, p.name_en, p.name_cn, p.model_no, p.photo_url
          ORDER BY c.shipping_mark NULLS LAST, m.brand NULLS LAST, p.name_en NULLS LAST`,
         params,
       );
@@ -151,12 +152,37 @@ export class InventoryService {
           customerMark: row.customer_mark,
           brand: row.brand,
           productId: row.product_id,
-          product: { nameAr: row.name_ar, nameEn: row.name_en, nameCn: row.name_cn, modelNo: row.model_no },
+          product: { nameAr: row.name_ar, nameEn: row.name_en, nameCn: row.name_cn, modelNo: row.model_no, photoUrl: row.photo_url },
           cartons: stockCount(row.cartons),
           qty: stockCount(row.qty),
           cbm: toNumber(row.cbm),
         })),
       };
+    });
+  }
+
+  async productPhoto(membership: WarehouseAccess, digest: string) {
+    if (!catalogPhotoDigest.test(digest)) throw new NotFoundException('Product photo not found');
+    return this.database.withTenant(membership.tenantId, membership.userId, async (client) => {
+      // A digest must refer to a product used by a visible order or movement
+      // in this warehouse. Possessing a digest alone never grants access.
+      const { rows } = await client.query(
+        `SELECT 1 FROM products p
+         WHERE p.photo_url = $2 AND (
+           EXISTS (
+             SELECT 1 FROM order_lines ol JOIN orders o ON o.id = ol.order_id
+             WHERE ol.product_id = p.id AND o.warehouse_id = $1
+               AND o.status IN ('ready', 'partly_received', 'received')
+           ) OR EXISTS (
+             SELECT 1 FROM stock_movements m
+             WHERE m.product_id = p.id AND m.warehouse_id = $1
+           )
+         ) LIMIT 1`,
+        [membership.warehouseId, catalogPhotoPath + digest],
+      );
+      const photo = rows.length ? await readProductPhoto(client, digest) : null;
+      if (!photo) throw new NotFoundException('Product photo not found');
+      return photo;
     });
   }
 
@@ -173,7 +199,7 @@ export class InventoryService {
       }
       params.push(pageSize + 1);
       const result = await client.query(
-        `SELECT m.id, m.kind, m.product_id, p.name_en, p.name_ar, p.name_cn, m.brand,
+        `SELECT m.id, m.kind, m.product_id, p.name_en, p.name_ar, p.name_cn, p.photo_url, m.brand,
                 m.cartons, m.qty, m.cbm, m.supplier_id, s.name AS supplier_name,
                 m.customer_id, c.name AS customer_name, c.shipping_mark AS customer_mark,
                 m.ref_id, m.receipt_line_id, m.created_at, m.created_by,
@@ -200,7 +226,7 @@ export class InventoryService {
           id: row.id,
           kind: row.kind,
           productId: row.product_id,
-          product: { nameAr: row.name_ar, nameEn: row.name_en, nameCn: row.name_cn },
+          product: { nameAr: row.name_ar, nameEn: row.name_en, nameCn: row.name_cn, photoUrl: row.photo_url },
           brand: row.brand,
           cartons: row.cartons,
           qty: row.qty,

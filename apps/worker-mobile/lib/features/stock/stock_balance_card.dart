@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../shared/widgets/product_thumbnail.dart';
 import '../../api/dispatch.dart';
 import '../../app/worker_theme.dart';
 import '../../l10n/generated/worker_strings.dart';
@@ -22,7 +23,7 @@ class StockBalanceCard extends StatelessWidget {
       stock.nameFor(language) ?? strings.stockItem,
       style: theme.textTheme.titleMedium?.copyWith(height: 1.2),
     );
-    final icon = ExcludeSemantics(
+    final fallback = ExcludeSemantics(
       child: Container(
         width: 36,
         height: 40,
@@ -36,6 +37,11 @@ class StockBalanceCard extends StatelessWidget {
           color: JahezColors.deep,
         ),
       ),
+    );
+    final icon = ProductThumbnail(
+      reference: stock.photoUrl,
+      size: 40,
+      fallback: fallback,
     );
     final metadata = [
       for (final detail in details)

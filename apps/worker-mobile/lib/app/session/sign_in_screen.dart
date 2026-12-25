@@ -43,6 +43,7 @@ class _SignInScreenState extends State<SignInScreen>
   bool _entered = false;
   bool _hidePassword = true;
   bool _showValidation = false;
+  bool _saveCredentials = false;
 
   @override
   void didChangeDependencies() {
@@ -62,8 +63,20 @@ class _SignInScreenState extends State<SignInScreen>
     if (!valid) return;
     FocusScope.of(context).unfocus();
     final password = _password.text;
-    _password.clear();
-    await widget.session.signIn(_identifier.text, password);
+    final saveCredentials = _saveCredentials;
+    if (!saveCredentials) _password.clear();
+    var authenticated = false;
+    await widget.session.signIn(
+      _identifier.text,
+      password,
+      onAuthenticated: () {
+        authenticated = true;
+        TextInput.finishAutofillContext(shouldSave: saveCredentials);
+        if (mounted) _password.clear();
+      },
+    );
+    if (!authenticated) TextInput.finishAutofillContext(shouldSave: false);
+    if (mounted) _password.clear();
   }
 
   @override
@@ -154,161 +167,178 @@ class _SignInScreenState extends State<SignInScreen>
       hintStyle: TextStyle(color: JahezColors.muted, fontSize: 15),
       errorMaxLines: 3,
     );
-    return Form(
-      key: _form,
-      autovalidateMode: _showValidation
-          ? AutovalidateMode.always
-          : AutovalidateMode.disabled,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _SignInBrand(appName: strings.appName),
-          SizedBox(height: (height - 650).clamp(28.0, 132.0) + 12),
-          Semantics(
-            header: true,
-            child: Text(
-              strings.signInWelcome,
-              style: textTheme.headlineLarge?.copyWith(
-                fontSize: 32,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.7,
+    return AutofillGroup(
+      onDisposeAction: AutofillContextAction.cancel,
+      child: Form(
+        key: _form,
+        autovalidateMode: _showValidation
+            ? AutovalidateMode.always
+            : AutovalidateMode.disabled,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _SignInBrand(appName: strings.appName),
+            SizedBox(height: (height - 700).clamp(20.0, 110.0) + 10),
+            Semantics(
+              header: true,
+              child: Text(
+                strings.signInWelcome,
+                style: textTheme.headlineLarge?.copyWith(
+                  fontSize: 32,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.7,
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            strings.signInToContinue,
-            style: textTheme.bodyLarge?.copyWith(
-              color: JahezColors.muted,
-              fontSize: 15,
-              height: 1.5,
-            ),
-          ),
-          const SizedBox(height: 32),
-          ExcludeSemantics(
-            child: Text(strings.signInIdentifier, style: labelStyle),
-          ),
-          const SizedBox(height: 8),
-          Semantics(
-            label: strings.signInIdentifier,
-            child: TextFormField(
-              controller: _identifier,
-              enabled: !signingIn,
-              textDirection: TextDirection.ltr,
-              keyboardType: TextInputType.emailAddress,
-              autofillHints: const [AutofillHints.username],
-              autocorrect: false,
-              enableSuggestions: false,
-              textInputAction: TextInputAction.next,
-              style: textTheme.bodyLarge,
-              decoration: fieldStyle.copyWith(
-                hintText: strings.signInIdentifierHint,
-                prefixIcon: const Icon(Icons.person_outline, size: 20),
+            const SizedBox(height: 8),
+            Text(
+              strings.signInToContinue,
+              style: textTheme.bodyLarge?.copyWith(
+                color: JahezColors.muted,
+                fontSize: 15,
+                height: 1.5,
               ),
-              validator: (value) => value == null || value.trim().isEmpty
-                  ? strings.signInIdentifierRequired
-                  : null,
             ),
-          ),
-          const SizedBox(height: 22),
-          ExcludeSemantics(child: Text(strings.password, style: labelStyle)),
-          const SizedBox(height: 8),
-          Semantics(
-            label: strings.password,
-            child: TextFormField(
-              controller: _password,
-              enabled: !signingIn,
-              obscureText: _hidePassword,
-              autocorrect: false,
-              enableSuggestions: false,
-              textInputAction: TextInputAction.done,
-              onFieldSubmitted: (_) => _submit(),
-              style: textTheme.bodyLarge,
-              decoration: fieldStyle.copyWith(
-                hintText: strings.passwordHint,
-                prefixIcon: const Icon(Icons.lock_outline, size: 20),
-                suffixIcon: IconButton(
-                  tooltip: _hidePassword
-                      ? strings.showPassword
-                      : strings.hidePassword,
-                  onPressed: signingIn
-                      ? null
-                      : () => setState(() => _hidePassword = !_hidePassword),
-                  icon: Icon(
-                    _hidePassword
-                        ? Icons.visibility_outlined
-                        : Icons.visibility_off_outlined,
-                    size: 22,
+            const SizedBox(height: 32),
+            ExcludeSemantics(
+              child: Text(strings.signInIdentifier, style: labelStyle),
+            ),
+            const SizedBox(height: 8),
+            Semantics(
+              label: strings.signInIdentifier,
+              child: TextFormField(
+                controller: _identifier,
+                enabled: !signingIn,
+                textDirection: TextDirection.ltr,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.username],
+                autocorrect: false,
+                enableSuggestions: false,
+                textInputAction: TextInputAction.next,
+                style: textTheme.bodyLarge,
+                decoration: fieldStyle.copyWith(
+                  hintText: strings.signInIdentifierHint,
+                  prefixIcon: const Icon(Icons.person_outline, size: 20),
+                ),
+                validator: (value) => value == null || value.trim().isEmpty
+                    ? strings.signInIdentifierRequired
+                    : null,
+              ),
+            ),
+            const SizedBox(height: 22),
+            ExcludeSemantics(child: Text(strings.password, style: labelStyle)),
+            const SizedBox(height: 8),
+            Semantics(
+              label: strings.password,
+              child: TextFormField(
+                controller: _password,
+                enabled: !signingIn,
+                obscureText: _hidePassword,
+                autofillHints: const [AutofillHints.password],
+                autocorrect: false,
+                enableSuggestions: false,
+                textInputAction: TextInputAction.done,
+                onFieldSubmitted: (_) => _submit(),
+                style: textTheme.bodyLarge,
+                decoration: fieldStyle.copyWith(
+                  hintText: strings.passwordHint,
+                  prefixIcon: const Icon(Icons.lock_outline, size: 20),
+                  suffixIcon: IconButton(
+                    tooltip: _hidePassword
+                        ? strings.showPassword
+                        : strings.hidePassword,
+                    onPressed: signingIn
+                        ? null
+                        : () => setState(() => _hidePassword = !_hidePassword),
+                    icon: Icon(
+                      _hidePassword
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                      size: 22,
+                    ),
                   ),
                 ),
-              ),
-              validator: (value) => value == null || value.isEmpty
-                  ? strings.passwordRequired
-                  : null,
-            ),
-          ),
-          if (issue != null) ...[
-            const SizedBox(height: 12),
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                issue,
-                style: textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.error,
-                ),
+                validator: (value) => value == null || value.isEmpty
+                    ? strings.passwordRequired
+                    : null,
               ),
             ),
-          ],
-          const SizedBox(height: 26),
-          FilledButton(
-            onPressed: signingIn ? null : _submit,
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(56),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
+            CheckboxListTile(
+              value: _saveCredentials,
+              title: Text(
+                strings.saveSignInCredentials,
+                style: textTheme.bodyMedium,
               ),
-              textStyle: textTheme.titleMedium?.copyWith(
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-              ),
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              onChanged: signingIn
+                  ? null
+                  : (value) =>
+                        setState(() => _saveCredentials = value ?? false),
             ),
-            child: signingIn
-                ? SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      semanticsLabel: strings.checkingSession,
-                    ),
-                  )
-                : Text(strings.signIn),
-          ),
-          const SizedBox(height: 24),
-          LanguageSelector.segmented(
-            locale: widget.locale,
-            onChanged: widget.onLocaleChanged,
-          ),
-          const SizedBox(height: 30),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(
-                Icons.laptop_mac_outlined,
-                size: 17,
-                color: JahezColors.muted,
-              ),
-              const SizedBox(width: 8),
-              Flexible(
+            if (issue != null) ...[
+              const SizedBox(height: 12),
+              Semantics(
+                liveRegion: true,
                 child: Text(
-                  strings.sharedDeviceHelp,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: JahezColors.muted,
-                    height: 1.5,
+                  issue,
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.error,
                   ),
                 ),
               ),
             ],
-          ),
-        ],
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: signingIn ? null : _submit,
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(56),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                textStyle: textTheme.titleMedium?.copyWith(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              child: signingIn
+                  ? SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        semanticsLabel: strings.checkingSession,
+                      ),
+                    )
+                  : Text(strings.signIn),
+            ),
+            const SizedBox(height: 24),
+            LanguageSelector.segmented(
+              locale: widget.locale,
+              onChanged: widget.onLocaleChanged,
+            ),
+            const SizedBox(height: 30),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(
+                  Icons.laptop_mac_outlined,
+                  size: 17,
+                  color: JahezColors.muted,
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    strings.sharedDeviceHelp,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: JahezColors.muted,
+                      height: 1.5,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../shared/widgets/product_thumbnail.dart';
 import '../../api/receipt_sync.dart';
 import '../../api/worker_api.dart';
 import '../../api/worker_review.dart';
@@ -620,6 +621,9 @@ class OfficeComparison extends StatelessWidget {
               padding: const EdgeInsets.only(top: 8),
               child: Text(s.officePack(index + 1), style: text.titleMedium),
             ),
+          if (!otherOnly)
+            if (review.productFor(pack) case final product?)
+              ReviewProductRow(product: product),
           _PackingTable(
             actual: pack,
             compact: compact,
@@ -636,6 +640,37 @@ class OfficeComparison extends StatelessWidget {
             Text(s.officeInferred, style: text.bodySmall),
         ],
       ],
+    );
+  }
+}
+
+class ReviewProductRow extends StatelessWidget {
+  const ReviewProductRow({super.key, required this.product});
+
+  final ReviewProduct product;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = product.nameFor(Localizations.localeOf(context).languageCode);
+    final reference = product.photoUrl;
+    if (name == null && reference == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        spacing: 8,
+        children: [
+          if (reference != null)
+            ProductThumbnail(
+              reference: reference,
+              size: 40,
+              fallback: const WorkflowIcon(Icons.inventory_2_outlined),
+            ),
+          if (name != null)
+            Expanded(
+              child: Text(name, style: Theme.of(context).textTheme.titleSmall),
+            ),
+        ],
+      ),
     );
   }
 }

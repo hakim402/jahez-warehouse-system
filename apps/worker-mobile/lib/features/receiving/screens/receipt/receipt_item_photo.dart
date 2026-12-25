@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../../../../shared/widgets/product_thumbnail.dart';
 import '../../../../api/receipt_evidence.dart';
 import '../../../../api/worker_order.dart';
 import '../../../../l10n/generated/worker_strings.dart';
@@ -112,9 +113,12 @@ class _ReceiptItemPhotoState extends State<ReceiptItemPhoto> {
       },
     );
     final url = widget.line.photoUrl;
-    return url == null
-        ? local
-        : _thumbnail(NetworkImage(url), label, fallback: local);
+    return ProductThumbnail(
+      reference: url,
+      size: 56,
+      padding: const EdgeInsetsDirectional.only(end: 10),
+      fallback: local,
+    );
   }
 
   Widget _thumbnail(

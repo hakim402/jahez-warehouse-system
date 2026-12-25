@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../shared/widgets/product_thumbnail.dart';
 import '../../shared/widgets/worker_workflow.dart';
 import '../../api/dispatch.dart';
 import '../../api/worker_api.dart';
@@ -718,12 +719,16 @@ class _DispatchScreenState extends State<DispatchScreen> {
           return Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Image.asset(
-                'assets/brand/queue-cartons-icon.png',
-                width: 48,
-                height: 60,
-                fit: BoxFit.contain,
-                excludeFromSemantics: true,
+              ProductThumbnail(
+                reference: line.stock.photoUrl,
+                size: 48,
+                fallback: Image.asset(
+                  'assets/brand/queue-cartons-icon.png',
+                  width: 48,
+                  height: 60,
+                  fit: BoxFit.contain,
+                  excludeFromSemantics: true,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -846,6 +851,13 @@ class _DispatchScreenState extends State<DispatchScreen> {
         ),
         for (final line in lines)
           ListTile(
+            leading: line.stock.photoUrl == null
+                ? null
+                : ProductThumbnail(
+                    reference: line.stock.photoUrl,
+                    size: 40,
+                    fallback: const WorkflowIcon(Icons.inventory_2_outlined),
+                  ),
             title: Text(line.stock.nameFor(language) ?? _strings.stockItem),
             subtitle: line.stock.supplierAndBrand == null
                 ? null

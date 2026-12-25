@@ -84,7 +84,7 @@ function catalogPhoto(format = 'png', width = 32, height = 24) {
   return sharp({ create: { width, height, channels: 3, background: '#7b57fc' } }).toFormat(format).toBuffer();
 }
 
-async function checkCatalogPhotos(api, { owner, trader, worker, other }) {
+async function checkCatalogPhotos(api, { owner, trader, worker, other, warehouse, unassigned }) {
   const source = await catalogPhoto();
   function photoForm(bytes, name = 'Upload sample') {
     const form = new FormData();
@@ -108,6 +108,11 @@ async function checkCatalogPhotos(api, { owner, trader, worker, other }) {
   await api(image, { status: 401 });
   await api(image, { token: worker, status: 403 });
   await api(image, { token: other, status: 404 });
+  const workerPhoto = '/stock/product-photos/' + image.split('/').at(-1);
+  await api(workerPhoto + '?warehouseId=' + warehouse, { token: worker, status: 404 });
+  await api(workerPhoto + '?warehouseId=' + unassigned, { token: worker, status: 403 });
+  await api(workerPhoto + '?warehouseId=' + warehouse, { token: other, status: 403 });
+  await api(workerPhoto + '?warehouseId=' + warehouse, { status: 401 });
   const path = '/products/' + created.id;
   const link = 'https://catalog.example.invalid/replacement.png';
   const linked = await api(path, { token: owner, method: 'PATCH', json: { photoUrl: link } });
@@ -395,6 +400,78 @@ async function checkOfficeProfiles(api, { owner, trader, worker, other }) {
   console.log('PASS Office profile name, role preservation, owner and trader photos, upload validation, replay and account isolation.');
 }
 
+async function checkWorkerSessionWeek(api, fixture, pool) {
+  const login = phone => api('/auth/login', { json: { phone, password: fixture.password }, status: 201 });
+  const [worker, owner] = await Promise.all([login('0003'), login('0001')]);
+  const readSession = async id => (await pool.query(
+    'SELECT created_at, expires_at FROM auth_sessions WHERE id = $1', [id],
+  )).rows[0];
+  const week = 7 * 24 * 60 * 60 * 1000;
+  const workerRow = await readSession(worker.sessionId);
+  assert.ok(Math.abs(workerRow.expires_at - workerRow.created_at - week) < 1000);
+  assert.equal(worker.sessionExpiresAt, workerRow.expires_at.toISOString());
+  const ownerRow = await readSession(owner.sessionId);
+  assert.ok(Math.abs(ownerRow.expires_at - ownerRow.created_at - 30 * 24 * 60 * 60 * 1000) < 1000);
+  const refreshed = await api('/auth/refresh', { json: { refreshToken: worker.refreshToken }, status: 201 });
+  assert.equal(refreshed.sessionExpiresAt, worker.sessionExpiresAt);
+  assert.notEqual(refreshed.refreshToken, worker.refreshToken);
+  await pool.query("UPDATE auth_sessions SET created_at = now() - interval '8 days', expires_at = now() + interval '22 days' WHERE id = $1", [worker.sessionId]);
+  const migration = await readFile(join(__dirname, '../../server/db/migrations/0049_worker_session_week.sql'), 'utf8');
+  await pool.query(migration);
+  const legacy = await readSession(worker.sessionId);
+  assert.equal(legacy.expires_at - legacy.created_at, week);
+  assert.equal((await readSession(owner.sessionId)).expires_at.toISOString(), ownerRow.expires_at.toISOString());
+  await api('/auth/refresh', { json: { refreshToken: refreshed.refreshToken }, status: 401 });
+  await api('/auth/sessions', { token: refreshed.accessToken, status: 401 });
+  await api('/auth/sessions', { token: owner.accessToken });
+  console.log('PASS seven-day worker session: expiry, non-extending refresh, legacy cap, bearer and refresh rejection, owner policy.');
+}
+
+async function checkWorkerProductPhotos(api, fixture, enableReceiptReview) {
+  const { warehouse, unassigned, supplier, customer, product, password } = fixture;
+  const login = async phone => (await api('/auth/login', { json: { phone, password }, status: 201 })).accessToken;
+  const [owner, trader, worker, other] = await Promise.all(['0001', '0002', '0003', '0004'].map(login));
+  const scope = '?warehouseId=' + warehouse;
+  const bytes = await catalogPhoto();
+  const form = new FormData();
+  form.set('photo', new Blob([bytes], { type: 'image/png' }), 'product.png');
+  const { photoUrl } = await api('/products/' + product, { token: owner, method: 'PATCH', form });
+  const image = '/stock/product-photos/' + photoUrl.split('/').at(-1);
+  const order = await api('/orders', { token: trader, status: 201, json: {
+    warehouseId: warehouse, supplierId: supplier, customerId: customer,
+    lines: [{ productId: product, brand: 'PHOTO-FIXTURE', cartons: 4, qtyPerCarton: 10 }],
+  } });
+  await api(image + scope, { token: worker, status: 404 });
+  await api('/orders/' + order.id + '/confirm', { token: trader, method: 'POST' });
+  assert.deepEqual(await api(image + scope, { token: worker, binary: true }), bytes);
+  await api(image + scope, { status: 401 });
+  await api(image + scope, { token: other, status: 403 });
+  await api(image + '?warehouseId=' + unassigned, { token: worker, status: 403 });
+  await api(photoUrl.slice('/api/v1'.length), { token: worker, status: 403 });
+  const queue = await api('/orders/awaiting' + scope, { token: worker });
+  assert.equal(queue.find(row => row.id === order.id).lines[0].product.photoUrl, photoUrl);
+  const receive = () => api('/receipts/confirm', { token: worker, json: {
+    clientOperationId: randomUUID(), warehouseId: warehouse, orderId: order.id,
+    lines: [{ orderLineId: order.lines[0].id, cartons: 1, unitsPerCarton: 10, condition: 'ok' }],
+  } });
+  await receive();
+  const balance = (await api('/stock' + scope, { token: worker })).balances.find(row => row.productId === product);
+  assert.equal(balance.product.photoUrl, photoUrl);
+  const movement = (await api('/stock/movements' + scope, { token: worker })).movements.find(row => row.productId === product);
+  assert.equal(movement.product.photoUrl, photoUrl);
+  const dispatch = await api('/dispatches', { token: worker, status: 201, json: {
+    warehouseId: warehouse, customerId: customer, clientOperationId: randomUUID(),
+    lines: [{ supplierId: supplier, productId: product, brand: 'PHOTO-FIXTURE', cartons: 1 }],
+  } });
+  assert.equal(dispatch.lines[0].product.photoUrl, photoUrl);
+  assert.equal(dispatch.lines[0].product.sku, undefined);
+  await enableReceiptReview();
+  const held = await receive();
+  const review = await api('/warehouses/' + warehouse + '/receipt-reviews/' + held.reviewId, { token: worker });
+  assert.equal(review.products.find(row => row.id === product).photoUrl, photoUrl);
+  console.log('PASS worker catalog photos: private bytes, draft/warehouse/tenant/auth boundaries, queue, stock, activity, dispatch and held review.');
+}
+
 async function runWorkflows(origin, fixture, clients, hooks) {
   const api = makeApi(origin);
   const { warehouse, unassigned, supplier, customer, product, password } = fixture;
@@ -403,7 +480,7 @@ async function runWorkflows(origin, fixture, clients, hooks) {
   const [owner, trader, worker, other] = await Promise.all(['0001', '0002', '0003', '0004'].map(login));
   const scope = '?warehouseId=' + warehouse;
   await checkOfficeProfiles(api, { owner, trader, worker, other });
-  await checkCatalogPhotos(api, { owner, trader, worker, other });
+  await checkCatalogPhotos(api, { owner, trader, worker, other, warehouse, unassigned });
   await checkTrash(api, { owner, trader, other, trash: hooks.trash });
   await checkCatalogFields(api, { owner, trader, worker, other }, fixture);
   await checkPartyPhotos(api, { owner, trader, worker, other, trash: hooks.trash });
@@ -590,7 +667,12 @@ async function runWorkflows(origin, fixture, clients, hooks) {
   const photo = new FormData();
   const catalogImage = await catalogPhoto();
   photo.set('photo', new Blob([catalogImage], { type: 'image/png' }), 'product.png');
-  await api('/products/' + product, { token: trader, method: 'PATCH', form: photo });
+  const uploadedProduct = await api('/products/' + product, { token: trader, method: 'PATCH', form: photo });
+  const workerPhoto = '/stock/product-photos/' + uploadedProduct.photoUrl.split('/').at(-1);
+  assert.deepEqual(await api(workerPhoto + scope, { token: worker, binary: true }), catalogImage);
+  await api(workerPhoto + '?warehouseId=' + unassigned, { token: worker, status: 403 });
+  const photoQueue = await api('/orders/awaiting' + scope, { token: worker });
+  assert.equal(photoQueue.find(order => order.id === orderId).lines.find(line => line.product.id === product).product.photoUrl, uploadedProduct.photoUrl);
   await api('/products/' + product, { token: owner, method: 'DELETE', status: 409 });
   await api('/parties/' + supplier, { token: owner, method: 'DELETE', status: 409 });
   await api('/parties/' + customer, { token: owner, method: 'DELETE', status: 409 });
@@ -1520,6 +1602,14 @@ async function main() {
           });
         }) : undefined;
       await checkReviewQueueBrowser(request, origin, fixture, pool, testDelivery ?? checkSettings ?? checkMfa ?? checkSignIn ?? checkReconciliation ?? checkAttention);
+      return;
+    }
+    if (process.argv.includes('--worker-session-week')) {
+      await checkWorkerSessionWeek(makeApi(await api.getUrl()), fixture, pool);
+      return;
+    }
+    if (process.argv.includes('--worker-product-photos')) {
+      await checkWorkerProductPhotos(makeApi(await api.getUrl()), fixture, hooks.enableReceiptReview);
       return;
     }
     await require('./expense-category-checks.cjs').checkCategoryTrash(makeApi(await api.getUrl()), fixture, pool);

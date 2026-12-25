@@ -334,8 +334,8 @@ export class DispatchService {
     const dispatch = dispatches.rows[0];
     if (!dispatch) throw new NotFoundException('Dispatch not found');
     const lines = await client.query(
-      `SELECT dl.*, p.name_ar, p.name_en, p.name_cn, p.model_no, s.name AS supplier_name
-                ${officeWarehouse ? ', p.sku, p.photo_url' : ''}
+      `SELECT dl.*, p.name_ar, p.name_en, p.name_cn, p.model_no, p.photo_url, s.name AS supplier_name
+                ${officeWarehouse ? ', p.sku' : ''}
        FROM dispatch_lines dl
        LEFT JOIN products p ON p.id = dl.product_id
        LEFT JOIN parties s ON s.id = dl.supplier_id
@@ -378,8 +378,8 @@ export class DispatchService {
         brand: line.brand,
         productId: line.product_id,
         product: {
-          nameAr: line.name_ar, nameEn: line.name_en, nameCn: line.name_cn, modelNo: line.model_no,
-          ...(officeWarehouse ? { sku: line.sku, photoUrl: line.photo_url } : {}),
+          nameAr: line.name_ar, nameEn: line.name_en, nameCn: line.name_cn, modelNo: line.model_no, photoUrl: line.photo_url,
+          ...(officeWarehouse ? { sku: line.sku } : {}),
         },
         cartons: line.cartons,
         qty: line.qty,

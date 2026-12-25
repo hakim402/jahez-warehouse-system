@@ -1,3 +1,5 @@
+import 'product_photo.dart';
+
 typedef StockGroup = ({String? supplierId, String? brand, String? productId});
 
 class WorkerStock {
@@ -27,6 +29,8 @@ class WorkerStock {
   final int cartons;
   final num? cbm;
   final Map<String, Object?> _product;
+
+  String? get photoUrl => productPhotoReference(_product['photoUrl']);
 
   String? get customerLabel => _firstText([customerMark, customerName]);
 
@@ -65,6 +69,7 @@ class WorkerStock {
     'product': {
       for (final key in ['nameAr', 'nameEn', 'nameCn', 'modelNo'])
         key: _product[key] as String?,
+      if (photoUrl != null) 'photoUrl': photoUrl,
     },
   };
 }
