@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../shared/widgets/worker_workflow.dart';
 import '../../api/dispatch.dart';
+import '../../api/stock_age.dart';
 import '../../app/worker_theme.dart';
 import '../../l10n/generated/worker_strings.dart';
 import '../../shared/widgets/carton_quantity_dialog.dart';
 import '../dispatch/dispatch_repository.dart';
+import 'stock_age_card.dart';
 import 'stock_balance_card.dart';
 
 class StockScreen extends StatefulWidget {
@@ -26,12 +29,21 @@ class StockScreen extends StatefulWidget {
 
 enum _StockFilter { customer, supplier, brand, product }
 
+enum _StockView { balance, age }
+
 class _StockScreenState extends State<StockScreen> {
+  static const _ageSteps = [0, 30, 60, 90];
+
   List<WorkerStock>? _rows;
+  List<StockAgeLot>? _ageRows;
+  DateTime? _ageSynced;
   _StockFilter _filter = _StockFilter.customer;
+  _StockView _view = _StockView.balance;
+  int _minAge = 0;
   final _query = TextEditingController();
   String _search = '';
   bool _failed = false;
+  bool _ageFailed = false;
 
   @override
   void initState() {
@@ -57,10 +69,25 @@ class _StockScreenState extends State<StockScreen> {
     } catch (_) {
       // A fresh stock request can recover an unreadable local snapshot.
     }
+    try {
+      final cached = await widget.repository.cachedAge();
+      if (mounted && cached != null) {
+        setState(() {
+          _ageRows = cached.$1;
+          _ageSynced = cached.$2;
+        });
+      }
+    } catch (_) {
+      // A fresh age request can recover an unreadable local snapshot.
+    }
     await _refresh();
   }
 
   Future<void> _refresh() async {
+    await Future.wait([_refreshBalances(), _refreshAge()]);
+  }
+
+  Future<void> _refreshBalances() async {
     try {
       final stock = await widget.repository.refreshStock();
       if (mounted) {
@@ -74,11 +101,28 @@ class _StockScreenState extends State<StockScreen> {
     }
   }
 
+  Future<void> _refreshAge() async {
+    try {
+      final (rows, synced) = await widget.repository.refreshAge();
+      if (mounted) {
+        setState(() {
+          _ageRows = rows;
+          _ageSynced = synced;
+          _ageFailed = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _ageFailed = true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = WorkerStrings.of(context);
     final theme = Theme.of(context);
     final language = Localizations.localeOf(context).languageCode;
+    final locale = Localizations.localeOf(context).toString();
+    final ageView = _view == _StockView.age;
     final filters = {
       _StockFilter.customer: strings.customerMark,
       _StockFilter.supplier: strings.stockSupplier,
@@ -99,6 +143,21 @@ class _StockScreenState extends State<StockScreen> {
       return _search.isEmpty || text?.toLowerCase().contains(_search) == true;
     }).toList();
     final cartons = available.fold(0, (total, row) => total + row.cartons);
+    final lots = (_ageRows ?? []).where((lot) {
+      if (_minAge > 0 && (lot.daysInStorage ?? -1) < _minAge) return false;
+      final text = switch (_filter) {
+        _StockFilter.customer => [
+          lot.customerMark,
+          lot.customerName,
+        ].nonNulls.join(' '),
+        _StockFilter.supplier => lot.supplierName,
+        _StockFilter.brand => lot.brand,
+        _StockFilter.product => lot.nameFor(language),
+      };
+      return _search.isEmpty || text?.toLowerCase().contains(_search) == true;
+    }).toList();
+    final loaded = ageView ? _ageRows != null : _rows != null;
+    final failed = ageView ? _ageFailed : _failed;
 
     return ColoredBox(
       color: workerWorkflowBackground,
@@ -124,10 +183,35 @@ class _StockScreenState extends State<StockScreen> {
                             strings.stock,
                             subtitle: widget.warehouseName,
                           ),
-                          _StockSummary(
-                            cartons: _rows == null ? null : cartons,
-                            items: _rows == null ? null : available.length,
+                          _ViewToggle(
+                            ageView: ageView,
+                            onSelect: (view) => setState(() => _view = view),
                           ),
+                          const SizedBox(height: 12),
+                          if (ageView) ...[
+                            if (_ageSynced != null)
+                              Semantics(
+                                liveRegion: true,
+                                child: Text(
+                                  strings.receiptLastSync(
+                                    DateFormat
+                                        .yMMMd(locale)
+                                        .add_jm()
+                                        .format(_ageSynced!.toLocal()),
+                                  ),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: JahezColors.muted,
+                                  ),
+                                ),
+                              )
+                            else if (_ageRows == null)
+                              const LinearProgressIndicator(),
+                            const SizedBox(height: 12),
+                          ] else
+                            _StockSummary(
+                              cartons: _rows == null ? null : cartons,
+                              items: _rows == null ? null : available.length,
+                            ),
                           const SizedBox(height: 16),
                           TextField(
                             controller: _query,
@@ -230,12 +314,84 @@ class _StockScreenState extends State<StockScreen> {
                                   ),
                             ),
                           ),
-                          if (_failed) ...[
+                          if (ageView) ...[
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                Text(
+                                  strings.stockAgeMinimumLabel,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: JahezColors.muted,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: SingleChildScrollView(
+                                    scrollDirection: Axis.horizontal,
+                                    child: Row(
+                                      children: [
+                                        for (final step in _ageSteps)
+                                          Padding(
+                                            padding:
+                                                const EdgeInsetsDirectional.only(
+                                                  end: 6,
+                                                ),
+                                            child: ChoiceChip(
+                                              label: Text(
+                                                step == 0
+                                                    ? strings.stockAgeAny
+                                                    : '$step+',
+                                              ),
+                                              labelStyle: theme
+                                                  .textTheme
+                                                  .labelMedium
+                                                  ?.copyWith(
+                                                    fontSize: 13,
+                                                    fontWeight:
+                                                        _minAge == step
+                                                        ? FontWeight.w600
+                                                        : FontWeight.w400,
+                                                    color: _minAge == step
+                                                        ? JahezColors.deep
+                                                        : JahezColors.ink,
+                                                  ),
+                                              padding: const EdgeInsets.all(2),
+                                              labelPadding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 8,
+                                                  ),
+                                              backgroundColor:
+                                                  JahezColors.lavender,
+                                              selectedColor: Colors.white,
+                                              side: BorderSide(
+                                                color: _minAge == step
+                                                    ? JahezColors.deep
+                                                    : Colors.transparent,
+                                              ),
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius:
+                                                    BorderRadius.circular(11),
+                                              ),
+                                              showCheckmark: false,
+                                              selected: _minAge == step,
+                                              onSelected: (_) => setState(
+                                                () => _minAge = step,
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                          if (failed) ...[
                             const SizedBox(height: 12),
                             Semantics(
                               liveRegion: true,
                               child: Text(
-                                _rows == null
+                                !loaded
                                     ? strings.serviceUnavailable
                                     : strings.cachedStock,
                               ),
@@ -247,38 +403,56 @@ class _StockScreenState extends State<StockScreen> {
                                 child: Text(strings.retry),
                               ),
                             ),
-                          ] else if (_rows == null) ...[
+                          ] else if (!loaded && !ageView) ...[
                             const SizedBox(height: 12),
                             const LinearProgressIndicator(),
                           ],
-                          if (_rows != null) ...[
+                          if (loaded) ...[
                             const SizedBox(height: 14),
                             Semantics(
                               header: true,
                               child: Text(
-                                strings.dispatchAvailableStock,
+                                ageView
+                                    ? strings.stockAgeOldestFirst
+                                    : strings.dispatchAvailableStock,
                                 style: theme.textTheme.titleSmall,
                               ),
                             ),
-                            if (rows.isEmpty &&
-                                (!_failed || available.isNotEmpty)) ...[
+                            if ((ageView ? lots : rows).isEmpty &&
+                                (!failed ||
+                                    (ageView
+                                        ? _ageRows!.isNotEmpty
+                                        : available.isNotEmpty))) ...[
                               const SizedBox(height: 12),
-                              WorkflowEmpty(
-                                title: available.isEmpty
-                                    ? strings.workflowStockEmpty
-                                    : strings.noMatchingStock,
-                                message: available.isEmpty
-                                    ? strings.workflowStockHelp
-                                    : strings.workflowSearchStockHelp,
-                                icon: available.isEmpty
-                                    ? Icons.inventory_2_outlined
-                                    : Icons.search_off,
-                                actionLabel: available.isEmpty
-                                    ? strings.workflowBackHome
-                                    : strings.workflowClearSearch,
-                                onAction: available.isEmpty
-                                    ? widget.onHome
-                                    : _clearSearch,
+                              Builder(
+                                builder: (context) {
+                                  final hasData = ageView
+                                      ? _ageRows!.isNotEmpty
+                                      : available.isNotEmpty;
+                                  return WorkflowEmpty(
+                                    title: hasData
+                                        ? strings.noMatchingStock
+                                        : ageView
+                                        ? strings.stockAgeEmpty
+                                        : strings.workflowStockEmpty,
+                                    message: hasData
+                                        ? strings.workflowSearchStockHelp
+                                        : ageView
+                                        ? strings.stockAgeHelp
+                                        : strings.workflowStockHelp,
+                                    icon: hasData
+                                        ? Icons.search_off
+                                        : ageView
+                                        ? Icons.hourglass_bottom_outlined
+                                        : Icons.inventory_2_outlined,
+                                    actionLabel: hasData
+                                        ? strings.workflowClearSearch
+                                        : strings.workflowBackHome,
+                                    onAction: hasData
+                                        ? _clearSearch
+                                        : widget.onHome,
+                                  );
+                                },
                               ),
                             ],
                           ],
@@ -288,18 +462,91 @@ class _StockScreenState extends State<StockScreen> {
                   ),
                   SliverPadding(
                     padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
-                    sliver: SliverList.builder(
-                      itemCount: rows.length,
-                      itemBuilder: (context, index) => Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: StockBalanceCard(stock: rows[index]),
-                      ),
-                    ),
+                    sliver: ageView
+                        ? SliverList.builder(
+                            itemCount: lots.length,
+                            itemBuilder: (context, index) => Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: StockAgeCard(lot: lots[index]),
+                            ),
+                          )
+                        : SliverList.builder(
+                            itemCount: rows.length,
+                            itemBuilder: (context, index) => Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: StockBalanceCard(stock: rows[index]),
+                            ),
+                          ),
                   ),
                 ],
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ViewToggle extends StatelessWidget {
+  const _ViewToggle({required this.ageView, required this.onSelect});
+
+  final bool ageView;
+  final ValueChanged<_StockView> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = WorkerStrings.of(context);
+    final theme = Theme.of(context);
+    final options = {
+      _StockView.balance: strings.stockBalancesView,
+      _StockView.age: strings.stockAgeView,
+    };
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: JahezColors.lavender,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+        child: Row(
+          children: [
+            for (final option in options.entries)
+              Expanded(
+                child: ChoiceChip(
+                  label: Text(
+                    option.value,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  labelStyle: theme.textTheme.labelMedium?.copyWith(
+                    fontSize: 13,
+                    fontWeight: (option.key == _StockView.age) == ageView
+                        ? FontWeight.w600
+                        : FontWeight.w400,
+                    color: (option.key == _StockView.age) == ageView
+                        ? JahezColors.deep
+                        : JahezColors.ink,
+                  ),
+                  padding: const EdgeInsets.all(2),
+                  labelPadding: const EdgeInsets.symmetric(horizontal: 8),
+                  backgroundColor: JahezColors.lavender,
+                  selectedColor: Colors.white,
+                  side: BorderSide(
+                    color: (option.key == _StockView.age) == ageView
+                        ? JahezColors.deep
+                        : Colors.transparent,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  showCheckmark: false,
+                  selected: (option.key == _StockView.age) == ageView,
+                  onSelected: (_) => onSelect(option.key),
+                ),
+              ),
+          ],
         ),
       ),
     );

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:worker_mobile/api/dispatch.dart';
+import 'package:worker_mobile/api/stock_age.dart';
 import 'package:worker_mobile/api/worker_api.dart';
 import 'package:worker_mobile/app/worker_theme.dart';
 import 'package:worker_mobile/features/dispatch/dispatch_repository.dart';
@@ -1092,6 +1093,14 @@ WorkerStock _selectionStock({
 });
 
 class _SelectionFixture implements DispatchRepository {
+
+  @override
+  Future<(List<StockAgeLot>, DateTime)?> cachedAge() async => null;
+
+  @override
+  Future<(List<StockAgeLot>, DateTime)> refreshAge() async =>
+      (<StockAgeLot>[], DateTime.now().toUtc());
+
   _SelectionFixture({
     List<WorkerStock>? stock,
     this.hasCache = true,
@@ -1197,6 +1206,14 @@ class _ReviewFixture extends _SelectionFixture {
 }
 
 class _DispatchFixture implements DispatchRepository {
+
+  @override
+  Future<(List<StockAgeLot>, DateTime)?> cachedAge() async => null;
+
+  @override
+  Future<(List<StockAgeLot>, DateTime)> refreshAge() async =>
+      (<StockAgeLot>[], DateTime.now().toUtc());
+
   int available = 3;
   bool online = false;
   DispatchDraft? saved;

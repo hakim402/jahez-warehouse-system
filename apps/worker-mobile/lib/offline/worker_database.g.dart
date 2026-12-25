@@ -3046,6 +3046,274 @@ class DispatchStocksCompanion extends UpdateCompanion<DispatchStock> {
   }
 }
 
+class $StockAgeCacheTable extends StockAgeCache
+    with TableInfo<$StockAgeCacheTable, StockAgeCacheData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $StockAgeCacheTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _scopeMeta = const VerificationMeta('scope');
+  @override
+  late final GeneratedColumn<String> scope = GeneratedColumn<String>(
+    'scope',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _snapshotMeta = const VerificationMeta(
+    'snapshot',
+  );
+  @override
+  late final GeneratedColumn<String> snapshot = GeneratedColumn<String>(
+    'snapshot',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _checkedAtMeta = const VerificationMeta(
+    'checkedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> checkedAt = GeneratedColumn<DateTime>(
+    'checked_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [scope, snapshot, checkedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'stock_age_cache';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<StockAgeCacheData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('scope')) {
+      context.handle(
+        _scopeMeta,
+        scope.isAcceptableOrUnknown(data['scope']!, _scopeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_scopeMeta);
+    }
+    if (data.containsKey('snapshot')) {
+      context.handle(
+        _snapshotMeta,
+        snapshot.isAcceptableOrUnknown(data['snapshot']!, _snapshotMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_snapshotMeta);
+    }
+    if (data.containsKey('checked_at')) {
+      context.handle(
+        _checkedAtMeta,
+        checkedAt.isAcceptableOrUnknown(data['checked_at']!, _checkedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_checkedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {scope};
+  @override
+  StockAgeCacheData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return StockAgeCacheData(
+      scope: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}scope'],
+      )!,
+      snapshot: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}snapshot'],
+      )!,
+      checkedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}checked_at'],
+      )!,
+    );
+  }
+
+  @override
+  $StockAgeCacheTable createAlias(String alias) {
+    return $StockAgeCacheTable(attachedDatabase, alias);
+  }
+}
+
+class StockAgeCacheData extends DataClass
+    implements Insertable<StockAgeCacheData> {
+  final String scope;
+  final String snapshot;
+  final DateTime checkedAt;
+  const StockAgeCacheData({
+    required this.scope,
+    required this.snapshot,
+    required this.checkedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['scope'] = Variable<String>(scope);
+    map['snapshot'] = Variable<String>(snapshot);
+    map['checked_at'] = Variable<DateTime>(checkedAt);
+    return map;
+  }
+
+  StockAgeCacheCompanion toCompanion(bool nullToAbsent) {
+    return StockAgeCacheCompanion(
+      scope: Value(scope),
+      snapshot: Value(snapshot),
+      checkedAt: Value(checkedAt),
+    );
+  }
+
+  factory StockAgeCacheData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return StockAgeCacheData(
+      scope: serializer.fromJson<String>(json['scope']),
+      snapshot: serializer.fromJson<String>(json['snapshot']),
+      checkedAt: serializer.fromJson<DateTime>(json['checkedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'scope': serializer.toJson<String>(scope),
+      'snapshot': serializer.toJson<String>(snapshot),
+      'checkedAt': serializer.toJson<DateTime>(checkedAt),
+    };
+  }
+
+  StockAgeCacheData copyWith({
+    String? scope,
+    String? snapshot,
+    DateTime? checkedAt,
+  }) => StockAgeCacheData(
+    scope: scope ?? this.scope,
+    snapshot: snapshot ?? this.snapshot,
+    checkedAt: checkedAt ?? this.checkedAt,
+  );
+  StockAgeCacheData copyWithCompanion(StockAgeCacheCompanion data) {
+    return StockAgeCacheData(
+      scope: data.scope.present ? data.scope.value : this.scope,
+      snapshot: data.snapshot.present ? data.snapshot.value : this.snapshot,
+      checkedAt: data.checkedAt.present ? data.checkedAt.value : this.checkedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StockAgeCacheData(')
+          ..write('scope: $scope, ')
+          ..write('snapshot: $snapshot, ')
+          ..write('checkedAt: $checkedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(scope, snapshot, checkedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is StockAgeCacheData &&
+          other.scope == this.scope &&
+          other.snapshot == this.snapshot &&
+          other.checkedAt == this.checkedAt);
+}
+
+class StockAgeCacheCompanion extends UpdateCompanion<StockAgeCacheData> {
+  final Value<String> scope;
+  final Value<String> snapshot;
+  final Value<DateTime> checkedAt;
+  final Value<int> rowid;
+  const StockAgeCacheCompanion({
+    this.scope = const Value.absent(),
+    this.snapshot = const Value.absent(),
+    this.checkedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  StockAgeCacheCompanion.insert({
+    required String scope,
+    required String snapshot,
+    required DateTime checkedAt,
+    this.rowid = const Value.absent(),
+  }) : scope = Value(scope),
+       snapshot = Value(snapshot),
+       checkedAt = Value(checkedAt);
+  static Insertable<StockAgeCacheData> custom({
+    Expression<String>? scope,
+    Expression<String>? snapshot,
+    Expression<DateTime>? checkedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (scope != null) 'scope': scope,
+      if (snapshot != null) 'snapshot': snapshot,
+      if (checkedAt != null) 'checked_at': checkedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  StockAgeCacheCompanion copyWith({
+    Value<String>? scope,
+    Value<String>? snapshot,
+    Value<DateTime>? checkedAt,
+    Value<int>? rowid,
+  }) {
+    return StockAgeCacheCompanion(
+      scope: scope ?? this.scope,
+      snapshot: snapshot ?? this.snapshot,
+      checkedAt: checkedAt ?? this.checkedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (scope.present) {
+      map['scope'] = Variable<String>(scope.value);
+    }
+    if (snapshot.present) {
+      map['snapshot'] = Variable<String>(snapshot.value);
+    }
+    if (checkedAt.present) {
+      map['checked_at'] = Variable<DateTime>(checkedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StockAgeCacheCompanion(')
+          ..write('scope: $scope, ')
+          ..write('snapshot: $snapshot, ')
+          ..write('checkedAt: $checkedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $DispatchDraftsTable extends DispatchDrafts
     with TableInfo<$DispatchDraftsTable, DispatchDraftRow> {
   @override
@@ -6116,6 +6384,7 @@ abstract class _$WorkerDatabase extends GeneratedDatabase {
   late final $ReceiptPhotoBytesTable receiptPhotoBytes =
       $ReceiptPhotoBytesTable(this);
   late final $DispatchStocksTable dispatchStocks = $DispatchStocksTable(this);
+  late final $StockAgeCacheTable stockAgeCache = $StockAgeCacheTable(this);
   late final $DispatchDraftsTable dispatchDrafts = $DispatchDraftsTable(this);
   late final $DeliveryNotesTable deliveryNotes = $DeliveryNotesTable(this);
   late final $DeliveryNoteBytesTable deliveryNoteBytes =
@@ -6145,6 +6414,7 @@ abstract class _$WorkerDatabase extends GeneratedDatabase {
     receiptPhotos,
     receiptPhotoBytes,
     dispatchStocks,
+    stockAgeCache,
     dispatchDrafts,
     deliveryNotes,
     deliveryNoteBytes,
@@ -7929,6 +8199,187 @@ typedef $$DispatchStocksTableProcessedTableManager =
         BaseReferences<_$WorkerDatabase, $DispatchStocksTable, DispatchStock>,
       ),
       DispatchStock,
+      PrefetchHooks Function()
+    >;
+typedef $$StockAgeCacheTableCreateCompanionBuilder =
+    StockAgeCacheCompanion Function({
+      required String scope,
+      required String snapshot,
+      required DateTime checkedAt,
+      Value<int> rowid,
+    });
+typedef $$StockAgeCacheTableUpdateCompanionBuilder =
+    StockAgeCacheCompanion Function({
+      Value<String> scope,
+      Value<String> snapshot,
+      Value<DateTime> checkedAt,
+      Value<int> rowid,
+    });
+
+class $$StockAgeCacheTableFilterComposer
+    extends Composer<_$WorkerDatabase, $StockAgeCacheTable> {
+  $$StockAgeCacheTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get scope => $composableBuilder(
+    column: $table.scope,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get snapshot => $composableBuilder(
+    column: $table.snapshot,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get checkedAt => $composableBuilder(
+    column: $table.checkedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$StockAgeCacheTableOrderingComposer
+    extends Composer<_$WorkerDatabase, $StockAgeCacheTable> {
+  $$StockAgeCacheTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get scope => $composableBuilder(
+    column: $table.scope,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get snapshot => $composableBuilder(
+    column: $table.snapshot,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get checkedAt => $composableBuilder(
+    column: $table.checkedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$StockAgeCacheTableAnnotationComposer
+    extends Composer<_$WorkerDatabase, $StockAgeCacheTable> {
+  $$StockAgeCacheTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get scope =>
+      $composableBuilder(column: $table.scope, builder: (column) => column);
+
+  GeneratedColumn<String> get snapshot =>
+      $composableBuilder(column: $table.snapshot, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get checkedAt =>
+      $composableBuilder(column: $table.checkedAt, builder: (column) => column);
+}
+
+class $$StockAgeCacheTableTableManager
+    extends
+        RootTableManager<
+          _$WorkerDatabase,
+          $StockAgeCacheTable,
+          StockAgeCacheData,
+          $$StockAgeCacheTableFilterComposer,
+          $$StockAgeCacheTableOrderingComposer,
+          $$StockAgeCacheTableAnnotationComposer,
+          $$StockAgeCacheTableCreateCompanionBuilder,
+          $$StockAgeCacheTableUpdateCompanionBuilder,
+          (
+            StockAgeCacheData,
+            BaseReferences<
+              _$WorkerDatabase,
+              $StockAgeCacheTable,
+              StockAgeCacheData
+            >,
+          ),
+          StockAgeCacheData,
+          PrefetchHooks Function()
+        > {
+  $$StockAgeCacheTableTableManager(
+    _$WorkerDatabase db,
+    $StockAgeCacheTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$StockAgeCacheTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$StockAgeCacheTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$StockAgeCacheTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> scope = const Value.absent(),
+                Value<String> snapshot = const Value.absent(),
+                Value<DateTime> checkedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StockAgeCacheCompanion(
+                scope: scope,
+                snapshot: snapshot,
+                checkedAt: checkedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String scope,
+                required String snapshot,
+                required DateTime checkedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => StockAgeCacheCompanion.insert(
+                scope: scope,
+                snapshot: snapshot,
+                checkedAt: checkedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$StockAgeCacheTable, StockAgeCacheData>(table),
+                  BaseReferences<
+                    _$WorkerDatabase,
+                    $StockAgeCacheTable,
+                    StockAgeCacheData
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$StockAgeCacheTableProcessedTableManager =
+    ProcessedTableManager<
+      _$WorkerDatabase,
+      $StockAgeCacheTable,
+      StockAgeCacheData,
+      $$StockAgeCacheTableFilterComposer,
+      $$StockAgeCacheTableOrderingComposer,
+      $$StockAgeCacheTableAnnotationComposer,
+      $$StockAgeCacheTableCreateCompanionBuilder,
+      $$StockAgeCacheTableUpdateCompanionBuilder,
+      (
+        StockAgeCacheData,
+        BaseReferences<
+          _$WorkerDatabase,
+          $StockAgeCacheTable,
+          StockAgeCacheData
+        >,
+      ),
+      StockAgeCacheData,
       PrefetchHooks Function()
     >;
 typedef $$DispatchDraftsTableCreateCompanionBuilder =
@@ -9856,6 +10307,8 @@ class $WorkerDatabaseManager {
       $$ReceiptPhotoBytesTableTableManager(_db, _db.receiptPhotoBytes);
   $$DispatchStocksTableTableManager get dispatchStocks =>
       $$DispatchStocksTableTableManager(_db, _db.dispatchStocks);
+  $$StockAgeCacheTableTableManager get stockAgeCache =>
+      $$StockAgeCacheTableTableManager(_db, _db.stockAgeCache);
   $$DispatchDraftsTableTableManager get dispatchDrafts =>
       $$DispatchDraftsTableTableManager(_db, _db.dispatchDrafts);
   $$DeliveryNotesTableTableManager get deliveryNotes =>

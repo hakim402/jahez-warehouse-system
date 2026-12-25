@@ -107,7 +107,7 @@ void main() {
       expect(
         (await legacy.customSelect('PRAGMA user_version').getSingle())
             .read<int>('user_version'),
-        9,
+        10,
       );
     },
   );

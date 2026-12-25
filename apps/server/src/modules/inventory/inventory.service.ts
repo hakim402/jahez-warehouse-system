@@ -259,7 +259,7 @@ export class InventoryService {
         `SELECT r.id AS receipt_id, r.receipt_no, r.received_at,
                 m.supplier_id, s.name AS supplier_name,
                 m.customer_id, c.name AS customer_name, c.shipping_mark AS customer_mark,
-                m.brand, m.product_id, p.name_ar, p.name_en, p.name_cn,
+                m.brand, m.product_id, p.name_ar, p.name_en, p.name_cn, p.model_no, p.photo_url,
                 SUM(m.cartons) AS cartons,
                 SUM(m.qty) AS qty,
                 SUM(m.cbm) AS cbm,
@@ -272,7 +272,8 @@ export class InventoryService {
          LEFT JOIN products p ON p.id = m.product_id
          WHERE ${where}
          GROUP BY r.id, r.receipt_no, r.received_at, m.supplier_id, s.name,
-                  m.customer_id, c.name, c.shipping_mark, m.brand, m.product_id, p.name_ar, p.name_en, p.name_cn
+                  m.customer_id, c.name, c.shipping_mark, m.brand, m.product_id, p.name_ar, p.name_en, p.name_cn,
+                  p.model_no, p.photo_url
          HAVING SUM(m.cartons) > 0
          ORDER BY r.received_at ASC, r.receipt_no`,
         params,
@@ -291,7 +292,7 @@ export class InventoryService {
           customerMark: row.customer_mark,
           brand: row.brand,
           productId: row.product_id,
-          product: { nameAr: row.name_ar, nameEn: row.name_en, nameCn: row.name_cn },
+          product: { nameAr: row.name_ar, nameEn: row.name_en, nameCn: row.name_cn, modelNo: row.model_no, photoUrl: row.photo_url },
           cartons: stockCount(row.cartons),
           qty: stockCount(row.qty),
           cbm: toNumber(row.cbm),

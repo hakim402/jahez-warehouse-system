@@ -10,6 +10,7 @@ import 'delivery_note_status.dart';
 import 'dispatch.dart';
 import 'receipt_evidence.dart';
 import 'receipt_sync.dart';
+import 'stock_age.dart';
 import 'stock_movement.dart';
 import 'worker_order.dart';
 import 'worker_review.dart';
@@ -216,6 +217,25 @@ class WorkerApi {
     return (response['balances'] as List)
         .cast<Map<String, Object?>>()
         .map(WorkerStock.fromJson)
+        .toList();
+  }
+
+  Future<List<StockAgeLot>> getStockAge(
+    String warehouseId,
+    String accessToken,
+  ) async {
+    final response = await _request<Map<String, Object?>>(
+      'GET',
+      '/stock/age',
+      accessToken: accessToken,
+      query: {'warehouseId': warehouseId},
+    );
+    if (response['warehouseId'] != warehouseId) {
+      throw const FormatException('Unexpected stock age warehouse');
+    }
+    return (response['age'] as List)
+        .cast<Map<String, Object?>>()
+        .map(StockAgeLot.fromJson)
         .toList();
   }
 

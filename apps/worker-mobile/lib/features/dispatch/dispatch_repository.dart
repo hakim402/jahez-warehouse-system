@@ -1,4 +1,5 @@
 import '../../api/dispatch.dart';
+import '../../api/stock_age.dart';
 import '../../api/worker_api.dart';
 import '../../app/session/session_controller.dart';
 import '../../offline/dispatch_store.dart';
@@ -27,6 +28,19 @@ class DispatchRepository {
     await _store.cache(_scope, rows, () => active);
     if (!active) throw const ApiFailure(401);
     return rows;
+  }
+
+  Future<(List<StockAgeLot>, DateTime)?> cachedAge() async {
+    final result = await _store.stockAge(_scope);
+    return active ? result : null;
+  }
+
+  Future<(List<StockAgeLot>, DateTime)> refreshAge() async {
+    final rows = await _session.fetchStockAge(_scope);
+    await _store.cacheAge(_scope, rows, () => active);
+    if (!active) throw const ApiFailure(401);
+    final saved = await _store.stockAge(_scope);
+    return saved ?? (rows, DateTime.now().toUtc());
   }
 
   Future<SavedDispatch?> draft() async {

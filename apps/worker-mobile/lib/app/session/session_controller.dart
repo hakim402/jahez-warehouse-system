@@ -9,6 +9,7 @@ import '../../api/worker_api.dart';
 import '../../api/delivery_note_status.dart';
 import '../../api/receipt_sync.dart';
 import '../../api/receipt_evidence.dart';
+import '../../api/stock_age.dart';
 import '../../api/stock_movement.dart';
 import '../../api/worker_order.dart';
 import '../../api/worker_review.dart';
@@ -323,6 +324,11 @@ class SessionController extends ChangeNotifier {
   Future<List<WorkerStock>> fetchStock(String scope) => _warehouseRequest(
     scope,
     (token) => _api.getStock(config.warehouseId, token),
+  );
+
+  Future<List<StockAgeLot>> fetchStockAge(String scope) => _warehouseRequest(
+    scope,
+    (token) => _api.getStockAge(config.warehouseId, token),
   );
 
   Future<StockMovementPage> fetchStockMovements(

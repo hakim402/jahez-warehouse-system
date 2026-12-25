@@ -4,8 +4,10 @@ import 'dart:ui' show Tristate;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:worker_mobile/api/dispatch.dart';
+import 'package:worker_mobile/api/stock_age.dart';
 import 'package:worker_mobile/app/worker_theme.dart';
 import 'package:worker_mobile/features/dispatch/dispatch_repository.dart';
+import 'package:worker_mobile/features/stock/stock_age_card.dart';
 import 'package:worker_mobile/features/stock/stock_balance_card.dart';
 import 'package:worker_mobile/features/stock/stock_screen.dart';
 import 'package:worker_mobile/l10n/generated/worker_strings.dart';
@@ -29,10 +31,10 @@ void main() {
       expect(find.text(strings.stockSearchBy), findsOneWidget);
       expect(find.text(strings.dispatchAvailableStock), findsOneWidget);
       expect(find.text(strings.searchStock), findsOneWidget);
-      expect(find.byType(ChoiceChip), findsNWidgets(4));
+      expect(find.byType(ChoiceChip), findsNWidgets(6));
       final tray = find
           .ancestor(
-            of: find.byType(ChoiceChip).first,
+            of: find.widgetWithText(ChoiceChip, strings.customerMark),
             matching: find.byWidgetPredicate(
               (widget) =>
                   widget is DecoratedBox &&
@@ -499,6 +501,8 @@ void main() {
       final strings = _strings(tester);
       expect(find.text(strings.cachedStock), findsOneWidget);
       expect(find.text(strings.serviceUnavailable), findsNothing);
+      // The offline notice can push the last card out of the sliver cache.
+      await _reveal(tester, _card(repository.rows.last));
       _expectRows(tester, repository.rows);
       _expectSummary(tester, cartons: 24, items: 3);
       await _choose(tester, strings.stockSupplier);
@@ -538,6 +542,68 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('age view lists oldest-first lots with days and filters', (
+    tester,
+  ) async {
+    final lots = [
+      _lot(id: 'old', days: 75, cartons: 6, receiptNo: 'RCPT-OLD'),
+      _lot(
+        id: 'new',
+        days: 3,
+        cartons: 2,
+        receiptNo: 'RCPT-NEW',
+        customerMark: 'TEST-B',
+        product: {
+          'nameEn': 'Synthetic cups',
+          'nameAr': 'أكواب تجريبية',
+          'nameCn': '测试杯子',
+        },
+      ),
+    ];
+    final repository = _StockRepository(ageRows: lots, hasAgeCache: true);
+    await _show(tester, repository);
+    final strings = _strings(tester);
+    await _choose(tester, strings.stockAgeView);
+    expect(repository.ageCalls, ['cache', 'refresh']);
+    expect(
+      tester
+          .widgetList<StockAgeCard>(find.byType(StockAgeCard))
+          .map((card) => card.lot.receiptNo),
+      orderedEquals(['RCPT-OLD', 'RCPT-NEW']),
+    );
+    expect(find.text(strings.stockAgeOldestFirst), findsOneWidget);
+    expect(find.text(_number(tester, 75)), findsOneWidget);
+    expect(find.textContaining('RCPT-OLD'), findsOneWidget);
+    await _choose(tester, '30+');
+    expect(find.byType(StockAgeCard), findsOneWidget);
+    await _choose(tester, strings.stockAgeAny);
+    expect(find.byType(StockAgeCard), findsNWidgets(2));
+    await _choose(tester, strings.stockProduct);
+    await _search(tester, '  cUpS  ');
+    expect(find.byType(StockAgeCard), findsOneWidget);
+    expect(find.textContaining('RCPT-NEW'), findsOneWidget);
+    expect(find.textContaining('RCPT-OLD'), findsNothing);
+    repository.failAgeRefresh = true;
+    await _pull(tester);
+    expect(find.text(strings.cachedStock), findsOneWidget);
+    expect(find.text(strings.serviceUnavailable), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('age view without data shows an honest empty state', (
+    tester,
+  ) async {
+    final repository = _StockRepository();
+    await _show(tester, repository);
+    final strings = _strings(tester);
+    await _choose(tester, strings.stockAgeView);
+    expect(find.byType(StockAgeCard), findsNothing);
+    expect(find.text(strings.stockAgeEmpty), findsOneWidget);
+    expect(find.text(strings.stockAgeHelp), findsOneWidget);
+    expect(find.text(strings.noMatchingStock), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   for (final fail in [false, true]) {
     for (final pendingCache in [false, true]) {
@@ -817,18 +883,61 @@ WorkerStock _stock({
   'cbm': cbm,
 });
 
+StockAgeLot _lot({
+  required String id,
+  required int days,
+  required int cartons,
+  int? qty,
+  String? receiptNo,
+  String? customerMark = 'TEST-A',
+  String? customerName = 'Synthetic amber',
+  String? supplier = 'Synthetic North',
+  String? brand = 'TEST-ALPHA',
+  Map<String, Object?> product = const {
+    'nameEn': 'Synthetic boxes',
+    'nameAr': 'صناديق تجريبية',
+    'nameCn': '测试纸箱',
+  },
+  String? receivedAt,
+  num? cbm = 1.25,
+}) => StockAgeLot.fromJson({
+  'receiptId': 'synthetic-receipt-$id',
+  'receiptNo': receiptNo,
+  'receivedAt': receivedAt ?? '2026-12-01T08:00:00.000Z',
+  'daysInStorage': days,
+  'customerMark': customerMark,
+  'customerName': customerName,
+  'supplierName': supplier,
+  'brand': brand,
+  'productId': 'synthetic-product-$id',
+  'product': product,
+  'cartons': cartons,
+  'qty': qty ?? cartons * 40,
+  'cbm': cbm,
+});
+
 class _StockRepository implements DispatchRepository {
-  _StockRepository({List<WorkerStock>? rows, this.hasCache = true})
-    : rows = rows ?? _defaultRows();
+  _StockRepository({
+    List<WorkerStock>? rows,
+    this.hasCache = true,
+    this.ageRows,
+    this.hasAgeCache = false,
+  }) : rows = rows ?? _defaultRows();
 
   final List<WorkerStock> rows;
   final bool hasCache;
+  final List<StockAgeLot>? ageRows;
+  final bool hasAgeCache;
   List<WorkerStock>? freshRows;
+  List<StockAgeLot>? freshAgeRows;
   bool failCache = false;
   bool failRefresh = false;
+  bool failAgeRefresh = false;
   Completer<List<WorkerStock>?>? cacheGate;
   Completer<List<WorkerStock>>? refreshGate;
   final calls = <String>[];
+  final ageCalls = <String>[];
+  static final synced = DateTime.utc(2026, 12, 25, 12);
 
   @override
   Future<List<WorkerStock>?> cachedStock() async {
@@ -844,6 +953,22 @@ class _StockRepository implements DispatchRepository {
     if (refreshGate case final gate?) return gate.future;
     if (failRefresh) throw StateError('Synthetic stock service unavailable');
     return freshRows ?? rows;
+  }
+
+  @override
+  Future<(List<StockAgeLot>, DateTime)?> cachedAge() async {
+    ageCalls.add('cache');
+    if (!hasAgeCache) return null;
+    return (ageRows ?? const [], synced);
+  }
+
+  @override
+  Future<(List<StockAgeLot>, DateTime)> refreshAge() async {
+    ageCalls.add('refresh');
+    if (failAgeRefresh) {
+      throw StateError('Synthetic stock age service unavailable');
+    }
+    return (freshAgeRows ?? ageRows ?? const [], synced);
   }
 
   @override

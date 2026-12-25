@@ -133,6 +133,11 @@ async function checkHeldReceiving(api, fixture, socket, checkLedger, workbook) {
   assert.equal((await stock('HELD-PACKING')).balances[0].cartons, 15);
   assert.equal((await age('HELD-PACKING')).age[0].receivedAt, arrival);
   assert.ok((await age('HELD-PACKING')).age[0].daysInStorage > 0);
+  const packingAge = (await age('HELD-PACKING')).age[0];
+  assert.deepEqual([packingAge.receiptNo, packingAge.cartons, packingAge.qty], [held.receiptNo, 15, 375]);
+  assert.ok(packingAge.product && Object.keys(packingAge.product).every(key =>
+    ['nameAr', 'nameEn', 'nameCn', 'modelNo', 'photoUrl'].includes(key)));
+  for (const key of ['price', 'cost', 'unitPrice', 'totalCost', 'ratePerCbm']) assert.equal(key in packingAge, false);
   const received = await api(orderPath(firstOrder.id), { token: trader });
   assert.equal(received.status, 'received');
   assert.deepEqual([received.lines[0].pendingCartons, received.lines[0].approvedCartons, received.lines[0].approvedUnits], [0, 16, 400]);
@@ -172,6 +177,9 @@ async function checkHeldReceiving(api, fixture, socket, checkLedger, workbook) {
     [[first.receiptNo, 6, 240], [second.receiptNo, 4, 160]]);
   assert.ok(partialSnapshots.every(snapshot => snapshot.pricing.ratePerCbm === null && snapshot.pricing.totalCost === null));
   assert.equal((await api(orderPath(partialOrder.id), { token: trader })).status, 'received');
+  const orderedAge = (await age('HELD-PARTIAL')).age;
+  assert.deepEqual(orderedAge.map(row => [row.receiptId, row.receivedAt]),
+    [[second.id, oldestArrival], [first.id, newerArrival]]);
   const concurrent = await Promise.all([
     dispatch('HELD-PARTIAL', 6, [201, 409]), dispatch('HELD-PARTIAL', 6, [201, 409]),
   ]);
@@ -180,6 +188,10 @@ async function checkHeldReceiving(api, fixture, socket, checkLedger, workbook) {
   assert.deepEqual(won.lines[0].allocations.map(allocation => [allocation.receiptLineId, allocation.cartons]),
     [[second.lines[0].id, 4], [first.lines[0].id, 2]]);
   assert.equal((await stock('HELD-PARTIAL')).balances[0].cartons, 4);
+  const drainedAge = (await age('HELD-PARTIAL')).age;
+  assert.equal(drainedAge.length, 1);
+  assert.deepEqual([drainedAge[0].receiptId, drainedAge[0].receivedAt, drainedAge[0].cartons, drainedAge[0].qty],
+    [first.id, newerArrival, 4, 160]);
   console.log('PASS period reports: held and posted quantities, corrected packing and weight, legacy receipts and partial release.');
 }
 

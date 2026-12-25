@@ -94,6 +94,15 @@ class DispatchStocks extends Table {
   Set<Column> get primaryKey => {scope};
 }
 
+class StockAgeCache extends Table {
+  TextColumn get scope => text()();
+  TextColumn get snapshot => text()();
+  DateTimeColumn get checkedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {scope};
+}
+
 @DataClassName('DispatchDraftRow')
 class DispatchDrafts extends Table {
   TextColumn get ownerScope => text()();
@@ -199,6 +208,7 @@ class ReceiptEvidenceCache extends Table {
     ReceiptPhotos,
     ReceiptPhotoBytes,
     DispatchStocks,
+    StockAgeCache,
     DispatchDrafts,
     DeliveryNotes,
     DeliveryNoteBytes,
@@ -214,11 +224,14 @@ class WorkerDatabase extends _$WorkerDatabase {
   WorkerDatabase(super.executor);
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onUpgrade: (migrator, from, to) => transaction(() async {
+      if (from < 10) {
+        await migrator.createTable(stockAgeCache);
+      }
       if (from < 9) {
         await migrator.createTable(receiptEvidenceCache);
       }
