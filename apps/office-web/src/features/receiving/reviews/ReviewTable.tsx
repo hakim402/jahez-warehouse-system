@@ -57,6 +57,7 @@ export function ReviewTable<T extends WarehouseReview | DashboardReview>({ list,
       <span className="secondary-line">
         {!detail.viewedAt && detail.status !== 'approved' && <><span className={styles.unread}>{t('reviewUnread')}</span> · </>}
         {openIssues ? t('reviewIssues', { count: openIssues }) : t('reviewNoIssues')}
+        {detail.actualRevisions.at(-1)?.lines.some(line => line.unexpectedKind) && <span className="secondary-line">{t('unexpectedProducts')} · {format.quantity(detail.actualRevisions.at(-1)?.lines.filter(line => line.unexpectedKind).reduce((sum, line) => sum + (line.totalUnits ?? 0), 0) ?? null)} {t('reviewTotalPieces')}</span>}
       </span></>;
   };
   const arrival = (row: ReviewRow) => <bdi>{format.dateTime(row.detail.arrivedAt)}</bdi>;

@@ -6,7 +6,7 @@ import type { ExpectedLine } from './receipt-discrepancies';
 import { ActualLine } from './receipt-review-input';
 
 export type ReviewStatus = 'new' | 'under_review' | 'returned' | 'resolved' | 'approved';
-export type HistoryAction = 'opened' | 'viewed' | 'returned' | 'replied' | 'resolved' | 'reassigned' | 'approved';
+export type HistoryAction = 'opened' | 'viewed' | 'returned' | 'replied' | 'resolved' | 'reassigned' | 'approved' | 'identity_resolved';
 
 export interface ReviewRow {
   id: string;
@@ -67,8 +67,11 @@ export async function createReceiptReview(
   );
   await client.query(
     `INSERT INTO receipt_review_issues
-       (review_id, id, order_line_id, receipt_line_id, kind, expected, actual, expected_text, actual_text, worker_note)
-     SELECT $1, id, order_line_id, receipt_line_id, type, expected, actual, expected_text, actual_text, CASE WHEN type = 'worker_concern' THEN note END
+       (review_id, id, order_line_id, receipt_line_id, kind, expected, actual, expected_text, actual_text, worker_note, required_evidence)
+     SELECT $1, id, order_line_id, receipt_line_id, type, expected, actual, expected_text, actual_text, CASE WHEN type = 'worker_concern' THEN note END,
+       CASE WHEN type = 'wrong' AND receipt_line_id IN (
+         SELECT id FROM receipt_lines WHERE receipt_id = $2 AND unexpected_kind IS NOT NULL
+       ) THEN ARRAY['piece_photo']::text[] ELSE ARRAY[]::text[] END
      FROM findings WHERE receipt_id = $2`,
     [review.id, receipt.id],
   );
@@ -86,7 +89,9 @@ export async function readReceiptActual(client: PoolClient, receiptId: string) {
             observed_model_no AS "modelNo", cartons, observed_units_per_carton AS "unitsPerCarton",
             qty AS "totalUnits", observed_unit_count AS "totalUnitsObserved",
             length_cm::float8 AS "lengthCm", width_cm::float8 AS "widthCm", height_cm::float8 AS "heightCm",
-            cbm::float8, weight_kg::float8 AS "weightKg", condition, observation
+            cbm::float8, weight_kg::float8 AS "weightKg", condition, observation,
+            unexpected_kind AS "unexpectedKind", observed_name AS "observedName",
+            CASE WHEN unexpected_kind IS NOT NULL THEN 'held' END AS disposition
      FROM receipt_lines WHERE receipt_id = $1 ORDER BY id`, [receiptId],
   );
   return result.rows;

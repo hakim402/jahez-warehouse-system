@@ -2,7 +2,6 @@ import { BadRequestException, ConflictException, Injectable } from '@nestjs/comm
 import { PoolClient } from 'pg';
 import { recordAudit } from '../../platform/audit';
 import { InventoryService, lockWarehouseStock } from '../inventory/inventory.service';
-import { RealtimeService } from '../realtime/realtime.service';
 import { recordWarehouseChange, WarehouseChange } from '../sync/warehouse-change';
 import { AuthenticatedUser } from '../tenancy/types';
 import {
@@ -14,7 +13,7 @@ import { ReviewRow } from './receipt-review-store';
 
 @Injectable()
 export class ReceiptReleaseService {
-  constructor(private readonly inventory: InventoryService, private readonly realtime: RealtimeService) {}
+  constructor(private readonly inventory: InventoryService) {}
 
   async reserveCorrection(client: PoolClient, review: ReviewRow, lines: ActualLine[]) {
     // Lock before reading balances so corrections and new deliveries see each other's reservations.
@@ -31,6 +30,10 @@ export class ReceiptReleaseService {
        WHERE review_id = $1 ORDER BY revision DESC LIMIT 1`, [review.id],
     );
     if (!revision) throw new ConflictException('Held receipt has no recorded actual quantities');
+    if (revision.actual_lines.some(line => !line.productId || line.unexpectedKind &&
+        (line.disposition !== 'accepted' || line.totalUnits === null || line.totalUnits <= 0))) {
+      throw new ConflictException({ code: 'UNEXPECTED_PRODUCTS_UNRESOLVED', message: 'Verify and accept every unexpected product before approval' });
+    }
     await this.checkBalance(client, review, revision.actual_lines);
 
     const { rows: [release] } = await client.query<{ released_at: Date; received_by: string; receipt_no: string }>(
@@ -50,7 +53,7 @@ export class ReceiptReleaseService {
       tenantId: actor.tenantId, userId: release.received_by, warehouseId: review.warehouse_id,
       receiptId: review.receipt_id, supplierId: order.supplier_id, customerId: order.customer_id,
       lines: revision.actual_lines.map((line) => ({
-        receiptLineId: line.receiptLineId, productId: line.productId, brand: brandByLine.get(line.receiptLineId) ?? null,
+        receiptLineId: line.receiptLineId, productId: line.productId!, brand: brandByLine.get(line.receiptLineId) ?? null,
         cartons: line.cartons, qty: line.totalUnits, cbm: line.cbm, releasedWeightKg: line.weightKg,
       })),
     });
@@ -69,8 +72,8 @@ export class ReceiptReleaseService {
       action: 'receipt.confirmed', payload,
     };
     await recordWarehouseChange(client, change);
-    this.realtime.publish(change);
     return {
+      change,
       receiptNo: release.receipt_no, customerId: order.customer_id, actualRevision: revision.revision,
       actualLines: revision.actual_lines, at: release.released_at,
     };
@@ -85,7 +88,7 @@ export class ReceiptReleaseService {
     const orderLines = new Map(result.rows.map((line) => [line.id, line]));
     for (const line of lines) {
       const ordered = line.orderLineId ? orderLines.get(line.orderLineId) : undefined;
-      const perCarton = line.unitsPerCarton ?? (ordered?.product_id === line.productId ? ordered.qty_per_carton : null);
+      const perCarton = line.unitsPerCarton ?? (!line.unexpectedKind && ordered?.product_id === line.productId ? ordered.qty_per_carton : null);
       line.totalUnits ??= perCarton === null ? null : perCarton * line.cartons;
       if (line.totalUnits !== null && line.totalUnits > MAX_RECEIPT_QUANTITY) {
         throw new BadRequestException(`Quantity must not exceed ${MAX_RECEIPT_QUANTITY}`);

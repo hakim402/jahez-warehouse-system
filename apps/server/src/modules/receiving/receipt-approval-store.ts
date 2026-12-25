@@ -29,6 +29,7 @@ export async function requireApprovalEvidence(client: PoolClient, review: Review
 }
 
 export interface ReleasedReceipt {
+  change: import('../sync/warehouse-change').WarehouseChange;
   receiptNo: string;
   customerId: string;
   actualRevision: number;
@@ -44,13 +45,18 @@ export async function recordReceiptApproval(
     name_ar: string | null; name_en: string | null; name_cn: string | null; photo_url: string | null;
   }>(
     `SELECT line.id AS receipt_line_id, line.brand, line.size, p.name_ar, p.name_en, p.name_cn, p.photo_url
-     FROM receipt_lines line JOIN products p ON p.id = line.product_id WHERE line.receipt_id = $1`, [review.receipt_id],
+     FROM receipt_lines line
+     JOIN jsonb_to_recordset($2::jsonb) AS actual("receiptLineId" uuid, "productId" uuid)
+       ON actual."receiptLineId" = line.id
+     JOIN products p ON p.id = actual."productId" WHERE line.receipt_id = $1`,
+    [review.receipt_id, JSON.stringify(release.actualLines)],
   );
   const byLine = new Map(products.map(product => [product.receipt_line_id, product]));
   const lines = release.actualLines.map((line) => {
     const product = byLine.get(line.receiptLineId);
     return {
-      receiptLineId: line.receiptLineId, orderLineId: line.orderLineId, productId: line.productId, modelNo: line.modelNo,
+      receiptLineId: line.receiptLineId, orderLineId: line.orderLineId, productId: line.productId!, modelNo: line.modelNo,
+      ...(line.unexpectedKind ? { unexpectedKind: line.unexpectedKind } : {}),
       nameAr: product?.name_ar ?? null, nameEn: product?.name_en ?? null, nameCn: product?.name_cn ?? null,
       photoUrl: product?.photo_url ?? null,
       brand: product?.brand ?? null, size: product?.size ?? null, condition: line.condition,

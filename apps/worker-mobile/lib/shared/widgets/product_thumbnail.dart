@@ -32,9 +32,11 @@ class ProductThumbnail extends StatefulWidget {
     required this.size,
     required this.fallback,
     this.padding = EdgeInsets.zero,
+    this.catalog = false,
   });
 
   final String? reference;
+  final bool catalog;
   final double size;
   final Widget fallback;
   final EdgeInsetsGeometry padding;
@@ -47,6 +49,7 @@ class _ProductThumbnailState extends State<ProductThumbnail> {
   ProductPhotoScope? _scope;
   String? _reference;
   double? _size;
+  bool? _catalog;
   Future<ImageProvider<Object>?>? _image;
 
   @override
@@ -65,6 +68,7 @@ class _ProductThumbnailState extends State<ProductThumbnail> {
     final reference = productPhotoReference(widget.reference);
     if (_reference == reference &&
         _size == widget.size &&
+        _catalog == widget.catalog &&
         _scope?.scope == scope?.scope &&
         _scope?.session == scope?.session) {
       return;
@@ -73,6 +77,7 @@ class _ProductThumbnailState extends State<ProductThumbnail> {
     _scope = scope;
     _reference = reference;
     _size = widget.size;
+    _catalog = widget.catalog;
     _image = _read(reference, scope, widget.size);
   }
 
@@ -91,6 +96,7 @@ class _ProductThumbnailState extends State<ProductThumbnail> {
         final bytes = await scope.session.catalogPhotoContent(
           sessionScope,
           digest,
+          catalog: widget.catalog,
         );
         if (scope.session.receivingScope != sessionScope) return null;
         provider = MemoryImage(bytes);

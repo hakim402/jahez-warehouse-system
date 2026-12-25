@@ -47,7 +47,8 @@ function makeApi(origin) {
       body: json ? JSON.stringify(json) : form,
       signal: AbortSignal.timeout(timeout),
     });
-    const label = (method ?? (json || form ? 'POST' : 'GET')) + ' ' + path;
+    const expected = Array.isArray(status) ? status.includes(response.status) : response.status === status;
+    const label = (method ?? (json || form ? 'POST' : 'GET')) + ' ' + path + (expected ? '' : ' ' + await response.clone().text());
     if (Array.isArray(status)) assert.ok(status.includes(response.status), label + ' HTTP ' + response.status);
     else assert.equal(response.status, status, label);
     return response.status === 204 ? undefined : binary ? Buffer.from(await response.arrayBuffer()) : response.json();
@@ -442,6 +443,10 @@ async function checkWorkerProductPhotos(api, fixture, enableReceiptReview) {
     lines: [{ productId: product, brand: 'PHOTO-FIXTURE', cartons: 4, qtyPerCarton: 10 }],
   } });
   await api(image + scope, { token: worker, status: 404 });
+  assert.deepEqual(await api(image + scope + '&catalog=true', { token: worker, binary: true }), bytes);
+  await api(image + scope + '&catalog=true', { token: other, status: 403 });
+  await api(image + '?warehouseId=' + unassigned + '&catalog=true', { token: worker, status: 403 });
+  await api(image + scope + '&catalog=false', { token: worker, status: 400 });
   await api('/orders/' + order.id + '/confirm', { token: trader, method: 'POST' });
   assert.deepEqual(await api(image + scope, { token: worker, binary: true }), bytes);
   await api(image + scope, { status: 401 });
@@ -983,6 +988,7 @@ async function main() {
   const profile = process.argv[2] ?? 'international';
   assert.ok(['international', 'cn-mainland'].includes(profile), 'Choose international or cn-mainland');
   const previousVersion = {
+    '--upgrade-unexpected-products': '0049_worker_session_week',
     '--upgrade-sign-in-protection': '0046_office_attention',
     '--upgrade-office-attention': '0045_hostinger_receipt_email',
     '--upgrade-hostinger-receipt-email': '0044_staff_direct_notifications',
@@ -1024,7 +1030,8 @@ async function main() {
   const managedSignInOnly = process.argv.includes('--managed-sign-in-only') || process.argv.includes('--worker-email-only');
   const mfaOnly = process.argv.includes('--owner-mfa-only');
   const signInProtection = process.argv.includes('--sign-in-protection');
-  const reviewsBrowser = process.argv[3] === '--review-queue-browser';
+  const unexpectedBrowser = process.argv.includes('--unexpected-products-browser');
+  const reviewsBrowser = process.argv[3] === '--review-queue-browser' || unexpectedBrowser;
   const deliveryBrowser = process.argv[3] === '--delivery-documents-browser';
   const attentionBrowser = process.argv.includes('--office-attention-browser');
   const reconciliationBrowser = process.argv[3] === '--invoice-reconciliation-browser';
@@ -1172,6 +1179,7 @@ async function main() {
         '0042_managed_user_profile_photos',
         '0043_manual_trash_purge',
         '0044_staff_direct_notifications', '0045_hostinger_receipt_email', '0046_office_attention', '0047_sign_in_protection',
+        '0048_worker_catalog_photo_access', '0049_worker_session_week', '0050_unexpected_receipt_products',
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);
@@ -1601,7 +1609,13 @@ async function main() {
             socket.once('connect_error', error => { socket.close(); reject(error); });
           });
         }) : undefined;
-      await checkReviewQueueBrowser(request, origin, fixture, pool, testDelivery ?? checkSettings ?? checkMfa ?? checkSignIn ?? checkReconciliation ?? checkAttention);
+      const checkUnexpected = unexpectedBrowser ? (accounts, browser) =>
+        require('./unexpected-products-browser.cjs').checkUnexpectedProductsBrowser(request, fixture, accounts, browser) : undefined;
+      await checkReviewQueueBrowser(request, origin, fixture, pool, testDelivery ?? checkSettings ?? checkMfa ?? checkSignIn ?? checkReconciliation ?? checkAttention ?? checkUnexpected);
+      return;
+    }
+    if (process.argv.includes('--unexpected-products') || process.argv.includes('--upgrade-unexpected-products')) {
+      await require('../../server/test/unexpected-receipt-products.cjs').checkUnexpectedProducts(makeApi(await api.getUrl()), fixture, pool, hooks.enableReceiptReview);
       return;
     }
     if (process.argv.includes('--worker-session-week')) {
@@ -1638,6 +1652,7 @@ async function main() {
 }
 
 main().catch(error => {
-  console.error(error.message);
+  console.error(error.stack || error.message);
+  if (error.cause) console.error(error.cause);
   process.exitCode = 1;
 });

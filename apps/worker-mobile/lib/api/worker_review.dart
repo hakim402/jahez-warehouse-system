@@ -88,13 +88,15 @@ class WorkerReview {
     issueId,
   ).where((event) => event['action'] == 'returned').lastOrNull;
 
-  /// For a packing issue, show all packs for the affected order line.
   List<ReviewJson> relevantLines(List<ReviewJson> lines, ReviewJson? issue) {
     final orderLineId = issue?['orderLineId'];
     final receiptLineId = issue?['receiptLineId'];
     return lines.where((line) {
-      if (orderLineId != null) return line['orderLineId'] == orderLineId;
       if (receiptLineId != null) return line['receiptLineId'] == receiptLineId;
+      if (orderLineId != null) {
+        return line['orderLineId'] == orderLineId &&
+            line['unexpectedKind'] == null;
+      }
       return true;
     }).toList();
   }

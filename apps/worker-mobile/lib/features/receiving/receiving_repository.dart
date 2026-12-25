@@ -64,6 +64,14 @@ class ReceivingRepository {
   Future<ReceiptDraft?> saveNote(WorkerOrder order, String note) =>
       _store.saveNote(_scope, _ownerScope, order, note, () => active);
 
+  Future<List<Map<String, Object?>>> catalog(String query) =>
+      _session.fetchReceivingCatalog(_scope, query);
+
+  Future<ReceiptDraft?> saveUnexpected(
+    WorkerOrder order,
+    List<UnexpectedReceiptItem> items,
+  ) => _store.saveUnexpected(_scope, _ownerScope, order, items, () => active);
+
   Future<LocalReceipt?> confirm(WorkerOrder order) async {
     final receipt = await _store.confirm(
       _scope,

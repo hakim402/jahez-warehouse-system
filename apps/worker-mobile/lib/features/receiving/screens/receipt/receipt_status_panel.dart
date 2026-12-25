@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../api/receipt_evidence.dart';
 import '../../../../api/receipt_sync.dart';
+import '../../../../api/worker_review.dart';
 import '../../../../app/worker_theme.dart';
 import '../../../../l10n/generated/worker_strings.dart';
 import '../../../../offline/receipt_sync_controller.dart';
@@ -138,6 +139,52 @@ class ReceiptStatusPanel extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (receipt.unexpected.isNotEmpty) ...[
+                  WorkflowSection(strings.unexpectedProducts),
+                  WorkflowPanel(
+                    child: Column(
+                      children: [
+                        for (final item in receipt.unexpected)
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(item.name),
+                            subtitle: Text(
+                              '${item.kind == 'wrong' ? strings.wrongProduct : strings.additionalProduct} · ${strings.piecesCount(item.pack.units ?? 0)}',
+                            ),
+                          ),
+                        Text(strings.unexpectedSeparateHelp),
+                      ],
+                    ),
+                  ),
+                ],
+                if (released && current!.approvedLines.isNotEmpty) ...[
+                  WorkflowSection(strings.workflowReceiptApproved),
+                  WorkflowPanel(
+                    child: Column(
+                      children: [
+                        for (final line in current.approvedLines)
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              ReviewProduct(
+                                    (line['product'] as Map)
+                                        .cast<String, Object?>(),
+                                  ).nameFor(locale) ??
+                                  line['observedName'] as String? ??
+                                  '',
+                            ),
+                            subtitle: Text(
+                              '${strings.dispatchCartons(line['cartons'] as int)} · ${strings.piecesCount(line['totalUnits'] as int)}',
+                            ),
+                          ),
+                        for (final balance in current.orderBalance)
+                          Text(
+                            '${strings.orderOutstanding}: ${balance['remainingUnits']}',
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
                 WorkflowSection(strings.officeHistory),
                 WorkflowPanel(
                   padding: EdgeInsets.zero,

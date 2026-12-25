@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '../tenancy/auth.guard';
 import { AuthenticatedRequest } from '../tenancy/types';
 import { ReceivingService } from './receiving.service';
@@ -12,6 +12,11 @@ export class ReceivingController {
   @HttpCode(HttpStatus.OK)
   confirm(@Req() request: AuthenticatedRequest, @Body() body: Record<string, unknown>) {
     return this.receiving.confirmReceipt(request.user!, body ?? {});
+  }
+
+  @Get('catalog')
+  catalog(@Req() request: AuthenticatedRequest, @Query('warehouseId') warehouse: string, @Query('q') query?: string) {
+    return this.receiving.catalogProducts(request.user!, warehouse, query);
   }
 
   @Get(':id')

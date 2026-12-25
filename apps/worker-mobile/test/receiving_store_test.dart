@@ -15,6 +15,215 @@ import 'fixtures/receiving_order.dart';
 
 void main() {
   test(
+    'unexpected drafts survive restart, prune evidence and freeze submissions',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('jahez-unexpected');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File.fromUri(dir.uri.resolve('worker.sqlite'));
+      final order = fixtureOrder();
+      var db = WorkerDatabase(NativeDatabase(file));
+      var store = ReceivingStore(db);
+      var photos = ReceiptPhotoStore(db);
+      const wrong = UnexpectedReceiptItem(
+        id: 'wrong-line',
+        kind: 'wrong',
+        name: 'Observed chargers',
+        orderLineId: 'line-one',
+        pack: ReceiptPack(2, 40, ReceiptObservation(modelNo: 'CH-40')),
+      );
+      const additional = UnexpectedReceiptItem(
+        id: 'extra-line',
+        kind: 'additional',
+        name: '充电器',
+        productId: 'charger',
+        product: {
+          'id': 'charger',
+          'nameEn': 'Chargers',
+          'nameCn': '充电器',
+          'unitPrice': 'never-store-this',
+        },
+        pack: ReceiptPack(1, 40, ReceiptObservation(damaged: true)),
+      );
+      final saved = (await store.saveUnexpected('session', 'worker-a', order, [
+        wrong,
+        additional,
+      ], () => true))!;
+      await store.saveDetails(
+        'session',
+        'worker-a',
+        order,
+        order.lines.single,
+        const ReceiptLineDetails(
+          packs: [ReceiptPack(3, 40, ReceiptObservation())],
+        ),
+        () => true,
+      );
+      await store.saveNote(
+        'session',
+        'worker-a',
+        order,
+        'Keep unexpected goods separate',
+        () => true,
+      );
+      final bytes = Uint8List.fromList([255, 216, 255, 217]);
+      for (final item in [wrong, additional]) {
+        await photos.add(
+          scope: 'session',
+          owner: 'worker-a',
+          order: order,
+          kind: ReceiptPhotoKind.piece,
+          jpeg: bytes,
+          capturedAt: DateTime.utc(2026),
+          orderLineId: item.id,
+          active: () => true,
+        );
+      }
+      final before = await photos.forDraft('worker-a', 'session', order.id);
+      final removedPhoto = before.singleWhere(
+        (photo) => photo.orderLineId == additional.id,
+      );
+      await db.close();
+      db = WorkerDatabase(NativeDatabase(file));
+      addTearDown(() => db.close());
+      store = ReceivingStore(db);
+      photos = ReceiptPhotoStore(db);
+      final restored = (await store.read('session')).drafts[order.id]!;
+      expect(restored.id, saved.id);
+      expect(restored.unexpected.map((item) => item.id), [
+        'wrong-line',
+        'extra-line',
+      ]);
+      expect(restored.unexpected.last.product['nameCn'], '充电器');
+      expect(
+        jsonEncode(restored.unexpected.last.toJson(local: true)),
+        isNot(contains('never-store-this')),
+      );
+      expect(restored.delivery.single.cartons, 3);
+      expect(restored.workerNote, 'Keep unexpected goods separate');
+      await store.saveUnexpected('session', 'worker-a', order, [
+        wrong,
+      ], () => true);
+      expect(await photos.bytes('worker-a', removedPhoto.id), isNull);
+      expect(
+        (await photos.forDraft(
+          'worker-a',
+          'session',
+          order.id,
+        )).single.orderLineId,
+        wrong.id,
+      );
+      final confirmed = (await store.confirm(
+        'session',
+        'worker-a',
+        'warehouse',
+        order,
+        () => true,
+      ))!;
+      final frozen = jsonEncode(confirmed.payload);
+      expect(confirmed.operationId, saved.id);
+      expect(confirmed.delivery.single.cartons, 3);
+      expect(confirmed.unexpected.single.pack.units, 80);
+      expect((confirmed.payload['lines'] as List).length, 2);
+      expect(jsonEncode(confirmed.payload), isNot(contains('_product')));
+      expect(
+        await store.saveUnexpected(
+          'session',
+          'worker-a',
+          order,
+          [],
+          () => true,
+        ),
+        isNull,
+      );
+      await store.failReceipt('worker-a', saved.id, 0, true, () => true);
+      await db.close();
+      db = WorkerDatabase(NativeDatabase(file));
+      store = ReceivingStore(db);
+      final retry = (await store.confirm(
+        'session',
+        'worker-a',
+        'warehouse',
+        order,
+        () => true,
+      ))!;
+      expect(jsonEncode(retry.payload), frozen);
+      expect((await store.pendingReceipts('worker-b')), isEmpty);
+      final ack = ReceiptAcknowledgment.fromJson({
+        'id': 'receipt',
+        'receiptNo': 'RCPT-103',
+        'orderId': order.id,
+        'warehouseId': 'warehouse',
+        'orderStatus': 'partly_received',
+        'status': 'held',
+        'stockState': 'held',
+        'findings': [],
+        'lines': [
+          {
+            'id': 'ordered',
+            'orderLineId': 'line-one',
+            'productId': 'ordered-product',
+            'cartons': 3,
+            'qty': 120,
+            'totalUnits': 120,
+            'condition': 'good',
+          },
+          {
+            'id': wrong.id,
+            'orderLineId': 'line-one',
+            'productId': null,
+            'unexpectedKind': 'wrong',
+            'observedName': wrong.name,
+            'cartons': 2,
+            'qty': 80,
+            'totalUnits': 80,
+            'condition': 'good',
+          },
+          {
+            'id': additional.id,
+            'orderLineId': null,
+            'productId': 'charger',
+            'unexpectedKind': 'additional',
+            'observedName': additional.name,
+            'cartons': 1,
+            'qty': 40,
+            'totalUnits': 40,
+            'condition': 'good',
+          },
+        ],
+        'approvedLines': [
+          {
+            'id': wrong.id,
+            'productId': 'charger',
+            'totalUnits': 80,
+            'product': {'nameCn': '充电器'},
+          },
+        ],
+        'orderBalance': [
+          {'orderLineId': 'line-one', 'remainingUnits': 40},
+        ],
+      });
+      final local = LocalReceipt(order, retry.payload, acknowledgment: ack);
+      expect(local.delivery.single.cartons, 3);
+      expect(local.unexpected.map((item) => item.id), [
+        wrong.id,
+        additional.id,
+      ]);
+      expect(
+        ReceiptAcknowledgment.fromJson(
+          ack.toJson(),
+        ).approvedLines.single['productId'],
+        'charger',
+      );
+      expect(
+        ReceiptAcknowledgment.fromJson(
+          ack.toJson(),
+        ).orderBalance.single['remainingUnits'],
+        40,
+      );
+    },
+  );
+
+  test(
     'migrates the photo queue and preserves confirmed evidence through retries',
     () async {
       final dir = await Directory.systemTemp.createTemp('jahez-photo-v3');

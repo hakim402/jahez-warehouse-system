@@ -28,7 +28,7 @@ const RECEIPT_QUANTITIES = `
       WHERE r.status = 'confirmed'
     ) approved ON true
     LEFT JOIN LATERAL (
-      SELECT line.cartons, line."totalUnits" AS qty, line.cbm, line."weightKg" AS weight_kg
+      SELECT line.cartons, line."totalUnits" AS qty, line.cbm, line."weightKg" AS weight_kg, line."productId" AS product_id
       FROM (
         SELECT revision.actual_lines
         FROM receipt_reviews review JOIN receipt_review_revisions revision ON revision.review_id = review.id
@@ -36,7 +36,7 @@ const RECEIPT_QUANTITIES = `
         ORDER BY revision.revision DESC LIMIT 1
       ) current_revision
       CROSS JOIN LATERAL jsonb_to_recordset(current_revision.actual_lines)
-        AS line("receiptLineId" uuid, cartons integer, "totalUnits" integer, cbm numeric, "weightKg" numeric)
+        AS line("receiptLineId" uuid, "productId" uuid, cartons integer, "totalUnits" integer, cbm numeric, "weightKg" numeric)
       WHERE line."receiptLineId" = rl.id
     ) held ON true
 `;
@@ -49,7 +49,7 @@ export async function goodsReceived(client: PoolClient, warehouseId: string, fil
     .uuid('r.supplier_id', filters.supplierId);
   const rows = await query(client, `
     SELECT r.receipt_no, r.received_at, c.shipping_mark AS customer_mark, s.name AS supplier_name,
-           p.name_en AS product, rl.brand, rl.size, approved.cartons, approved.qty, approved.cbm, approved.weight_kg,
+           COALESCE(p.name_en, p.name_ar, p.name_cn, rl.observed_name) AS product, rl.brand, rl.size, approved.cartons, approved.qty, approved.cbm, approved.weight_kg,
            held.cartons AS held_cartons, held.qty AS held_qty, held.cbm AS held_cbm, held.weight_kg AS held_weight_kg,
            CASE WHEN r.status = 'held' THEN 'Held' WHEN r.released_at IS NOT NULL THEN 'Released' ELSE 'Posted' END AS stock_status,
            u.name AS worker,
@@ -60,9 +60,10 @@ export async function goodsReceived(client: PoolClient, warehouseId: string, fil
     JOIN receipt_lines rl ON rl.receipt_id = r.id
     LEFT JOIN parties c ON c.id = r.customer_id
     LEFT JOIN parties s ON s.id = r.supplier_id
-    LEFT JOIN products p ON p.id = rl.product_id
     LEFT JOIN users u ON u.id = r.received_by
     ${RECEIPT_QUANTITIES}
+    LEFT JOIN products p ON p.id = CASE WHEN r.status = 'held' THEN held.product_id
+      WHEN r.released_at IS NOT NULL THEN posted.product_id ELSE rl.product_id END
     ${q.where()}
     ORDER BY r.received_at, r.receipt_no, rl.id`, q.params);
   const mapped = rows.map((r) => ({
@@ -258,7 +259,7 @@ export async function orderVsReceived(client: PoolClient, warehouseId: string, f
     FROM orders o
     JOIN order_lines ol ON ol.order_id = o.id
     LEFT JOIN products p ON p.id = ol.product_id
-    LEFT JOIN receipt_lines rl ON rl.order_line_id = ol.id AND rl.product_id = ol.product_id
+    LEFT JOIN receipt_lines rl ON rl.order_line_id = ol.id AND rl.product_id = ol.product_id AND rl.unexpected_kind IS NULL
     LEFT JOIN receipts r ON r.id = rl.receipt_id AND r.order_id = o.id AND r.warehouse_id = o.warehouse_id
       AND r.tenant_id = o.tenant_id
     ${RECEIPT_QUANTITIES}

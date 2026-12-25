@@ -6,7 +6,7 @@ import { getManagedUser, useAssignmentWarehouses } from '../../settings/settings
 export const reviewStatuses = ['new', 'under_review', 'returned', 'resolved', 'approved'] as const;
 export type ReviewStatus = typeof reviewStatuses[number];
 export type ReviewStockState = 'held' | 'released' | 'posted';
-export type ReviewAction = 'opened' | 'viewed' | 'returned' | 'replied' | 'resolved' | 'reassigned' | 'approved';
+export type ReviewAction = 'opened' | 'viewed' | 'returned' | 'replied' | 'resolved' | 'reassigned' | 'approved' | 'identity_resolved';
 export type ReviewFilter = 'all' | 'open' | 'unread' | 'overdue' | 'unassigned' | ReviewStatus;
 
 type ReviewBase = {
@@ -26,13 +26,14 @@ export const evidencePurposes = ['receipt_photo', 'piece_photo', 'damage_photo',
 export type EvidencePurpose = typeof evidencePurposes[number];
 type Measurements = { lengthCm?: number | null; widthCm?: number | null; heightCm?: number | null; cbm?: number | null; weightKg?: number | null };
 type ReviewLine = Measurements & {
-  productId: string; modelNo?: string | null; cartons: number;
+  productId: string | null; modelNo?: string | null; cartons: number;
   unitsPerCarton: number | null; totalUnits: number | null;
 };
 export type ExpectedReviewLine = ReviewLine & { orderLineId: string };
 export type ActualReviewLine = ReviewLine & {
   receiptLineId: string; orderLineId: string | null; totalUnitsObserved?: boolean;
   condition: 'ok' | 'damaged'; observation: string | null;
+  unexpectedKind?: 'wrong' | 'additional'; observedName?: string | null; disposition?: 'accepted' | 'held';
 };
 export type ReviewRevision = { revision: number; actorId: string | null; createdAt: string; lines: ActualReviewLine[] };
 export type ReviewIssue = {
@@ -177,6 +178,18 @@ export function useRefreshReviews() {
   const cache = useQueryClient();
   return useCallback(() => Promise.all(['receipt-reviews', 'receipt-review-dashboard', 'receipt-review-rows', 'receipt-review-detail',
     'receipt-files', 'findings', 'receiving-queue'].map(resource => cache.invalidateQueries({ queryKey: [resource, tenantId, userId] }))), [cache, tenantId, userId]);
+}
+
+export type IdentityCommand = {
+  expectedRevision: number; clientOperationId: string; receiptLineId: string;
+  productId?: string | null; newProduct?: { nameAr: string; nameEn: string; nameCn: string; modelNo: string; sku: string };
+  disposition: 'accepted' | 'held'; note: string;
+};
+
+export function identifyReceiptProduct(review: ReceiptReview, command: IdentityCommand) {
+  return authenticatedJson<{ id: string; revision: number; status: ReviewStatus }>(
+    endpoint(review.warehouseId) + '/' + encodeURIComponent(review.id) + '/identify', { method: 'POST', json: command },
+  );
 }
 
 export function sendReviewCommand(warehouseId: string, reviewId: string, action: 'view' | 'return' | 'resolve', command: {

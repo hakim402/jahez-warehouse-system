@@ -30,7 +30,11 @@ class _PhotoSession extends Fake implements SessionController {
   String? get receivingScope => scope;
 
   @override
-  Future<Uint8List> catalogPhotoContent(String scope, String digest) {
+  Future<Uint8List> catalogPhotoContent(
+    String scope,
+    String digest, {
+    bool catalog = false,
+  }) {
     requests.add((scope, digest));
     final reply = Completer<Uint8List>();
     replies.add(reply);

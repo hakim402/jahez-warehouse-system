@@ -7,6 +7,97 @@ import 'package:worker_mobile/offline/receiving_receipt.dart';
 import 'fixtures/receiving_order.dart';
 
 void main() {
+  for (final locale in ['en', 'ar', 'zh']) {
+    testWidgets(
+      '$locale edits multiple unexpected observations without changing ordered goods',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final order = fixtureOrder();
+        var draft = ReceiptDraft(
+          'stable-draft',
+          order,
+          {'line-one': 3},
+          unexpected: const [
+            UnexpectedReceiptItem(
+              id: 'wrong',
+              kind: 'wrong',
+              name: 'Observed chargers',
+              orderLineId: 'line-one',
+              pack: ReceiptPack(2, 40, ReceiptObservation()),
+            ),
+            UnexpectedReceiptItem(
+              id: 'extra',
+              kind: 'additional',
+              name: 'Additional adapters',
+              pack: ReceiptPack(1, 20, ReceiptObservation()),
+            ),
+          ],
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: Locale(locale),
+            localizationsDelegates: WorkerStrings.localizationsDelegates,
+            supportedLocales: WorkerStrings.supportedLocales,
+            home: Scaffold(
+              body: ReceiptDraftScreen(
+                order: order,
+                draft: draft,
+                confirmed: null,
+                onSave: (_, _) async => draft,
+                onSaveDetails: (_, _) async => draft,
+                onConfirm: () async => null,
+                onDone: () {},
+                catalog: (_) async => throw StateError('offline'),
+                onSaveUnexpected: (items) async => draft = ReceiptDraft(
+                  draft.id,
+                  order,
+                  draft.cartons,
+                  unexpected: items,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final s = WorkerStrings.of(
+          tester.element(find.byType(ReceiptDraftScreen)),
+        );
+        Future<void> tapVisible(Finder finder) async {
+          await Scrollable.ensureVisible(
+            tester.element(finder),
+            alignment: 0.5,
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(finder);
+          await tester.pumpAndSettle();
+        }
+
+        await tapVisible(find.text('Observed chargers'));
+        await tapVisible(find.text(s.findKnownProduct));
+        expect(find.text(s.catalogUnavailable), findsOneWidget);
+        final observedName = find.byWidgetPredicate(
+          (widget) =>
+              widget is TextField &&
+              widget.decoration?.labelText == s.observedProductName,
+        );
+        await tester.enterText(observedName, 'Recounted chargers');
+        await tapVisible(find.widgetWithText(FilledButton, s.save));
+        expect(draft.unexpected.first.id, 'wrong');
+        expect(draft.unexpected.first.name, 'Recounted chargers');
+        expect(draft.cartons['line-one'], 3);
+        await tapVisible(find.byTooltip(s.removeUnexpectedProduct).last);
+        expect(draft.unexpected.length, 1);
+        await tapVisible(find.widgetWithText(FilledButton, s.reviewReceipt));
+        expect(find.text(s.orderedGoods), findsOneWidget);
+        expect(find.text('Recounted chargers'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets('corrects a partial receipt and saves its measured summary', (
     tester,
   ) async {

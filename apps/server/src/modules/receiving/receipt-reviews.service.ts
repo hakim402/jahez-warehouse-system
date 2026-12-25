@@ -15,6 +15,9 @@ import { calculateCbm } from './receiving.service';
 import { createReceiptReview, HistoryAction, recordReview, ReviewRow, ReviewStatus } from './receipt-review-store';
 import { recordReceiptApproval, ReleasedReceipt, requireApprovalEvidence } from './receipt-approval-store';
 import { ReceiptReleaseService } from './receipt-release.service';
+import { createCatalogProduct } from '../catalog/catalog.service';
+import { RealtimeService } from '../realtime/realtime.service';
+import type { WarehouseChange } from '../sync/warehouse-change';
 
 type IssueStatus = 'new' | 'under_review' | 'returned' | 'resolved';
 
@@ -36,6 +39,7 @@ export class ReceiptReviewsService {
     private readonly exports: ExportsService,
     private readonly whatsapp: WhatsAppDeliveryService,
     private readonly email: DocumentEmailService,
+    private readonly realtime: RealtimeService,
   ) {}
 
   list(user: AuthenticatedUser, warehouse: string, after?: string) {
@@ -91,9 +95,9 @@ export class ReceiptReviewsService {
       const products = await client.query(
         `SELECT DISTINCT p.id, p.name_ar AS "nameAr", p.name_en AS "nameEn",
                 p.name_cn AS "nameCn", p.model_no AS "modelNo", p.photo_url AS "photoUrl"
-         FROM order_lines ol JOIN products p ON p.id = ol.product_id
-         WHERE ol.order_id = $1`,
-        [review.order_id],
+         FROM products p WHERE p.id IN (SELECT product_id FROM order_lines WHERE order_id = $1)
+           OR p.id = ANY($2::uuid[])`,
+        [review.order_id, revisions.rows.flatMap(row => row.lines.map((line: ActualLine) => line.productId).filter(Boolean))],
       );
       return {
         ...summary({ ...review, viewed_at: view.rows[0]?.viewed_at }),
@@ -148,10 +152,11 @@ export class ReceiptReviewsService {
     });
   }
 
-  change(user: AuthenticatedUser, warehouse: string, id: string, action: string, input: unknown) {
+  async change(user: AuthenticatedUser, warehouse: string, id: string, action: string, input: unknown) {
     const reviewId = reviewUuid(id, 'reviewId');
     const change = reviewChange(action, input);
-    return this.withAccess(user, warehouse, async (client, actor, warehouseId) => {
+    let stockChange: WarehouseChange | undefined;
+    const result = await this.withAccess(user, warehouse, async (client, actor, warehouseId) => {
       const review = await this.load(client, actor, warehouseId, reviewId, 'FOR UPDATE');
       const office = isOfficeRole(actor.role);
       if (change.action === 'reply' ? actor.role !== 'worker' || review.worker_id !== actor.id
@@ -176,9 +181,11 @@ export class ReceiptReviewsService {
         if (actor.role === 'trader' && review.assignee_id !== actor.id) {
           throw new ForbiddenException('Review is assigned to a different recipient or is unassigned');
         }
-        return this.apply(client, actor, review, change);
+        return this.apply(client, actor, review, change, value => { stockChange = value; });
       });
     });
+    if (stockChange) this.realtime.publish(stockChange);
+    return result;
   }
 
   private async acknowledgeView(client: PoolClient, actor: AuthenticatedUser, review: ReviewRow, issueId: string | null) {
@@ -199,7 +206,8 @@ export class ReceiptReviewsService {
     if (viewed.rowCount) await recordReview(client, actor, review, 'viewed', issueId);
   }
 
-  private async apply(client: PoolClient, actor: AuthenticatedUser, review: ReviewRow, change: Change) {
+  private async apply(client: PoolClient, actor: AuthenticatedUser, review: ReviewRow, change: Change,
+    onRelease: (change: WarehouseChange) => void) {
     let action: HistoryAction;
     let status = review.status;
     let assignee = review.assignee_id;
@@ -247,6 +255,11 @@ export class ReceiptReviewsService {
         status = await this.issueStatus(client, review.id);
         action = 'resolved';
         break;
+      case 'identify':
+        await this.identifyProduct(client, actor, review, change);
+        status = await this.issueStatus(client, review.id);
+        action = 'identity_resolved';
+        break;
       case 'approve':
         if (await this.issueStatus(client, review.id) !== 'resolved') {
           throw new ConflictException('Resolve every review issue before approval');
@@ -258,6 +271,7 @@ export class ReceiptReviewsService {
           if (!change.approval) throw new BadRequestException('Confirmed customer and voucher details are required');
           await requireApprovalEvidence(client, review);
           released = await this.release.releaseHeldReceipt(client, actor, review);
+          if (released) onRelease(released.change);
         } else if (change.approval) {
           throw new ConflictException('A previously posted receipt cannot create a new approval snapshot');
         }
@@ -289,11 +303,36 @@ export class ReceiptReviewsService {
       ...(change.requiredEvidence !== undefined ? { requiredEvidence: change.requiredEvidence } : {}),
       ...(action === 'reassigned' ? { previousAssigneeId: review.assignee_id } : {}),
       ...(released ? { snapshotReceiptId: review.receipt_id } : {}),
+      ...(change.identity ? { receiptLineId: change.identity.receiptLineId, disposition: change.identity.disposition } : {}),
     });
     if (action === 'returned' || action === 'replied' || action === 'reassigned' || action === 'approved') {
       await this.staff.record(client, next.id, next.revision, action, issueId);
     }
     return acknowledge(next);
+  }
+
+  private async identifyProduct(client: PoolClient, actor: AuthenticatedUser, review: ReviewRow, change: Change) {
+    if (review.stock_status !== 'held') throw new ConflictException('Only held goods can be identified');
+    const identity = change.identity!;
+    const { rows: [previous] } = await client.query<{ actual_lines: ActualLine[] }>(
+      'SELECT actual_lines FROM receipt_review_revisions WHERE review_id = $1 ORDER BY revision DESC LIMIT 1', [review.id],
+    );
+    const line = previous.actual_lines.find(item => item.receiptLineId === identity.receiptLineId);
+    if (!line || !line.unexpectedKind) throw new BadRequestException('Select an unexpected receipt line');
+    await lockCatalog(client, actor.tenantId);
+    let productId = identity.productId ?? line.productId;
+    if (identity.newProduct) productId = (await createCatalogProduct(client, actor, identity.newProduct)).id;
+    if (productId) {
+      const product = await client.query('SELECT id FROM products WHERE id = $1 FOR KEY SHARE', [productId]);
+      if (!product.rowCount) throw new BadRequestException('Actual product is unavailable');
+    }
+    const actual = previous.actual_lines.map(item => item === line ? {
+      ...item, productId, disposition: identity.disposition as 'accepted' | 'held',
+    } : item);
+    await client.query(
+      'INSERT INTO receipt_review_revisions (review_id, revision, actor_id, actual_lines) VALUES ($1, $2, $3, $4)',
+      [review.id, review.revision + 1, actor.id, JSON.stringify(actual)],
+    );
   }
 
   private async setIssueStatus(
@@ -328,7 +367,7 @@ export class ReceiptReviewsService {
       const edit = corrections.get(line.receiptLineId);
       if (!edit) return line;
       corrections.delete(line.receiptLineId);
-      const revised = { ...line, ...edit };
+      const revised = { ...line, ...edit, ...(line.unexpectedKind ? { disposition: 'held' as const } : {}) };
       if ('cartons' in edit || 'unitsPerCarton' in edit || 'totalUnits' in edit) {
         const packedUnits = revised.unitsPerCarton === null ? null : revised.unitsPerCarton * revised.cartons;
         if (edit.totalUnits != null && packedUnits !== null && edit.totalUnits !== packedUnits) {

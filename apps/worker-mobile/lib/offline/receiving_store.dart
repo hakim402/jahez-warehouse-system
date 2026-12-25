@@ -257,6 +257,7 @@ class ReceivingStore {
         {...draft.cartons, line.id: cartons},
         details: details,
         workerNote: draft.workerNote,
+        unexpected: draft.unexpected,
       );
     });
   }
@@ -283,6 +284,7 @@ class ReceivingStore {
           line.id: details.packs.fold<int>(0, (sum, p) => sum + p.cartons),
       },
       workerNote: draft.workerNote,
+      unexpected: draft.unexpected,
       details: {...draft.details, line.id: details},
     ),
   );
@@ -305,8 +307,71 @@ class ReceivingStore {
       draft.cartons,
       details: draft.details,
       workerNote: note.trim(),
+      unexpected: draft.unexpected,
     ),
   );
+
+  Future<ReceiptDraft?> saveUnexpected(
+    String scope,
+    String ownerScope,
+    WorkerOrder order,
+    List<UnexpectedReceiptItem> items,
+    bool Function() active,
+  ) {
+    if (items.length > 250 ||
+        items.any(
+          (item) =>
+              !item.valid ||
+              item.orderLineId != null &&
+                  !order.lines.any((line) => line.id == item.orderLineId),
+        ) ||
+        items.map((item) => item.id).toSet().length != items.length) {
+      throw ArgumentError('Invalid unexpected products');
+    }
+    return _database.transaction(() async {
+      final previous = await _draft(scope, order.id);
+      final next = await _updateDraft(
+        scope,
+        ownerScope,
+        order,
+        order.lines.first,
+        active,
+        (draft) => ReceiptDraft(
+          draft.id,
+          draft.order,
+          draft.cartons,
+          details: draft.details,
+          workerNote: draft.workerNote,
+          unexpected: items,
+        ),
+      );
+      if (next == null) return null;
+      final removed =
+          previous?.unexpected
+              .where((item) => !items.any((v) => v.id == item.id))
+              .map((item) => item.id)
+              .toList() ??
+          [];
+      if (removed.isNotEmpty) {
+        final photos =
+            await (_database.select(_database.receiptPhotos)..where(
+                  (row) =>
+                      row.ownerScope.equals(ownerScope) &
+                      row.operationId.equals(next.id) &
+                      row.orderLineId.isIn(removed),
+                ))
+                .get();
+        final ids = photos.map((photo) => photo.id).toList();
+        await (_database.delete(
+          _database.receiptPhotoBytes,
+        )..where((row) => row.photoId.isIn(ids))).go();
+        await (_database.delete(
+          _database.receiptPhotos,
+        )..where((row) => row.id.isIn(ids))).go();
+      }
+      return next;
+    });
+  }
 
   Future<ReceiptDraft?> _updateDraft(
     String scope,
@@ -340,6 +405,11 @@ class ReceivingStore {
             lineDetails: Value(
               jsonEncode({
                 if (next.workerNote.isNotEmpty) '_workerNote': next.workerNote,
+                if (next.unexpected.isNotEmpty)
+                  '_unexpected': [
+                    for (final item in next.unexpected)
+                      item.toJson(local: true),
+                  ],
                 ...next.details.map(
                   (id, details) => MapEntry(id, details.toJson()),
                 ),
@@ -366,8 +436,15 @@ class ReceivingStore {
     if (!active()) return null;
     final lines = draft.delivery;
     final delivered = lines.where((line) => line.cartons > 0).toList();
-    if (delivered.isEmpty || lines.any((line) => !line.isValid)) {
+    if (delivered.isEmpty && draft.unexpected.isEmpty ||
+        lines.any((line) => !line.isValid) ||
+        draft.unexpected.any((item) => !item.valid)) {
       throw ArgumentError('Invalid receipt quantities or volume');
+    }
+    if (delivered.fold<int>(0, (sum, line) => sum + line.packs.length) +
+            draft.unexpected.length >
+        250) {
+      throw ArgumentError('Too many receipt lines');
     }
     final payload = <String, Object?>{
       'clientOperationId': draft.id,
@@ -375,7 +452,10 @@ class ReceivingStore {
       'orderId': order.id,
       'receivedAt': DateTime.now().toUtc().toIso8601String(),
       if (draft.workerNote.isNotEmpty) 'workerNote': draft.workerNote,
-      'lines': delivered.expand((line) => line.submissionLines).toList(),
+      'lines': [
+        ...delivered.expand((line) => line.submissionLines),
+        ...draft.unexpected.map((item) => item.toJson()),
+      ],
     };
     await _database
         .into(_database.localReceipts)
@@ -447,11 +527,19 @@ class ReceivingStore {
     final metadata =
         jsonDecode(row.lineDetails ?? '{}') as Map<String, Object?>;
     final note = metadata.remove('_workerNote') as String? ?? '';
+    final unexpected = (metadata.remove('_unexpected') as List? ?? [])
+        .map(
+          (item) => UnexpectedReceiptItem.fromJson(
+            (item as Map).cast<String, Object?>(),
+          ),
+        )
+        .toList();
     return ReceiptDraft(
       row.draftId,
       _decodeOrder(row.snapshot),
       (jsonDecode(row.cartonEdits) as Map<String, Object?>).cast<String, int>(),
       workerNote: note,
+      unexpected: unexpected,
       details: metadata.map(
         (id, data) => MapEntry(
           id,

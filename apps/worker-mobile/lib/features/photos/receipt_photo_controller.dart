@@ -144,7 +144,7 @@ class ReceiptPhotoController extends ChangeNotifier {
       owner: owner,
       receiptId: receipt.id,
       entityId: lineId ?? receipt.id,
-      orderLineId: line?['orderLineId'] as String?,
+      orderLineId: line?['orderLineId'] as String? ?? lineId,
       kind: request.kind,
       jpeg: jpeg,
       active: active,
@@ -280,7 +280,9 @@ String? receiptEvidenceLineId(
   bool damage = false,
 }) {
   final matches = receipt.lines.where(
-    (line) => line['orderLineId'] == orderLineId,
+    (line) => line['unexpectedKind'] != null
+        ? line['id'] == orderLineId
+        : line['orderLineId'] == orderLineId,
   );
   // Photos are grouped by ordered item. Reserve one stable target among its packs.
   final damaged = matches.where((line) => line['condition'] == 'damaged');

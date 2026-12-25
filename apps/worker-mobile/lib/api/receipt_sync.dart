@@ -12,12 +12,58 @@ class ReceiptAcknowledgment {
         (sum, m) => sum + (m['cartons'] as int),
       ),
       findings = (json['findings'] as List).length,
+      approvedLines = List.unmodifiable([
+        for (final line in json['approvedLines'] as List? ?? [])
+          {
+            for (final key in [
+              'id',
+              'orderLineId',
+              'productId',
+              'unexpectedKind',
+              'observedName',
+              'cartons',
+              'totalUnits',
+            ])
+              if ((line as Map).containsKey(key)) key: line[key],
+            if (line['product'] is Map)
+              'product': {
+                for (final key in [
+                  'nameAr',
+                  'nameEn',
+                  'nameCn',
+                  'modelNo',
+                  'photoUrl',
+                ])
+                  if ((line['product'] as Map).containsKey(key))
+                    key: line['product'][key],
+              },
+          },
+      ]),
+      orderBalance = List.unmodifiable([
+        for (final line in json['orderBalance'] as List? ?? [])
+          {
+            for (final key in [
+              'orderLineId',
+              'orderedUnits',
+              'approvedUnits',
+              'remainingUnits',
+            ])
+              if ((line as Map).containsKey(key)) key: line[key],
+          },
+      ]),
       lines = List.unmodifiable(
         (json['lines'] as List).map((raw) {
           final line = raw as Map<String, Object?>;
           return {
             if (line['id'] case final String id when id.isNotEmpty) 'id': id,
-            'orderLineId': _text(line['orderLineId']),
+            'orderLineId': line['orderLineId'] == null
+                ? null
+                : _text(line['orderLineId']),
+            if (line['productId'] != null) 'productId': line['productId'],
+            if (line['unexpectedKind'] != null) ...{
+              'unexpectedKind': line['unexpectedKind'],
+              'observedName': line['observedName'],
+            },
             'cartons': line['cartons'] as int,
             'lengthCm': line['lengthCm'] as num?,
             'widthCm': line['widthCm'] as num?,
@@ -46,6 +92,8 @@ class ReceiptAcknowledgment {
   final int releasedCartons;
   final int findings;
   final List<Map<String, Object?>> lines;
+  final List<Map<String, Object?>> approvedLines;
+  final List<Map<String, Object?>> orderBalance;
 
   Map<String, Object?> toJson() => {
     'id': id,
@@ -61,6 +109,8 @@ class ReceiptAcknowledgment {
       ],
     'findings': List.filled(findings, true),
     'lines': lines,
+    if (approvedLines.isNotEmpty) 'approvedLines': approvedLines,
+    if (orderBalance.isNotEmpty) 'orderBalance': orderBalance,
   };
 }
 

@@ -13,6 +13,7 @@ import 'receipt_item_photo.dart';
 import 'receipt_problem_screen.dart';
 import 'receipt_summary.dart';
 import 'receipt_status_panel.dart';
+import 'unexpected_product_screen.dart';
 import '../receiving_header.dart';
 import '../../../photos/receipt_photo_controller.dart';
 import '../../../photos/receipt_photo_evidence.dart';
@@ -28,6 +29,8 @@ class ReceiptDraftScreen extends StatefulWidget {
     required this.onConfirm,
     required this.onDone,
     this.onSaveNote,
+    this.onSaveUnexpected,
+    this.catalog,
     this.sync,
     this.photos,
     this.onOpenOffice,
@@ -42,6 +45,9 @@ class ReceiptDraftScreen extends StatefulWidget {
   final Future<LocalReceipt?> Function() onConfirm;
   final Future<ReceiptDraft?> Function(WorkerOrderLine, int) onSave;
   final Future<ReceiptDraft?> Function(String)? onSaveNote;
+  final Future<ReceiptDraft?> Function(List<UnexpectedReceiptItem>)?
+  onSaveUnexpected;
+  final Future<List<Map<String, Object?>>> Function(String)? catalog;
   final VoidCallback onDone;
   final ReceiptSyncController? sync;
   final ReceiptPhotoController? photos;
@@ -201,6 +207,88 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
               ),
           );
     await _saveDetails(line, details);
+  }
+
+  Future<void> _unexpected([UnexpectedReceiptItem? item]) async {
+    final updated = await Navigator.of(context).push<UnexpectedReceiptItem>(
+      MaterialPageRoute(
+        builder: (_) => UnexpectedProductScreen(
+          order: widget.order,
+          initial: item,
+          catalog: widget.catalog,
+        ),
+      ),
+    );
+    if (!mounted || updated == null) return;
+    await _persist(() async {
+      final items = [...?_draft?.unexpected];
+      final i = items.indexWhere((v) => v.id == updated.id);
+      if (i < 0) {
+        items.add(updated);
+      } else {
+        items[i] = updated;
+      }
+      final saved = await widget.onSaveUnexpected!(items);
+      if (mounted && saved != null) setState(() => _draft = saved);
+    });
+  }
+
+  Widget _unexpectedGoods() {
+    final s = WorkerStrings.of(context);
+    final items = _draft?.unexpected ?? [];
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              s.unexpectedProducts,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            Text(s.unexpectedSeparateHelp),
+            for (final item in items) ...[
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(item.name),
+                subtitle: Text(
+                  '${item.kind == 'wrong' ? s.wrongProduct : s.additionalProduct} · ${s.dispatchCartons(item.pack.cartons)} · ${s.piecesCount(item.pack.units ?? 0)}',
+                ),
+                onTap: _saving ? null : () => _unexpected(item),
+                trailing: IconButton(
+                  tooltip: s.removeUnexpectedProduct,
+                  onPressed: _saving
+                      ? null
+                      : () => _persist(() async {
+                          final saved = await widget.onSaveUnexpected!(
+                            items.where((v) => v.id != item.id).toList(),
+                          );
+                          if (mounted && saved != null) {
+                            setState(() => _draft = saved);
+                          }
+                        }),
+                  icon: const Icon(Icons.delete_outline),
+                ),
+              ),
+              if (widget.photos case final photos?)
+                ReceiptPhotoEvidence(
+                  key: ValueKey(item.id),
+                  controller: photos,
+                  order: widget.order,
+                  orderLineId: item.id,
+                  kinds: const [ReceiptPhotoKind.piece, ReceiptPhotoKind.line],
+                  compact: true,
+                ),
+            ],
+            OutlinedButton.icon(
+              onPressed: _saving ? null : _unexpected,
+              icon: const Icon(Icons.add),
+              label: Text(s.addUnexpectedProduct),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _note() async {
@@ -440,6 +528,10 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
               ],
             ),
           ),
+          if (widget.onSaveUnexpected != null) ...[
+            const SizedBox(height: 14),
+            _unexpectedGoods(),
+          ],
           if (widget.photos case final photos? when cartons > 0) ...[
             const SizedBox(height: 14),
             ReceiptPhotoEvidence(
@@ -503,7 +595,9 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
     String orderLabel,
   ) {
     final strings = WorkerStrings.of(context);
-    final error = lines.every((line) => line.cartons == 0)
+    final error =
+        lines.every((line) => line.cartons == 0) &&
+            (_draft?.unexpected.isEmpty ?? true)
         ? strings.noCartonsToConfirm
         : lines.any((line) => !line.isValid)
         ? strings.invalidReceipt
@@ -537,6 +631,16 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
               onTap: _saving ? null : _note,
             ),
           const SizedBox(height: 20),
+          if (widget.onSaveUnexpected != null) _unexpectedGoods(),
+          if (_draft?.unexpected.isNotEmpty ?? false)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                '${strings.physicalDeliveryTotal}: ${strings.dispatchCartons(lines.fold<int>(0, (sum, line) => sum + line.cartons) + _draft!.unexpected.fold<int>(0, (sum, item) => sum + item.pack.cartons))} · ${lines.any((line) => line.cartons > 0 && line.packs.any((pack) => pack.units == null)) ? strings.officeMissing : strings.piecesCount(lines.fold<int>(0, (sum, line) => sum + line.packs.fold<int>(0, (sum, pack) => sum + (pack.units ?? 0))) + _draft!.unexpected.fold<int>(0, (sum, item) => sum + (item.pack.units ?? 0)))}',
+              ),
+            ),
+          if (_draft?.unexpected.isNotEmpty ?? false)
+            Text(strings.orderedGoods),
           ReceiptSummary(
             lines: lines,
             itemPhoto: (line) => ReceiptItemPhoto(

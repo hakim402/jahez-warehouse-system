@@ -59,13 +59,13 @@ export function VoucherPreview({ receiptNo, arrivedAt, contact, lines, products,
         <table className={styles.paperTable}>
           <Headings fields={columns} />
           <tbody>{lines.map(line => {
-            const product = productsById.get(line.productId);
+            const product = line.productId ? productsById.get(line.productId) : undefined;
             const dimensions = [line.lengthCm, line.widthCm, line.heightCm];
             const size = dimensions.every(value => value != null) ? dimensions.join(' × ') + ' cm' : '';
             return <tr key={line.receiptLineId}>
               <td className={styles.paperText}>{product?.nameAr && <div dir="rtl" lang="ar">{product.nameAr}</div>}
                 {product?.nameEn && <div>{product.nameEn}</div>}{product?.nameCn && <div lang="zh-Hans">{product.nameCn}</div>}
-                <bdi>{line.modelNo}</bdi></td>
+                {!product && <bdi>{line.observedName}</bdi>}<bdi>{line.modelNo}</bdi></td>
               <td>{line.cartons}</td><td>{size}</td><td>{line.cbm?.toFixed(6)}</td><td>{line.weightKg?.toFixed(3)}</td><td />
             </tr>;
           })}

@@ -269,6 +269,17 @@ class WorkerApi {
     ),
   );
 
+  Future<List<Map<String, Object?>>> getReceivingCatalog(
+    String warehouseId,
+    String token,
+    String query,
+  ) async => (await _request<List<Object?>>(
+    'GET',
+    '/receipts/catalog',
+    accessToken: token,
+    query: {'warehouseId': warehouseId, 'q': query},
+  )).cast<Map<String, Object?>>();
+
   Future<ReceiptPushResult> pushReceipt(
     Map<String, Object?> payload,
     String accessToken,
@@ -426,11 +437,12 @@ class WorkerApi {
   Future<Uint8List> catalogPhotoContent(
     String warehouseId,
     String digest,
-    String token,
-  ) => _request<Uint8List>(
+    String token, {
+    bool catalog = false,
+  }) => _request<Uint8List>(
     'GET',
     '/stock/product-photos/${Uri.encodeComponent(digest)}',
-    query: {'warehouseId': warehouseId},
+    query: {'warehouseId': warehouseId, if (catalog) 'catalog': 'true'},
     accessToken: token,
     binary: true,
   );

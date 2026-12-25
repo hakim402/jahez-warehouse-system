@@ -13,10 +13,12 @@ class ReceiptPackingScreen extends StatefulWidget {
     required this.delivery,
     required this.orderLabel,
     required this.itemPhoto,
+    this.allowSplit = true,
   });
   final ReceiptDeliveryLine delivery;
   final String orderLabel;
   final Widget itemPhoto;
+  final bool allowSplit;
   @override
   State<ReceiptPackingScreen> createState() => _ReceiptPackingScreenState();
 }
@@ -247,21 +249,22 @@ class _ReceiptPackingScreenState extends State<ReceiptPackingScreen> {
                                 ),
                               ),
                             const Divider(height: 12),
-                            TextButton.icon(
-                              onPressed: () => setState(
-                                () => entries.add(
-                                  _PackEntry(
-                                    const ReceiptPack(
-                                      0,
-                                      null,
-                                      ReceiptObservation(),
+                            if (widget.allowSplit)
+                              TextButton.icon(
+                                onPressed: () => setState(
+                                  () => entries.add(
+                                    _PackEntry(
+                                      const ReceiptPack(
+                                        0,
+                                        null,
+                                        ReceiptObservation(),
+                                      ),
                                     ),
                                   ),
                                 ),
+                                icon: const Icon(Icons.add, size: 18),
+                                label: Text(s.addPack),
                               ),
-                              icon: const Icon(Icons.add, size: 18),
-                              label: Text(s.addPack),
-                            ),
                           ],
                         ),
                       ),

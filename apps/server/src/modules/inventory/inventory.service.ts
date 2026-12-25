@@ -161,15 +161,14 @@ export class InventoryService {
     });
   }
 
-  async productPhoto(membership: WarehouseAccess, digest: string) {
+  async productPhoto(membership: WarehouseAccess, digest: string, catalog = false) {
     if (!catalogPhotoDigest.test(digest)) throw new NotFoundException('Product photo not found');
     return this.database.withTenant(membership.tenantId, membership.userId, async (client) => {
-      // A digest must refer to a product used by a visible order or movement
-      // in this warehouse. Possessing a digest alone never grants access.
+      // Catalog selection uses tenant identity; ordinary photo reads retain warehouse association.
       const { rows } = await client.query(
         `SELECT 1 FROM products p
          WHERE p.photo_url = $2 AND (
-           EXISTS (
+           $3::boolean OR EXISTS (
              SELECT 1 FROM order_lines ol JOIN orders o ON o.id = ol.order_id
              WHERE ol.product_id = p.id AND o.warehouse_id = $1
                AND o.status IN ('ready', 'partly_received', 'received')
@@ -178,7 +177,7 @@ export class InventoryService {
              WHERE m.product_id = p.id AND m.warehouse_id = $1
            )
          ) LIMIT 1`,
-        [membership.warehouseId, catalogPhotoPath + digest],
+        [membership.warehouseId, catalogPhotoPath + digest, catalog],
       );
       const photo = rows.length ? await readProductPhoto(client, digest) : null;
       if (!photo) throw new NotFoundException('Product photo not found');

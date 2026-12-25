@@ -15,6 +15,8 @@ export function hasIssueEvidence(files: OfficeFile[], issue: ReviewIssue, purpos
 
 export function approvalChecks(review: ReceiptReview, files: OfficeFile[] | undefined) {
   return {
+    unexpected: (review.actualRevisions.at(-1)?.lines ?? []).filter(line => line.unexpectedKind &&
+      (!line.productId || line.disposition !== 'accepted' || line.totalUnits === null || line.totalUnits <= 0)),
     issues: review.issues.filter(issue => issue.status !== 'resolved'),
     evidenceReady: !review.issues.some(issue => issue.requiredEvidence.length) || files !== undefined,
     missing: files === undefined ? [] : review.issues.flatMap(issue => issue.requiredEvidence
@@ -30,6 +32,8 @@ export function ApprovalChecks({ checks, revision, openIssue, openEvidence, chil
   return <section className={'surface workspace-panel ' + styles.panel}>
     <div className={styles.heading}><h2>{t('approvalChecks')}</h2><span className="secondary-line">{t('reviewRevisionNumber', { revision })}</span></div>
     <ul className={styles.checks}>
+      {checks.unexpected.map(line => <li className={styles.warning} key={line.receiptLineId}><CircleAlert size={16} aria-hidden="true" />
+        <strong>{t('unexpectedApprovalBlocked')} · <bdi>{line.observedName}</bdi></strong></li>)}
       {checks.issues.length === 0 && <li><CheckCircle2 size={16} aria-hidden="true" /><strong>{t('approvalIssuesResolved')}</strong></li>}
       {checks.issues.map(issue => <li className={styles.warning} key={issue.id}><CircleAlert size={16} aria-hidden="true" />
         <div><strong>{t('reviewKind_' + issue.kind)}</strong>

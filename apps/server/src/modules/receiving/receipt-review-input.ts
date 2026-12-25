@@ -1,14 +1,18 @@
 import { BadRequestException } from '@nestjs/common';
 import { approvalDetails, requestedEvidence } from './receipt-approval-input';
 import { isUuid } from '../tenancy/types';
+import { catalogProductFields } from '../catalog/catalog.service';
 
-export const reviewActions = ['view', 'return', 'reply', 'resolve', 'reassign', 'approve'] as const;
+export const reviewActions = ['view', 'return', 'reply', 'resolve', 'reassign', 'approve', 'identify'] as const;
 export type ReviewAction = typeof reviewActions[number];
 
 export interface ActualLine {
   receiptLineId: string;
   orderLineId: string | null;
-  productId: string;
+  productId: string | null;
+  unexpectedKind?: 'wrong' | 'additional';
+  observedName?: string | null;
+  disposition?: 'accepted' | 'held';
   modelNo: string | null;
   cartons: number;
   unitsPerCarton: number | null;
@@ -66,13 +70,14 @@ export function reviewChange(value: string, input: unknown) {
     resolve: ['issueId', 'note'],
     reassign: ['assigneeId'],
     approve: ['approval'],
+    identify: ['receiptLineId', 'productId', 'newProduct', 'disposition', 'note'],
   };
   const { body, operationId } = reviewCommand(input, fields[action]);
   const expectedRevision = positiveInteger(body.expectedRevision, 'expectedRevision');
   const issueId = action === 'reply' || action === 'resolve' || ((action === 'return' || action === 'view') && body.issueId != null)
     ? reviewUuid(body.issueId, 'issueId')
     : null;
-  const note = action === 'return' || action === 'reply' || action === 'resolve'
+  const note = action === 'return' || action === 'reply' || action === 'resolve' || action === 'identify'
     ? requiredNote(body.note)
     : null;
   if (action === 'reassign' && body.assigneeId === undefined) {
@@ -81,8 +86,22 @@ export function reviewChange(value: string, input: unknown) {
   const assigneeId = action === 'reassign' && body.assigneeId !== null
     ? reviewUuid(body.assigneeId, 'assigneeId')
     : null;
+  let identity;
+  if (action === 'identify') {
+    if (body.disposition !== 'accepted' && body.disposition !== 'held') throw new BadRequestException('Select an accepted or held disposition');
+    const productId = body.productId == null ? null : reviewUuid(body.productId, 'productId');
+    const product = body.newProduct == null ? null : object(body.newProduct);
+    if (product && Object.keys(product).some(key => !['nameAr', 'nameEn', 'nameCn', 'modelNo', 'sku'].includes(key))) {
+      throw new BadRequestException('Unsupported catalog product fields');
+    }
+    if (productId && product || body.disposition === 'accepted' && !productId && !product) {
+      throw new BadRequestException('Acceptance requires exactly one actual product identity');
+    }
+    identity = { receiptLineId: reviewUuid(body.receiptLineId, 'receiptLineId'), productId,
+      newProduct: product ? catalogProductFields(product) : null, disposition: body.disposition };
+  }
   return {
-    action, operationId, expectedRevision, issueId, note, assigneeId,
+    action, operationId, expectedRevision, issueId, note, assigneeId, identity,
     lines: action === 'reply' ? lineChanges(body.lines) : [],
     ...(body.requiredEvidence === undefined ? {} : { requiredEvidence: requestedEvidence(body.requiredEvidence) }),
     ...(body.approval === undefined ? {} : { approval: approvalDetails(body.approval) }),
@@ -101,7 +120,7 @@ function lineChanges(value: unknown): LineChange[] {
     if (ids.has(receiptLineId)) throw new BadRequestException('Duplicate receiptLineId');
     ids.add(receiptLineId);
     const change: LineChange = { receiptLineId };
-    for (const field of ['modelNo', 'observation'] as const) {
+    for (const field of ['modelNo', 'observation', 'observedName'] as const) {
       if (field in line) change[field] = line[field] === null ? null : requiredNote(line[field]);
     }
     if ('cartons' in line) change.cartons = positiveInteger(line.cartons, 'cartons');

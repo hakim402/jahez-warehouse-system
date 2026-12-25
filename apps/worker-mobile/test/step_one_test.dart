@@ -423,6 +423,26 @@ class _WidgetReceivingStore implements ReceivingStore {
   }
 
   @override
+  Future<ReceiptDraft?> saveUnexpected(
+    String scope,
+    String ownerScope,
+    WorkerOrder order,
+    List<UnexpectedReceiptItem> items,
+    bool Function() active,
+  ) async {
+    if (!active()) return null;
+    final previous = drafts[order.id];
+    return drafts[order.id] = ReceiptDraft(
+      previous?.id ?? 'draft',
+      order,
+      previous?.cartons ?? {},
+      details: previous?.details ?? {},
+      workerNote: previous?.workerNote ?? '',
+      unexpected: items,
+    );
+  }
+
+  @override
   Future<List<LocalReceipt>> pendingReceipts(String ownerScope) async =>
       List.of(pending);
 

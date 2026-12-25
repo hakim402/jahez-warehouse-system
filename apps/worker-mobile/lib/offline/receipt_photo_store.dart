@@ -56,6 +56,14 @@ class ReceiptPhotoStore {
     String? receiptLineId,
   }) => _database.transaction(() async {
     if (!active()) return;
+    final draftTarget = await _draft(scope, order.id);
+    final unexpected =
+        (jsonDecode(draftTarget?.lineDetails ?? '{}') as Map)['_unexpected']
+            as List? ??
+        [];
+    final unexpectedTarget = unexpected.any(
+      (item) => item['receiptLineId'] == orderLineId,
+    );
     final receiptLevelRequest =
         operationId != null &&
         (kind == ReceiptPhotoKind.piece || kind == ReceiptPhotoKind.damage);
@@ -64,7 +72,8 @@ class ReceiptPhotoStore {
         (receiptLineId != null &&
             (orderLineId == null || operationId == null)) ||
         (orderLineId != null &&
-            !order.lines.any((line) => line.id == orderLineId))) {
+            !order.lines.any((line) => line.id == orderLineId) &&
+            !unexpectedTarget)) {
       throw ArgumentError('Invalid photo target');
     }
     if (operationId == null) {

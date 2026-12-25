@@ -43,6 +43,12 @@ OFFICE_BROWSER_DIST="$test_dist" node apps/office-web/test/pilot-smoke.cjs inter
 
 This mode uses the same disposable database, restricted runtime role, API, and job worker as the pilot smoke. Chrome serves the synthetic Office bundle and forwards its REST traffic to that API. The fixture covers owner and trader scoping, held and released quantities, unavailable assignees, stale reassignment, server cursors, loading and empty states, and narrow Arabic RTL and Simplified Chinese. It also covers the 400-piece packing dispute, split and inferred packs, correction and stale draft recovery, exact retry, private paperwork in receipts and dispatches, legacy findings, and keyboard navigation. Approval checks cover warehouse and assignment denial, missing evidence and CBM, priced and unpriced snapshots, documented consent, customer-only preview, stale and lost-response retries, partial stock release, historical receipts, and narrow layouts in all three languages. Set `OFFICE_BROWSER_ARTIFACTS` to an existing directory to keep local screenshots.
 
+### Unexpected receiving products
+
+With the same disposable PostgreSQL connection, run `international --unexpected-products` for fresh migration 0050 and `cn-mainland --upgrade-unexpected-products` for the previous 0049 schema. These modes cover wrong/additional/unidentified goods, review-disabled rejection, catalog match/create and exact retries, correction acceptance reset, immutable originals, evidence and authorization gates, actual stock, dispatch, approval snapshots, rendered workbook quantities, reports and PO balances. Explicit unexpected goods resolved to the original SKU still do not fulfill the order.
+
+Use `OFFICE_BROWSER_DIST="$test_dist" node apps/office-web/test/pilot-smoke.cjs international --unexpected-products-browser` with the synthetic Office bundle above. Chrome checks hold and catalog creation, uncertain-response retries without duplicate products, blocked approval, quantity comparison, history/evidence, and narrow English, Arabic RTL and Simplified Chinese layouts. Existing photo and seven-day-session modes remain separate regressions.
+
 ### Purchase invoice reconciliation
 
 Use the same disposable database and synthetic Office bundle.

@@ -1,14 +1,18 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:worker_mobile/api/receipt_evidence.dart';
 import 'package:worker_mobile/api/receipt_sync.dart';
 import 'package:worker_mobile/api/worker_api.dart';
 import 'package:worker_mobile/app/session/session_controller.dart';
+import 'package:worker_mobile/app/worker_config.dart';
 import 'package:worker_mobile/features/photos/receipt_photo_controller.dart';
 import 'package:worker_mobile/offline/receipt_photo_store.dart';
 import 'package:worker_mobile/offline/receipt_sync_controller.dart';
@@ -199,6 +203,104 @@ void main() {
       );
     },
   );
+
+  test(
+    'additional goods correction evidence keeps its line target after restart',
+    () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final directory = await Directory.systemTemp.createTemp(
+        'unexpected-evidence',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final image = File.fromUri(directory.uri.resolve('piece.png'));
+      await image.writeAsBytes(
+        base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNIaXADAAJ2ASsO52GHAAAAAElFTkSuQmCC',
+        ),
+      );
+      const channel = MethodChannel('plugins.flutter.io/image_picker');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (_) async => image.path);
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final session = _Session();
+      final sync = _History()..unavailable = true;
+      addTearDown(session.dispose);
+      addTearDown(sync.dispose);
+      final database = File.fromUri(directory.uri.resolve('worker.db'));
+      var db = WorkerDatabase(NativeDatabase(database));
+      var store = ReceiptPhotoStore(db);
+      var photos = ReceiptPhotoController(session, store, sync)
+        ..foreground(false);
+      final receipt = ReceiptAcknowledgment.fromJson({
+        'id': 'receipt-extra',
+        'receiptNo': 'GR-EXTRA',
+        'orderId': 'order-one',
+        'warehouseId': WorkerConfig.yiwuWarehouseId,
+        'orderStatus': 'partly_received',
+        'stockState': 'held',
+        'reviewId': 'review-extra',
+        'findings': [],
+        'lines': [
+          {
+            'id': 'extra-line',
+            'orderLineId': null,
+            'unexpectedKind': 'additional',
+            'observedName': 'Chargers',
+            'cartons': 2,
+            'totalUnits': 80,
+            'condition': 'ok',
+          },
+        ],
+      });
+      await photos.captureReviewEvidence(
+        scope: session.receivingScope,
+        source: ImageSource.gallery,
+        receipt: receipt,
+        request: (kind: ReceiptPhotoKind.piece, receiptLineId: 'extra-line'),
+      );
+      final original = (await store.list('worker-a')).single;
+      expect(original.entityId, 'extra-line');
+      expect(original.orderLineId, 'extra-line');
+      expect(original.reviewReceiptId, receipt.id);
+      final jpeg = await store.bytes('worker-a', original.id);
+      expect(jpeg, isNotEmpty);
+      expect(await store.list('worker-b'), isEmpty);
+      Future<void> upload(ReceiptPhotoController controller) async {
+        final done = Completer<void>();
+        void watch() {
+          if (controller.uploadingId == null && !done.isCompleted) {
+            done.complete();
+          }
+        }
+
+        controller.addListener(watch);
+        controller.foreground(true);
+        await done.future.timeout(const Duration(seconds: 5));
+        controller.removeListener(watch);
+      }
+
+      await upload(photos);
+      expect(session.sent.single.entityType, 'receipt_line');
+      expect(session.sent.single.entityId, 'extra-line');
+      expect((await store.list('worker-a')).single.failureStatus, 0);
+      photos.dispose();
+      await db.close();
+      db = WorkerDatabase(NativeDatabase(database));
+      addTearDown(db.close);
+      store = ReceiptPhotoStore(db);
+      photos = ReceiptPhotoController(session, store, sync)..foreground(false);
+      addTearDown(photos.dispose);
+      await upload(photos);
+      expect(session.sent, hasLength(2));
+      expect(session.sent.last.id, original.id);
+      expect(session.sent.last.entityType, 'receipt_line');
+      expect(session.sent.last.entityId, session.sent.first.entityId);
+      expect(session.sent.last.jpeg, jpeg);
+      expect((await store.list('worker-a')).single.fileId, 'piece_photo-file');
+      expect(await store.bytes('worker-a', original.id), isNull);
+    },
+  );
 }
 
 class _History extends ChangeNotifier implements ReceiptSyncController {
@@ -220,13 +322,17 @@ class _Session extends ChangeNotifier implements SessionController {
   String get receivingScope => 'session-$owner';
   @override
   String get receivingOwnerScope => owner;
+  @override
+  WorkerConfig get config => const WorkerConfig();
   final sent = <EvidenceUpload>[];
   bool lost = false;
   @override
   Future<String> uploadReceiptPhoto(String scope, EvidenceUpload upload) async {
     expect(scope, 'session-worker-a');
     sent.add(upload);
-    if (!lost && upload.kind == ReceiptPhotoKind.supplierReceipt) {
+    if (!lost &&
+        (upload.kind == ReceiptPhotoKind.supplierReceipt ||
+            upload.kind == ReceiptPhotoKind.piece)) {
       lost = true;
       throw const ApiFailure();
     }

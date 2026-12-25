@@ -29,7 +29,7 @@ export function ReviewComparison({ review, note }: { review: ReceiptReview; note
   const name = (item: Pack) => {
     const id = item.revised?.productId ?? item.original?.productId ?? item.expected?.productId;
     const product = products.data?.find(product => product.id === id);
-    return productName(product, format.language) || item.revised?.modelNo || item.original?.modelNo || item.expected?.modelNo || t('product');
+    return productName(product, format.language) || item.revised?.observedName || item.original?.observedName || item.revised?.modelNo || item.original?.modelNo || item.expected?.modelNo || t('product');
   };
   const missing = t('reviewNotOnOrder');
   const unobserved = t('reviewNotObserved');
@@ -70,6 +70,19 @@ export function ReviewComparison({ review, note }: { review: ReceiptReview; note
   const hasChanges = showChanges && values.some(value => value.original !== value.revised);
 
   return <section className={styles.panel + ' ' + styles.comparisonPanel} aria-label={t('reviewComparison')}>
+    {revised.lines.some(line => line.unexpectedKind) && <div className={styles.comparisonControls}>
+      <h2>{t('unexpectedOrdered')} / {t('unexpectedPhysical')}</h2>
+      <div className="table-scroll" tabIndex={0} role="region" aria-label={t('unexpectedOrderBalance')}><table className="records-table">
+        <thead><tr><th scope="col">{t('product')}</th><th scope="col">{t('ordered')}</th><th scope="col">{t('reviewTotalPieces')}</th></tr></thead>
+        <tbody>{review.expectedLines.map(line => <tr key={line.orderLineId}>
+          <th scope="row"><bdi>{productName(products.data?.find(item => item.id === line.productId), format.language) || line.modelNo}</bdi></th><td>{format.quantity(line.totalUnits)}</td>
+          <td>{format.quantity(revised.lines.filter(actual => !actual.unexpectedKind && actual.orderLineId === line.orderLineId && actual.productId === line.productId).reduce((sum, actual) => sum + (actual.totalUnits ?? 0), 0))}</td>
+        </tr>)}{revised.lines.filter(line => line.unexpectedKind).map(line => <tr key={line.receiptLineId}>
+          <th scope="row"><bdi>{productName(products.data?.find(item => item.id === line.productId), format.language) || line.observedName}</bdi><span className="secondary-line">{t(line.unexpectedKind === 'wrong' ? 'unexpectedWrong' : 'unexpectedAdditional')}</span></th>
+          <td>—</td><td>{format.quantity(line.totalUnits)}</td></tr>)}</tbody>
+      </table></div>
+      <p className="secondary-line">{t('unexpectedSeparate')}</p>
+    </div>}
     <div className={styles.panelHeading + ' ' + styles.comparisonControls}>
       <div><h2><bdi>{name(pack)}</bdi></h2>{count > 1 && expected && <p className="secondary-line">
         {t('reviewSplitOrdered', { cartons: format.quantity(expected.cartons), pack: format.quantity(expected.unitsPerCarton), units: format.quantity(expected.totalUnits) })}
@@ -123,7 +136,8 @@ function comparePacks(expected: ExpectedReviewLine[], original: ActualReviewLine
     const originalLine = before.get(key);
     const revisedLine = after.get(key);
     const current = revisedLine ?? originalLine;
-    const ordered = current?.orderLineId ? order.get(current.orderLineId) : undefined;
+    const candidate = current?.orderLineId ? order.get(current.orderLineId) : undefined;
+    const ordered = !current?.unexpectedKind && candidate?.productId === current?.productId ? candidate : undefined;
     const pack = { key, original: originalLine, revised: revisedLine, expected: ordered, number: 1, count: 1 };
     if (ordered) {
       const lines = matched.get(ordered.orderLineId) ?? [];

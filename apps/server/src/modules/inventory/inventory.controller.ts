@@ -22,8 +22,9 @@ export class InventoryController {
 
   @Get('product-photos/:digest')
   @UseGuards(WarehouseAccessGuard)
-  async productPhoto(@Req() request: AuthenticatedRequest, @Param('digest') digest: string, @Res() response: Response) {
-    const photo = await this.inventory.productPhoto(this.membership(request), digest);
+  async productPhoto(@Req() request: AuthenticatedRequest, @Param('digest') digest: string, @Query('catalog') catalog: string | undefined, @Res() response: Response) {
+    if (catalog !== undefined && catalog !== 'true') throw new BadRequestException('Invalid catalog photo context');
+    const photo = await this.inventory.productPhoto(this.membership(request), digest, catalog === 'true');
     response.set({
       'Content-Type': 'image/' + photo.extension,
       'Cache-Control': 'private, no-store',

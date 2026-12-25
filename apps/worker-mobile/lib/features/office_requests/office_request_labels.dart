@@ -6,6 +6,7 @@ String reviewField(WorkerStrings s, String field) => switch (field) {
   'unitsPerCarton' => s.officePiecesPerCarton,
   'totalUnits' => s.officePieces,
   'modelNo' => s.officeModel,
+  'observedName' => s.observedProductName,
   'lengthCm' => s.officeLength,
   'widthCm' => s.officeWidth,
   'heightCm' => s.officeHeight,

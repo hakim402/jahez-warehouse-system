@@ -70,9 +70,39 @@ function partyContacts(type: PartyRow['type'], input: Record<string, unknown>, b
   ];
 }
 
+export function catalogProductFields(input: Record<string, unknown>) {
+  const text = (value: unknown) => {
+    const result = optionalText(value) ?? null;
+    if (result && (result.length > 2000 || result.includes('\0'))) throw new BadRequestException('Invalid product text');
+    return result;
+  };
+  const fields = { nameAr: text(input.nameAr), nameEn: text(input.nameEn), nameCn: text(input.nameCn),
+    modelNo: text(input.modelNo), sku: productSku(input.sku) };
+  if (!fields.nameAr && !fields.nameEn && !fields.nameCn) throw new BadRequestException('At least one product name is required');
+  return fields;
+}
+
+export async function createCatalogProduct(
+  client: PoolClient, user: AuthenticatedUser, fields: ReturnType<typeof catalogProductFields>, photoUrl: string | null = null,
+) {
+  await lockCatalog(client, user.tenantId);
+  let product: ProductRow;
+  try {
+    const inserted = await client.query<ProductRow>(
+      `INSERT INTO products (tenant_id, name_ar, name_en, name_cn, model_no, photo_url, sku, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+      [user.tenantId, fields.nameAr, fields.nameEn, fields.nameCn, fields.modelNo, photoUrl, fields.sku, user.id],
+    );
+    product = inserted.rows[0];
+  } catch (error) { productWriteError(error); }
+  await recordAudit(client, { tenantId: user.tenantId, userId: user.id, entity: 'product',
+    entityId: product.id, action: 'product.create', after: product });
+  return toProduct(product);
+}
+
 function productSku(value: unknown) {
   const sku = optionalText(value) || null;
-  if (sku && sku.length > 128) throw new BadRequestException('SKU must be 128 characters or fewer');
+  if (sku && (sku.length > 128 || sku.includes('\0'))) throw new BadRequestException('SKU must be 128 characters or fewer without null characters');
   return sku;
 }
 
@@ -200,36 +230,14 @@ export class CatalogService {
   }
 
   async createProduct(user: AuthenticatedUser, input: Record<string, unknown>, file?: Express.Multer.File) {
-    const nameAr = optionalText(input.nameAr) ?? null;
-    const nameEn = optionalText(input.nameEn) ?? null;
-    const nameCn = optionalText(input.nameCn) ?? null;
-    if (!nameAr && !nameEn && !nameCn) {
-      throw new BadRequestException('At least one product name is required');
-    }
-    const modelNo = optionalText(input.modelNo) ?? null;
-    const sku = productSku(input.sku);
+    const fields = catalogProductFields(input);
     const photo = file ? await validateProductPhoto(file.buffer) : undefined;
     const link = externalPhotoUrl(input.photoUrl);
 
     return this.database.withTenant(user.tenantId, user.id, async (client) => {
       await lockCatalog(client, user.tenantId);
       const photoUrl = photo ? await saveProductPhoto(client, user.tenantId, photo) : link;
-      const inserted = await client.query<ProductRow>(
-        `INSERT INTO products (tenant_id, name_ar, name_en, name_cn, model_no, photo_url, sku, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-         RETURNING *`,
-        [user.tenantId, nameAr, nameEn, nameCn, modelNo, photoUrl, sku, user.id],
-      );
-      const product = inserted.rows[0];
-      await recordAudit(client, {
-        tenantId: user.tenantId,
-        userId: user.id,
-        entity: 'product',
-        entityId: product.id,
-        action: 'product.create',
-        after: product,
-      });
-      return toProduct(product);
+      return createCatalogProduct(client, user, fields, photoUrl);
     }).catch(productWriteError);
   }
 

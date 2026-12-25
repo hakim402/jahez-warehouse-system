@@ -2,6 +2,9 @@
 .workspace { container-type: inline-size; }
 .workspace > :global(.back-link) { justify-self: start; }
 .workspace .titleBar { margin-block: 0; }
+.unexpectedItem { border-block-start: 1px solid var(--jahez-border); padding-block: var(--space-3); overflow-wrap: anywhere; }
+.unexpectedItem .identity > div { display: grid; gap: var(--space-1); min-inline-size: 0; }
+.unexpectedActions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .identity, .statuses { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); min-inline-size: 0; }
 .identity h1 { margin: 0; overflow-wrap: anywhere; }
 .statuses :global(.status-badge[data-status="reviewStockReleased"]) { background: #e4f5ec; color: #125a43; }

@@ -302,6 +302,14 @@ class SessionController extends ChangeNotifier {
     }
   }
 
+  Future<List<Map<String, Object?>>> fetchReceivingCatalog(
+    String scope,
+    String query,
+  ) => _warehouseRequest(
+    scope,
+    (token) => _api.getReceivingCatalog(config.warehouseId, token, query),
+  );
+
   Future<List<WorkerOrder>> fetchReceivingQueue(String scope) =>
       _warehouseRequest(
         scope,
@@ -439,12 +447,20 @@ class SessionController extends ChangeNotifier {
         revokeWarehouse: false,
       );
 
-  Future<Uint8List> catalogPhotoContent(String scope, String digest) =>
-      _warehouseRequest(
-        scope,
-        (token) => _api.catalogPhotoContent(config.warehouseId, digest, token),
-        revokeWarehouse: false,
-      );
+  Future<Uint8List> catalogPhotoContent(
+    String scope,
+    String digest, {
+    bool catalog = false,
+  }) => _warehouseRequest(
+    scope,
+    (token) => _api.catalogPhotoContent(
+      config.warehouseId,
+      digest,
+      token,
+      catalog: catalog,
+    ),
+    revokeWarehouse: false,
+  );
 
   Future<Uint8List> receiptPhotoContent(String scope, String fileId) =>
       _warehouseRequest(

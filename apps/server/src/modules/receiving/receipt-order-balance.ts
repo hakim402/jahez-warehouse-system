@@ -21,7 +21,8 @@ export interface OrderLineBalance {
 
 interface ShipmentLine {
   orderLineId: string | null;
-  productId: string;
+  productId: string | null;
+  unexpectedKind?: 'wrong' | 'additional';
   cartons: number;
   qty: number | null;
 }
@@ -51,7 +52,7 @@ export function checkReceiptBalance(lines: ShipmentLine[], orderLines: Map<strin
   const proposed = new Map<string, number>();
   for (const line of lines) {
     const expected = line.orderLineId ? orderLines.get(line.orderLineId) : undefined;
-    if (expected?.product_id === line.productId && line.qty !== null) {
+    if (!line.unexpectedKind && expected?.product_id === line.productId && line.qty !== null) {
       proposed.set(expected.id, (proposed.get(expected.id) ?? 0) + line.qty);
     }
   }

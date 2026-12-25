@@ -240,7 +240,10 @@ async function checkReviewCorrectionBrowser(api, fixture, accounts, browser, poo
     assert.equal(detail.lines[0].product.sku, 'PICK-SYNTH-25');
     assert.deepEqual(detail.lines[0].allocations.map(({ receiptId, cartons, qty }) => ({ receiptId, cartons, qty })),
       [{ receiptId: held.receipt.id, cartons: 16, qty: 400 }]);
-    assert.deepEqual(await api(dispatchPath, { token: worker.accessToken }), dispatch);
+    assert.deepEqual(await api(dispatchPath, { token: worker.accessToken }), {
+      ...dispatch, lines: dispatch.lines.map(line => ({ ...line,
+        product: { ...line.product, photoUrl: catalogProduct.photoUrl } })),
+    });
     await api(scopedDispatch, { token: worker.accessToken, status: 403 });
     await api(pdfPath + warehouse, { token: worker.accessToken, status: 403 });
     await api(pdfPath + warehouse, { token: otherTrader.accessToken, status: 403 });

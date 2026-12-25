@@ -53,7 +53,7 @@ export function compareReceipt(
     const where = { receiptLineId: line.receiptLineId, orderLineId: line.orderLineId };
     if (line.observation) issues.push({ ...where, kind: 'worker_concern', note: line.observation });
     if (line.condition === 'damaged') issues.push({ ...where, kind: 'damaged', actual: line.cartons });
-    if (!ordered || ordered.productId !== line.productId) {
+    if (line.unexpectedKind || !ordered || ordered.productId !== line.productId) {
       issues.push({ ...where, kind: 'wrong', actual: line.cartons, note: 'Product does not match an ordered line' });
       continue;
     }
@@ -111,7 +111,7 @@ export function comparisonGaps(expected: ExpectedLine[], actual: ActualLine[]) {
   const order = new Map(expected.map(line => [line.orderLineId, line]));
   return actual.flatMap(line => {
     const ordered = line.orderLineId ? order.get(line.orderLineId) : undefined;
-    if (!ordered || ordered.productId !== line.productId) return [];
+    if (line.unexpectedKind || !ordered || ordered.productId !== line.productId) return [];
     const fields = ['unitsPerCarton', 'totalUnits', 'modelNo', 'lengthCm', 'widthCm', 'heightCm', 'cbm', 'weightKg'] as const;
     const absent = (side: ExpectedLine | ActualLine) =>
       fields.filter(field => side[field] == null || (field === 'totalUnits' && side === line && !line.totalUnitsObserved));

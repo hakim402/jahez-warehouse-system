@@ -17,6 +17,7 @@ import { useReceipt, useReceiptEvidence } from '../receiving-api';
 import { ApprovalChecks, approvalChecks } from './ApprovalChecks';
 import { ReceiptApproval } from './ReceiptApproval';
 import { ReviewComparison } from './ReviewComparison';
+import { UnexpectedProducts } from './UnexpectedProducts';
 import { ReviewIssueDialog } from './ReviewIssueDialog';
 import { OpenReviewIssue, ReviewHistoryPanel, ReviewIssues } from './ReviewIssues';
 import { useReceiptReview, useRefreshReviews, type ReceiptReview, type ReviewIssue } from './review-api';
@@ -164,10 +165,13 @@ function ReviewWorkspace({ review, scope, reload }: {
     </nav>
     <div ref={body} tabIndex={0} role="tabpanel" id={tabId + 'panel'} aria-labelledby={tabId + section} className={styles.body}>
       {section === 'comparison' && <div className={styles.layout}>
-        <ReviewComparison review={review} note={receipt.data.workerNote ?? undefined} />
+        <div className={styles.side}>
+          <UnexpectedProducts review={review} canEdit={canEdit} reload={reload} openIssue={openIssue} openEvidence={openEvidence} />
+          <ReviewComparison review={review} note={receipt.data.workerNote ?? undefined} />
+        </div>
         <aside className={styles.side}>
           {review.stockState === 'held' && canEdit && <ApprovalChecks checks={checks} revision={review.revision} openIssue={openIssue} openEvidence={openEvidence}>
-            <button type="button" className="button" disabled={!checks.evidenceReady || Boolean(checks.issues.length || checks.missing.length)}
+            <button type="button" className="button" disabled={!checks.evidenceReady || Boolean(checks.issues.length || checks.missing.length || checks.unexpected.length)}
               onClick={() => open('approval')}>{t('approvalReview')}</button>
           </ApprovalChecks>}
           <ReviewIssues review={review} compact userId={userId} open={openIssue} onIssues={() => open('issues')} />
@@ -180,6 +184,7 @@ function ReviewWorkspace({ review, scope, reload }: {
           <ReviewHistoryPanel review={review} userId={userId} compact onHistory={() => open('history')} />
         </aside>
       </div>}
+      {section === 'issues' && <UnexpectedProducts review={review} canEdit={canEdit} reload={reload} openIssue={openIssue} openEvidence={openEvidence} />}
       {section === 'issues' && (issue
         ? <OpenReviewIssue key={issue.id} review={review} scope={scope} issue={issue} userId={userId} canEdit={canEdit}
             evidence={files} evidenceLoading={evidence.isLoading} act={action => setDraft({ issue, action })} back={() => open('issues')} />

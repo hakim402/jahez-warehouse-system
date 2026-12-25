@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { PoolClient } from 'pg';
 import { DatabaseService } from '../../platform/database.service';
 import { recordAudit } from '../../platform/audit';
@@ -60,6 +60,9 @@ interface ReceiptLineInput {
   totalUnits?: number;
   modelNo?: string;
   observation?: string;
+  receiptLineId?: string;
+  unexpectedKind?: 'wrong' | 'additional';
+  observedName?: string;
 }
 
 @Injectable()
@@ -118,6 +121,9 @@ export class ReceivingService {
       );
       if (!warehouse) throw new ForbiddenException('Warehouse access denied');
       const hold = warehouse.receipt_review_enabled;
+      if (!hold && lines.some(line => line.unexpectedKind)) {
+        throw new ConflictException({ code: 'RECEIPT_REVIEW_REQUIRED', message: 'Unexpected products require warehouse receipt review' });
+      }
       if (!hold && warehouse.has_held_receipts) {
         throw new ConflictException('Existing held receipts must be resolved before receiving without review');
       }
@@ -157,14 +163,15 @@ export class ReceivingService {
         const saved = await client.query<SavedReceiptLine>(
           `INSERT INTO receipt_lines
              (tenant_id, receipt_id, order_line_id, product_id, cartons, qty, length_cm, width_cm, height_cm, cbm, weight_kg, condition, brand, size, created_by,
-              observed_units_per_carton, observed_model_no, observed_unit_count, observation)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+              observed_units_per_carton, observed_model_no, observed_unit_count, observation, id, unexpected_kind, observed_name)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
            RETURNING *`,
           [
             user.tenantId, receipt.id, line.orderLineId, line.productId, line.cartons, line.qty,
             line.lengthCm, line.widthCm, line.heightCm, cbm, line.weightKg, line.condition,
             line.brand, line.size, user.id, line.unitsPerCarton ?? null, line.modelNo ?? null,
             line.totalUnits !== undefined || line.unitsPerCarton !== undefined, line.observation ?? null,
+            line.receiptLineId ?? randomUUID(), line.unexpectedKind ?? null, line.observedName ?? null,
           ],
         );
         savedLines.push(saved.rows[0]);
@@ -236,6 +243,21 @@ export class ReceivingService {
     return response;
   }
 
+  async catalogProducts(user: AuthenticatedUser, warehouse: string, query?: string) {
+    if (query !== undefined && (typeof query !== 'string' || query.length > 200 || query.includes('\0'))) {
+      throw new BadRequestException('Invalid catalog search');
+    }
+    const search = query?.trim() ?? '';
+    const warehouseId = requireUuid(warehouse, 'Warehouse id');
+    const membership = await this.tenancy.findWarehouseAccess(user.id, warehouseId, user.tenantId);
+    if (!membership) throw new ForbiddenException('Warehouse access denied');
+    return this.database.withTenant(user.tenantId, user.id, async client => (await client.query(
+      `SELECT id, name_ar AS "nameAr", name_en AS "nameEn", name_cn AS "nameCn", model_no AS "modelNo", photo_url AS "photoUrl"
+       FROM products WHERE $1 = '' OR position(lower($1) in lower(concat_ws(' ', name_ar, name_en, name_cn, model_no))) > 0
+       ORDER BY id LIMIT 500`, [search],
+    )).rows);
+  }
+
   async getReceipt(user: AuthenticatedUser, id: string) {
     const receiptId = requireUuid(id, 'Receipt id');
     return this.database.withTenant(user.tenantId, user.id, async client => {
@@ -261,7 +283,27 @@ export class ReceivingService {
     const orders = await client.query('SELECT status FROM orders WHERE id = $1', [receipt.order_id]);
     const orderStatus = orders.rows[0]?.status ?? null;
     const canReadNotes = isOfficeRole(user.role) || receipt.received_by === user.id;
-    return this.toResponse(receipt, lines.rows, findings.rows, movements?.rows ?? [], orderStatus, canReadNotes);
+    const response = this.toResponse(receipt, lines.rows, findings.rows, movements?.rows ?? [], orderStatus, canReadNotes);
+    if (!receipt.released_at || !lines.rows.some(line => line.unexpected_kind)) return response;
+    const approved = await client.query(
+      `SELECT item->>'receiptLineId' AS id, item->>'orderLineId' AS "orderLineId", item->>'productId' AS "productId",
+              item->>'unexpectedKind' AS "unexpectedKind", item->>'observedName' AS "observedName",
+              (item->>'cartons')::integer AS cartons, (item->>'totalUnits')::integer AS "totalUnits",
+              jsonb_build_object('nameAr', p.name_ar, 'nameEn', p.name_en, 'nameCn', p.name_cn,
+                                 'modelNo', p.model_no, 'photoUrl', p.photo_url) AS product
+       FROM receipt_reviews review JOIN receipt_review_revisions revision ON revision.review_id = review.id
+       CROSS JOIN LATERAL jsonb_array_elements(revision.actual_lines) item
+       JOIN products p ON p.id = (item->>'productId')::uuid
+       WHERE review.receipt_id = $1 AND revision.revision = $2`,
+      [receiptId, receipt.released_actual_revision],
+    );
+    const balance = await client.query(
+      `SELECT line.id AS "orderLineId", line.qty AS "orderedUnits", progress.approved_units::integer AS "approvedUnits",
+              GREATEST(0, line.qty - progress.approved_units)::integer AS "remainingUnits"
+       FROM order_lines line CROSS JOIN LATERAL receiving_line_progress(line.order_id, line.id) progress
+       WHERE line.order_id = $1`, [receipt.order_id],
+    );
+    return { ...response, approvedLines: approved.rows, orderBalance: balance.rows };
   }
 
   private toResponse(receipt: any, lines: any[], findings: any[], movements: any[], orderStatus: string | null, canReadNotes: boolean) {
@@ -298,6 +340,7 @@ export class ReceivingService {
         ...(line.observed_units_per_carton !== null ? { unitsPerCarton: line.observed_units_per_carton } : {}),
         ...(line.observed_unit_count ? { totalUnits: line.qty } : {}),
         ...(line.observed_model_no !== null ? { modelNo: line.observed_model_no } : {}),
+        ...(line.unexpected_kind ? { unexpectedKind: line.unexpected_kind, observedName: line.observed_name } : {}),
         ...(canReadNotes && line.observation ? { observation: line.observation } : {}),
       })),
       findings: findings.filter(finding => canReadNotes || finding.type !== 'worker_concern').map((finding) => ({
@@ -375,9 +418,10 @@ function optionalObservation(value: unknown, label: string): string | undefined 
 }
 
 function normalizeLines(value: unknown): ReceiptLineInput[] {
-  if (!Array.isArray(value) || value.length === 0) {
-    throw new BadRequestException('At least one receipt line is required');
+  if (!Array.isArray(value) || value.length === 0 || value.length > 250) {
+    throw new BadRequestException('Between 1 and 250 receipt lines are required');
   }
+  const ids = new Set<string>();
   return value.map((raw) => {
     if (typeof raw !== 'object' || raw === null) throw new BadRequestException('Invalid receipt line');
     const line = raw as Record<string, unknown>;
@@ -387,7 +431,22 @@ function normalizeLines(value: unknown): ReceiptLineInput[] {
     }
     const modelNo = optionalObservation(line.modelNo, 'Model');
     const observation = optionalObservation(line.observation, 'Line observation');
+    const observedName = optionalObservation(line.observedName, 'Observed name');
+    const unexpectedKind = line.unexpectedKind;
+    if (unexpectedKind !== undefined && unexpectedKind !== 'wrong' && unexpectedKind !== 'additional') {
+      throw new BadRequestException('Unexpected kind must be wrong or additional');
+    }
+    const receiptLineId = line.receiptLineId === undefined ? undefined : requireUuid(line.receiptLineId, 'Receipt line id');
+    if (receiptLineId && ids.has(receiptLineId)) throw new BadRequestException('Duplicate receipt line id');
+    if (receiptLineId) ids.add(receiptLineId);
+    if (unexpectedKind && (!receiptLineId || (unexpectedKind === 'wrong' ? !line.orderLineId : line.orderLineId != null))) {
+      throw new BadRequestException('Unexpected products require a stable line id and valid order context');
+    }
+    if (unexpectedKind && !line.productId && !observedName) throw new BadRequestException('Unidentified products require an observed name');
     return {
+      ...(receiptLineId === undefined ? {} : { receiptLineId }),
+      ...(unexpectedKind === undefined ? {} : { unexpectedKind }),
+      ...(observedName === undefined ? {} : { observedName }),
       orderLineId: optionalUuid(line.orderLineId),
       productId: optionalUuid(line.productId),
       cartons: positiveInt(line.cartons, 'Cartons'),
@@ -419,7 +478,8 @@ async function prepareLines(client: PoolClient, lines: ReceiptLineInput[], byId:
     if (observedUnits !== undefined && observedUnits > MAX_RECEIPT_QUANTITY) {
       throw new BadRequestException(`Quantity must not exceed ${MAX_RECEIPT_QUANTITY}`);
     }
-    if (orderLine && (!line.productId || line.productId === orderLine.product_id)) {
+    if (line.unexpectedKind && observedUnits === undefined) throw new BadRequestException('Unexpected products require counted units');
+    if (!line.unexpectedKind && orderLine && (!line.productId || line.productId === orderLine.product_id)) {
       const qty = observedUnits ?? line.cartons * orderLine.qty_per_carton;
       if (qty > MAX_RECEIPT_QUANTITY) throw new BadRequestException(`Quantity must not exceed ${MAX_RECEIPT_QUANTITY}`);
       prepared.push({
@@ -430,9 +490,11 @@ async function prepareLines(client: PoolClient, lines: ReceiptLineInput[], byId:
         qty,
       });
     } else {
-      if (!line.productId) throw new BadRequestException('Product id is required for an unmatched line');
-      const products = await client.query('SELECT id FROM products WHERE id = $1', [line.productId]);
-      if (products.rows.length === 0) throw new BadRequestException('Invalid product id');
+      if (!line.productId && !line.unexpectedKind) throw new BadRequestException('Product id is required for an unmatched line');
+      if (line.productId) {
+        const products = await client.query('SELECT id FROM products WHERE id = $1', [line.productId]);
+        if (products.rows.length === 0) throw new BadRequestException('Invalid product id');
+      }
       prepared.push({ ...line, productId: line.productId, qty: observedUnits ?? null });
     }
   }

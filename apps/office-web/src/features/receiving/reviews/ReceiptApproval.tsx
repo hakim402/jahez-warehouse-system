@@ -7,6 +7,7 @@ import type { WarehouseScope } from '../../../app/use-warehouse-scope';
 import { useRecordFormat } from '../../../shared/format-record';
 import { internationalNumber } from '../../../shared/phone-number';
 import { LabeledField } from '../../../shared/ui/LabeledField';
+import { productName } from '../../../shared/product-name';
 import { RecordState } from '../../../shared/ui/RecordState';
 import { partyName, useCatalog } from '../../catalog/catalog-api';
 import type { OfficeFile } from '../../files/files-api';
@@ -99,7 +100,7 @@ function ApprovalWorkspace({
   const lines = base.actualRevisions.at(-1)?.lines ?? [];
   const totals = deliveryTotals(lines);
   const checks = approvalChecks(base, files);
-  const ready = checks.evidenceReady && !checks.issues.length && !checks.missing.length && lines.length > 0;
+  const ready = checks.evidenceReady && !checks.issues.length && !checks.missing.length && !checks.unexpected.length && lines.length > 0;
   const number = contact.whatsAppNumber.trim();
   const customerEmail = contact.customerEmail?.trim() ?? '';
   const emailInvalid = Boolean(customerEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(customerEmail));
@@ -155,6 +156,18 @@ function ApprovalWorkspace({
           submit.error instanceof ApiError && [403, 404].includes(submit.error.status) ? t('approvalAssignedOnly') : t('approvalError')
     }</p>}
     {submitted && (invalidContact || emailInvalid || !validPricing) && <p className="field-error" role="alert">{t('approvalCheckFields')}</p>}
+    {lines.some(line => line.unexpectedKind) && <section className={'surface workspace-panel ' + styles.panel}>
+      <h2>{t('approvalToRelease')}</h2>
+      <div className="table-scroll" tabIndex={0} role="region" aria-label={t('approvalToRelease')}><table className="records-table">
+        <thead><tr><th scope="col">{t('product')}</th><th scope="col">{t('reviewStatus')}</th><th scope="col">{t('cartons')}</th><th scope="col">{t('reviewTotalPieces')}</th></tr></thead>
+        <tbody>{lines.map(line => <tr key={line.receiptLineId}><th scope="row"><bdi>{productName(products.find(item => item.id === line.productId), format.language) || line.observedName || line.modelNo}</bdi></th>
+          <td>{t(!line.unexpectedKind ? 'unexpectedOrdered' : !line.productId || line.disposition !== 'accepted' ? 'unexpectedApprovalBlocked' : 'unexpectedSeparateStock')}</td>
+          <td>{format.quantity(line.cartons)}</td><td>{format.quantity(line.totalUnits)}</td></tr>)}</tbody>
+      </table></div>
+      <h3>{t('unexpectedOrderBalance')}</h3>
+      {remaining !== null && <p>{t('approvalPiecesOpen', { pieces: format.quantity(remaining) })}</p>}
+      <p className="secondary-line">{t('unexpectedSeparate')}</p>
+    </section>}
     <div className={styles.columns}>
       <div className={styles.stack}>
         <section className={'surface workspace-panel ' + styles.panel}>

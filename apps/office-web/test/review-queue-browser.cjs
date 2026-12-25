@@ -96,6 +96,7 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
     await page.setRequestInterception(true);
     page.on('request', async request => {
       const url = new URL(request.url());
+      if (url.protocol === 'blob:') return request.continue();
       if (url.origin !== browserOrigin || url.pathname.startsWith('/socket.io/')) return request.abort();
       if (url.pathname.startsWith('/api/v1/auth/office/')) return request.continue();
       if (url.pathname.startsWith('/api/v1/')) {
@@ -106,7 +107,7 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
         if (detail && account === owner) ownerDetailRequests += 1;
         if (detail && delayDetail) await delay(650);
         const body = request.hasPostData() ? await request.fetchPostData() : undefined;
-        if (body && (/\/receipt-reviews\/[^/]+\/(return|resolve|approve)$/.test(url.pathname) ||
+        if (body && (/\/receipt-reviews\/[^/]+\/(return|resolve|approve|identify)$/.test(url.pathname) ||
           browserChecks && url.pathname === '/api/v1/exports')) {
           requests.commands.push({ path: url.pathname.replace('/api/v1', ''), body: JSON.parse(body) });
         }

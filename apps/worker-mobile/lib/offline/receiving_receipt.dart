@@ -136,6 +136,60 @@ class ReceiptLineDetails extends ReceiptObservation {
   };
 }
 
+class UnexpectedReceiptItem {
+  const UnexpectedReceiptItem({
+    required this.id,
+    required this.kind,
+    required this.name,
+    required this.pack,
+    this.orderLineId,
+    this.productId,
+    this.product = const {},
+  });
+  factory UnexpectedReceiptItem.fromJson(Map<String, Object?> json) =>
+      UnexpectedReceiptItem(
+        id: (json['receiptLineId'] ?? json['id']) as String,
+        kind: json['unexpectedKind'] as String,
+        name: json['observedName'] as String? ?? '',
+        orderLineId: json['orderLineId'] as String?,
+        productId: json['productId'] as String?,
+        product:
+            (json['_product'] as Map?)?.cast<String, Object?>() ?? const {},
+        pack: ReceiptPack.fromJson(json),
+      );
+  final String id, kind, name;
+  final String? orderLineId, productId;
+  final Map<String, Object?> product;
+  final ReceiptPack pack;
+  bool get valid =>
+      pack.valid &&
+      pack.units != null &&
+      name.trim().isNotEmpty &&
+      (kind == 'wrong'
+          ? orderLineId != null
+          : kind == 'additional' && orderLineId == null);
+  Map<String, Object?> toJson({bool local = false}) => {
+    'receiptLineId': id,
+    'unexpectedKind': kind,
+    'observedName': name,
+    'orderLineId': orderLineId,
+    if (productId != null) 'productId': productId,
+    ...pack.toJson(),
+    if (local && product.isNotEmpty)
+      '_product': {
+        for (final key in [
+          'id',
+          'nameAr',
+          'nameEn',
+          'nameCn',
+          'modelNo',
+          'photoUrl',
+        ])
+          if (product.containsKey(key)) key: product[key],
+      },
+  };
+}
+
 class ReceiptDraft {
   const ReceiptDraft(
     this.id,
@@ -143,6 +197,7 @@ class ReceiptDraft {
     this.cartons, {
     this.details = const {},
     this.workerNote = '',
+    this.unexpected = const [],
   });
 
   final String id;
@@ -150,6 +205,7 @@ class ReceiptDraft {
   final Map<String, int> cartons;
   final Map<String, ReceiptLineDetails> details;
   final String workerNote;
+  final List<UnexpectedReceiptItem> unexpected;
 
   List<ReceiptDeliveryLine> get delivery => [
     for (final line in order.lines)
@@ -211,13 +267,26 @@ class LocalReceipt {
       acknowledgment?.number ??
       'LOCAL-${operationId.split('-').first.toUpperCase()}';
 
+  List<UnexpectedReceiptItem> get unexpected => [
+    for (final row
+        in (acknowledgment?.lines ??
+            (payload['lines'] as List).cast<Map<String, Object?>>()))
+      if (row['unexpectedKind'] != null) UnexpectedReceiptItem.fromJson(row),
+  ];
+
   List<ReceiptDeliveryLine> get delivery {
     final rows =
         acknowledgment?.lines ??
         (payload['lines'] as List).cast<Map<String, Object?>>();
     return [
       for (final line in order.lines)
-        _group(line, rows.where((row) => row['orderLineId'] == line.id)),
+        _group(
+          line,
+          rows.where(
+            (row) =>
+                row['orderLineId'] == line.id && row['unexpectedKind'] == null,
+          ),
+        ),
     ];
   }
 

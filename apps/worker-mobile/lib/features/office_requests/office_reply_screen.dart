@@ -298,7 +298,8 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
       _edits[line['receiptLineId']]?[field] ?? line[field]?.toString() ?? '';
 
   Widget _field(WorkerStrings s, ReviewJson line, String field) {
-    final number = field != 'modelNo' && field != 'observation';
+    final number =
+        field != 'modelNo' && field != 'observation' && field != 'observedName';
     return TextFormField(
       key: ValueKey((line['receiptLineId'], field, _fieldGeneration)),
       enabled: _editable,
@@ -503,7 +504,10 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
                       style: t.titleLarge,
                     ),
                     if (_review.productFor(line) case final product?)
-                      ReviewProductRow(product: product),
+                      ReviewProductRow(product: product)
+                    else if (line['observedName']
+                        case final String observedName)
+                      Text(observedName),
                     if (line['modelNo'] case final String model)
                       Text(
                         model,
@@ -552,6 +556,7 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
                         for (final field in [
                           'totalUnits',
                           'modelNo',
+                          if (line['unexpectedKind'] != null) 'observedName',
                           'lengthCm',
                           'widthCm',
                           'heightCm',
@@ -687,6 +692,7 @@ Object? officeCorrectionValue(String field, String input) {
       if (value != 'ok' && value != 'damaged') throw const FormatException();
       return value;
     case 'modelNo':
+    case 'observedName':
     case 'observation':
       if (value.length > 2000) throw const FormatException();
       return value.isEmpty ? null : value;
