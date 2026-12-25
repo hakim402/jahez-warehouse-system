@@ -140,6 +140,45 @@ class OfficeReplies extends Table {
   Set<Column> get primaryKey => {ownerScope, reviewId, issueId};
 }
 
+class OfficeInboxCache extends Table {
+  TextColumn get ownerScope => text()();
+  TextColumn get itemId => text()();
+  TextColumn get snapshot => text()();
+
+  @override
+  Set<Column> get primaryKey => {ownerScope, itemId};
+}
+
+class OfficeInboxStates extends Table {
+  TextColumn get ownerScope => text()();
+  BoolColumn get partial => boolean().withDefault(const Constant(false))();
+  TextColumn get cursor => text().nullable()();
+  DateTimeColumn get checkedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {ownerScope};
+}
+
+class OfficeReviewCache extends Table {
+  TextColumn get ownerScope => text()();
+  TextColumn get reviewId => text()();
+  TextColumn get review => text()();
+  TextColumn get receipt => text()();
+  DateTimeColumn get checkedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {ownerScope, reviewId};
+}
+
+class OfficeAcknowledgments extends Table {
+  TextColumn get ownerScope => text()();
+  TextColumn get target => text()();
+  TextColumn get command => text()();
+
+  @override
+  Set<Column> get primaryKey => {ownerScope, target};
+}
+
 @DriftDatabase(
   tables: [
     CachedOrders,
@@ -154,17 +193,27 @@ class OfficeReplies extends Table {
     DeliveryNotes,
     DeliveryNoteBytes,
     OfficeReplies,
+    OfficeInboxCache,
+    OfficeInboxStates,
+    OfficeReviewCache,
+    OfficeAcknowledgments,
   ],
 )
 class WorkerDatabase extends _$WorkerDatabase {
   WorkerDatabase(super.executor);
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onUpgrade: (migrator, from, to) => transaction(() async {
+      if (from < 8) {
+        await migrator.createTable(officeInboxCache);
+        await migrator.createTable(officeInboxStates);
+        await migrator.createTable(officeReviewCache);
+        await migrator.createTable(officeAcknowledgments);
+      }
       if (from < 2) {
         await migrator.addColumn(receiptDrafts, receiptDrafts.lineDetails);
         await migrator.createTable(localReceipts);

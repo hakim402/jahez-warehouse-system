@@ -26,6 +26,8 @@ void main() {
       await db.close();
       final old = sqlite3.open(file.path);
       old.execute('''
+        DROP TABLE office_inbox_cache; DROP TABLE office_inbox_states;
+        DROP TABLE office_review_cache; DROP TABLE office_acknowledgments;
         ALTER TABLE receipt_photos DROP COLUMN review_receipt_id; DROP TABLE office_replies; DROP TABLE delivery_notes;
         DROP TABLE delivery_note_bytes;
         DROP TABLE dispatch_drafts;

@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:worker_mobile/api/worker_api.dart';
+import 'package:worker_mobile/api/worker_review.dart';
+import 'package:worker_mobile/offline/office_reply_store.dart';
+import 'package:drift/native.dart';
 import 'package:worker_mobile/api/receipt_sync.dart';
 import 'package:worker_mobile/api/worker_order.dart';
 import 'package:worker_mobile/app/session/session_controller.dart';
@@ -55,6 +58,49 @@ void main() {
       await session.resumed();
       expect(session.phase, SessionPhase.expired);
       expect(await store.read(), isNull);
+    },
+  );
+
+  test(
+    'seven-day deadline blocks cached reads before the timer and expiry purges private requests',
+    () async {
+      final db = WorkerDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final replies = OfficeReplyStore(db);
+      session.dispose();
+      session = SessionController(
+        config: _config,
+        api: api,
+        store: store,
+        clock: () => clock,
+        purgePrivateData: replies.purgeEditable,
+      );
+      await session.start();
+      await session.signIn('fixture-worker', 'fixture-password');
+      final owner = session.receivingOwnerScope!;
+      await replies.requests.saveInbox(owner, [
+        WorkerInboxItem({
+          'id': 'message',
+          'warehouseId': _config.warehouseId,
+          'kind': 'message',
+          'message': 'Private Office request',
+          'createdAt': clock.toIso8601String(),
+        }),
+      ], () => session.receivingOwnerScope == owner);
+      expect(await db.select(db.officeInboxCache).get(), hasLength(1));
+      clock = clock.add(const Duration(days: 7));
+      expect(session.receivingScope, isNull);
+      expect(session.receivingOwnerScope, isNull);
+      await expectLater(
+        replies.requests.inbox(
+          owner,
+          () => session.receivingOwnerScope == owner,
+        ),
+        throwsA(isA<ApiFailure>()),
+      );
+      await session.resumed();
+      expect(session.phase, SessionPhase.expired);
+      expect(await db.select(db.officeInboxCache).get(), isEmpty);
     },
   );
 

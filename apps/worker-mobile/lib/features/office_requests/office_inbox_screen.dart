@@ -9,6 +9,7 @@ import 'office_request_labels.dart';
 import 'office_request_screen.dart';
 import 'office_requests.dart';
 import 'worker_alerts.dart';
+import 'office_sync_status.dart';
 
 class OfficeInboxScreen extends StatefulWidget {
   const OfficeInboxScreen({
@@ -96,6 +97,7 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen> {
                         dates.formatTimeOfDay(TimeOfDay.fromDateTime(time)),
                       ].join(' · '),
                     ),
+                    OfficeSyncStatus(requests: requests),
                     Text(
                       current.message ?? '',
                       style: Theme.of(context).textTheme.bodyLarge,
@@ -213,6 +215,7 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen> {
                           subtitle: requests.session.warehouse?.name,
                           art: 'activity-history',
                         ),
+                        OfficeSyncStatus(requests: requests),
                         WorkflowPanel(
                           color: JahezColors.lavender,
                           padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -261,7 +264,13 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen> {
                             onPressed: () => requests.load(),
                             child: Text(s.officeLoadFailed),
                           ),
+                        if (items.isEmpty && requests.offline && !requests.busy)
+                          Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Text(s.officeNoCached),
+                          ),
                         if (items.isEmpty &&
+                            !requests.offline &&
                             !requests.busy &&
                             !requests.failed &&
                             requests.cursor == null)

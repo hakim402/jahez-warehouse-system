@@ -14,6 +14,7 @@ import '../../api/receipt_evidence.dart';
 import 'office_reply_screen.dart';
 import 'office_request_labels.dart';
 import 'office_requests.dart';
+import 'office_sync_status.dart';
 
 class OfficeRequestScreen extends StatefulWidget {
   const OfficeRequestScreen({
@@ -43,6 +44,7 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
   bool _viewing = false;
   bool _replyDraft = false;
   bool _fullHistory = false;
+  late bool _wasOffline;
 
   OfficeRequests get requests => widget.requests;
 
@@ -50,10 +52,29 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
   void initState() {
     super.initState();
     _selectedIssue = widget.notification.issueId;
+    _wasOffline = requests.offline;
+    requests.addListener(_changed);
     unawaited(_load());
   }
 
-  Future<void> _load({bool retryStale = true}) async {
+  void _changed() {
+    final reconnect = _wasOffline && !requests.offline;
+    _wasOffline = requests.offline;
+    if (mounted &&
+        reconnect &&
+        !_loading &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      unawaited(_load());
+    }
+  }
+
+  @override
+  void dispose() {
+    requests.removeListener(_changed);
+    super.dispose();
+  }
+
+  Future<void> _load({bool retryStale = true, bool refresh = false}) async {
     setState(() {
       _loading = true;
       _loadFailed = false;
@@ -62,6 +83,7 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
     try {
       final (review, receipt) = await requests.detail(
         widget.notification.reviewId!,
+        requireOnline: refresh,
       );
       if (_selectedIssue != null && review.issue(_selectedIssue) == null) {
         throw const ApiFailure(404);
@@ -139,7 +161,9 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
       if (mounted && requests.active) {
         setState(() {
           _review = updated;
-          _viewFailed = failed || updated.revision != review.revision;
+          _viewFailed =
+              !requests.offline &&
+              (failed || updated.revision != review.revision);
         });
       }
     } on ApiFailure catch (error) {
@@ -220,7 +244,7 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
         actions: [
           IconButton(
             tooltip: s.retry,
-            onPressed: _loading ? null : _load,
+            onPressed: _loading ? null : () => _load(refresh: true),
             icon: const Icon(Icons.refresh),
           ),
         ],
@@ -233,7 +257,20 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
             ? Center(
                 child: TextButton(
                   onPressed: _load,
-                  child: Text(s.officeLoadFailed),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      OfficeSyncStatus(
+                        requests: requests,
+                        reviewId: widget.notification.reviewId,
+                      ),
+                      Text(
+                        requests.offline
+                            ? s.officeNoCached
+                            : s.officeLoadFailed,
+                      ),
+                    ],
+                  ),
                 ),
               )
             : ListView(
@@ -295,6 +332,7 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
             : officeIssueLabel(s, issue['kind']),
         subtitle: receipt.number,
       ),
+      OfficeSyncStatus(requests: requests, reviewId: review.id),
       if (issue == null && status == 'approved')
         WorkflowNotice(
           title: s.workflowReceiptApproved,

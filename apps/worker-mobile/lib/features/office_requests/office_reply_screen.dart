@@ -17,6 +17,7 @@ import '../../shared/widgets/worker_workflow.dart';
 import 'office_request_labels.dart';
 import 'office_request_screen.dart';
 import 'office_requests.dart';
+import 'office_sync_status.dart';
 
 class OfficeReplyScreen extends StatefulWidget {
   const OfficeReplyScreen({
@@ -178,7 +179,10 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
 
   Future<void> _reload() async {
     try {
-      final (review, receipt) = await widget.requests.detail(_review.id);
+      final (review, receipt) = await widget.requests.detail(
+        _review.id,
+        requireOnline: true,
+      );
       if (!mounted || !_active) return;
       setState(() {
         _review = review;
@@ -186,6 +190,13 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
         _refreshFailed = false;
         _fieldGeneration++;
       });
+    } on ApiFailure catch (error) {
+      if (!mounted || !_active) return;
+      if (error.status == 403 || error.status == 404) {
+        Navigator.pop(context);
+      } else {
+        setState(() => _refreshFailed = true);
+      }
     } catch (_) {
       if (mounted) setState(() => _refreshFailed = true);
     }
@@ -200,7 +211,11 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
   }
 
   Future<void> _rebase() async {
-    if (_refreshFailed || _unavailableEdits.isNotEmpty) return;
+    if (_refreshFailed ||
+        widget.requests.offline ||
+        _unavailableEdits.isNotEmpty) {
+      return;
+    }
     setState(() => _saving = true);
     try {
       await _saveDraft(rebase: true);
@@ -256,7 +271,13 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
         final corrections = _corrections();
         await _saveDraft();
         if (!_active) return;
-        command = await store.freeze(_key, _base, note, corrections);
+        command = await store.freeze(
+          _key,
+          _base,
+          note,
+          corrections,
+          active: () => _active,
+        );
         _command = command;
       }
       await widget.requests.send(_key, command);
@@ -267,6 +288,10 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
       }
     } on ApiFailure catch (error) {
       if (!mounted || !_active) return;
+      if (error.status == 403 || error.status == 404) {
+        Navigator.pop(context);
+        return;
+      }
       if (error.code == 'STALE_REVIEW') {
         setState(() {
           _command = null;
@@ -437,6 +462,10 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
                     s.officeReply,
                     subtitle:
                         '${_receipt.number} · ${officeHeading(s, _issue?['kind'])}',
+                  ),
+                  OfficeSyncStatus(
+                    requests: widget.requests,
+                    reviewId: _review.id,
                   ),
                   if (_command == null && question != null)
                     WorkflowNotice(

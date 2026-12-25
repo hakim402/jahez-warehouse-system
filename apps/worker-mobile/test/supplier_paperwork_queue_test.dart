@@ -70,6 +70,9 @@ void main() {
       // Reconstruct the previous release's on-disk layout with the real
       // confirmed receipt and its two pending JPEGs still in the tables.
       final v6 = sqlite3.open(database.path);
+      v6.execute(
+        'DROP TABLE office_inbox_cache; DROP TABLE office_inbox_states; DROP TABLE office_review_cache; DROP TABLE office_acknowledgments;',
+      );
       v6.execute('DROP TABLE office_replies');
       v6.execute('ALTER TABLE receipt_photos DROP COLUMN review_receipt_id');
       v6.execute('PRAGMA user_version = 6');

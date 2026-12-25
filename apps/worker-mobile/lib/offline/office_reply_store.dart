@@ -4,7 +4,9 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../api/worker_review.dart';
+import '../api/worker_api.dart';
 import 'worker_database.dart';
+import 'office_request_store.dart';
 
 typedef OfficeReplyKey = ({String owner, String review, String issue});
 
@@ -12,6 +14,7 @@ class OfficeReplyStore {
   OfficeReplyStore(this._database);
 
   final WorkerDatabase _database;
+  late final requests = OfficeRequestStore(_database);
 
   Expression<bool> _matches(OfficeReplies row, OfficeReplyKey key) =>
       row.ownerScope.equals(key.owner) &
@@ -67,15 +70,19 @@ class OfficeReplyStore {
             needsRebase: Value(!rebase && (previous?.needsRebase ?? false)),
           ),
         );
+    if (active?.call() == false) throw const ApiFailure(401);
   });
 
   Future<String> freeze(
     OfficeReplyKey key,
     int revision,
     String note,
-    List<ReviewJson> lines,
-  ) => _database.transaction(() async {
+    List<ReviewJson> lines, {
+    bool Function()? active,
+  }) => _database.transaction(() async {
+    if (active?.call() == false) throw const ApiFailure(401);
     final row = await read(key);
+    if (active?.call() == false) throw const ApiFailure(401);
     if (row == null) throw StateError('Missing reply draft');
     if (row.outgoing case final String command) return command;
     if (row.needsRebase || row.revision != revision) {
@@ -93,6 +100,7 @@ class OfficeReplyStore {
     await (_database.update(_database.officeReplies)
           ..where((row) => _matches(row, key)))
         .write(OfficeRepliesCompanion(outgoing: Value(command)));
+    if (active?.call() == false) throw const ApiFailure(401);
     return command;
   });
 
@@ -117,9 +125,10 @@ class OfficeReplyStore {
     }
   }
 
-  Future<void> purgeEditable() async {
+  Future<void> purgeEditable() => _database.transaction(() async {
+    await requests.purge();
     await (_database.delete(
       _database.officeReplies,
     )..where((row) => row.outgoing.isNull())).go();
-  }
+  });
 }

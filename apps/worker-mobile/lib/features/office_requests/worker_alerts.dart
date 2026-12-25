@@ -86,7 +86,10 @@ class WorkerAlerts extends ChangeNotifier {
     );
     _socket = socket;
     void catchUp(dynamic _) {
-      if (active && _foreground) unawaited(requests.load());
+      if (active && _foreground) {
+        unawaited(requests.load());
+        unawaited(requests.replayPending(() => active && _foreground));
+      }
     }
 
     socket.onConnect(catchUp);

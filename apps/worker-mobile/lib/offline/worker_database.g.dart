@@ -4539,6 +4539,1240 @@ class OfficeRepliesCompanion extends UpdateCompanion<OfficeReplyRow> {
   }
 }
 
+class $OfficeInboxCacheTable extends OfficeInboxCache
+    with TableInfo<$OfficeInboxCacheTable, OfficeInboxCacheData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $OfficeInboxCacheTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _ownerScopeMeta = const VerificationMeta(
+    'ownerScope',
+  );
+  @override
+  late final GeneratedColumn<String> ownerScope = GeneratedColumn<String>(
+    'owner_scope',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _itemIdMeta = const VerificationMeta('itemId');
+  @override
+  late final GeneratedColumn<String> itemId = GeneratedColumn<String>(
+    'item_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _snapshotMeta = const VerificationMeta(
+    'snapshot',
+  );
+  @override
+  late final GeneratedColumn<String> snapshot = GeneratedColumn<String>(
+    'snapshot',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [ownerScope, itemId, snapshot];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'office_inbox_cache';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<OfficeInboxCacheData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('owner_scope')) {
+      context.handle(
+        _ownerScopeMeta,
+        ownerScope.isAcceptableOrUnknown(data['owner_scope']!, _ownerScopeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_ownerScopeMeta);
+    }
+    if (data.containsKey('item_id')) {
+      context.handle(
+        _itemIdMeta,
+        itemId.isAcceptableOrUnknown(data['item_id']!, _itemIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_itemIdMeta);
+    }
+    if (data.containsKey('snapshot')) {
+      context.handle(
+        _snapshotMeta,
+        snapshot.isAcceptableOrUnknown(data['snapshot']!, _snapshotMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_snapshotMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {ownerScope, itemId};
+  @override
+  OfficeInboxCacheData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return OfficeInboxCacheData(
+      ownerScope: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_scope'],
+      )!,
+      itemId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}item_id'],
+      )!,
+      snapshot: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}snapshot'],
+      )!,
+    );
+  }
+
+  @override
+  $OfficeInboxCacheTable createAlias(String alias) {
+    return $OfficeInboxCacheTable(attachedDatabase, alias);
+  }
+}
+
+class OfficeInboxCacheData extends DataClass
+    implements Insertable<OfficeInboxCacheData> {
+  final String ownerScope;
+  final String itemId;
+  final String snapshot;
+  const OfficeInboxCacheData({
+    required this.ownerScope,
+    required this.itemId,
+    required this.snapshot,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['owner_scope'] = Variable<String>(ownerScope);
+    map['item_id'] = Variable<String>(itemId);
+    map['snapshot'] = Variable<String>(snapshot);
+    return map;
+  }
+
+  OfficeInboxCacheCompanion toCompanion(bool nullToAbsent) {
+    return OfficeInboxCacheCompanion(
+      ownerScope: Value(ownerScope),
+      itemId: Value(itemId),
+      snapshot: Value(snapshot),
+    );
+  }
+
+  factory OfficeInboxCacheData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return OfficeInboxCacheData(
+      ownerScope: serializer.fromJson<String>(json['ownerScope']),
+      itemId: serializer.fromJson<String>(json['itemId']),
+      snapshot: serializer.fromJson<String>(json['snapshot']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'ownerScope': serializer.toJson<String>(ownerScope),
+      'itemId': serializer.toJson<String>(itemId),
+      'snapshot': serializer.toJson<String>(snapshot),
+    };
+  }
+
+  OfficeInboxCacheData copyWith({
+    String? ownerScope,
+    String? itemId,
+    String? snapshot,
+  }) => OfficeInboxCacheData(
+    ownerScope: ownerScope ?? this.ownerScope,
+    itemId: itemId ?? this.itemId,
+    snapshot: snapshot ?? this.snapshot,
+  );
+  OfficeInboxCacheData copyWithCompanion(OfficeInboxCacheCompanion data) {
+    return OfficeInboxCacheData(
+      ownerScope: data.ownerScope.present
+          ? data.ownerScope.value
+          : this.ownerScope,
+      itemId: data.itemId.present ? data.itemId.value : this.itemId,
+      snapshot: data.snapshot.present ? data.snapshot.value : this.snapshot,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OfficeInboxCacheData(')
+          ..write('ownerScope: $ownerScope, ')
+          ..write('itemId: $itemId, ')
+          ..write('snapshot: $snapshot')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(ownerScope, itemId, snapshot);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is OfficeInboxCacheData &&
+          other.ownerScope == this.ownerScope &&
+          other.itemId == this.itemId &&
+          other.snapshot == this.snapshot);
+}
+
+class OfficeInboxCacheCompanion extends UpdateCompanion<OfficeInboxCacheData> {
+  final Value<String> ownerScope;
+  final Value<String> itemId;
+  final Value<String> snapshot;
+  final Value<int> rowid;
+  const OfficeInboxCacheCompanion({
+    this.ownerScope = const Value.absent(),
+    this.itemId = const Value.absent(),
+    this.snapshot = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  OfficeInboxCacheCompanion.insert({
+    required String ownerScope,
+    required String itemId,
+    required String snapshot,
+    this.rowid = const Value.absent(),
+  }) : ownerScope = Value(ownerScope),
+       itemId = Value(itemId),
+       snapshot = Value(snapshot);
+  static Insertable<OfficeInboxCacheData> custom({
+    Expression<String>? ownerScope,
+    Expression<String>? itemId,
+    Expression<String>? snapshot,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (ownerScope != null) 'owner_scope': ownerScope,
+      if (itemId != null) 'item_id': itemId,
+      if (snapshot != null) 'snapshot': snapshot,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  OfficeInboxCacheCompanion copyWith({
+    Value<String>? ownerScope,
+    Value<String>? itemId,
+    Value<String>? snapshot,
+    Value<int>? rowid,
+  }) {
+    return OfficeInboxCacheCompanion(
+      ownerScope: ownerScope ?? this.ownerScope,
+      itemId: itemId ?? this.itemId,
+      snapshot: snapshot ?? this.snapshot,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (ownerScope.present) {
+      map['owner_scope'] = Variable<String>(ownerScope.value);
+    }
+    if (itemId.present) {
+      map['item_id'] = Variable<String>(itemId.value);
+    }
+    if (snapshot.present) {
+      map['snapshot'] = Variable<String>(snapshot.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OfficeInboxCacheCompanion(')
+          ..write('ownerScope: $ownerScope, ')
+          ..write('itemId: $itemId, ')
+          ..write('snapshot: $snapshot, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $OfficeInboxStatesTable extends OfficeInboxStates
+    with TableInfo<$OfficeInboxStatesTable, OfficeInboxState> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $OfficeInboxStatesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _ownerScopeMeta = const VerificationMeta(
+    'ownerScope',
+  );
+  @override
+  late final GeneratedColumn<String> ownerScope = GeneratedColumn<String>(
+    'owner_scope',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _partialMeta = const VerificationMeta(
+    'partial',
+  );
+  @override
+  late final GeneratedColumn<bool> partial = GeneratedColumn<bool>(
+    'partial',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("partial" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _cursorMeta = const VerificationMeta('cursor');
+  @override
+  late final GeneratedColumn<String> cursor = GeneratedColumn<String>(
+    'cursor',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _checkedAtMeta = const VerificationMeta(
+    'checkedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> checkedAt = GeneratedColumn<DateTime>(
+    'checked_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    ownerScope,
+    partial,
+    cursor,
+    checkedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'office_inbox_states';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<OfficeInboxState> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('owner_scope')) {
+      context.handle(
+        _ownerScopeMeta,
+        ownerScope.isAcceptableOrUnknown(data['owner_scope']!, _ownerScopeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_ownerScopeMeta);
+    }
+    if (data.containsKey('partial')) {
+      context.handle(
+        _partialMeta,
+        partial.isAcceptableOrUnknown(data['partial']!, _partialMeta),
+      );
+    }
+    if (data.containsKey('cursor')) {
+      context.handle(
+        _cursorMeta,
+        cursor.isAcceptableOrUnknown(data['cursor']!, _cursorMeta),
+      );
+    }
+    if (data.containsKey('checked_at')) {
+      context.handle(
+        _checkedAtMeta,
+        checkedAt.isAcceptableOrUnknown(data['checked_at']!, _checkedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_checkedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {ownerScope};
+  @override
+  OfficeInboxState map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return OfficeInboxState(
+      ownerScope: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_scope'],
+      )!,
+      partial: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}partial'],
+      )!,
+      cursor: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cursor'],
+      ),
+      checkedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}checked_at'],
+      )!,
+    );
+  }
+
+  @override
+  $OfficeInboxStatesTable createAlias(String alias) {
+    return $OfficeInboxStatesTable(attachedDatabase, alias);
+  }
+}
+
+class OfficeInboxState extends DataClass
+    implements Insertable<OfficeInboxState> {
+  final String ownerScope;
+  final bool partial;
+  final String? cursor;
+  final DateTime checkedAt;
+  const OfficeInboxState({
+    required this.ownerScope,
+    required this.partial,
+    this.cursor,
+    required this.checkedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['owner_scope'] = Variable<String>(ownerScope);
+    map['partial'] = Variable<bool>(partial);
+    if (!nullToAbsent || cursor != null) {
+      map['cursor'] = Variable<String>(cursor);
+    }
+    map['checked_at'] = Variable<DateTime>(checkedAt);
+    return map;
+  }
+
+  OfficeInboxStatesCompanion toCompanion(bool nullToAbsent) {
+    return OfficeInboxStatesCompanion(
+      ownerScope: Value(ownerScope),
+      partial: Value(partial),
+      cursor: cursor == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cursor),
+      checkedAt: Value(checkedAt),
+    );
+  }
+
+  factory OfficeInboxState.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return OfficeInboxState(
+      ownerScope: serializer.fromJson<String>(json['ownerScope']),
+      partial: serializer.fromJson<bool>(json['partial']),
+      cursor: serializer.fromJson<String?>(json['cursor']),
+      checkedAt: serializer.fromJson<DateTime>(json['checkedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'ownerScope': serializer.toJson<String>(ownerScope),
+      'partial': serializer.toJson<bool>(partial),
+      'cursor': serializer.toJson<String?>(cursor),
+      'checkedAt': serializer.toJson<DateTime>(checkedAt),
+    };
+  }
+
+  OfficeInboxState copyWith({
+    String? ownerScope,
+    bool? partial,
+    Value<String?> cursor = const Value.absent(),
+    DateTime? checkedAt,
+  }) => OfficeInboxState(
+    ownerScope: ownerScope ?? this.ownerScope,
+    partial: partial ?? this.partial,
+    cursor: cursor.present ? cursor.value : this.cursor,
+    checkedAt: checkedAt ?? this.checkedAt,
+  );
+  OfficeInboxState copyWithCompanion(OfficeInboxStatesCompanion data) {
+    return OfficeInboxState(
+      ownerScope: data.ownerScope.present
+          ? data.ownerScope.value
+          : this.ownerScope,
+      partial: data.partial.present ? data.partial.value : this.partial,
+      cursor: data.cursor.present ? data.cursor.value : this.cursor,
+      checkedAt: data.checkedAt.present ? data.checkedAt.value : this.checkedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OfficeInboxState(')
+          ..write('ownerScope: $ownerScope, ')
+          ..write('partial: $partial, ')
+          ..write('cursor: $cursor, ')
+          ..write('checkedAt: $checkedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(ownerScope, partial, cursor, checkedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is OfficeInboxState &&
+          other.ownerScope == this.ownerScope &&
+          other.partial == this.partial &&
+          other.cursor == this.cursor &&
+          other.checkedAt == this.checkedAt);
+}
+
+class OfficeInboxStatesCompanion extends UpdateCompanion<OfficeInboxState> {
+  final Value<String> ownerScope;
+  final Value<bool> partial;
+  final Value<String?> cursor;
+  final Value<DateTime> checkedAt;
+  final Value<int> rowid;
+  const OfficeInboxStatesCompanion({
+    this.ownerScope = const Value.absent(),
+    this.partial = const Value.absent(),
+    this.cursor = const Value.absent(),
+    this.checkedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  OfficeInboxStatesCompanion.insert({
+    required String ownerScope,
+    this.partial = const Value.absent(),
+    this.cursor = const Value.absent(),
+    required DateTime checkedAt,
+    this.rowid = const Value.absent(),
+  }) : ownerScope = Value(ownerScope),
+       checkedAt = Value(checkedAt);
+  static Insertable<OfficeInboxState> custom({
+    Expression<String>? ownerScope,
+    Expression<bool>? partial,
+    Expression<String>? cursor,
+    Expression<DateTime>? checkedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (ownerScope != null) 'owner_scope': ownerScope,
+      if (partial != null) 'partial': partial,
+      if (cursor != null) 'cursor': cursor,
+      if (checkedAt != null) 'checked_at': checkedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  OfficeInboxStatesCompanion copyWith({
+    Value<String>? ownerScope,
+    Value<bool>? partial,
+    Value<String?>? cursor,
+    Value<DateTime>? checkedAt,
+    Value<int>? rowid,
+  }) {
+    return OfficeInboxStatesCompanion(
+      ownerScope: ownerScope ?? this.ownerScope,
+      partial: partial ?? this.partial,
+      cursor: cursor ?? this.cursor,
+      checkedAt: checkedAt ?? this.checkedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (ownerScope.present) {
+      map['owner_scope'] = Variable<String>(ownerScope.value);
+    }
+    if (partial.present) {
+      map['partial'] = Variable<bool>(partial.value);
+    }
+    if (cursor.present) {
+      map['cursor'] = Variable<String>(cursor.value);
+    }
+    if (checkedAt.present) {
+      map['checked_at'] = Variable<DateTime>(checkedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OfficeInboxStatesCompanion(')
+          ..write('ownerScope: $ownerScope, ')
+          ..write('partial: $partial, ')
+          ..write('cursor: $cursor, ')
+          ..write('checkedAt: $checkedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $OfficeReviewCacheTable extends OfficeReviewCache
+    with TableInfo<$OfficeReviewCacheTable, OfficeReviewCacheData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $OfficeReviewCacheTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _ownerScopeMeta = const VerificationMeta(
+    'ownerScope',
+  );
+  @override
+  late final GeneratedColumn<String> ownerScope = GeneratedColumn<String>(
+    'owner_scope',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _reviewIdMeta = const VerificationMeta(
+    'reviewId',
+  );
+  @override
+  late final GeneratedColumn<String> reviewId = GeneratedColumn<String>(
+    'review_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _reviewMeta = const VerificationMeta('review');
+  @override
+  late final GeneratedColumn<String> review = GeneratedColumn<String>(
+    'review',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _receiptMeta = const VerificationMeta(
+    'receipt',
+  );
+  @override
+  late final GeneratedColumn<String> receipt = GeneratedColumn<String>(
+    'receipt',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _checkedAtMeta = const VerificationMeta(
+    'checkedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> checkedAt = GeneratedColumn<DateTime>(
+    'checked_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    ownerScope,
+    reviewId,
+    review,
+    receipt,
+    checkedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'office_review_cache';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<OfficeReviewCacheData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('owner_scope')) {
+      context.handle(
+        _ownerScopeMeta,
+        ownerScope.isAcceptableOrUnknown(data['owner_scope']!, _ownerScopeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_ownerScopeMeta);
+    }
+    if (data.containsKey('review_id')) {
+      context.handle(
+        _reviewIdMeta,
+        reviewId.isAcceptableOrUnknown(data['review_id']!, _reviewIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_reviewIdMeta);
+    }
+    if (data.containsKey('review')) {
+      context.handle(
+        _reviewMeta,
+        review.isAcceptableOrUnknown(data['review']!, _reviewMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_reviewMeta);
+    }
+    if (data.containsKey('receipt')) {
+      context.handle(
+        _receiptMeta,
+        receipt.isAcceptableOrUnknown(data['receipt']!, _receiptMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_receiptMeta);
+    }
+    if (data.containsKey('checked_at')) {
+      context.handle(
+        _checkedAtMeta,
+        checkedAt.isAcceptableOrUnknown(data['checked_at']!, _checkedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_checkedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {ownerScope, reviewId};
+  @override
+  OfficeReviewCacheData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return OfficeReviewCacheData(
+      ownerScope: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_scope'],
+      )!,
+      reviewId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}review_id'],
+      )!,
+      review: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}review'],
+      )!,
+      receipt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}receipt'],
+      )!,
+      checkedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}checked_at'],
+      )!,
+    );
+  }
+
+  @override
+  $OfficeReviewCacheTable createAlias(String alias) {
+    return $OfficeReviewCacheTable(attachedDatabase, alias);
+  }
+}
+
+class OfficeReviewCacheData extends DataClass
+    implements Insertable<OfficeReviewCacheData> {
+  final String ownerScope;
+  final String reviewId;
+  final String review;
+  final String receipt;
+  final DateTime checkedAt;
+  const OfficeReviewCacheData({
+    required this.ownerScope,
+    required this.reviewId,
+    required this.review,
+    required this.receipt,
+    required this.checkedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['owner_scope'] = Variable<String>(ownerScope);
+    map['review_id'] = Variable<String>(reviewId);
+    map['review'] = Variable<String>(review);
+    map['receipt'] = Variable<String>(receipt);
+    map['checked_at'] = Variable<DateTime>(checkedAt);
+    return map;
+  }
+
+  OfficeReviewCacheCompanion toCompanion(bool nullToAbsent) {
+    return OfficeReviewCacheCompanion(
+      ownerScope: Value(ownerScope),
+      reviewId: Value(reviewId),
+      review: Value(review),
+      receipt: Value(receipt),
+      checkedAt: Value(checkedAt),
+    );
+  }
+
+  factory OfficeReviewCacheData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return OfficeReviewCacheData(
+      ownerScope: serializer.fromJson<String>(json['ownerScope']),
+      reviewId: serializer.fromJson<String>(json['reviewId']),
+      review: serializer.fromJson<String>(json['review']),
+      receipt: serializer.fromJson<String>(json['receipt']),
+      checkedAt: serializer.fromJson<DateTime>(json['checkedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'ownerScope': serializer.toJson<String>(ownerScope),
+      'reviewId': serializer.toJson<String>(reviewId),
+      'review': serializer.toJson<String>(review),
+      'receipt': serializer.toJson<String>(receipt),
+      'checkedAt': serializer.toJson<DateTime>(checkedAt),
+    };
+  }
+
+  OfficeReviewCacheData copyWith({
+    String? ownerScope,
+    String? reviewId,
+    String? review,
+    String? receipt,
+    DateTime? checkedAt,
+  }) => OfficeReviewCacheData(
+    ownerScope: ownerScope ?? this.ownerScope,
+    reviewId: reviewId ?? this.reviewId,
+    review: review ?? this.review,
+    receipt: receipt ?? this.receipt,
+    checkedAt: checkedAt ?? this.checkedAt,
+  );
+  OfficeReviewCacheData copyWithCompanion(OfficeReviewCacheCompanion data) {
+    return OfficeReviewCacheData(
+      ownerScope: data.ownerScope.present
+          ? data.ownerScope.value
+          : this.ownerScope,
+      reviewId: data.reviewId.present ? data.reviewId.value : this.reviewId,
+      review: data.review.present ? data.review.value : this.review,
+      receipt: data.receipt.present ? data.receipt.value : this.receipt,
+      checkedAt: data.checkedAt.present ? data.checkedAt.value : this.checkedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OfficeReviewCacheData(')
+          ..write('ownerScope: $ownerScope, ')
+          ..write('reviewId: $reviewId, ')
+          ..write('review: $review, ')
+          ..write('receipt: $receipt, ')
+          ..write('checkedAt: $checkedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(ownerScope, reviewId, review, receipt, checkedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is OfficeReviewCacheData &&
+          other.ownerScope == this.ownerScope &&
+          other.reviewId == this.reviewId &&
+          other.review == this.review &&
+          other.receipt == this.receipt &&
+          other.checkedAt == this.checkedAt);
+}
+
+class OfficeReviewCacheCompanion
+    extends UpdateCompanion<OfficeReviewCacheData> {
+  final Value<String> ownerScope;
+  final Value<String> reviewId;
+  final Value<String> review;
+  final Value<String> receipt;
+  final Value<DateTime> checkedAt;
+  final Value<int> rowid;
+  const OfficeReviewCacheCompanion({
+    this.ownerScope = const Value.absent(),
+    this.reviewId = const Value.absent(),
+    this.review = const Value.absent(),
+    this.receipt = const Value.absent(),
+    this.checkedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  OfficeReviewCacheCompanion.insert({
+    required String ownerScope,
+    required String reviewId,
+    required String review,
+    required String receipt,
+    required DateTime checkedAt,
+    this.rowid = const Value.absent(),
+  }) : ownerScope = Value(ownerScope),
+       reviewId = Value(reviewId),
+       review = Value(review),
+       receipt = Value(receipt),
+       checkedAt = Value(checkedAt);
+  static Insertable<OfficeReviewCacheData> custom({
+    Expression<String>? ownerScope,
+    Expression<String>? reviewId,
+    Expression<String>? review,
+    Expression<String>? receipt,
+    Expression<DateTime>? checkedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (ownerScope != null) 'owner_scope': ownerScope,
+      if (reviewId != null) 'review_id': reviewId,
+      if (review != null) 'review': review,
+      if (receipt != null) 'receipt': receipt,
+      if (checkedAt != null) 'checked_at': checkedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  OfficeReviewCacheCompanion copyWith({
+    Value<String>? ownerScope,
+    Value<String>? reviewId,
+    Value<String>? review,
+    Value<String>? receipt,
+    Value<DateTime>? checkedAt,
+    Value<int>? rowid,
+  }) {
+    return OfficeReviewCacheCompanion(
+      ownerScope: ownerScope ?? this.ownerScope,
+      reviewId: reviewId ?? this.reviewId,
+      review: review ?? this.review,
+      receipt: receipt ?? this.receipt,
+      checkedAt: checkedAt ?? this.checkedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (ownerScope.present) {
+      map['owner_scope'] = Variable<String>(ownerScope.value);
+    }
+    if (reviewId.present) {
+      map['review_id'] = Variable<String>(reviewId.value);
+    }
+    if (review.present) {
+      map['review'] = Variable<String>(review.value);
+    }
+    if (receipt.present) {
+      map['receipt'] = Variable<String>(receipt.value);
+    }
+    if (checkedAt.present) {
+      map['checked_at'] = Variable<DateTime>(checkedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OfficeReviewCacheCompanion(')
+          ..write('ownerScope: $ownerScope, ')
+          ..write('reviewId: $reviewId, ')
+          ..write('review: $review, ')
+          ..write('receipt: $receipt, ')
+          ..write('checkedAt: $checkedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $OfficeAcknowledgmentsTable extends OfficeAcknowledgments
+    with TableInfo<$OfficeAcknowledgmentsTable, OfficeAcknowledgment> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $OfficeAcknowledgmentsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _ownerScopeMeta = const VerificationMeta(
+    'ownerScope',
+  );
+  @override
+  late final GeneratedColumn<String> ownerScope = GeneratedColumn<String>(
+    'owner_scope',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _targetMeta = const VerificationMeta('target');
+  @override
+  late final GeneratedColumn<String> target = GeneratedColumn<String>(
+    'target',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _commandMeta = const VerificationMeta(
+    'command',
+  );
+  @override
+  late final GeneratedColumn<String> command = GeneratedColumn<String>(
+    'command',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [ownerScope, target, command];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'office_acknowledgments';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<OfficeAcknowledgment> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('owner_scope')) {
+      context.handle(
+        _ownerScopeMeta,
+        ownerScope.isAcceptableOrUnknown(data['owner_scope']!, _ownerScopeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_ownerScopeMeta);
+    }
+    if (data.containsKey('target')) {
+      context.handle(
+        _targetMeta,
+        target.isAcceptableOrUnknown(data['target']!, _targetMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_targetMeta);
+    }
+    if (data.containsKey('command')) {
+      context.handle(
+        _commandMeta,
+        command.isAcceptableOrUnknown(data['command']!, _commandMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_commandMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {ownerScope, target};
+  @override
+  OfficeAcknowledgment map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return OfficeAcknowledgment(
+      ownerScope: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_scope'],
+      )!,
+      target: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}target'],
+      )!,
+      command: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}command'],
+      )!,
+    );
+  }
+
+  @override
+  $OfficeAcknowledgmentsTable createAlias(String alias) {
+    return $OfficeAcknowledgmentsTable(attachedDatabase, alias);
+  }
+}
+
+class OfficeAcknowledgment extends DataClass
+    implements Insertable<OfficeAcknowledgment> {
+  final String ownerScope;
+  final String target;
+  final String command;
+  const OfficeAcknowledgment({
+    required this.ownerScope,
+    required this.target,
+    required this.command,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['owner_scope'] = Variable<String>(ownerScope);
+    map['target'] = Variable<String>(target);
+    map['command'] = Variable<String>(command);
+    return map;
+  }
+
+  OfficeAcknowledgmentsCompanion toCompanion(bool nullToAbsent) {
+    return OfficeAcknowledgmentsCompanion(
+      ownerScope: Value(ownerScope),
+      target: Value(target),
+      command: Value(command),
+    );
+  }
+
+  factory OfficeAcknowledgment.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return OfficeAcknowledgment(
+      ownerScope: serializer.fromJson<String>(json['ownerScope']),
+      target: serializer.fromJson<String>(json['target']),
+      command: serializer.fromJson<String>(json['command']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'ownerScope': serializer.toJson<String>(ownerScope),
+      'target': serializer.toJson<String>(target),
+      'command': serializer.toJson<String>(command),
+    };
+  }
+
+  OfficeAcknowledgment copyWith({
+    String? ownerScope,
+    String? target,
+    String? command,
+  }) => OfficeAcknowledgment(
+    ownerScope: ownerScope ?? this.ownerScope,
+    target: target ?? this.target,
+    command: command ?? this.command,
+  );
+  OfficeAcknowledgment copyWithCompanion(OfficeAcknowledgmentsCompanion data) {
+    return OfficeAcknowledgment(
+      ownerScope: data.ownerScope.present
+          ? data.ownerScope.value
+          : this.ownerScope,
+      target: data.target.present ? data.target.value : this.target,
+      command: data.command.present ? data.command.value : this.command,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OfficeAcknowledgment(')
+          ..write('ownerScope: $ownerScope, ')
+          ..write('target: $target, ')
+          ..write('command: $command')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(ownerScope, target, command);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is OfficeAcknowledgment &&
+          other.ownerScope == this.ownerScope &&
+          other.target == this.target &&
+          other.command == this.command);
+}
+
+class OfficeAcknowledgmentsCompanion
+    extends UpdateCompanion<OfficeAcknowledgment> {
+  final Value<String> ownerScope;
+  final Value<String> target;
+  final Value<String> command;
+  final Value<int> rowid;
+  const OfficeAcknowledgmentsCompanion({
+    this.ownerScope = const Value.absent(),
+    this.target = const Value.absent(),
+    this.command = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  OfficeAcknowledgmentsCompanion.insert({
+    required String ownerScope,
+    required String target,
+    required String command,
+    this.rowid = const Value.absent(),
+  }) : ownerScope = Value(ownerScope),
+       target = Value(target),
+       command = Value(command);
+  static Insertable<OfficeAcknowledgment> custom({
+    Expression<String>? ownerScope,
+    Expression<String>? target,
+    Expression<String>? command,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (ownerScope != null) 'owner_scope': ownerScope,
+      if (target != null) 'target': target,
+      if (command != null) 'command': command,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  OfficeAcknowledgmentsCompanion copyWith({
+    Value<String>? ownerScope,
+    Value<String>? target,
+    Value<String>? command,
+    Value<int>? rowid,
+  }) {
+    return OfficeAcknowledgmentsCompanion(
+      ownerScope: ownerScope ?? this.ownerScope,
+      target: target ?? this.target,
+      command: command ?? this.command,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (ownerScope.present) {
+      map['owner_scope'] = Variable<String>(ownerScope.value);
+    }
+    if (target.present) {
+      map['target'] = Variable<String>(target.value);
+    }
+    if (command.present) {
+      map['command'] = Variable<String>(command.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OfficeAcknowledgmentsCompanion(')
+          ..write('ownerScope: $ownerScope, ')
+          ..write('target: $target, ')
+          ..write('command: $command, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$WorkerDatabase extends GeneratedDatabase {
   _$WorkerDatabase(QueryExecutor e) : super(e);
   $WorkerDatabaseManager get managers => $WorkerDatabaseManager(this);
@@ -4558,6 +5792,15 @@ abstract class _$WorkerDatabase extends GeneratedDatabase {
   late final $DeliveryNoteBytesTable deliveryNoteBytes =
       $DeliveryNoteBytesTable(this);
   late final $OfficeRepliesTable officeReplies = $OfficeRepliesTable(this);
+  late final $OfficeInboxCacheTable officeInboxCache = $OfficeInboxCacheTable(
+    this,
+  );
+  late final $OfficeInboxStatesTable officeInboxStates =
+      $OfficeInboxStatesTable(this);
+  late final $OfficeReviewCacheTable officeReviewCache =
+      $OfficeReviewCacheTable(this);
+  late final $OfficeAcknowledgmentsTable officeAcknowledgments =
+      $OfficeAcknowledgmentsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -4575,6 +5818,10 @@ abstract class _$WorkerDatabase extends GeneratedDatabase {
     deliveryNotes,
     deliveryNoteBytes,
     officeReplies,
+    officeInboxCache,
+    officeInboxStates,
+    officeReviewCache,
+    officeAcknowledgments,
   ];
 }
 
@@ -7235,6 +8482,817 @@ typedef $$OfficeRepliesTableProcessedTableManager =
       OfficeReplyRow,
       PrefetchHooks Function()
     >;
+typedef $$OfficeInboxCacheTableCreateCompanionBuilder =
+    OfficeInboxCacheCompanion Function({
+      required String ownerScope,
+      required String itemId,
+      required String snapshot,
+      Value<int> rowid,
+    });
+typedef $$OfficeInboxCacheTableUpdateCompanionBuilder =
+    OfficeInboxCacheCompanion Function({
+      Value<String> ownerScope,
+      Value<String> itemId,
+      Value<String> snapshot,
+      Value<int> rowid,
+    });
+
+class $$OfficeInboxCacheTableFilterComposer
+    extends Composer<_$WorkerDatabase, $OfficeInboxCacheTable> {
+  $$OfficeInboxCacheTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get ownerScope => $composableBuilder(
+    column: $table.ownerScope,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get itemId => $composableBuilder(
+    column: $table.itemId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get snapshot => $composableBuilder(
+    column: $table.snapshot,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$OfficeInboxCacheTableOrderingComposer
+    extends Composer<_$WorkerDatabase, $OfficeInboxCacheTable> {
+  $$OfficeInboxCacheTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get ownerScope => $composableBuilder(
+    column: $table.ownerScope,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get itemId => $composableBuilder(
+    column: $table.itemId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get snapshot => $composableBuilder(
+    column: $table.snapshot,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$OfficeInboxCacheTableAnnotationComposer
+    extends Composer<_$WorkerDatabase, $OfficeInboxCacheTable> {
+  $$OfficeInboxCacheTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get ownerScope => $composableBuilder(
+    column: $table.ownerScope,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get itemId =>
+      $composableBuilder(column: $table.itemId, builder: (column) => column);
+
+  GeneratedColumn<String> get snapshot =>
+      $composableBuilder(column: $table.snapshot, builder: (column) => column);
+}
+
+class $$OfficeInboxCacheTableTableManager
+    extends
+        RootTableManager<
+          _$WorkerDatabase,
+          $OfficeInboxCacheTable,
+          OfficeInboxCacheData,
+          $$OfficeInboxCacheTableFilterComposer,
+          $$OfficeInboxCacheTableOrderingComposer,
+          $$OfficeInboxCacheTableAnnotationComposer,
+          $$OfficeInboxCacheTableCreateCompanionBuilder,
+          $$OfficeInboxCacheTableUpdateCompanionBuilder,
+          (
+            OfficeInboxCacheData,
+            BaseReferences<
+              _$WorkerDatabase,
+              $OfficeInboxCacheTable,
+              OfficeInboxCacheData
+            >,
+          ),
+          OfficeInboxCacheData,
+          PrefetchHooks Function()
+        > {
+  $$OfficeInboxCacheTableTableManager(
+    _$WorkerDatabase db,
+    $OfficeInboxCacheTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$OfficeInboxCacheTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$OfficeInboxCacheTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$OfficeInboxCacheTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> ownerScope = const Value.absent(),
+                Value<String> itemId = const Value.absent(),
+                Value<String> snapshot = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => OfficeInboxCacheCompanion(
+                ownerScope: ownerScope,
+                itemId: itemId,
+                snapshot: snapshot,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String ownerScope,
+                required String itemId,
+                required String snapshot,
+                Value<int> rowid = const Value.absent(),
+              }) => OfficeInboxCacheCompanion.insert(
+                ownerScope: ownerScope,
+                itemId: itemId,
+                snapshot: snapshot,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$OfficeInboxCacheTable, OfficeInboxCacheData>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$WorkerDatabase,
+                    $OfficeInboxCacheTable,
+                    OfficeInboxCacheData
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$OfficeInboxCacheTableProcessedTableManager =
+    ProcessedTableManager<
+      _$WorkerDatabase,
+      $OfficeInboxCacheTable,
+      OfficeInboxCacheData,
+      $$OfficeInboxCacheTableFilterComposer,
+      $$OfficeInboxCacheTableOrderingComposer,
+      $$OfficeInboxCacheTableAnnotationComposer,
+      $$OfficeInboxCacheTableCreateCompanionBuilder,
+      $$OfficeInboxCacheTableUpdateCompanionBuilder,
+      (
+        OfficeInboxCacheData,
+        BaseReferences<
+          _$WorkerDatabase,
+          $OfficeInboxCacheTable,
+          OfficeInboxCacheData
+        >,
+      ),
+      OfficeInboxCacheData,
+      PrefetchHooks Function()
+    >;
+typedef $$OfficeInboxStatesTableCreateCompanionBuilder =
+    OfficeInboxStatesCompanion Function({
+      required String ownerScope,
+      Value<bool> partial,
+      Value<String?> cursor,
+      required DateTime checkedAt,
+      Value<int> rowid,
+    });
+typedef $$OfficeInboxStatesTableUpdateCompanionBuilder =
+    OfficeInboxStatesCompanion Function({
+      Value<String> ownerScope,
+      Value<bool> partial,
+      Value<String?> cursor,
+      Value<DateTime> checkedAt,
+      Value<int> rowid,
+    });
+
+class $$OfficeInboxStatesTableFilterComposer
+    extends Composer<_$WorkerDatabase, $OfficeInboxStatesTable> {
+  $$OfficeInboxStatesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get ownerScope => $composableBuilder(
+    column: $table.ownerScope,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get partial => $composableBuilder(
+    column: $table.partial,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cursor => $composableBuilder(
+    column: $table.cursor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get checkedAt => $composableBuilder(
+    column: $table.checkedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$OfficeInboxStatesTableOrderingComposer
+    extends Composer<_$WorkerDatabase, $OfficeInboxStatesTable> {
+  $$OfficeInboxStatesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get ownerScope => $composableBuilder(
+    column: $table.ownerScope,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get partial => $composableBuilder(
+    column: $table.partial,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cursor => $composableBuilder(
+    column: $table.cursor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get checkedAt => $composableBuilder(
+    column: $table.checkedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$OfficeInboxStatesTableAnnotationComposer
+    extends Composer<_$WorkerDatabase, $OfficeInboxStatesTable> {
+  $$OfficeInboxStatesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get ownerScope => $composableBuilder(
+    column: $table.ownerScope,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get partial =>
+      $composableBuilder(column: $table.partial, builder: (column) => column);
+
+  GeneratedColumn<String> get cursor =>
+      $composableBuilder(column: $table.cursor, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get checkedAt =>
+      $composableBuilder(column: $table.checkedAt, builder: (column) => column);
+}
+
+class $$OfficeInboxStatesTableTableManager
+    extends
+        RootTableManager<
+          _$WorkerDatabase,
+          $OfficeInboxStatesTable,
+          OfficeInboxState,
+          $$OfficeInboxStatesTableFilterComposer,
+          $$OfficeInboxStatesTableOrderingComposer,
+          $$OfficeInboxStatesTableAnnotationComposer,
+          $$OfficeInboxStatesTableCreateCompanionBuilder,
+          $$OfficeInboxStatesTableUpdateCompanionBuilder,
+          (
+            OfficeInboxState,
+            BaseReferences<
+              _$WorkerDatabase,
+              $OfficeInboxStatesTable,
+              OfficeInboxState
+            >,
+          ),
+          OfficeInboxState,
+          PrefetchHooks Function()
+        > {
+  $$OfficeInboxStatesTableTableManager(
+    _$WorkerDatabase db,
+    $OfficeInboxStatesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$OfficeInboxStatesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$OfficeInboxStatesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$OfficeInboxStatesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> ownerScope = const Value.absent(),
+                Value<bool> partial = const Value.absent(),
+                Value<String?> cursor = const Value.absent(),
+                Value<DateTime> checkedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => OfficeInboxStatesCompanion(
+                ownerScope: ownerScope,
+                partial: partial,
+                cursor: cursor,
+                checkedAt: checkedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String ownerScope,
+                Value<bool> partial = const Value.absent(),
+                Value<String?> cursor = const Value.absent(),
+                required DateTime checkedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => OfficeInboxStatesCompanion.insert(
+                ownerScope: ownerScope,
+                partial: partial,
+                cursor: cursor,
+                checkedAt: checkedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$OfficeInboxStatesTable, OfficeInboxState>(table),
+                  BaseReferences<
+                    _$WorkerDatabase,
+                    $OfficeInboxStatesTable,
+                    OfficeInboxState
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$OfficeInboxStatesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$WorkerDatabase,
+      $OfficeInboxStatesTable,
+      OfficeInboxState,
+      $$OfficeInboxStatesTableFilterComposer,
+      $$OfficeInboxStatesTableOrderingComposer,
+      $$OfficeInboxStatesTableAnnotationComposer,
+      $$OfficeInboxStatesTableCreateCompanionBuilder,
+      $$OfficeInboxStatesTableUpdateCompanionBuilder,
+      (
+        OfficeInboxState,
+        BaseReferences<
+          _$WorkerDatabase,
+          $OfficeInboxStatesTable,
+          OfficeInboxState
+        >,
+      ),
+      OfficeInboxState,
+      PrefetchHooks Function()
+    >;
+typedef $$OfficeReviewCacheTableCreateCompanionBuilder =
+    OfficeReviewCacheCompanion Function({
+      required String ownerScope,
+      required String reviewId,
+      required String review,
+      required String receipt,
+      required DateTime checkedAt,
+      Value<int> rowid,
+    });
+typedef $$OfficeReviewCacheTableUpdateCompanionBuilder =
+    OfficeReviewCacheCompanion Function({
+      Value<String> ownerScope,
+      Value<String> reviewId,
+      Value<String> review,
+      Value<String> receipt,
+      Value<DateTime> checkedAt,
+      Value<int> rowid,
+    });
+
+class $$OfficeReviewCacheTableFilterComposer
+    extends Composer<_$WorkerDatabase, $OfficeReviewCacheTable> {
+  $$OfficeReviewCacheTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get ownerScope => $composableBuilder(
+    column: $table.ownerScope,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get reviewId => $composableBuilder(
+    column: $table.reviewId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get review => $composableBuilder(
+    column: $table.review,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get receipt => $composableBuilder(
+    column: $table.receipt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get checkedAt => $composableBuilder(
+    column: $table.checkedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$OfficeReviewCacheTableOrderingComposer
+    extends Composer<_$WorkerDatabase, $OfficeReviewCacheTable> {
+  $$OfficeReviewCacheTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get ownerScope => $composableBuilder(
+    column: $table.ownerScope,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get reviewId => $composableBuilder(
+    column: $table.reviewId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get review => $composableBuilder(
+    column: $table.review,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get receipt => $composableBuilder(
+    column: $table.receipt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get checkedAt => $composableBuilder(
+    column: $table.checkedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$OfficeReviewCacheTableAnnotationComposer
+    extends Composer<_$WorkerDatabase, $OfficeReviewCacheTable> {
+  $$OfficeReviewCacheTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get ownerScope => $composableBuilder(
+    column: $table.ownerScope,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get reviewId =>
+      $composableBuilder(column: $table.reviewId, builder: (column) => column);
+
+  GeneratedColumn<String> get review =>
+      $composableBuilder(column: $table.review, builder: (column) => column);
+
+  GeneratedColumn<String> get receipt =>
+      $composableBuilder(column: $table.receipt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get checkedAt =>
+      $composableBuilder(column: $table.checkedAt, builder: (column) => column);
+}
+
+class $$OfficeReviewCacheTableTableManager
+    extends
+        RootTableManager<
+          _$WorkerDatabase,
+          $OfficeReviewCacheTable,
+          OfficeReviewCacheData,
+          $$OfficeReviewCacheTableFilterComposer,
+          $$OfficeReviewCacheTableOrderingComposer,
+          $$OfficeReviewCacheTableAnnotationComposer,
+          $$OfficeReviewCacheTableCreateCompanionBuilder,
+          $$OfficeReviewCacheTableUpdateCompanionBuilder,
+          (
+            OfficeReviewCacheData,
+            BaseReferences<
+              _$WorkerDatabase,
+              $OfficeReviewCacheTable,
+              OfficeReviewCacheData
+            >,
+          ),
+          OfficeReviewCacheData,
+          PrefetchHooks Function()
+        > {
+  $$OfficeReviewCacheTableTableManager(
+    _$WorkerDatabase db,
+    $OfficeReviewCacheTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$OfficeReviewCacheTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$OfficeReviewCacheTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$OfficeReviewCacheTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> ownerScope = const Value.absent(),
+                Value<String> reviewId = const Value.absent(),
+                Value<String> review = const Value.absent(),
+                Value<String> receipt = const Value.absent(),
+                Value<DateTime> checkedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => OfficeReviewCacheCompanion(
+                ownerScope: ownerScope,
+                reviewId: reviewId,
+                review: review,
+                receipt: receipt,
+                checkedAt: checkedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String ownerScope,
+                required String reviewId,
+                required String review,
+                required String receipt,
+                required DateTime checkedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => OfficeReviewCacheCompanion.insert(
+                ownerScope: ownerScope,
+                reviewId: reviewId,
+                review: review,
+                receipt: receipt,
+                checkedAt: checkedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$OfficeReviewCacheTable, OfficeReviewCacheData>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$WorkerDatabase,
+                    $OfficeReviewCacheTable,
+                    OfficeReviewCacheData
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$OfficeReviewCacheTableProcessedTableManager =
+    ProcessedTableManager<
+      _$WorkerDatabase,
+      $OfficeReviewCacheTable,
+      OfficeReviewCacheData,
+      $$OfficeReviewCacheTableFilterComposer,
+      $$OfficeReviewCacheTableOrderingComposer,
+      $$OfficeReviewCacheTableAnnotationComposer,
+      $$OfficeReviewCacheTableCreateCompanionBuilder,
+      $$OfficeReviewCacheTableUpdateCompanionBuilder,
+      (
+        OfficeReviewCacheData,
+        BaseReferences<
+          _$WorkerDatabase,
+          $OfficeReviewCacheTable,
+          OfficeReviewCacheData
+        >,
+      ),
+      OfficeReviewCacheData,
+      PrefetchHooks Function()
+    >;
+typedef $$OfficeAcknowledgmentsTableCreateCompanionBuilder =
+    OfficeAcknowledgmentsCompanion Function({
+      required String ownerScope,
+      required String target,
+      required String command,
+      Value<int> rowid,
+    });
+typedef $$OfficeAcknowledgmentsTableUpdateCompanionBuilder =
+    OfficeAcknowledgmentsCompanion Function({
+      Value<String> ownerScope,
+      Value<String> target,
+      Value<String> command,
+      Value<int> rowid,
+    });
+
+class $$OfficeAcknowledgmentsTableFilterComposer
+    extends Composer<_$WorkerDatabase, $OfficeAcknowledgmentsTable> {
+  $$OfficeAcknowledgmentsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get ownerScope => $composableBuilder(
+    column: $table.ownerScope,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get target => $composableBuilder(
+    column: $table.target,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get command => $composableBuilder(
+    column: $table.command,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$OfficeAcknowledgmentsTableOrderingComposer
+    extends Composer<_$WorkerDatabase, $OfficeAcknowledgmentsTable> {
+  $$OfficeAcknowledgmentsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get ownerScope => $composableBuilder(
+    column: $table.ownerScope,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get target => $composableBuilder(
+    column: $table.target,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get command => $composableBuilder(
+    column: $table.command,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$OfficeAcknowledgmentsTableAnnotationComposer
+    extends Composer<_$WorkerDatabase, $OfficeAcknowledgmentsTable> {
+  $$OfficeAcknowledgmentsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get ownerScope => $composableBuilder(
+    column: $table.ownerScope,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get target =>
+      $composableBuilder(column: $table.target, builder: (column) => column);
+
+  GeneratedColumn<String> get command =>
+      $composableBuilder(column: $table.command, builder: (column) => column);
+}
+
+class $$OfficeAcknowledgmentsTableTableManager
+    extends
+        RootTableManager<
+          _$WorkerDatabase,
+          $OfficeAcknowledgmentsTable,
+          OfficeAcknowledgment,
+          $$OfficeAcknowledgmentsTableFilterComposer,
+          $$OfficeAcknowledgmentsTableOrderingComposer,
+          $$OfficeAcknowledgmentsTableAnnotationComposer,
+          $$OfficeAcknowledgmentsTableCreateCompanionBuilder,
+          $$OfficeAcknowledgmentsTableUpdateCompanionBuilder,
+          (
+            OfficeAcknowledgment,
+            BaseReferences<
+              _$WorkerDatabase,
+              $OfficeAcknowledgmentsTable,
+              OfficeAcknowledgment
+            >,
+          ),
+          OfficeAcknowledgment,
+          PrefetchHooks Function()
+        > {
+  $$OfficeAcknowledgmentsTableTableManager(
+    _$WorkerDatabase db,
+    $OfficeAcknowledgmentsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$OfficeAcknowledgmentsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$OfficeAcknowledgmentsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$OfficeAcknowledgmentsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> ownerScope = const Value.absent(),
+                Value<String> target = const Value.absent(),
+                Value<String> command = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => OfficeAcknowledgmentsCompanion(
+                ownerScope: ownerScope,
+                target: target,
+                command: command,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String ownerScope,
+                required String target,
+                required String command,
+                Value<int> rowid = const Value.absent(),
+              }) => OfficeAcknowledgmentsCompanion.insert(
+                ownerScope: ownerScope,
+                target: target,
+                command: command,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $OfficeAcknowledgmentsTable,
+                    OfficeAcknowledgment
+                  >(table),
+                  BaseReferences<
+                    _$WorkerDatabase,
+                    $OfficeAcknowledgmentsTable,
+                    OfficeAcknowledgment
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$OfficeAcknowledgmentsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$WorkerDatabase,
+      $OfficeAcknowledgmentsTable,
+      OfficeAcknowledgment,
+      $$OfficeAcknowledgmentsTableFilterComposer,
+      $$OfficeAcknowledgmentsTableOrderingComposer,
+      $$OfficeAcknowledgmentsTableAnnotationComposer,
+      $$OfficeAcknowledgmentsTableCreateCompanionBuilder,
+      $$OfficeAcknowledgmentsTableUpdateCompanionBuilder,
+      (
+        OfficeAcknowledgment,
+        BaseReferences<
+          _$WorkerDatabase,
+          $OfficeAcknowledgmentsTable,
+          OfficeAcknowledgment
+        >,
+      ),
+      OfficeAcknowledgment,
+      PrefetchHooks Function()
+    >;
 
 class $WorkerDatabaseManager {
   final _$WorkerDatabase _db;
@@ -7263,4 +9321,12 @@ class $WorkerDatabaseManager {
       $$DeliveryNoteBytesTableTableManager(_db, _db.deliveryNoteBytes);
   $$OfficeRepliesTableTableManager get officeReplies =>
       $$OfficeRepliesTableTableManager(_db, _db.officeReplies);
+  $$OfficeInboxCacheTableTableManager get officeInboxCache =>
+      $$OfficeInboxCacheTableTableManager(_db, _db.officeInboxCache);
+  $$OfficeInboxStatesTableTableManager get officeInboxStates =>
+      $$OfficeInboxStatesTableTableManager(_db, _db.officeInboxStates);
+  $$OfficeReviewCacheTableTableManager get officeReviewCache =>
+      $$OfficeReviewCacheTableTableManager(_db, _db.officeReviewCache);
+  $$OfficeAcknowledgmentsTableTableManager get officeAcknowledgments =>
+      $$OfficeAcknowledgmentsTableTableManager(_db, _db.officeAcknowledgments);
 }

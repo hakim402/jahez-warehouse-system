@@ -2,6 +2,38 @@ import 'product_photo.dart';
 
 typedef ReviewJson = Map<String, Object?>;
 
+ReviewJson logisticsFields(ReviewJson row, List<String> keys) => {
+  for (final key in keys)
+    if (row.containsKey(key) &&
+        (row[key] == null ||
+            row[key] is String ||
+            row[key] is num ||
+            row[key] is bool))
+      key: row[key],
+};
+
+ReviewJson logisticsLine(ReviewJson row) => logisticsFields(row, const [
+  'id',
+  'receiptLineId',
+  'orderLineId',
+  'productId',
+  'unexpectedKind',
+  'observedName',
+  'cartons',
+  'unitsPerCarton',
+  'totalUnits',
+  'modelNo',
+  'lengthCm',
+  'widthCm',
+  'heightCm',
+  'weightKg',
+  'cbm',
+  'condition',
+  'observation',
+  'totalUnitsInferred',
+  'packingInferred',
+]);
+
 List<ReviewJson> reviewRows(Object? value) =>
     (value as List).cast<ReviewJson>();
 
@@ -16,7 +48,7 @@ class WorkerInboxItem {
       message = json['message'] as String?,
       senderName = json['senderName'] as String?,
       createdAt = DateTime.parse(json['createdAt'] as String),
-      opened = json['openedAt'] != null;
+      openedAt = json['openedAt'] as String?;
 
   final String id;
   final String warehouseId;
@@ -24,12 +56,26 @@ class WorkerInboxItem {
   final String? issueId;
   final String kind;
   final DateTime createdAt;
-  final bool opened;
+  final String? openedAt;
+  bool get opened => openedAt != null;
   final String? subject;
   final String? message;
   final String? senderName;
 
   bool get isMessage => kind == 'message';
+
+  ReviewJson toJson() => {
+    'id': id,
+    'warehouseId': warehouseId,
+    'reviewId': reviewId,
+    'issueId': issueId,
+    'kind': kind,
+    'subject': subject,
+    'message': message,
+    'senderName': senderName,
+    'createdAt': createdAt.toUtc().toIso8601String(),
+    'openedAt': openedAt,
+  };
 }
 
 class WorkerInboxPage {
@@ -50,7 +96,7 @@ class WorkerReview {
       workerId = json['workerId'] as String,
       revision = json['revision'] as int,
       status = json['status'] as String,
-      viewed = json['viewedAt'] != null,
+      viewedAt = json['viewedAt'] as String?,
       expected = reviewRows(json['expectedLines']),
       revisions = reviewRows(json['actualRevisions']),
       issues = reviewRows(json['issues']),
@@ -67,12 +113,82 @@ class WorkerReview {
   final String workerId;
   final int revision;
   final String status;
-  final bool viewed;
+  final String? viewedAt;
+  bool get viewed => viewedAt != null;
   final List<ReviewJson> expected;
   final List<ReviewJson> revisions;
   final List<ReviewJson> issues;
   final List<ReviewJson> history;
   final Map<String, ReviewProduct> products;
+
+  ReviewJson toJson() => {
+    'id': id,
+    'warehouseId': warehouseId,
+    'receiptId': receiptId,
+    'orderId': orderId,
+    'workerId': workerId,
+    'revision': revision,
+    'status': status,
+    'viewedAt': viewedAt,
+    'expectedLines': expected.map(logisticsLine).toList(),
+    'actualRevisions': [
+      for (final row in revisions)
+        {
+          ...logisticsFields(row, const [
+            'id',
+            'revision',
+            'createdAt',
+            'actorId',
+          ]),
+          'lines': reviewRows(row['lines']).map(logisticsLine).toList(),
+        },
+    ],
+    'issues': [
+      for (final row in issues)
+        {
+          ...logisticsFields(row, const [
+            'id',
+            'kind',
+            'status',
+            'orderLineId',
+            'receiptLineId',
+            'expected',
+            'actual',
+            'expectedText',
+            'actualText',
+            'workerNote',
+            'createdRevision',
+            'viewedAt',
+            'createdAt',
+            'updatedAt',
+          ]),
+          'requiredEvidence': [
+            for (final purpose in row['requiredEvidence'] as List? ?? [])
+              if (const {
+                'receipt_photo',
+                'piece_photo',
+                'damage_photo',
+                'supplier_receipt',
+                'supplier_invoice',
+              }.contains(purpose))
+                purpose,
+          ],
+        },
+    ],
+    'history': [
+      for (final row in history)
+        logisticsFields(row, const [
+          'id',
+          'issueId',
+          'action',
+          'note',
+          'actorId',
+          'revision',
+          'createdAt',
+        ]),
+    ],
+    'products': products.values.map((product) => product.toJson()).toList(),
+  };
 
   ReviewProduct? productFor(ReviewJson line) => products[line['productId']];
 
@@ -108,6 +224,17 @@ class ReviewProduct {
   final ReviewJson details;
 
   String? get photoUrl => productPhotoReference(details['photoUrl']);
+
+  ReviewJson toJson() => {
+    ...logisticsFields(details, const [
+      'id',
+      'nameAr',
+      'nameEn',
+      'nameCn',
+      'modelNo',
+    ]),
+    'photoUrl': photoUrl,
+  };
 
   String? nameFor(String language) => [
     details[switch (language) {

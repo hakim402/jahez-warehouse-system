@@ -107,7 +107,11 @@ class SessionController extends ChangeNotifier {
 
   List<String>? get _receivingOwner {
     final credentials = _credentials;
-    if (_phase != SessionPhase.ready || credentials == null) return null;
+    if (_phase != SessionPhase.ready ||
+        credentials == null ||
+        _remainingSession <= Duration.zero) {
+      return null;
+    }
     return [
       config.sessionScope,
       credentials.tenantId,

@@ -236,6 +236,8 @@ void main() {
       await db.close();
       final v3 = sqlite3.open(file.path);
       v3.execute('''
+        DROP TABLE office_inbox_cache; DROP TABLE office_inbox_states;
+        DROP TABLE office_review_cache; DROP TABLE office_acknowledgments;
         DROP TABLE office_replies; DROP TABLE delivery_notes;
         DROP TABLE delivery_note_bytes;
         DROP TABLE dispatch_drafts;
@@ -346,6 +348,8 @@ void main() {
 
       final v2 = sqlite3.open(file.path);
       v2.execute('''
+      DROP TABLE office_inbox_cache; DROP TABLE office_inbox_states;
+      DROP TABLE office_review_cache; DROP TABLE office_acknowledgments;
       DROP TABLE office_replies; DROP TABLE delivery_notes;
       DROP TABLE delivery_note_bytes;
       DROP TABLE dispatch_drafts;

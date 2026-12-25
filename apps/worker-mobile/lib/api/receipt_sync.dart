@@ -1,3 +1,5 @@
+import 'worker_review.dart';
+
 class ReceiptAcknowledgment {
   ReceiptAcknowledgment.fromJson(Map<String, Object?> json)
     : id = _text(json['id']),
@@ -108,9 +110,26 @@ class ReceiptAcknowledgment {
         {'cartons': releasedCartons},
       ],
     'findings': List.filled(findings, true),
-    'lines': lines,
-    if (approvedLines.isNotEmpty) 'approvedLines': approvedLines,
-    if (orderBalance.isNotEmpty) 'orderBalance': orderBalance,
+    'lines': lines.map(logisticsLine).toList(),
+    if (approvedLines.isNotEmpty)
+      'approvedLines': [
+        for (final line in approvedLines)
+          {
+            ...logisticsLine(line),
+            if (line['product'] case final Map<String, Object?> product)
+              'product': ReviewProduct(product).toJson(),
+          },
+      ],
+    if (orderBalance.isNotEmpty)
+      'orderBalance': [
+        for (final row in orderBalance)
+          logisticsFields(row, const [
+            'orderLineId',
+            'orderedUnits',
+            'approvedUnits',
+            'remainingUnits',
+          ]),
+      ],
   };
 }
 

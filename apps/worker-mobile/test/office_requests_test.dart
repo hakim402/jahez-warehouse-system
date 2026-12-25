@@ -184,6 +184,10 @@ void main() {
       await database.close();
       final sqlite = sqlite3.open(file.path);
       sqlite.execute('''
+      DROP TABLE office_inbox_cache;
+      DROP TABLE office_inbox_states;
+      DROP TABLE office_review_cache;
+      DROP TABLE office_acknowledgments;
       DROP TABLE office_replies;
       ALTER TABLE receipt_photos DROP COLUMN review_receipt_id;
       PRAGMA user_version = 6;
