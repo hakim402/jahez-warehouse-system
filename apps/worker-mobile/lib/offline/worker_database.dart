@@ -179,6 +179,16 @@ class OfficeAcknowledgments extends Table {
   Set<Column> get primaryKey => {ownerScope, target};
 }
 
+class ReceiptEvidenceCache extends Table {
+  TextColumn get ownerScope => text()();
+  TextColumn get receiptId => text()();
+  TextColumn get manifest => text()();
+  DateTimeColumn get checkedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {ownerScope, receiptId};
+}
+
 @DriftDatabase(
   tables: [
     CachedOrders,
@@ -197,17 +207,21 @@ class OfficeAcknowledgments extends Table {
     OfficeInboxStates,
     OfficeReviewCache,
     OfficeAcknowledgments,
+    ReceiptEvidenceCache,
   ],
 )
 class WorkerDatabase extends _$WorkerDatabase {
   WorkerDatabase(super.executor);
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onUpgrade: (migrator, from, to) => transaction(() async {
+      if (from < 9) {
+        await migrator.createTable(receiptEvidenceCache);
+      }
       if (from < 8) {
         await migrator.createTable(officeInboxCache);
         await migrator.createTable(officeInboxStates);

@@ -23,4 +23,13 @@ export class ReceivingController {
   get(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
     return this.receiving.getReceipt(request.user!, id);
   }
+
+  @Get(':id/evidence')
+  evidence(
+    @Req() request: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Query('after') after?: string,
+  ) {
+    return this.receiving.getReceiptEvidence(request.user!, id, after);
+  }
 }

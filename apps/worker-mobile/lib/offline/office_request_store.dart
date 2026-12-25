@@ -182,6 +182,23 @@ class OfficeRequestStore {
         for (final item in items.where((item) => item.reviewId == id)) {
           await removeItem(owner, item.id, active);
         }
+        final cached =
+            await (database.select(database.officeReviewCache)..where(
+                  (row) =>
+                      row.ownerScope.equals(owner) & row.reviewId.equals(id),
+                ))
+                .getSingleOrNull();
+        final receiptId =
+            (jsonDecode(cached?.review ?? '{}')
+                as Map<String, Object?>)['receiptId'];
+        if (receiptId is String) {
+          await (database.delete(database.receiptEvidenceCache)..where(
+                (row) =>
+                    row.ownerScope.equals(owner) &
+                    row.receiptId.equals(receiptId),
+              ))
+              .go();
+        }
         await (database.delete(database.officeReviewCache)..where(
               (row) => row.ownerScope.equals(owner) & row.reviewId.equals(id),
             ))
@@ -208,6 +225,7 @@ class OfficeRequestStore {
       'office_inbox_states',
       'office_review_cache',
       'office_acknowledgments',
+      'receipt_evidence_cache',
     ]) {
       await database.customStatement(
         'DELETE FROM $table${owner == null ? '' : ' WHERE owner_scope = ?'}',

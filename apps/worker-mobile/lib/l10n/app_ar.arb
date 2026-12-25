@@ -370,6 +370,8 @@
   "officeModelCheck": "التحقق من رقم الطراز",
   "officeWorker": "أنت",
   "officeStaff": "المكتب",
+  "evidenceServerConfirmed": "صور مؤكدة من الخادم",
+  "evidencePreviewOffline": "اتصل بالإنترنت لعرض هذه الصورة",
   "officeSystem": "النظام",
   "officeIdentityResolved": "سجّل هوية المنتج",
   "officeOpenedIssue": "اطّلع على هذه المشكلة",

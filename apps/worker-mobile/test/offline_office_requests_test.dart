@@ -15,7 +15,12 @@ import 'package:worker_mobile/features/office_requests/office_inbox_screen.dart'
 import 'package:worker_mobile/features/office_requests/office_request_screen.dart';
 import 'package:worker_mobile/features/office_requests/office_request_labels.dart';
 import 'package:worker_mobile/features/office_requests/office_reply_screen.dart';
+import 'package:worker_mobile/api/receipt_evidence.dart';
 import 'package:worker_mobile/features/office_requests/office_requests.dart';
+import 'package:worker_mobile/features/photos/receipt_photo_controller.dart';
+import 'package:worker_mobile/offline/receipt_photo_store.dart';
+import 'package:worker_mobile/offline/receipt_sync_controller.dart';
+import 'package:worker_mobile/offline/receiving_store.dart';
 import 'package:worker_mobile/l10n/generated/worker_strings.dart';
 import 'package:worker_mobile/offline/office_reply_store.dart';
 import 'package:worker_mobile/offline/worker_database.dart';
@@ -102,7 +107,7 @@ void main() {
       expect(
         (await legacy.customSelect('PRAGMA user_version').getSingle())
             .read<int>('user_version'),
-        8,
+        9,
       );
     },
   );
@@ -180,6 +185,69 @@ void main() {
         refreshed.history.single['revision'],
         cached.history.single['revision'],
       );
+    },
+  );
+
+  test(
+    'cross-device evidence manifest caches safely and invalidates on denial',
+    () async {
+      session.evidenceManifest = {
+        'receiptId': 'receipt',
+        'warehouseId': _warehouse,
+        'entries': [
+          {
+            'id': 'file-1',
+            'uploadId': 'upload-1',
+            'purpose': 'piece_photo',
+            'entityType': 'receipt_line',
+            'entityId': 'line',
+            'contentType': 'image/jpeg',
+            'sizeBytes': 12,
+            'sha256': 'ab',
+            'createdAt': '2026-12-25T08:00:00Z',
+          },
+          {'id': 'bad'},
+        ],
+        'issues': [
+          {
+            'issueId': 'issue',
+            'receiptLineId': 'line',
+            'status': 'returned',
+            'required': [
+              {'purpose': 'piece_photo', 'fulfilled': true},
+              {'purpose': 'damage_photo', 'fulfilled': false},
+            ],
+          },
+          {'issueId': 'ignored'},
+        ],
+        'supplierPaperwork': {'uploaded': true},
+        'nextCursor': null,
+      };
+      final photos = ReceiptPhotoController(
+        session,
+        ReceiptPhotoStore(db),
+        ReceiptSyncController(session, ReceivingStore(db)),
+      );
+      final manifest = await photos.evidence('receipt');
+      expect(manifest!.entries, hasLength(1));
+      expect(manifest.entries.single.uploadId, 'upload-1');
+      expect(manifest.entriesFor('piece_photo', 'line'), hasLength(1));
+      expect(manifest.entriesFor('piece_photo', null), isEmpty);
+      expect(manifest.fulfilled('issue', 'piece_photo'), isTrue);
+      expect(manifest.fulfilled('issue', 'damage_photo'), isFalse);
+      expect(manifest.supplierPaperworkUploaded, isTrue);
+      expect(manifest.fromCache, isFalse);
+      session.unavailable = true;
+      final cached = await photos.evidence('receipt');
+      expect(cached!.fromCache, isTrue);
+      expect(cached.entries.single.id, 'file-1');
+      expect(cached.fulfilled('issue', 'piece_photo'), isTrue);
+      session.unavailable = false;
+      session.evidenceStatus = 404;
+      await expectLater(photos.evidence('receipt'), throwsA(isA<ApiFailure>()));
+      session.unavailable = true;
+      await expectLater(photos.evidence('receipt'), throwsA(isA<ApiFailure>()));
+      photos.dispose();
     },
   );
 
@@ -956,6 +1024,8 @@ class _Session extends Fake implements SessionController {
   String status = 'returned';
   String reviewerName = 'Office reviewer 王明';
   List<ReviewJson>? history;
+  Map<String, Object?>? evidenceManifest;
+  int? evidenceStatus;
   int accepted = 0;
   bool loseResponse = false;
   final opened = <String>{};
@@ -1008,6 +1078,28 @@ class _Session extends Fake implements SessionController {
   };
   void check() {
     if (unavailable) throw const ApiFailure();
+  }
+
+  @override
+  void addListener(void Function() listener) {}
+
+  @override
+  void removeListener(void Function() listener) {}
+
+  @override
+  Future<ReceiptEvidenceManifest> fetchReceiptEvidence(
+    String scope,
+    String receiptId,
+  ) async {
+    if (evidenceStatus != null) throw ApiFailure(evidenceStatus!);
+    if (unavailable) throw const ApiFailure();
+    final manifest = ReceiptEvidenceManifest.fromJson(
+      evidenceManifest,
+      receiptId: receiptId,
+      syncedAt: DateTime.utc(2026, 12, 25),
+    );
+    if (manifest == null) throw const ApiFailure(409);
+    return manifest;
   }
 
   @override

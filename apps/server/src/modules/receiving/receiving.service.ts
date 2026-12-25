@@ -21,6 +21,8 @@ import {
 import { createReceiptReview, readReceiptActual } from './receipt-review-store';
 import { compareReceipt, ExpectedLine, receivingTolerance, saveReceiptFindings } from './receipt-discrepancies';
 
+const EVIDENCE_PURPOSES = ['receipt_photo', 'piece_photo', 'damage_photo'];
+
 interface OrderLineRow extends OrderLineBalance {
   brand: string | null;
   size: string | null;
@@ -256,6 +258,73 @@ export class ReceivingService {
        FROM products WHERE $1 = '' OR position(lower($1) in lower(concat_ws(' ', name_ar, name_en, name_cn, model_no))) > 0
        ORDER BY id LIMIT 500`, [search],
     )).rows);
+  }
+
+  async getReceiptEvidence(user: AuthenticatedUser, id: string, after?: string) {
+    const receiptId = requireUuid(id, 'Receipt id');
+    const cursor = after === undefined ? null : requireUuid(after, 'Cursor');
+    return this.database.withTenant(user.tenantId, user.id, async client => {
+      const { rows: [receipt] } = await client.query<{ warehouse_id: string; received_by: string | null }>(
+        'SELECT warehouse_id, received_by FROM receipts WHERE id = $1', [receiptId],
+      );
+      if (!receipt) throw new NotFoundException('Receipt not found');
+      const membership = await this.tenancy.findWarehouseAccess(user.id, receipt.warehouse_id, user.tenantId);
+      if (!membership) throw new ForbiddenException('Warehouse access denied');
+      if (!isOfficeRole(membership.role) && receipt.received_by !== user.id) {
+        throw new NotFoundException('Receipt not found');
+      }
+      const targets = `(f.entity_type = 'receipt' AND f.entity_id = $1) OR
+        (f.entity_type = 'receipt_line' AND EXISTS (SELECT 1 FROM receipt_lines line WHERE line.id = f.entity_id AND line.receipt_id = $1))`;
+      const files = await client.query(
+        `SELECT f.id, f.upload_id AS "uploadId", f.purpose, f.entity_type AS "entityType", f.entity_id AS "entityId",
+                f.content_type AS "contentType", f.size_bytes AS "sizeBytes", f.sha256,
+                f.taken_at AS "takenAt", f.created_at AS "createdAt"
+         FROM files f
+         WHERE f.warehouse_id = $2 AND f.purpose = ANY($3) AND (${targets})
+           ${cursor ? 'AND (f.created_at, f.id) > (SELECT created_at, id FROM files WHERE id = $4)' : ''}
+         ORDER BY f.created_at, f.id LIMIT 101`,
+        cursor ? [receiptId, receipt.warehouse_id, EVIDENCE_PURPOSES, cursor] : [receiptId, receipt.warehouse_id, EVIDENCE_PURPOSES],
+      );
+      const rows = files.rows.slice(0, 100);
+      const issues = await client.query(
+        `SELECT i.id AS "issueId", i.receipt_line_id AS "receiptLineId", i.status,
+                i.required_evidence AS "requiredEvidence",
+                ARRAY(SELECT purpose FROM unnest(i.required_evidence) AS required(purpose)
+                  WHERE EXISTS (SELECT 1 FROM files f WHERE f.warehouse_id = $2 AND f.purpose = required.purpose AND
+                    ((f.entity_type = 'receipt' AND f.entity_id = $1) OR (f.entity_type = 'receipt_line' AND EXISTS (
+                      SELECT 1 FROM receipt_lines line WHERE line.id = f.entity_id AND line.receipt_id = $1
+                        AND (i.receipt_line_id IS NULL OR i.receipt_line_id = line.id)))))) AS fulfilled
+         FROM receipt_review_issues i
+         WHERE i.review_id = (SELECT id FROM receipt_reviews WHERE receipt_id = $1)
+         ORDER BY i.created_revision, i.id`, [receiptId, receipt.warehouse_id],
+      );
+      const { rows: [paperwork] } = await client.query<{ uploaded: boolean }>(
+        `SELECT EXISTS (SELECT 1 FROM files f WHERE f.warehouse_id = $2
+           AND f.purpose = ANY($3) AND f.entity_type = 'receipt' AND f.entity_id = $1) AS uploaded`,
+        [receiptId, receipt.warehouse_id, ['supplier_receipt', 'supplier_invoice']],
+      );
+      return {
+        receiptId,
+        warehouseId: receipt.warehouse_id,
+        entries: rows.map(row => ({
+          ...row,
+          sizeBytes: Number(row.sizeBytes),
+          takenAt: row.takenAt instanceof Date ? row.takenAt.toISOString() : row.takenAt,
+          createdAt: row.createdAt instanceof Date ? row.createdAt.toISOString() : row.createdAt,
+        })),
+        nextCursor: files.rows.length > 100 ? rows.at(-1)?.id ?? null : null,
+        issues: issues.rows.map(issue => ({
+          issueId: issue.issueId,
+          receiptLineId: issue.receiptLineId,
+          status: issue.status,
+          required: (issue.requiredEvidence as string[]).map(purpose => ({
+            purpose,
+            fulfilled: (issue.fulfilled as string[]).includes(purpose),
+          })),
+        })),
+        supplierPaperwork: { uploaded: paperwork?.uploaded === true },
+      };
+    });
   }
 
   async getReceipt(user: AuthenticatedUser, id: string) {

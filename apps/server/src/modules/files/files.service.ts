@@ -40,6 +40,8 @@ const ALLOWED_CONTENT_TYPES = new Set(Object.keys(EXTENSIONS));
 const SUPPLIER_PAPERWORK = new Set(['supplier_receipt', 'supplier_invoice']);
 const OFFICE_ONLY_UPLOADS = new Set(['expense_invoice', 'invoice_source']);
 const OFFICE_ONLY_DOWNLOADS = new Set([...OFFICE_ONLY_UPLOADS, ...SUPPLIER_PAPERWORK]);
+// Goods evidence belongs to the original receipt worker (or the uploader); Office keeps warehouse-wide access.
+const GOODS_PHOTOS = new Set(['receipt_photo', 'piece_photo', 'damage_photo', 'adjustment_photo']);
 
 export interface FileRecord {
   id: string;
@@ -189,6 +191,12 @@ export class FilesService {
         clauses.push(`purpose <> ALL($${params.length})`);
         params.push(membership.userId);
         clauses.push(`(purpose <> 'delivery_note' OR uploaded_by = $${params.length})`);
+        clauses.push(`(purpose <> ALL($${params.length + 1}) OR uploaded_by = $${params.length} OR EXISTS (
+          SELECT 1 FROM receipts r WHERE r.id = CASE
+            WHEN entity_type = 'receipt' THEN entity_id
+            WHEN entity_type = 'receipt_line' THEN (SELECT line.receipt_id FROM receipt_lines line WHERE line.id = entity_id)
+          END AND r.received_by = $${params.length}))`);
+        params.push([...GOODS_PHOTOS]);
       }
       if (dispatchId) {
         const dispatch = await client.query('SELECT 1 FROM dispatches WHERE id = $1 AND warehouse_id = $2',
@@ -242,6 +250,15 @@ export class FilesService {
       }
       if (row.purpose === 'delivery_note' && !isOfficeRole(user.role) && row.uploaded_by !== user.id) {
         throw new NotFoundException('File not found');
+      }
+      if (GOODS_PHOTOS.has(row.purpose) && !isOfficeRole(membership.role) && row.uploaded_by !== user.id) {
+        const own = await client.query(
+          `SELECT 1 FROM receipts r WHERE r.received_by = $1 AND r.id = CASE
+             WHEN $2 = 'receipt' THEN $3::uuid
+             WHEN $2 = 'receipt_line' THEN (SELECT line.receipt_id FROM receipt_lines line WHERE line.id = $3::uuid)
+           END`, [user.id, row.entity_type, row.entity_id],
+        );
+        if (!own.rowCount) throw new NotFoundException('File not found');
       }
       return { row };
     });

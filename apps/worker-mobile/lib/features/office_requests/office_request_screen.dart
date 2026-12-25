@@ -10,6 +10,7 @@ import '../../app/worker_theme.dart';
 import '../../l10n/generated/worker_strings.dart';
 import '../../shared/widgets/worker_workflow.dart';
 import '../photos/receipt_photo_controller.dart';
+import '../photos/receipt_photo_evidence.dart';
 import '../../api/receipt_evidence.dart';
 import 'office_reply_screen.dart';
 import 'office_request_labels.dart';
@@ -35,6 +36,7 @@ class OfficeRequestScreen extends StatefulWidget {
 
 class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
   WorkerReview? _review;
+  Future<ReceiptEvidenceManifest?>? _evidence;
   ReceiptAcknowledgment? _receipt;
   String? _selectedIssue;
   bool _loading = true;
@@ -93,6 +95,11 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
           ? null
           : await requests.drafts.read(requests.key(review.id, issueId));
       if (!mounted || !requests.active) return;
+      try {
+        _evidence = widget.photos?.evidence(receipt.id);
+      } catch (_) {
+        _evidence = null;
+      }
       setState(() {
         _review = review;
         _receipt = receipt;
@@ -372,6 +379,61 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
           icon: Icons.chat_bubble_outline,
           tone: WorkerTone.accent,
         ),
+        if (issue != null && widget.photos != null) ...[
+          WorkflowSection(s.workflowRequestedEvidence),
+          FutureBuilder(
+            future: _evidence,
+            builder: (context, snapshot) {
+              final manifest = snapshot.data;
+              final rows =
+                  manifest?.issues
+                      .where((row) => row.issueId == issueId)
+                      .firstOrNull
+                      ?.required ??
+                  const <({String purpose, bool fulfilled})>[];
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 8,
+                children: [
+                  for (final row in rows)
+                    WorkflowPanel(
+                      child: Row(
+                        spacing: 8,
+                        children: [
+                          WorkflowIcon(
+                            row.fulfilled
+                                ? Icons.check_circle_outline
+                                : Icons.image_outlined,
+                            tone: row.fulfilled
+                                ? WorkerTone.success
+                                : WorkerTone.accent,
+                          ),
+                          Expanded(
+                            child: Text(officeEvidenceLabel(s, row.purpose)),
+                          ),
+                          Text(
+                            row.fulfilled
+                                ? s.officePhotoSent
+                                : s.officePhotoQueued,
+                            style: text.bodySmall?.copyWith(
+                              color: JahezColors.muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  RemoteEvidenceWrap(
+                    controller: widget.photos!,
+                    manifest: manifest,
+                    receiptLineIds: issue['receiptLineId'] is String
+                        ? {issue['receiptLineId'] as String}
+                        : null,
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
       ],
       if (purposes.isNotEmpty) ...[
         WorkflowSection(s.workflowRequestedEvidence),

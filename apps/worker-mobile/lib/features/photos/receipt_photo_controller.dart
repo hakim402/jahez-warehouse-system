@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
@@ -72,6 +73,44 @@ class ReceiptPhotoController extends ChangeNotifier {
       receipt,
     );
     return _session.receivingScope == scope ? requests : [];
+  }
+
+  Future<ReceiptEvidenceManifest?> evidence(String receiptId) async {
+    final scope = _session.receivingScope;
+    final owner = _session.receivingOwnerScope;
+    if (scope == null || owner == null) return null;
+    try {
+      final manifest = await _session.fetchReceiptEvidence(scope, receiptId);
+      if (_session.receivingScope != scope) return null;
+      await _store.saveEvidenceCache(
+        owner,
+        receiptId,
+        jsonEncode(manifest.toJson()),
+        manifest.syncedAt,
+      );
+      return manifest;
+    } on ApiFailure catch (error) {
+      if (_session.receivingScope != scope) return null;
+      if (error.status == 403 || error.status == 404) {
+        await _store.removeEvidenceCache(owner, receiptId);
+        rethrow;
+      }
+      final cached = await _store.evidenceCache(owner, receiptId);
+      if (cached == null || _session.receivingScope != scope) rethrow;
+      return ReceiptEvidenceManifest.fromJson(
+        jsonDecode(cached.manifest),
+        receiptId: receiptId,
+        fromCache: true,
+        syncedAt: cached.checkedAt,
+      );
+    }
+  }
+
+  Future<Uint8List?> previewRemote(RemoteEvidenceEntry entry) async {
+    final scope = _session.receivingScope;
+    if (scope == null) return null;
+    final jpeg = await _session.receiptPhotoContent(scope, entry.id);
+    return _session.receivingScope == scope ? jpeg : null;
   }
 
   Future<Uint8List?> preview(ReceiptPhoto photo) async {

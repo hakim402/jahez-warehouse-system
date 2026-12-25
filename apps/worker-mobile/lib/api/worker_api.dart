@@ -455,6 +455,17 @@ class WorkerApi {
         binary: true,
       );
 
+  Future<Map<String, Object?>> getReceiptEvidence(
+    String receiptId,
+    String token, {
+    String? after,
+  }) => _request<Map<String, Object?>>(
+    'GET',
+    '/receipts/${Uri.encodeComponent(receiptId)}/evidence',
+    query: {'after': ?after},
+    accessToken: token,
+  );
+
   Future<List<ReceiptEvidenceRequest>> getReceiptEvidenceRequests(
     ReceiptAcknowledgment receipt,
     String accessToken,

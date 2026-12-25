@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../api/receipt_evidence.dart';
 import '../../api/receipt_sync.dart';
+import '../../api/worker_api.dart';
 import '../../api/worker_order.dart';
 import '../../app/worker_theme.dart';
 import '../../l10n/generated/worker_strings.dart';
@@ -42,6 +43,7 @@ class ReceiptPhotoEvidence extends StatefulWidget {
 class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
   bool _busy = false;
   Future<List<ReceiptEvidenceRequest>>? _requests;
+  Future<ReceiptEvidenceManifest?>? _manifest;
 
   @override
   void initState() {
@@ -62,6 +64,31 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
   void _loadRequests() {
     final receipt = widget.acknowledgment;
     _requests = receipt == null ? null : widget.controller.requests(receipt);
+    try {
+      _manifest = receipt == null
+          ? null
+          : widget.controller.evidence(receipt.id);
+    } catch (_) {
+      _manifest = null;
+    }
+  }
+
+  Future<({List<ReceiptPhoto> photos, ReceiptEvidenceManifest? manifest})>
+  _load() async {
+    final photos = await widget.controller.list(
+      operationId: widget.operationId,
+      orderId: widget.operationId == null ? widget.order.id : null,
+    );
+    ReceiptEvidenceManifest? manifest;
+    final future = _manifest;
+    if (future != null) {
+      try {
+        manifest = await future;
+      } catch (_) {
+        manifest = null;
+      }
+    }
+    return (photos: photos, manifest: manifest);
   }
 
   @override
@@ -71,21 +98,40 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) => FutureBuilder(
-        future: controller.list(
-          operationId: widget.operationId,
-          orderId: widget.operationId == null ? widget.order.id : null,
-        ),
+        future: _load(),
         builder: (context, snapshot) {
-          final snapshotPhotos = snapshot.data ?? const <ReceiptPhoto>[];
+          final manifest = snapshot.data?.manifest;
+          final snapshotPhotos =
+              snapshot.data?.photos ?? const <ReceiptPhoto>[];
           final photos =
-              snapshot.data
-                  ?.where(
+              snapshot.data?.photos
+                  .where(
                     (photo) =>
                         photo.orderLineId == widget.orderLineId &&
                         widget.kinds.any((kind) => kind.name == photo.kind),
                   )
                   .toList() ??
               const <ReceiptPhoto>[];
+          final remoteIds = {for (final photo in snapshotPhotos) photo.id};
+          Set<String>? lineIds;
+          if (widget.orderLineId != null && widget.acknowledgment != null) {
+            lineIds = {
+              for (final line in widget.acknowledgment!.lines)
+                if (line['orderLineId'] == widget.orderLineId ||
+                    line['id'] == widget.orderLineId)
+                  line['id'] as String,
+            };
+          }
+          Widget remoteWrap({
+            Set<String>? ids,
+            List<ReceiptPhotoKind>? kinds,
+          }) => RemoteEvidenceWrap(
+            controller: controller,
+            manifest: manifest,
+            receiptLineIds: ids,
+            kinds: kinds ?? widget.kinds,
+            excludeUploadIds: remoteIds,
+          );
           if (widget.damageReport) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -120,6 +166,10 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
                   ),
                 for (final photo in photos)
                   _galleryPhoto(photo, Icons.delete_outline),
+                remoteWrap(
+                  ids: lineIds,
+                  kinds: const [ReceiptPhotoKind.damage],
+                ),
                 if (_busy || (!snapshot.hasData && !snapshot.hasError))
                   const LinearProgressIndicator(),
                 OutlinedButton.icon(
@@ -180,7 +230,12 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
                           for (final request
                               in snapshot.data ??
                                   const <ReceiptEvidenceRequest>[])
-                            _requestRow(strings, request, snapshotPhotos),
+                            _requestRow(
+                              strings,
+                              request,
+                              snapshotPhotos,
+                              manifest,
+                            ),
                           TextButton.icon(
                             onPressed:
                                 snapshot.connectionState ==
@@ -194,6 +249,7 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
                       );
                     },
                   ),
+                remoteWrap(),
                 for (final kind in widget.kinds.where(
                   (kind) => kind.isPaperwork,
                 ))
@@ -220,6 +276,7 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
                       photos.where((photo) => photo.kind == kind.name).toList(),
                       snapshot.hasData,
                     ),
+                  remoteWrap(ids: lineIds),
                   if (snapshot.hasError) Text(strings.photoUnavailable),
                   if (_busy) const LinearProgressIndicator(),
                 ],
@@ -261,6 +318,7 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
                     for (final photo in photos) _preview(context, photo),
                   ],
                 ),
+              remoteWrap(ids: lineIds),
             ],
           );
           return widget.compact
@@ -281,6 +339,7 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
     WorkerStrings strings,
     ReceiptEvidenceRequest request,
     List<ReceiptPhoto> photos,
+    ReceiptEvidenceManifest? manifest,
   ) {
     final ack = widget.acknowledgment!;
     final orderLineId =
@@ -295,7 +354,12 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
               photo.entityId == request.receiptLineId ||
               (photo.entityId == ack.id && photo.orderLineId == null)),
     );
-    final confirmed = matching.any((photo) => photo.fileId != null);
+    final confirmed =
+        matching.any((photo) => photo.fileId != null) ||
+        (manifest
+                ?.entriesFor(request.kind.purpose, request.receiptLineId)
+                .isNotEmpty ??
+            false);
     final pending = matching
         .where((photo) => photo.fileId == null && photo.retryable)
         .lastOrNull;
@@ -672,6 +736,151 @@ class _PhotoPreviewState extends State<_PhotoPreview> {
               child: const Icon(Icons.broken_image_outlined),
             ),
             cacheWidth: widget.large ? 720 : 210,
+            semanticLabel: strings.photoPreview,
+          ),
+        );
+      },
+    );
+  }
+}
+
+class RemoteEvidenceWrap extends StatelessWidget {
+  const RemoteEvidenceWrap({
+    super.key,
+    required this.controller,
+    required this.manifest,
+    this.receiptLineIds,
+    this.kinds,
+    this.excludeUploadIds = const {},
+  });
+
+  final ReceiptPhotoController controller;
+  final ReceiptEvidenceManifest? manifest;
+  final Set<String>? receiptLineIds;
+  final List<ReceiptPhotoKind>? kinds;
+  final Set<String> excludeUploadIds;
+
+  @override
+  Widget build(BuildContext context) {
+    final manifest = this.manifest;
+    if (manifest == null) return const SizedBox.shrink();
+    final entries = manifest.entries
+        .where(
+          (entry) =>
+              !excludeUploadIds.contains(entry.uploadId) &&
+              (kinds == null ||
+                  kinds!.any((kind) => kind.purpose == entry.purpose)) &&
+              (receiptLineIds == null
+                  ? entry.receiptLevel || entry.entityId == null
+                  : receiptLineIds!.contains(entry.entityId)),
+        )
+        .toList();
+    if (entries.isEmpty) return const SizedBox.shrink();
+    final strings = WorkerStrings.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        Text(
+          strings.evidenceServerConfirmed,
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final entry in entries)
+              SizedBox(
+                width: 105,
+                child: Column(
+                  children: [
+                    SizedBox(
+                      width: 105,
+                      height: 62,
+                      child: _RemoteTile(controller: controller, entry: entry),
+                    ),
+                    Text(
+                      photoKindLabel(
+                        strings,
+                        ReceiptPhotoKind.values
+                            .firstWhere((kind) => kind.purpose == entry.purpose)
+                            .name,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _RemoteTile extends StatefulWidget {
+  const _RemoteTile({required this.controller, required this.entry});
+  final ReceiptPhotoController controller;
+  final RemoteEvidenceEntry entry;
+
+  @override
+  State<_RemoteTile> createState() => _RemoteTileState();
+}
+
+class _RemoteTileState extends State<_RemoteTile> {
+  late Future<Uint8List?> _bytes = widget.controller.previewRemote(
+    widget.entry,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = WorkerStrings.of(context);
+    return FutureBuilder(
+      future: _bytes,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator.adaptive());
+        }
+        final bytes = snapshot.data;
+        if (bytes == null) {
+          final offline =
+              snapshot.error is ApiFailure &&
+              (snapshot.error as ApiFailure).unavailable;
+          return Center(
+            child: Tooltip(
+              message: offline
+                  ? strings.evidencePreviewOffline
+                  : strings.photoUnavailable,
+              child: IconButton(
+                icon: Icon(offline ? Icons.cloud_off_outlined : Icons.refresh),
+                onPressed: offline
+                    ? null
+                    : () => setState(
+                        () => _bytes = widget.controller.previewRemote(
+                          widget.entry,
+                        ),
+                      ),
+              ),
+            ),
+          );
+        }
+        return InkWell(
+          onTap: () => showDialog<void>(
+            context: context,
+            builder: (context) => Dialog(
+              child: InteractiveViewer(
+                child: Image.memory(bytes, semanticLabel: strings.photoPreview),
+              ),
+            ),
+          ),
+          child: Image.memory(
+            bytes,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => Tooltip(
+              message: strings.photoUnavailable,
+              child: const Icon(Icons.broken_image_outlined),
+            ),
+            cacheWidth: 210,
             semanticLabel: strings.photoPreview,
           ),
         );

@@ -68,6 +68,43 @@ async function checkUnexpectedProducts(api, fixture, pool, enableReceiptReview) 
     const repeated = await api('/files?warehouseId=' + warehouse, { token: worker, status: 201, form });
     assert.equal(uploaded.id, repeated.id);
     await api('/files/' + uploaded.id, { token: other, status: 404 });
+    const manifest = await api('/receipts/' + receipt.id + '/evidence', { token: worker });
+    assert.equal(manifest.receiptId, receipt.id);
+    assert.equal(manifest.warehouseId, warehouse);
+    const entry = manifest.entries.find(row => row.id === uploaded.id);
+    assert.ok(entry && entry.uploadId && entry.purpose === 'piece_photo' && entry.entityId === lineId);
+    assert.equal(entry.contentType, 'image/png');
+    assert.ok(Number.isInteger(entry.sizeBytes) && entry.sha256 && entry.createdAt);
+    for (const row of manifest.entries) {
+      for (const key of ['originalName', 'uploadedBy', 'provider', 'objectKey', 'size']) assert.equal(key in row, false);
+    }
+    assert.equal(manifest.supplierPaperwork.uploaded, false);
+    for (const issue of manifest.issues) {
+      for (const row of issue.required) {
+        const matching = manifest.entries.filter(entry => entry.purpose === row.purpose &&
+          (issue.receiptLineId == null || entry.entityType === 'receipt' || entry.entityId === issue.receiptLineId));
+        assert.equal(row.fulfilled, matching.length > 0);
+      }
+    }
+    assert.deepEqual((await api('/receipts/' + receipt.id + '/evidence?after=' + entry.id, { token: worker })).entries, []);
+    for (const denied of [peer, other]) {
+      await api('/receipts/' + receipt.id + '/evidence', { token: denied, status: 404 });
+      await api('/files/' + uploaded.id + '/content', { token: denied, status: 404 });
+    }
+    const officeManifest = await api('/receipts/' + receipt.id + '/evidence', { token: owner });
+    assert.deepEqual(officeManifest.entries, manifest.entries);
+    const paperForm = new FormData();
+    paperForm.set('uploadId', randomUUID()); paperForm.set('purpose', 'supplier_receipt');
+    paperForm.set('entityType', 'receipt'); paperForm.set('entityId', receipt.id);
+    paperForm.set('file', new Blob([image], { type: 'image/png' }), 'invoice.png');
+    const paper = await api('/files?warehouseId=' + warehouse, { token: worker, status: 201, form: paperForm });
+    assert.deepEqual(Object.keys(paper).sort(), ['contentType', 'entityId', 'entityType', 'id', 'purpose', 'uploadId', 'warehouseId']);
+    const withPaper = await api('/receipts/' + receipt.id + '/evidence', { token: worker });
+    assert.equal(withPaper.supplierPaperwork.uploaded, true);
+    assert.ok(withPaper.entries.every(row => row.purpose !== 'supplier_receipt'));
+    await api('/files/' + paper.id, { token: worker, status: 403 });
+    await api('/files/' + paper.id + '/content', { token: worker, status: 403 });
+    assert.equal((await api('/receipts/' + receipt.id + '/evidence', { token: owner })).supplierPaperwork.uploaded, true);
     await command(receipt.reviewId, 'approve', current.revision, { approval: approvalDetails() }, 409);
     const held = await command(receipt.reviewId, 'identify', current.revision, { receiptLineId: lineId, productId: resolvedProduct,
       disposition: 'held', note: 'Keep for decision' });

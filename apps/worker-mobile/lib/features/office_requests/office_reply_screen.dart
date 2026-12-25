@@ -13,6 +13,7 @@ import '../../offline/office_reply_store.dart';
 import '../../offline/worker_database.dart';
 import '../photos/photo_capture.dart';
 import '../photos/receipt_photo_controller.dart';
+import '../photos/receipt_photo_evidence.dart';
 import '../../shared/widgets/worker_workflow.dart';
 import 'office_request_labels.dart';
 import 'office_request_screen.dart';
@@ -50,6 +51,7 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
   final _edits = <String, Map<String, String>>{};
   String? _command;
   bool _loading = true;
+  Future<ReceiptEvidenceManifest?>? _manifest;
   bool _saving = false;
   bool _capturing = false;
   bool _stale = false;
@@ -93,6 +95,11 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
         _base = saved.revision;
         _command = saved.outgoing;
         _stale = saved.needsRebase;
+      }
+      try {
+        _manifest = widget.photos?.evidence(widget.receipt.id);
+      } catch (_) {
+        _manifest = null;
       }
       setState(() => _loading = false);
       _observePending();
@@ -377,60 +384,87 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
       listenable: photos,
       builder: (context, _) => FutureBuilder(
         future: photos.list(),
-        builder: (context, snapshot) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            WorkflowSection(s.workflowRequestedEvidence),
-            for (final req in requests) ...[
-              const SizedBox(height: 8),
-              WorkflowPanel(
-                child: Row(
-                  spacing: 8,
-                  children: [
-                    const WorkflowIcon(Icons.image_outlined),
-                    Expanded(
-                      child: Text(officeEvidenceLabel(s, req.kind.purpose)),
-                    ),
-                  ],
-                ),
-              ),
-              for (final photo in snapshot.data ?? const [])
-                if (ReceiptPhotoKind.values.byName(photo.kind).purpose ==
-                        req.kind.purpose &&
-                    photo.entityId == (req.receiptLineId ?? _receipt.id))
-                  Row(
+        builder: (context, snapshot) => FutureBuilder(
+          future: _manifest,
+          builder: (context, manifestSnapshot) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              WorkflowSection(s.workflowRequestedEvidence),
+              for (final req in requests) ...[
+                const SizedBox(height: 8),
+                WorkflowPanel(
+                  child: Row(
+                    spacing: 8,
                     children: [
+                      const WorkflowIcon(Icons.image_outlined),
                       Expanded(
-                        child: Text(
-                          photo.fileId != null
-                              ? s.officePhotoSent
-                              : photo.failureStatus != null
-                              ? s.officePhotoFailed
-                              : s.officePhotoQueued,
-                        ),
+                        child: Text(officeEvidenceLabel(s, req.kind.purpose)),
                       ),
-                      if (photo.id == photos.uploadingId)
-                        const SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      else if (photo.fileId == null &&
-                          photo.failureStatus != null &&
-                          photo.retryable)
-                        TextButton(
-                          onPressed: photos.kick,
-                          child: Text(s.retry),
-                        ),
                     ],
                   ),
-              if (_returned)
-                OutlinedButton.icon(
-                  onPressed: _capturing ? null : () => _capture(req),
-                  icon: const Icon(Icons.photo_camera_outlined),
-                  label: Text(s.officeAddPhoto),
                 ),
+                for (final photo in snapshot.data ?? const [])
+                  if (ReceiptPhotoKind.values.byName(photo.kind).purpose ==
+                          req.kind.purpose &&
+                      photo.entityId == (req.receiptLineId ?? _receipt.id))
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            photo.fileId != null
+                                ? s.officePhotoSent
+                                : photo.failureStatus != null
+                                ? s.officePhotoFailed
+                                : s.officePhotoQueued,
+                          ),
+                        ),
+                        if (photo.id == photos.uploadingId)
+                          const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        else if (photo.fileId == null &&
+                            photo.failureStatus != null &&
+                            photo.retryable)
+                          TextButton(
+                            onPressed: photos.kick,
+                            child: Text(s.retry),
+                          ),
+                      ],
+                    ),
+                if ((manifestSnapshot.data
+                            ?.entriesFor(req.kind.purpose, req.receiptLineId)
+                            .isNotEmpty ??
+                        false) &&
+                    !(snapshot.data ?? const <ReceiptPhoto>[]).any(
+                      (photo) =>
+                          photo.fileId != null &&
+                          ReceiptPhotoKind.values.byName(photo.kind).purpose ==
+                              req.kind.purpose &&
+                          photo.entityId == (req.receiptLineId ?? _receipt.id),
+                    ))
+                  Row(children: [Expanded(child: Text(s.officePhotoSent))]),
+                if (_returned)
+                  OutlinedButton.icon(
+                    onPressed: _capturing ? null : () => _capture(req),
+                    icon: const Icon(Icons.photo_camera_outlined),
+                    label: Text(s.officeAddPhoto),
+                  ),
+              ],
+              RemoteEvidenceWrap(
+                controller: photos,
+                manifest: manifestSnapshot.data,
+                receiptLineIds: {
+                  for (final line in _receipt.lines)
+                    if (line['id'] is String) line['id'] as String,
+                },
+                excludeUploadIds: {
+                  for (final photo in snapshot.data ?? const <ReceiptPhoto>[])
+                    photo.id,
+                },
+              ),
             ],
-          ],
+          ),
         ),
       ),
     );

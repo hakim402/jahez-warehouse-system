@@ -32,6 +32,45 @@ class ReceiptPhotoStore {
     return draft == null ? [] : list(owner, operationId: draft.draftId);
   }
 
+  Future<({String manifest, DateTime checkedAt})?> evidenceCache(
+    String owner,
+    String receiptId,
+  ) async {
+    final row =
+        await (_database.select(_database.receiptEvidenceCache)..where(
+              (row) =>
+                  row.ownerScope.equals(owner) &
+                  row.receiptId.equals(receiptId),
+            ))
+            .getSingleOrNull();
+    return row == null
+        ? null
+        : (manifest: row.manifest, checkedAt: row.checkedAt);
+  }
+
+  Future<void> saveEvidenceCache(
+    String owner,
+    String receiptId,
+    String manifest,
+    DateTime checkedAt,
+  ) => _database
+      .into(_database.receiptEvidenceCache)
+      .insertOnConflictUpdate(
+        ReceiptEvidenceCacheCompanion.insert(
+          ownerScope: owner,
+          receiptId: receiptId,
+          manifest: manifest,
+          checkedAt: checkedAt,
+        ),
+      );
+
+  Future<void> removeEvidenceCache(String owner, String receiptId) =>
+      (_database.delete(_database.receiptEvidenceCache)..where(
+            (row) =>
+                row.ownerScope.equals(owner) & row.receiptId.equals(receiptId),
+          ))
+          .go();
+
   Future<Uint8List?> bytes(String owner, String id) async {
     final photos = _database.receiptPhotos;
     final data = _database.receiptPhotoBytes;

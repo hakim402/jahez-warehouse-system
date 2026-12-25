@@ -370,6 +370,8 @@
   "officeModelCheck": "核对型号",
   "officeWorker": "你",
   "officeStaff": "办公室",
+  "evidenceServerConfirmed": "服务器已确认的照片",
+  "evidencePreviewOffline": "连接网络后可查看此照片",
   "officeSystem": "系统",
   "officeIdentityResolved": "记录了产品身份",
   "officeOpenedIssue": "查看了此问题",

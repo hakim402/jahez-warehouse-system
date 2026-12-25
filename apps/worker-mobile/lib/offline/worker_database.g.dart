@@ -5773,6 +5773,335 @@ class OfficeAcknowledgmentsCompanion
   }
 }
 
+class $ReceiptEvidenceCacheTable extends ReceiptEvidenceCache
+    with TableInfo<$ReceiptEvidenceCacheTable, ReceiptEvidenceCacheData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ReceiptEvidenceCacheTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _ownerScopeMeta = const VerificationMeta(
+    'ownerScope',
+  );
+  @override
+  late final GeneratedColumn<String> ownerScope = GeneratedColumn<String>(
+    'owner_scope',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _receiptIdMeta = const VerificationMeta(
+    'receiptId',
+  );
+  @override
+  late final GeneratedColumn<String> receiptId = GeneratedColumn<String>(
+    'receipt_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _manifestMeta = const VerificationMeta(
+    'manifest',
+  );
+  @override
+  late final GeneratedColumn<String> manifest = GeneratedColumn<String>(
+    'manifest',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _checkedAtMeta = const VerificationMeta(
+    'checkedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> checkedAt = GeneratedColumn<DateTime>(
+    'checked_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    ownerScope,
+    receiptId,
+    manifest,
+    checkedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'receipt_evidence_cache';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ReceiptEvidenceCacheData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('owner_scope')) {
+      context.handle(
+        _ownerScopeMeta,
+        ownerScope.isAcceptableOrUnknown(data['owner_scope']!, _ownerScopeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_ownerScopeMeta);
+    }
+    if (data.containsKey('receipt_id')) {
+      context.handle(
+        _receiptIdMeta,
+        receiptId.isAcceptableOrUnknown(data['receipt_id']!, _receiptIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_receiptIdMeta);
+    }
+    if (data.containsKey('manifest')) {
+      context.handle(
+        _manifestMeta,
+        manifest.isAcceptableOrUnknown(data['manifest']!, _manifestMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_manifestMeta);
+    }
+    if (data.containsKey('checked_at')) {
+      context.handle(
+        _checkedAtMeta,
+        checkedAt.isAcceptableOrUnknown(data['checked_at']!, _checkedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_checkedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {ownerScope, receiptId};
+  @override
+  ReceiptEvidenceCacheData map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ReceiptEvidenceCacheData(
+      ownerScope: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_scope'],
+      )!,
+      receiptId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}receipt_id'],
+      )!,
+      manifest: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}manifest'],
+      )!,
+      checkedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}checked_at'],
+      )!,
+    );
+  }
+
+  @override
+  $ReceiptEvidenceCacheTable createAlias(String alias) {
+    return $ReceiptEvidenceCacheTable(attachedDatabase, alias);
+  }
+}
+
+class ReceiptEvidenceCacheData extends DataClass
+    implements Insertable<ReceiptEvidenceCacheData> {
+  final String ownerScope;
+  final String receiptId;
+  final String manifest;
+  final DateTime checkedAt;
+  const ReceiptEvidenceCacheData({
+    required this.ownerScope,
+    required this.receiptId,
+    required this.manifest,
+    required this.checkedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['owner_scope'] = Variable<String>(ownerScope);
+    map['receipt_id'] = Variable<String>(receiptId);
+    map['manifest'] = Variable<String>(manifest);
+    map['checked_at'] = Variable<DateTime>(checkedAt);
+    return map;
+  }
+
+  ReceiptEvidenceCacheCompanion toCompanion(bool nullToAbsent) {
+    return ReceiptEvidenceCacheCompanion(
+      ownerScope: Value(ownerScope),
+      receiptId: Value(receiptId),
+      manifest: Value(manifest),
+      checkedAt: Value(checkedAt),
+    );
+  }
+
+  factory ReceiptEvidenceCacheData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ReceiptEvidenceCacheData(
+      ownerScope: serializer.fromJson<String>(json['ownerScope']),
+      receiptId: serializer.fromJson<String>(json['receiptId']),
+      manifest: serializer.fromJson<String>(json['manifest']),
+      checkedAt: serializer.fromJson<DateTime>(json['checkedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'ownerScope': serializer.toJson<String>(ownerScope),
+      'receiptId': serializer.toJson<String>(receiptId),
+      'manifest': serializer.toJson<String>(manifest),
+      'checkedAt': serializer.toJson<DateTime>(checkedAt),
+    };
+  }
+
+  ReceiptEvidenceCacheData copyWith({
+    String? ownerScope,
+    String? receiptId,
+    String? manifest,
+    DateTime? checkedAt,
+  }) => ReceiptEvidenceCacheData(
+    ownerScope: ownerScope ?? this.ownerScope,
+    receiptId: receiptId ?? this.receiptId,
+    manifest: manifest ?? this.manifest,
+    checkedAt: checkedAt ?? this.checkedAt,
+  );
+  ReceiptEvidenceCacheData copyWithCompanion(
+    ReceiptEvidenceCacheCompanion data,
+  ) {
+    return ReceiptEvidenceCacheData(
+      ownerScope: data.ownerScope.present
+          ? data.ownerScope.value
+          : this.ownerScope,
+      receiptId: data.receiptId.present ? data.receiptId.value : this.receiptId,
+      manifest: data.manifest.present ? data.manifest.value : this.manifest,
+      checkedAt: data.checkedAt.present ? data.checkedAt.value : this.checkedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ReceiptEvidenceCacheData(')
+          ..write('ownerScope: $ownerScope, ')
+          ..write('receiptId: $receiptId, ')
+          ..write('manifest: $manifest, ')
+          ..write('checkedAt: $checkedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(ownerScope, receiptId, manifest, checkedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ReceiptEvidenceCacheData &&
+          other.ownerScope == this.ownerScope &&
+          other.receiptId == this.receiptId &&
+          other.manifest == this.manifest &&
+          other.checkedAt == this.checkedAt);
+}
+
+class ReceiptEvidenceCacheCompanion
+    extends UpdateCompanion<ReceiptEvidenceCacheData> {
+  final Value<String> ownerScope;
+  final Value<String> receiptId;
+  final Value<String> manifest;
+  final Value<DateTime> checkedAt;
+  final Value<int> rowid;
+  const ReceiptEvidenceCacheCompanion({
+    this.ownerScope = const Value.absent(),
+    this.receiptId = const Value.absent(),
+    this.manifest = const Value.absent(),
+    this.checkedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ReceiptEvidenceCacheCompanion.insert({
+    required String ownerScope,
+    required String receiptId,
+    required String manifest,
+    required DateTime checkedAt,
+    this.rowid = const Value.absent(),
+  }) : ownerScope = Value(ownerScope),
+       receiptId = Value(receiptId),
+       manifest = Value(manifest),
+       checkedAt = Value(checkedAt);
+  static Insertable<ReceiptEvidenceCacheData> custom({
+    Expression<String>? ownerScope,
+    Expression<String>? receiptId,
+    Expression<String>? manifest,
+    Expression<DateTime>? checkedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (ownerScope != null) 'owner_scope': ownerScope,
+      if (receiptId != null) 'receipt_id': receiptId,
+      if (manifest != null) 'manifest': manifest,
+      if (checkedAt != null) 'checked_at': checkedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ReceiptEvidenceCacheCompanion copyWith({
+    Value<String>? ownerScope,
+    Value<String>? receiptId,
+    Value<String>? manifest,
+    Value<DateTime>? checkedAt,
+    Value<int>? rowid,
+  }) {
+    return ReceiptEvidenceCacheCompanion(
+      ownerScope: ownerScope ?? this.ownerScope,
+      receiptId: receiptId ?? this.receiptId,
+      manifest: manifest ?? this.manifest,
+      checkedAt: checkedAt ?? this.checkedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (ownerScope.present) {
+      map['owner_scope'] = Variable<String>(ownerScope.value);
+    }
+    if (receiptId.present) {
+      map['receipt_id'] = Variable<String>(receiptId.value);
+    }
+    if (manifest.present) {
+      map['manifest'] = Variable<String>(manifest.value);
+    }
+    if (checkedAt.present) {
+      map['checked_at'] = Variable<DateTime>(checkedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ReceiptEvidenceCacheCompanion(')
+          ..write('ownerScope: $ownerScope, ')
+          ..write('receiptId: $receiptId, ')
+          ..write('manifest: $manifest, ')
+          ..write('checkedAt: $checkedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$WorkerDatabase extends GeneratedDatabase {
   _$WorkerDatabase(QueryExecutor e) : super(e);
   $WorkerDatabaseManager get managers => $WorkerDatabaseManager(this);
@@ -5801,6 +6130,8 @@ abstract class _$WorkerDatabase extends GeneratedDatabase {
       $OfficeReviewCacheTable(this);
   late final $OfficeAcknowledgmentsTable officeAcknowledgments =
       $OfficeAcknowledgmentsTable(this);
+  late final $ReceiptEvidenceCacheTable receiptEvidenceCache =
+      $ReceiptEvidenceCacheTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -5822,6 +6153,7 @@ abstract class _$WorkerDatabase extends GeneratedDatabase {
     officeInboxStates,
     officeReviewCache,
     officeAcknowledgments,
+    receiptEvidenceCache,
   ];
 }
 
@@ -9293,6 +9625,217 @@ typedef $$OfficeAcknowledgmentsTableProcessedTableManager =
       OfficeAcknowledgment,
       PrefetchHooks Function()
     >;
+typedef $$ReceiptEvidenceCacheTableCreateCompanionBuilder =
+    ReceiptEvidenceCacheCompanion Function({
+      required String ownerScope,
+      required String receiptId,
+      required String manifest,
+      required DateTime checkedAt,
+      Value<int> rowid,
+    });
+typedef $$ReceiptEvidenceCacheTableUpdateCompanionBuilder =
+    ReceiptEvidenceCacheCompanion Function({
+      Value<String> ownerScope,
+      Value<String> receiptId,
+      Value<String> manifest,
+      Value<DateTime> checkedAt,
+      Value<int> rowid,
+    });
+
+class $$ReceiptEvidenceCacheTableFilterComposer
+    extends Composer<_$WorkerDatabase, $ReceiptEvidenceCacheTable> {
+  $$ReceiptEvidenceCacheTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get ownerScope => $composableBuilder(
+    column: $table.ownerScope,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get receiptId => $composableBuilder(
+    column: $table.receiptId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get manifest => $composableBuilder(
+    column: $table.manifest,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get checkedAt => $composableBuilder(
+    column: $table.checkedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ReceiptEvidenceCacheTableOrderingComposer
+    extends Composer<_$WorkerDatabase, $ReceiptEvidenceCacheTable> {
+  $$ReceiptEvidenceCacheTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get ownerScope => $composableBuilder(
+    column: $table.ownerScope,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get receiptId => $composableBuilder(
+    column: $table.receiptId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get manifest => $composableBuilder(
+    column: $table.manifest,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get checkedAt => $composableBuilder(
+    column: $table.checkedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ReceiptEvidenceCacheTableAnnotationComposer
+    extends Composer<_$WorkerDatabase, $ReceiptEvidenceCacheTable> {
+  $$ReceiptEvidenceCacheTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get ownerScope => $composableBuilder(
+    column: $table.ownerScope,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get receiptId =>
+      $composableBuilder(column: $table.receiptId, builder: (column) => column);
+
+  GeneratedColumn<String> get manifest =>
+      $composableBuilder(column: $table.manifest, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get checkedAt =>
+      $composableBuilder(column: $table.checkedAt, builder: (column) => column);
+}
+
+class $$ReceiptEvidenceCacheTableTableManager
+    extends
+        RootTableManager<
+          _$WorkerDatabase,
+          $ReceiptEvidenceCacheTable,
+          ReceiptEvidenceCacheData,
+          $$ReceiptEvidenceCacheTableFilterComposer,
+          $$ReceiptEvidenceCacheTableOrderingComposer,
+          $$ReceiptEvidenceCacheTableAnnotationComposer,
+          $$ReceiptEvidenceCacheTableCreateCompanionBuilder,
+          $$ReceiptEvidenceCacheTableUpdateCompanionBuilder,
+          (
+            ReceiptEvidenceCacheData,
+            BaseReferences<
+              _$WorkerDatabase,
+              $ReceiptEvidenceCacheTable,
+              ReceiptEvidenceCacheData
+            >,
+          ),
+          ReceiptEvidenceCacheData,
+          PrefetchHooks Function()
+        > {
+  $$ReceiptEvidenceCacheTableTableManager(
+    _$WorkerDatabase db,
+    $ReceiptEvidenceCacheTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ReceiptEvidenceCacheTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ReceiptEvidenceCacheTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$ReceiptEvidenceCacheTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> ownerScope = const Value.absent(),
+                Value<String> receiptId = const Value.absent(),
+                Value<String> manifest = const Value.absent(),
+                Value<DateTime> checkedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ReceiptEvidenceCacheCompanion(
+                ownerScope: ownerScope,
+                receiptId: receiptId,
+                manifest: manifest,
+                checkedAt: checkedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String ownerScope,
+                required String receiptId,
+                required String manifest,
+                required DateTime checkedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => ReceiptEvidenceCacheCompanion.insert(
+                ownerScope: ownerScope,
+                receiptId: receiptId,
+                manifest: manifest,
+                checkedAt: checkedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $ReceiptEvidenceCacheTable,
+                    ReceiptEvidenceCacheData
+                  >(table),
+                  BaseReferences<
+                    _$WorkerDatabase,
+                    $ReceiptEvidenceCacheTable,
+                    ReceiptEvidenceCacheData
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ReceiptEvidenceCacheTableProcessedTableManager =
+    ProcessedTableManager<
+      _$WorkerDatabase,
+      $ReceiptEvidenceCacheTable,
+      ReceiptEvidenceCacheData,
+      $$ReceiptEvidenceCacheTableFilterComposer,
+      $$ReceiptEvidenceCacheTableOrderingComposer,
+      $$ReceiptEvidenceCacheTableAnnotationComposer,
+      $$ReceiptEvidenceCacheTableCreateCompanionBuilder,
+      $$ReceiptEvidenceCacheTableUpdateCompanionBuilder,
+      (
+        ReceiptEvidenceCacheData,
+        BaseReferences<
+          _$WorkerDatabase,
+          $ReceiptEvidenceCacheTable,
+          ReceiptEvidenceCacheData
+        >,
+      ),
+      ReceiptEvidenceCacheData,
+      PrefetchHooks Function()
+    >;
 
 class $WorkerDatabaseManager {
   final _$WorkerDatabase _db;
@@ -9329,4 +9872,6 @@ class $WorkerDatabaseManager {
       $$OfficeReviewCacheTableTableManager(_db, _db.officeReviewCache);
   $$OfficeAcknowledgmentsTableTableManager get officeAcknowledgments =>
       $$OfficeAcknowledgmentsTableTableManager(_db, _db.officeAcknowledgments);
+  $$ReceiptEvidenceCacheTableTableManager get receiptEvidenceCache =>
+      $$ReceiptEvidenceCacheTableTableManager(_db, _db.receiptEvidenceCache);
 }

@@ -473,6 +473,19 @@ class SessionController extends ChangeNotifier {
         revokeWarehouse: false,
       );
 
+  Future<ReceiptEvidenceManifest> fetchReceiptEvidence(
+    String scope,
+    String receiptId,
+  ) => _warehouseRequest(scope, (token) async {
+    final manifest = ReceiptEvidenceManifest.fromJson(
+      await _api.getReceiptEvidence(receiptId, token),
+      receiptId: receiptId,
+      syncedAt: DateTime.now().toUtc(),
+    );
+    if (manifest == null) throw const ApiFailure(409);
+    return manifest;
+  }, revokeWarehouse: false);
+
   Future<List<ReceiptEvidenceRequest>> fetchReceiptEvidenceRequests(
     String scope,
     ReceiptAcknowledgment receipt,
