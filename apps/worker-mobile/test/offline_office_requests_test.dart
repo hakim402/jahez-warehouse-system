@@ -13,6 +13,7 @@ import 'package:worker_mobile/app/session/session_controller.dart';
 import 'package:worker_mobile/app/worker_config.dart';
 import 'package:worker_mobile/features/office_requests/office_inbox_screen.dart';
 import 'package:worker_mobile/features/office_requests/office_request_screen.dart';
+import 'package:worker_mobile/features/office_requests/office_request_labels.dart';
 import 'package:worker_mobile/features/office_requests/office_reply_screen.dart';
 import 'package:worker_mobile/features/office_requests/office_requests.dart';
 import 'package:worker_mobile/l10n/generated/worker_strings.dart';
@@ -49,6 +50,8 @@ void main() {
         'accessToken',
         'secret',
         'password',
+        'email',
+        'phone',
         'javascript:',
       ]) {
         expect(raw, isNot(contains(secret)));
@@ -64,6 +67,9 @@ void main() {
       expect(cached.review.products['product']!.photoUrl, isNull);
       expect(cached.review.issues.single['requiredEvidence'], ['piece_photo']);
       expect(cached.review.viewed, isFalse);
+      expect(cached.review.history.single['actorName'], session.reviewerName);
+      expect(cached.review.history.single['actorId'], 'reviewer');
+      expect(cached.review.history.single['revision'], 2);
       expect(cached.receipt.number, 'RCPT-001');
     },
   );
@@ -145,11 +151,15 @@ void main() {
       expect(requests.items, hasLength(2));
       final (cached, receipt) = await requests.detail('review');
       expect(cached.revision, 2);
+      expect(cached.history.single['actorName'], session.reviewerName);
+      expect(cached.history.single['actorId'], 'reviewer');
+      expect(cached.history.single['revision'], 2);
       expect(cached.viewed, isFalse);
       expect(receipt.lines.single['observedName'], 'Blue chargers');
       expect(requests.cachedDetails, contains('review'));
       expect((await store.read(key))!.outgoing, command);
       session.unavailable = false;
+      session.reviewerName = 'Updated reviewer 王明';
       await Future.wait([
         requests.replayPending(() => true),
         requests.replayPending(() => true),
@@ -160,6 +170,59 @@ void main() {
       expect(session.viewCommands, hasLength(2));
       expect(await store.requests.pending(requests.owner, () => true), isEmpty);
       expect(await store.read(key), isNull);
+      final (refreshed, _) = await requests.detail('review');
+      expect(refreshed.history.single['actorName'], session.reviewerName);
+      expect(
+        refreshed.history.single['actorId'],
+        cached.history.single['actorId'],
+      );
+      expect(
+        refreshed.history.single['revision'],
+        cached.history.single['revision'],
+      );
+    },
+  );
+
+  test(
+    'legacy v8 cached history without a name remains readable offline',
+    () async {
+      await requests.load();
+      final (review, _) = await requests.detail('review');
+      final json = review.toJson();
+      reviewRows(json['history']).single.remove('actorName');
+      await db.customStatement(
+        'UPDATE office_review_cache SET review = ? WHERE owner_scope = ? AND review_id = ?',
+        [jsonEncode(json), requests.owner, 'review'],
+      );
+      requests.dispose();
+      requests = OfficeRequests(session, store);
+      session.unavailable = true;
+      await requests.load();
+      final (cached, _) = await requests.detail('review');
+      expect(cached.history.single.containsKey('actorName'), isFalse);
+      expect(cached.history.single['actorId'], 'reviewer');
+      expect(cached.history.single['revision'], 2);
+    },
+  );
+
+  test(
+    'malformed or blank actor names cannot enter the logistics cache',
+    () async {
+      final (review, _) = await requests.detail('review');
+      for (final value in [
+        null,
+        '',
+        '  ',
+        12,
+        true,
+        {'phone': 'secret'},
+      ]) {
+        final json = review.toJson();
+        reviewRows(json['history']).single['actorName'] = value;
+        final safe = WorkerReview(json).toJson();
+        expect(reviewRows(safe['history']).single['actorName'], isNull);
+        expect(jsonEncode(safe), isNot(contains('secret')));
+      }
     },
   );
 
@@ -555,6 +618,182 @@ void main() {
   }
 
   for (final language in ['en', 'ar', 'zh']) {
+    testWidgets('$language named full history and approval wrap at 320px', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(320, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      session.history = _namedHistory;
+      session.status = 'approved';
+      await tester.runAsync(() async {
+        await requests.load();
+        await requests.detail('review');
+        session.unavailable = true;
+        await requests.load();
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: Locale(language),
+          localizationsDelegates: WorkerStrings.localizationsDelegates,
+          supportedLocales: WorkerStrings.supportedLocales,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(1.35)),
+            child: child!,
+          ),
+          home: OfficeRequestScreen(
+            requests: requests,
+            notification: WorkerInboxItem({...session.notice, 'issueId': null}),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final context = tester.element(find.byType(OfficeRequestScreen));
+      final s = WorkerStrings.of(context);
+      expect(
+        Directionality.of(context),
+        language == 'ar' ? TextDirection.rtl : TextDirection.ltr,
+      );
+      expect(find.textContaining(_ownerName), findsWidgets);
+      final review = await tester.runAsync(
+        () => store.requests.detail(requests.owner, 'review', () => true),
+      );
+      for (final value in [
+        null,
+        '',
+        '  ',
+        12,
+        {'phone': 'secret'},
+      ]) {
+        expect(
+          reviewActor(s, review!.review, {
+            'actorId': 'legacy-office',
+            'actorName': value,
+          }),
+          s.officeStaff,
+        );
+      }
+      expect(
+        reviewActor(s, review!.review, {
+          'actorId': 'worker',
+          'actorName': 'Never show self name',
+        }),
+        s.officeWorker,
+      );
+      expect(reviewActor(s, review.review, {'actorId': null}), s.officeSystem);
+      expect(reviewActor(s, review.review, {'actorId': ''}), s.officeSystem);
+      await tester.scrollUntilVisible(find.text(s.workflowFullHistory), 150);
+      await Scrollable.ensureVisible(
+        tester.element(find.text(s.workflowFullHistory)),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(s.workflowFullHistory));
+      await tester.pumpAndSettle();
+      for (final (index, action) in [
+        s.officeSubmitted,
+        s.officeOpenedReview,
+        s.officeReturnedAction,
+        s.officeReplied,
+        s.officeIdentityResolved,
+        s.officeResolvedAction,
+        s.officeReassigned,
+        s.officeApprovedAction,
+      ].indexed) {
+        await tester.scrollUntilVisible(
+          find.text(action),
+          index == 0 ? 150 : -150,
+        );
+        await tester.ensureVisible(find.text(action));
+        await tester.pumpAndSettle();
+        final event = _namedHistory[index];
+        final metadata = reviewEventMetadata(context, review.review, event);
+        expect(find.text(metadata), findsWidgets);
+        expect(metadata, contains(s.officeRevision(event['revision'] as int)));
+        expect(
+          metadata,
+          contains(
+            MaterialLocalizations.of(context).formatShortDate(
+              DateTime.parse(event['createdAt'] as String).toLocal(),
+            ),
+          ),
+        );
+        expect(tester.takeException(), isNull);
+      }
+      expect(find.textContaining('Never show self name'), findsNothing);
+      expect(find.textContaining('legacy-office'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets(
+      '$language cached question and reply preserve named reviewer context',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(320, 640));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        session.reviewerName = _reviewerName;
+        late WorkerReview review;
+        late ReceiptAcknowledgment receipt;
+        await tester.runAsync(() async {
+          await requests.load();
+          final detail = await requests.detail('review');
+          review = detail.$1;
+          receipt = detail.$2;
+          session.unavailable = true;
+          await requests.load();
+        });
+        Widget app(Widget screen) => MaterialApp(
+          locale: Locale(language),
+          localizationsDelegates: WorkerStrings.localizationsDelegates,
+          supportedLocales: WorkerStrings.supportedLocales,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(1.35)),
+            child: child!,
+          ),
+          home: screen,
+        );
+        await tester.pumpWidget(
+          app(
+            OfficeRequestScreen(
+              requests: requests,
+              notification: requests.items['notice']!,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final metadata = reviewEventMetadata(
+          tester.element(find.byType(OfficeRequestScreen)),
+          review,
+          review.question('issue')!,
+        );
+        await tester.scrollUntilVisible(find.text(metadata), 150);
+        expect(find.text(metadata), findsWidgets);
+        expect(find.text('Please recount.'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          app(
+            OfficeReplyScreen(
+              requests: requests,
+              review: review,
+              receipt: receipt,
+              issueId: 'issue',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(metadata), findsOneWidget);
+        expect(find.text('Please recount.'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      },
+    );
+
     testWidgets(
       '$language cached inbox, message, correction and reply fit 320px offline',
       (tester) async {
@@ -625,6 +864,16 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text(strings.officeSend));
         await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text(strings.workflowReplyQueued),
+          -150,
+          scrollable: find
+              .descendant(
+                of: find.byType(OfficeReplyScreen),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
         expect(find.text(strings.workflowReplyQueued), findsOneWidget);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
@@ -656,6 +905,41 @@ void main() {
 }
 
 const _warehouse = WorkerConfig.yiwuWarehouseId;
+const _reviewerName = 'Alexandra Office Reviewer 王明 عبدالرحمن الطويل';
+const _ownerName = 'Sam Warehouse Owner 李华 المسؤول عن المراجعة';
+final _namedHistory = <ReviewJson>[
+  for (final (index, action) in [
+    'opened',
+    'viewed',
+    'returned',
+    'replied',
+    'identity_resolved',
+    'resolved',
+    'reassigned',
+    'approved',
+  ].indexed)
+    {
+      'id': 'history-$index',
+      'action': action,
+      'actorId': switch (index) {
+        0 || 3 => 'worker',
+        1 || 2 => 'reviewer',
+        5 => 'legacy-office',
+        6 => null,
+        _ => 'owner',
+      },
+      'actorName': switch (index) {
+        0 || 3 => 'Never show self name',
+        1 || 2 => _reviewerName,
+        5 => '  ',
+        6 => null,
+        _ => _ownerName,
+      },
+      'issueId': index == 2 || index == 3 || index == 5 ? 'issue' : null,
+      'revision': index + 1,
+      'createdAt': '2026-12-25T08:0$index:00Z',
+    },
+];
 
 class _Session extends Fake implements SessionController {
   String scope = 'region-tenant-worker-warehouse-session';
@@ -669,6 +953,9 @@ class _Session extends Fake implements SessionController {
   Future<void> Function()? beforeReceipt;
   Map<String, WorkerInboxPage>? pages;
   int revision = 2;
+  String status = 'returned';
+  String reviewerName = 'Office reviewer 王明';
+  List<ReviewJson>? history;
   int accepted = 0;
   bool loseResponse = false;
   final opened = <String>{};
@@ -764,7 +1051,7 @@ class _Session extends Fake implements SessionController {
       'orderId': 'order',
       'workerId': 'worker',
       'revision': revision,
-      'status': 'returned',
+      'status': status,
       'expectedLines': [],
       'actualRevisions': [
         {
@@ -783,15 +1070,23 @@ class _Session extends Fake implements SessionController {
           'expected': {'cost': 'secret'},
         },
       ],
-      'history': [
-        {
-          'id': 'event',
-          'action': 'returned',
-          'issueId': 'issue',
-          'note': 'Please recount.',
-          'accessToken': 'secret',
-        },
-      ],
+      'history':
+          history ??
+          [
+            {
+              'id': 'event',
+              'action': 'returned',
+              'issueId': 'issue',
+              'note': 'Please recount.',
+              'actorId': 'reviewer',
+              'actorName': reviewerName,
+              'revision': 2,
+              'createdAt': '2026-12-25T08:00:00Z',
+              'accessToken': 'secret',
+              'email': 'secret',
+              'phone': 'secret',
+            },
+          ],
       'products': [
         {
           'id': 'product',

@@ -86,10 +86,10 @@ export class ReceiptReviewsService {
       const office = isOfficeRole(actor.role);
       const history = await client.query(
         `SELECT h.id::text, h.actor_id AS "actorId", h.revision, h.action, h.issue_id AS "issueId",
-                h.assignee_id AS "assigneeId", h.note, h.created_at AS "createdAt"
-                ${office ? ', actor.name AS "actorName"' : ''}
+                h.assignee_id AS "assigneeId", h.note, h.created_at AS "createdAt",
+                ${office ? 'actor.name' : "CASE WHEN actor.role IN ('owner', 'trader') THEN NULLIF(BTRIM(actor.name), '') END"} AS "actorName"
          FROM receipt_review_history h
-         ${office ? 'LEFT JOIN users actor ON actor.id = h.actor_id AND actor.tenant_id = app_current_tenant_id()' : ''}
+         LEFT JOIN users actor ON actor.id = h.actor_id AND actor.tenant_id = app_current_tenant_id()
          WHERE h.review_id = $1 ORDER BY h.id`, [review.id],
       );
       const products = await client.query(

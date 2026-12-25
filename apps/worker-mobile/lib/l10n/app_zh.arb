@@ -370,6 +370,8 @@
   "officeModelCheck": "核对型号",
   "officeWorker": "你",
   "officeStaff": "办公室",
+  "officeSystem": "系统",
+  "officeIdentityResolved": "记录了产品身份",
   "officeOpenedIssue": "查看了此问题",
   "officeOpenedReview": "查看了审核",
   "officeSubmitted": "提交了收货单",

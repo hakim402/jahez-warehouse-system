@@ -471,6 +471,7 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
                     WorkflowNotice(
                       title: s.officeQuestion,
                       message: question['note'] as String?,
+                      metadata: reviewEventMetadata(context, _review, question),
                       icon: Icons.chat_bubble_outline,
                       tone: WorkerTone.accent,
                     ),

@@ -88,6 +88,28 @@ async function checkReview(api, fixture) {
   assert.equal(finished.approvedBy, trader.id);
   assert.ok(finished.approvedAt);
   assert.equal(finished.history.filter(event => event.action === 'approved').length, 1);
+  const officeDetail = await api(path, { token: trader.token });
+  assert.deepEqual(finished.history.map(({ actorName, ...event }) => event),
+    officeDetail.history.map(({ actorName, ...event }) => event));
+  const names = new Map(officeDetail.history.map(event => [event.actorId, event.actorName]));
+  const opener = finished.history.find(event => event.action === 'opened');
+  assert.ok(opener.actorName?.trim());
+  assert.ok(names.get(trader.id)?.trim());
+  assert.notEqual(opener.actorName, names.get(trader.id));
+  for (const event of finished.history) {
+    assert.equal(event.actorName, event.actorId === worker.id ? null : names.get(event.actorId).trim());
+    assert.ok(Number.isInteger(event.revision));
+    assert.ok(Number.isFinite(Date.parse(event.createdAt)));
+    assert.deepEqual(Object.keys(event).sort(),
+      ['id', 'actorId', 'actorName', 'revision', 'action', 'issueId', 'assigneeId', 'note', 'createdAt'].sort());
+    for (const key of ['email', 'phone', 'photoUrl', 'passwordHash', 'cost', 'price', 'unitPrice']) {
+      assert.equal(key in event, false);
+    }
+  }
+  assert.equal(finished.history.find(event => event.action === 'returned').actorId, trader.id);
+  assert.equal(finished.history.find(event => event.action === 'replied').actorId, worker.id);
+  assert.equal(finished.history.find(event => event.action === 'approved').actorName, names.get(trader.id));
+  assert.equal(finished.history.find(event => event.action === 'returned').issueId, issueId);
   await api(path + '/approval', { token: trader.token, status: 404 });
   assert.deepEqual(await api('/receipts/' + receipt.id, { token: worker.token }), receipt);
   return finished;

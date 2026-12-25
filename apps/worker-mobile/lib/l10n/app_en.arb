@@ -487,6 +487,8 @@
   "officeModelCheck": "Check the model number",
   "officeWorker": "You",
   "officeStaff": "Office",
+  "officeSystem": "System",
+  "officeIdentityResolved": "Recorded the product identity",
   "officeOpenedIssue": "Viewed this issue",
   "officeOpenedReview": "Viewed the review",
   "officeSubmitted": "Submitted the receipt",

@@ -117,7 +117,23 @@ async function checkReviewCorrectionBrowser(api, fixture, accounts, browser, poo
     await page.type(noteField, draft);
     const replied = await check(held);
     assert.equal(replied.history.find(entry => entry.action === 'replied').actorName, worker.user.name);
-    assert.ok((await check(held, worker)).history.every(entry => !('actorName' in entry)));
+    const namedWorkerHistory = (await check(held, worker)).history;
+    for (const entry of namedWorkerHistory) {
+      assert.equal(entry.actorName, entry.actorId === worker.user.id ? null
+        : entry.actorId === owner.user.id ? owner.user.name : trader.user.name);
+    }
+    const namedReturn = namedWorkerHistory.find(entry => entry.action === 'returned');
+    assert.equal(namedReturn.actorName, trader.user.name);
+    await pool.query('UPDATE users SET name = $1 WHERE id = $2', ['  ', trader.user.id]);
+    try {
+      const legacyHistory = (await check(held, worker)).history;
+      assert.deepEqual(legacyHistory.map(({ actorName, ...entry }) => entry),
+        namedWorkerHistory.map(({ actorName, ...entry }) => entry));
+      assert.ok(legacyHistory.filter(entry => entry.actorId === trader.user.id).every(entry => entry.actorName === null));
+    } finally {
+      await pool.query('UPDATE users SET name = $1 WHERE id = $2', [trader.user.name, trader.user.id]);
+    }
+    assert.deepEqual((await check(held, worker)).history, namedWorkerHistory);
     const otherIssue = replied.issues.find(issue => issue.kind === 'extra');
     await command(held, 'resolve', owner.accessToken, replied.revision, { issueId: otherIssue.id, note: 'Confirmed the sixteen cartons.' });
     await click(page, 'Resolve issue', browserDialog + ' button');

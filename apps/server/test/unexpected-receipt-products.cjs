@@ -80,6 +80,13 @@ async function checkUnexpectedProducts(api, fixture, pool, enableReceiptReview) 
     assert.deepEqual(await api(reviews + receipt.reviewId + '/identify', { token: owner, json: identity }), identified);
     await command(receipt.reviewId, 'identify', current.revision, { ...identity, clientOperationId: randomUUID() }, 409);
     current = await detail(receipt.reviewId);
+    const workerDetail = await api(reviews + receipt.reviewId, { token: worker });
+    assert.deepEqual(workerDetail.history.map(({ actorName, ...row }) => row),
+      current.history.map(({ actorName, ...row }) => row));
+    const identities = workerDetail.history.filter(row => row.action === 'identity_resolved');
+    assert.ok(identities.length > 0);
+    assert.ok(identities.every(row => row.actorName?.trim() && row.actorId === current.history.find(event => event.action === 'identity_resolved').actorId));
+    assert.ok(workerDetail.history.filter(row => row.actorId === workerDetail.workerId).every(row => row.actorName === null));
     const actualId = current.actualRevisions.at(-1).lines.find(line => line.receiptLineId === lineId).productId;
     assert.equal(JSON.stringify(current.actualRevisions[0]), original);
     if (create) {

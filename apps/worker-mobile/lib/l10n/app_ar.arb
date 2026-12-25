@@ -370,6 +370,8 @@
   "officeModelCheck": "التحقق من رقم الطراز",
   "officeWorker": "أنت",
   "officeStaff": "المكتب",
+  "officeSystem": "النظام",
+  "officeIdentityResolved": "سجّل هوية المنتج",
   "officeOpenedIssue": "اطّلع على هذه المشكلة",
   "officeOpenedReview": "اطّلع على المراجعة",
   "officeSubmitted": "أرسل إيصال الاستلام",

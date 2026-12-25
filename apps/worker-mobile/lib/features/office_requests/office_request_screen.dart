@@ -302,11 +302,13 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
     WorkerReview review,
     ReviewJson? issue,
   ) {
-    final dates = MaterialLocalizations.of(context);
     final text = Theme.of(context).textTheme;
     final receipt = _receipt!;
     final issueId = _selectedIssue;
     final question = issueId == null ? null : review.question(issueId);
+    final approval = review.history
+        .where((event) => event['action'] == 'approved')
+        .lastOrNull;
     final history =
         (issueId == null ? review.history : review.changesFor(issueId)).reversed
             .toList();
@@ -336,6 +338,9 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
       if (issue == null && status == 'approved')
         WorkflowNotice(
           title: s.workflowReceiptApproved,
+          metadata: approval == null
+              ? null
+              : reviewEventMetadata(context, review, approval),
           icon: Icons.check_circle_outline,
           tone: WorkerTone.success,
           message: receipt.stockState == 'released'
@@ -363,7 +368,7 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
         WorkflowNotice(
           title: s.officeQuestion,
           message: question['note'] as String?,
-          metadata: _time(dates, question['createdAt']),
+          metadata: reviewEventMetadata(context, review, question),
           icon: Icons.chat_bubble_outline,
           tone: WorkerTone.accent,
         ),
@@ -483,13 +488,17 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
             children: [
               WorkflowIcon(
                 switch (event['action']) {
-                  'approved' || 'resolved' => Icons.check_circle_outline,
+                  'approved' ||
+                  'resolved' ||
+                  'identity_resolved' => Icons.check_circle_outline,
                   'viewed' => Icons.visibility_outlined,
                   'replied' => Icons.reply,
                   _ => Icons.history,
                 },
                 tone: switch (event['action']) {
-                  'approved' || 'resolved' => WorkerTone.success,
+                  'approved' ||
+                  'resolved' ||
+                  'identity_resolved' => WorkerTone.success,
                   _ => WorkerTone.accent,
                 },
               ),
@@ -504,12 +513,7 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
                       ),
                     ),
                     Text(
-                      [
-                        event['actorId'] == review.workerId
-                            ? s.officeWorker
-                            : s.officeStaff,
-                        _time(dates, event['createdAt']),
-                      ].join(' · '),
+                      reviewEventMetadata(context, review, event),
                       style: text.bodySmall?.copyWith(color: JahezColors.muted),
                     ),
                     if (event['note'] case final String note
@@ -526,15 +530,6 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
   }
 }
 
-String _time(MaterialLocalizations dates, Object? value) {
-  final local = DateTime.tryParse(value?.toString() ?? '')?.toLocal();
-  if (local == null) return '';
-  final clock = dates.formatTimeOfDay(TimeOfDay.fromDateTime(local));
-  return DateUtils.isSameDay(local, DateTime.now())
-      ? clock
-      : '${dates.formatShortDate(local)} · $clock';
-}
-
 String _action(WorkerStrings s, ReviewJson event) => switch (event['action']) {
   'opened' || 'created' || 'submitted' => s.officeSubmitted,
   'viewed' =>
@@ -542,6 +537,7 @@ String _action(WorkerStrings s, ReviewJson event) => switch (event['action']) {
   'returned' => s.officeReturnedAction,
   'replied' => s.officeReplied,
   'resolved' => s.officeResolvedAction,
+  'identity_resolved' => s.officeIdentityResolved,
   'reassigned' => s.officeReassigned,
   'approved' => s.officeApprovedAction,
   _ => s.officeUpdate,

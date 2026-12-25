@@ -1,5 +1,38 @@
+import 'package:flutter/material.dart';
+
+import '../../api/worker_review.dart';
 import '../../shared/widgets/worker_workflow.dart';
 import '../../l10n/generated/worker_strings.dart';
+
+String reviewActor(WorkerStrings s, WorkerReview review, ReviewJson event) {
+  final actor = event['actorId'];
+  if (actor == review.workerId) return s.officeWorker;
+  final name = reviewActorName(event);
+  if (name != null) return '\u2068$name\u2069';
+  return actor is String && actor.trim().isNotEmpty
+      ? s.officeStaff
+      : s.officeSystem;
+}
+
+String reviewEventMetadata(
+  BuildContext context,
+  WorkerReview review,
+  ReviewJson event,
+) {
+  final s = WorkerStrings.of(context);
+  final dates = MaterialLocalizations.of(context);
+  final local = DateTime.tryParse(
+    event['createdAt']?.toString() ?? '',
+  )?.toLocal();
+  return [
+    reviewActor(s, review, event),
+    if (event['revision'] case final int revision) s.officeRevision(revision),
+    if (local != null) ...[
+      dates.formatShortDate(local),
+      dates.formatTimeOfDay(TimeOfDay.fromDateTime(local)),
+    ],
+  ].join(' · ');
+}
 
 String reviewField(WorkerStrings s, String field) => switch (field) {
   'cartons' => s.officeCartons,

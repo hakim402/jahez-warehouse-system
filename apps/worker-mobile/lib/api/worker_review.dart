@@ -37,6 +37,11 @@ ReviewJson logisticsLine(ReviewJson row) => logisticsFields(row, const [
 List<ReviewJson> reviewRows(Object? value) =>
     (value as List).cast<ReviewJson>();
 
+String? reviewActorName(ReviewJson event) {
+  final name = event['actorName'];
+  return name is String && name.trim().isNotEmpty ? name.trim() : null;
+}
+
 class WorkerInboxItem {
   WorkerInboxItem(ReviewJson json)
     : id = json['id'] as String,
@@ -177,15 +182,18 @@ class WorkerReview {
     ],
     'history': [
       for (final row in history)
-        logisticsFields(row, const [
-          'id',
-          'issueId',
-          'action',
-          'note',
-          'actorId',
-          'revision',
-          'createdAt',
-        ]),
+        {
+          ...logisticsFields(row, const [
+            'id',
+            'issueId',
+            'action',
+            'note',
+            'actorId',
+            'revision',
+            'createdAt',
+          ]),
+          if (row.containsKey('actorName')) 'actorName': reviewActorName(row),
+        },
     ],
     'products': products.values.map((product) => product.toJson()).toList(),
   };
