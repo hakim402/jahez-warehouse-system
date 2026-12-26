@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,33 +27,26 @@ void main() {
       expect(find.text(strings.stock), findsOneWidget);
       expect(find.text(strings.stockTotalCartons), findsOneWidget);
       expect(find.text(strings.stockItemsLabel), findsOneWidget);
-      expect(find.text(strings.stockSearchBy), findsOneWidget);
+      expect(find.byTooltip(strings.stockSearchBy), findsOneWidget);
       expect(find.text(strings.dispatchAvailableStock), findsOneWidget);
-      expect(find.text(strings.searchStock), findsOneWidget);
-      expect(find.byType(ChoiceChip), findsNWidgets(6));
-      final tray = find
-          .ancestor(
-            of: find.widgetWithText(ChoiceChip, strings.customerMark),
-            matching: find.byWidgetPredicate(
-              (widget) =>
-                  widget is DecoratedBox &&
-                  widget.decoration is BoxDecoration &&
-                  (widget.decoration as BoxDecoration).color ==
-                      JahezColors.lavender,
-            ),
-          )
-          .first;
+      expect(find.text(strings.stockSearchCustomerHint), findsOneWidget);
+      final search = tester.getTopLeft(find.byType(TextField)).dy;
       expect(
-        find.descendant(of: tray, matching: find.byType(ChoiceChip)),
-        findsNWidgets(4),
+        tester.getBottomLeft(find.text(strings.stockTotalCartons)).dy,
+        lessThan(search),
       );
+      expect(
+        search,
+        lessThan(tester.getTopLeft(find.text(strings.stockBalancesView)).dy),
+      );
+      await _expectSelected(tester, strings.customerMark);
       _expectSummary(tester, cartons: 24, items: 3);
       expect(
         Directionality.of(tester.element(find.byType(TextField))),
         language == 'ar' ? TextDirection.rtl : TextDirection.ltr,
       );
       if (language == 'en') {
-        for (final label in ['Total cartons', 'Stock items', 'Search by']) {
+        for (final label in ['Total cartons', 'Stock items']) {
           expect(find.text(label), findsOneWidget);
         }
       }
@@ -150,80 +142,73 @@ void main() {
     }
 
     for (final scale in [1.5, 2.0]) {
-      testWidgets('$language 320px at ${scale}x scrolls long data and large counts', (
-        tester,
-      ) async {
-        final rows = [
-          for (var index = 0; index < 3; index++)
-            _stock(
-              id: 'long-$index',
-              cartons: 2147483647,
-              customerMark: 'TEST-LONG-MARK-$index-ABCDEFGHIJKLMN',
-              supplier:
-                  'Synthetic supplier with a deliberately long display name',
-              brand: 'SYNTHETIC-LONG-BRAND',
-              product: {
-                'nameEn':
-                    'Synthetic reinforced packing boxes for fragile goods $index',
-                'nameAr':
-                    'صناديق تعبئة تجريبية مقواة لحماية البضائع القابلة للكسر $index',
-                'nameCn': '用于仓库易碎货物保护的合成加固测试包装纸箱 $index',
-              },
-            ),
-        ];
-        await _show(
-          tester,
-          _StockRepository(rows: rows),
-          locale: Locale(language),
-          size: const Size(320, 740),
-          textScale: scale,
-        );
-        _expectSummary(tester, cartons: 6442450941, items: 3);
-        expect(
-          MediaQuery.textScalerOf(
-            tester.element(find.byType(TextField)),
-          ).scale(10),
-          scale * 10,
-        );
-        expect(
-          tester.state<ScrollableState>(_scrollable).position.maxScrollExtent,
-          greaterThan(0),
-        );
-        expect(tester.takeException(), isNull);
-        for (final row in rows) {
-          final title = find.text(row.nameFor(language)!);
-          await _reveal(tester, title);
-          _expectFullyVisible(tester, title);
-          final quantity = _inCard(
-            row,
-            find.text(_number(tester, row.cartons)),
+      testWidgets(
+        '$language 320px at ${scale}x scrolls long data and large counts',
+        (tester) async {
+          final rows = [
+            for (var index = 0; index < 3; index++)
+              _stock(
+                id: 'long-$index',
+                cartons: 2147483647,
+                customerMark: 'TEST-LONG-MARK-$index-ABCDEFGHIJKLMN',
+                supplier:
+                    'Synthetic supplier with a deliberately long display name',
+                brand: 'SYNTHETIC-LONG-BRAND',
+                product: {
+                  'nameEn':
+                      'Synthetic reinforced packing boxes for fragile goods $index',
+                  'nameAr':
+                      'صناديق تعبئة تجريبية مقواة لحماية البضائع القابلة للكسر $index',
+                  'nameCn': '用于仓库易碎货物保护的合成加固测试包装纸箱 $index',
+                },
+              ),
+          ];
+          await _show(
+            tester,
+            _StockRepository(rows: rows),
+            locale: Locale(language),
+            size: const Size(320, 740),
+            textScale: scale,
           );
-          await _reveal(tester, quantity);
-          _expectFullyVisible(tester, quantity);
+          _expectSummary(tester, cartons: 6442450941, items: 3);
+          expect(
+            MediaQuery.textScalerOf(
+              tester.element(find.byType(TextField)),
+            ).scale(10),
+            scale * 10,
+          );
+          expect(
+            tester.state<ScrollableState>(_scrollable).position.maxScrollExtent,
+            greaterThan(0),
+          );
           expect(tester.takeException(), isNull);
-        }
-        for (final label in _filterLabels(_strings(tester))) {
-          await _choose(tester, label);
-          _expectSelected(tester, label);
-          // Long translated chips remain reachable through horizontal scrolling.
-          final chip = find.widgetWithText(ChoiceChip, label);
-          final rect = tester.getRect(chip);
-          final viewport = tester.getRect(_scrollable);
-          expect(rect.top, greaterThanOrEqualTo(viewport.top));
-          expect(rect.bottom, lessThanOrEqualTo(viewport.bottom));
-          expect(rect.intersect(viewport).width, greaterThan(0));
-          expect(chip.hitTestable(), findsOneWidget);
-        }
-        await _search(tester, rows.last.nameFor(language)!);
-        _expectSummary(tester, cartons: 6442450941, items: 3);
-        final result = _inCard(
-          rows.last,
-          find.text(rows.last.nameFor(language)!),
-        );
-        await _reveal(tester, result);
-        _expectFullyVisible(tester, result);
-        expect(tester.takeException(), isNull);
-      });
+          for (final row in rows) {
+            final title = find.text(row.nameFor(language)!);
+            await _reveal(tester, title);
+            _expectFullyVisible(tester, title);
+            final quantity = _inCard(
+              row,
+              find.text(_number(tester, row.cartons)),
+            );
+            await _reveal(tester, quantity);
+            _expectFullyVisible(tester, quantity);
+            expect(tester.takeException(), isNull);
+          }
+          for (final label in _filterLabels(_strings(tester))) {
+            await _choose(tester, label);
+            await _expectSelected(tester, label);
+          }
+          await _search(tester, rows.last.nameFor(language)!);
+          _expectSummary(tester, cartons: 6442450941, items: 3);
+          final result = _inCard(
+            rows.last,
+            find.text(rows.last.nameFor(language)!),
+          );
+          await _reveal(tester, result);
+          _expectFullyVisible(tester, result);
+          expect(tester.takeException(), isNull);
+        },
+      );
     }
 
     testWidgets('$language tablet centers stock in a bounded column', (
@@ -288,10 +273,7 @@ void main() {
       _expectSummary(tester, cartons: 24, items: 3);
       expect(find.text(strings.noMatchingStock), findsOneWidget);
       expect(find.text(strings.serviceUnavailable), findsNothing);
-      await tester.tap(
-        find.widgetWithText(OutlinedButton, strings.workflowClearSearch),
-      );
-      await tester.pumpAndSettle();
+      await _choose(tester, strings.stockClearFilters);
       _expectRows(tester, rows);
       _expectSummary(tester, cartons: 24, items: 3);
       expect(repository.calls, ['cache', 'refresh']);
@@ -305,14 +287,14 @@ void main() {
       final repository = _StockRepository();
       await _show(tester, repository);
       final strings = _strings(tester);
-      _expectSelected(tester, strings.customerMark);
+      await _expectSelected(tester, strings.customerMark);
       final searchData = tester
           .getSemantics(find.byType(EditableText))
           .getSemanticsData();
       expect(searchData.flagsCollection.isTextField, isTrue);
       expect(
         '${searchData.label} ${searchData.hint}',
-        contains(strings.searchStock),
+        contains(strings.stockSearchCustomerHint),
       );
       expect(
         tester.widget<TextField>(find.byType(TextField)).textInputAction,
@@ -322,7 +304,7 @@ void main() {
       _expectSummary(tester, cartons: 24, items: 3);
       for (final label in _filterLabels(strings)) {
         await _choose(tester, label);
-        _expectSelected(tester, label);
+        await _expectSelected(tester, label);
         expect(
           tester
               .widget<EditableText>(find.byType(EditableText))
@@ -334,7 +316,7 @@ void main() {
         _expectSummary(tester, cartons: 24, items: 3);
         // Tapping the selected chip cannot leave all filters unselected.
         await _choose(tester, label);
-        _expectSelected(tester, label);
+        await _expectSelected(tester, label);
       }
       _expectSummary(tester, cartons: 24, items: 3);
       await _choose(tester, strings.customerMark);
@@ -515,7 +497,7 @@ void main() {
       expect(repository.calls, ['cache', 'refresh', 'refresh']);
       expect(find.text(strings.cachedStock), findsNothing);
       expect(find.text(strings.retry), findsNothing);
-      _expectSelected(tester, strings.stockSupplier);
+      await _expectSelected(tester, strings.stockSupplier);
       expect(
         tester.widget<EditableText>(find.byType(EditableText)).controller.text,
         '  NoRtH  ',
@@ -573,11 +555,13 @@ void main() {
       orderedEquals(['RCPT-OLD', 'RCPT-NEW']),
     );
     expect(find.text(strings.stockAgeOldestFirst), findsOneWidget);
-    expect(find.text(_number(tester, 75)), findsOneWidget);
+    expect(find.text(strings.stockAgeBadge(75)), findsOneWidget);
     expect(find.textContaining('RCPT-OLD'), findsOneWidget);
-    await _choose(tester, '30+');
+    await _choose(tester, strings.stockAgeThreshold(30));
     expect(find.byType(StockAgeCard), findsOneWidget);
-    await _choose(tester, strings.stockAgeAny);
+    await _choose(tester, strings.stockAgeThreshold(90));
+    expect(find.byType(StockAgeCard), findsNothing);
+    await _choose(tester, strings.stockClearFilters);
     expect(find.byType(StockAgeCard), findsNWidgets(2));
     await _choose(tester, strings.stockProduct);
     await _search(tester, '  cUpS  ');
@@ -601,6 +585,8 @@ void main() {
     expect(find.byType(StockAgeCard), findsNothing);
     expect(find.text(strings.stockAgeEmpty), findsOneWidget);
     expect(find.text(strings.stockAgeHelp), findsOneWidget);
+    await _choose(tester, strings.stockViewBalances);
+    expect(find.text(strings.dispatchAvailableStock), findsOneWidget);
     expect(find.text(strings.noMatchingStock), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -731,12 +717,29 @@ Future<void> _reveal(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> _choose(WidgetTester tester, String label) async {
-  final chip = find.widgetWithText(ChoiceChip, label);
-  await _reveal(tester, chip);
-  expect(chip.hitTestable(), findsOneWidget);
-  await tester.tap(chip);
+Future<void> _openSearchOptions(WidgetTester tester) async {
+  final button = find.byTooltip(_strings(tester).stockSearchBy);
+  await _reveal(tester, button);
+  await tester.tap(button);
   await tester.pumpAndSettle();
+}
+
+Future<void> _choose(WidgetTester tester, String label) async {
+  final strings = _strings(tester);
+  final isField = _filterLabels(strings).contains(label);
+  if (isField) await _openSearchOptions(tester);
+  final option = isField
+      ? find.widgetWithText(ListTile, label)
+      : find.text(label);
+  await _reveal(tester, option);
+  expect(option.hitTestable(), findsOneWidget);
+  await tester.tap(option);
+  await tester.pumpAndSettle();
+  if (isField) {
+    await _reveal(tester, find.text(strings.done));
+    await tester.tap(find.text(strings.done));
+    await tester.pumpAndSettle();
+  }
 }
 
 Future<void> _search(WidgetTester tester, String query) async {
@@ -753,19 +756,23 @@ Future<void> _pull(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-void _expectSelected(WidgetTester tester, String label) {
-  for (final name in _filterLabels(_strings(tester))) {
-    final chip = find.widgetWithText(ChoiceChip, name);
-    final selected = name == label;
-    expect(tester.widget<ChoiceChip>(chip).selected, selected);
-    // Clipped chips have no semantics until revealed.
-    if (chip.hitTestable().evaluate().isNotEmpty) {
-      expect(
-        tester.getSemantics(chip).flagsCollection.isSelected,
-        selected ? Tristate.isTrue : Tristate.isFalse,
-      );
-    }
+Future<void> _expectSelected(WidgetTester tester, String label) async {
+  final strings = _strings(tester);
+  await _openSearchOptions(tester);
+  for (final name in _filterLabels(strings)) {
+    expect(
+      tester.widget<ListTile>(find.widgetWithText(ListTile, name)).selected,
+      name == label,
+    );
   }
+  final selected = find.widgetWithText(ListTile, label);
+  await _reveal(tester, selected);
+  expect(selected.hitTestable(), findsOneWidget);
+  final done = find.text(strings.done);
+  await _reveal(tester, done);
+  expect(done.hitTestable(), findsOneWidget);
+  await tester.tap(done);
+  await tester.pumpAndSettle();
 }
 
 // Scope totals away from matching quantities inside cards.
