@@ -60,7 +60,6 @@
   "deliveryNoteOpenOrderHelp": "Open the order to check the goods.",
   "deliveryNoteRefreshHelp": "This page refreshes while open.",
   "retry": "Try again",
-  "checkingSession": "Checking your session…",
   "switchWorker": "Switch worker",
   "home": "Home",
   "stock": "Stock",
@@ -624,5 +623,49 @@
   "workflowHeldHelp": "The Office has your receipt. The cartons become available once stock is released.",
   "workflowSubmittedQuantities": "Submitted quantities",
   "workflowViewOffice": "View Office requests",
-  "workflowItemPhoto": "Item photo"
+  "workflowItemPhoto": "Item photo",
+  "checkingSession": "Opening Jahez",
+  "preparingWorkerSession": "Preparing your session…",
+  "quickPinName": "Quick PIN",
+  "quickPinDescription": "Unlock the app on this device",
+  "quickPinOn": "On",
+  "quickPinOff": "Off",
+  "quickPinEnabled": "Quick PIN is on",
+  "quickPinLockNow": "Lock now",
+  "quickPinChange": "Change PIN",
+  "quickPinDisable": "Turn off Quick PIN",
+  "quickPinVerify": "Verify your password",
+  "quickPinVerifyHelp": "Confirm your account to set up Quick PIN.",
+  "quickPinDisableHelp": "Confirm your account to turn off Quick PIN.",
+  "quickPinVerifyFailed": "Could not verify your account. Check your details and connection.",
+  "quickPinContinue": "Continue",
+  "quickPinEnter": "Enter your PIN",
+  "quickPinUnlockHelp": "Unlock your Worker Mobile session.",
+  "quickPinCreate": "Create a Quick PIN",
+  "quickPinCreateHelp": "Choose six digits to unlock this device.",
+  "quickPinConfirm": "Confirm your PIN",
+  "quickPinConfirmHelp": "Re-enter your six-digit PIN.",
+  "quickPinMismatch": "PINs do not match. Try again.",
+  "quickPinIncorrect": "Incorrect PIN. Attempts remaining: {count}.",
+  "quickPinUnavailable": "Quick PIN could not continue. Try again or sign in with your password.",
+  "quickPinLocked": "PIN unlock is locked",
+  "quickPinLockedHelp": "Sign in with your password to continue.",
+  "quickPinUsePassword": "Use password instead",
+  "quickPinStep": "Step {step} of 2",
+  "quickPinClear": "Clear",
+  "quickPinDeleteDigit": "Delete digit",
+  "@quickPinStep": {
+    "placeholders": {
+      "step": {
+        "type": "int"
+      }
+    }
+  },
+  "@quickPinIncorrect": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

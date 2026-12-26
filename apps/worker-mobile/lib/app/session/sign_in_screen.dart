@@ -100,21 +100,7 @@ class _SignInScreenState extends State<SignInScreen>
             child: Stack(
               fit: StackFit.expand,
               children: [
-                PositionedDirectional(
-                  top: 0,
-                  end: 0,
-                  width: 210,
-                  height: 240,
-                  child: IgnorePointer(
-                    child: ExcludeSemantics(
-                      child: CustomPaint(
-                        painter: _SignInRelief(
-                          rtl: Directionality.of(context) == TextDirection.rtl,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+                const WorkerAuthRelief(),
                 SafeArea(
                   child: LayoutBuilder(
                     builder: (context, constraints) => SingleChildScrollView(
@@ -177,7 +163,7 @@ class _SignInScreenState extends State<SignInScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _SignInBrand(appName: strings.appName),
+            WorkerSignInBrand(appName: strings.appName),
             SizedBox(height: (height - 700).clamp(20.0, 110.0) + 10),
             Semantics(
               header: true,
@@ -344,8 +330,8 @@ class _SignInScreenState extends State<SignInScreen>
   }
 }
 
-class _SignInBrand extends StatelessWidget {
-  const _SignInBrand({required this.appName});
+class WorkerSignInBrand extends StatelessWidget {
+  const WorkerSignInBrand({super.key, required this.appName});
 
   final String appName;
 
@@ -400,6 +386,27 @@ class _SignInBrand extends StatelessWidget {
       ),
     );
   }
+}
+
+class WorkerAuthRelief extends StatelessWidget {
+  const WorkerAuthRelief({super.key});
+
+  @override
+  Widget build(BuildContext context) => PositionedDirectional(
+    top: 0,
+    end: 0,
+    width: 210,
+    height: 240,
+    child: IgnorePointer(
+      child: ExcludeSemantics(
+        child: CustomPaint(
+          painter: _SignInRelief(
+            rtl: Directionality.of(context) == TextDirection.rtl,
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _SignInRelief extends CustomPainter {

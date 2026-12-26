@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:pointycastle/api.dart' show InvalidCipherTextException;
 
 import '../../api/dispatch.dart';
 import '../../api/worker_api.dart';
@@ -14,6 +15,7 @@ import '../../api/stock_movement.dart';
 import '../../api/worker_order.dart';
 import '../../api/worker_review.dart';
 import '../worker_config.dart';
+import 'quick_pin_secret.dart';
 import 'session_store.dart';
 
 enum SessionPhase {
@@ -23,6 +25,7 @@ enum SessionPhase {
   checking,
   blocked,
   ready,
+  locked,
   expired,
   signingOut,
   storageBlocked,
@@ -41,6 +44,8 @@ enum SessionIssue {
   serverSignOut,
 }
 
+enum PinUnlockResult { unlocked, incorrect, passwordRequired, unavailable }
+
 class SessionController extends ChangeNotifier {
   SessionController({
     required this.config,
@@ -53,6 +58,7 @@ class SessionController extends ChangeNotifier {
   }) : _clock = clock ?? DateTime.now;
 
   static const sessionLifetime = Duration(days: 7);
+  static const pinIdleLimit = Duration(minutes: 5);
 
   final WorkerConfig config;
   final WorkerApi _api;
@@ -75,6 +81,17 @@ class SessionController extends ChangeNotifier {
   DateTime? _expiresAt;
   DateTime? _lastSnapshot;
   Timer? _idleTimer;
+  Timer? _pinTimer;
+  String? _identifier;
+  QuickPinSecret? _pinSecret;
+  LockedSession? _lockedSession;
+  ({String sessionId, DateTime expires, String identifier})? _pinVerification;
+  bool _pinBusy = false;
+
+  bool get hasQuickPin => _lockedSession != null;
+  bool get needsPinIdentifier => _identifier == null;
+  int get pinAttemptsRemaining =>
+      QuickPinSecret.maxAttempts - (_lockedSession?.attempts ?? 0);
   Future<Credentials>? _refreshing;
   String? _verifyingSession;
   bool _disposed = false;
@@ -124,8 +141,26 @@ class SessionController extends ChangeNotifier {
   Future<void> start() async {
     _retryStartup = false;
     try {
-      final stored = await _store.read();
+      final (session: stored, :locked) = await _store.readForStartup();
       if (_disposed) return;
+      if (locked != null) {
+        if (locked.scope != config.sessionScope) {
+          await _end(SessionPhase.signedOut);
+          return;
+        }
+        _installationId = await _store.deviceId();
+        if (_disposed) return;
+        _lockedSession = locked;
+        _lastActivity = _clock();
+        _expiresAt = locked.expiresAt;
+        if (_remainingSession <= Duration.zero) {
+          await _end(SessionPhase.expired);
+          return;
+        }
+        _scheduleIdle();
+        _show(SessionPhase.locked);
+        return;
+      }
       if (stored == null) {
         // A previous process may have ended after clearing credentials and before deleting drafts.
         if (!await _purgeLocalData()) {
@@ -145,6 +180,7 @@ class SessionController extends ChangeNotifier {
         return;
       }
       _credentials = stored.credentials;
+      _identifier = stored.identifier;
       _installationId = stored.installationId;
       final warehouse = stored.warehouse;
       if (warehouse != null &&
@@ -185,21 +221,10 @@ class SessionController extends ChangeNotifier {
     try {
       final installationId = await _store.deviceId();
       final login = identifier.trim();
-      final credentials = login.contains('@')
-          ? await _api.signInWithEmail(
-              email: login,
-              password: password,
-              deviceId: installationId,
-              tenantId: config.tenantId,
-            )
-          : await _api.signIn(
-              phone: login,
-              password: password,
-              deviceId: installationId,
-              tenantId: config.tenantId,
-            );
+      final credentials = await _login(login, password, installationId);
       if (_disposed) return;
       _credentials = credentials;
+      _identifier = login;
       _installationId = installationId;
       if (!_allowedWorker(credentials)) {
         await _end(
@@ -227,6 +252,196 @@ class SessionController extends ChangeNotifier {
       _show(SessionPhase.signedOut, SessionIssue.unexpected);
     } on TypeError {
       _show(SessionPhase.signedOut, SessionIssue.unexpected);
+    }
+  }
+
+  Future<Credentials> _login(
+    String identifier,
+    String password,
+    String installationId, {
+    String? tenantId,
+  }) => identifier.contains('@')
+      ? _api.signInWithEmail(
+          email: identifier,
+          password: password,
+          deviceId: installationId,
+          tenantId: tenantId ?? config.tenantId,
+        )
+      : _api.signIn(
+          phone: identifier,
+          password: password,
+          deviceId: installationId,
+          tenantId: tenantId ?? config.tenantId,
+        );
+
+  Future<bool> verifyQuickPinPassword(
+    String identifier,
+    String password,
+  ) async {
+    final current = _credentials;
+    final installationId = _installationId;
+    if (current == null ||
+        installationId == null ||
+        _phase != SessionPhase.ready ||
+        _remainingSession <= Duration.zero ||
+        _pinBusy) {
+      return false;
+    }
+    _pinBusy = true;
+    _pinVerification = null;
+    final login = _identifier ?? identifier.trim();
+    try {
+      // The existing worker login enforces the server's sign-in budget. The
+      // temporary session is revoked without replacing the current token pair.
+      final verified = await _login(
+        login,
+        password,
+        installationId,
+        tenantId: current.tenantId,
+      );
+      if (verified.sessionId == current.sessionId) return false;
+      await _api.signOut(verified.accessToken);
+      if (!_isCurrent(current.sessionId) ||
+          _phase != SessionPhase.ready ||
+          _remainingSession <= Duration.zero ||
+          verified.userId != current.userId ||
+          verified.tenantId != current.tenantId ||
+          !_allowedWorker(verified)) {
+        return false;
+      }
+      _pinVerification = (
+        sessionId: current.sessionId,
+        expires: _clock().add(const Duration(minutes: 2)),
+        identifier: login,
+      );
+      return true;
+    } on ApiFailure {
+      return false;
+    } on FormatException {
+      return false;
+    } on TypeError {
+      return false;
+    } finally {
+      _pinBusy = false;
+    }
+  }
+
+  Future<bool> updateQuickPin(String? pin) async {
+    final verified = _pinVerification;
+    if (verified == null ||
+        !_isCurrent(verified.sessionId) ||
+        !_clock().isBefore(verified.expires) ||
+        _phase != SessionPhase.ready ||
+        _remainingSession <= Duration.zero ||
+        _pinBusy ||
+        (pin != null && !QuickPinSecret.isValidPin(pin))) {
+      return false;
+    }
+    _pinBusy = true;
+    _pinVerification = null;
+    try {
+      final secret = pin == null ? null : await QuickPinSecret.derive(pin);
+      if (!_isCurrent(verified.sessionId) ||
+          _phase != SessionPhase.ready ||
+          _remainingSession <= Duration.zero ||
+          !_clock().isBefore(verified.expires)) {
+        return false;
+      }
+      _identifier = verified.identifier;
+      final stored = _sessionSnapshot();
+      final locked = secret == null ? null : LockedSession.seal(stored, secret);
+      final previousSecret = _pinSecret;
+      final previousRecord = _lockedSession;
+      _pinSecret = secret;
+      _lockedSession = locked;
+      try {
+        await (locked == null
+            ? _store.save(stored)
+            : _store.saveLocked(locked));
+      } on PlatformException {
+        if (_isCurrent(verified.sessionId)) {
+          _pinSecret = previousSecret;
+          _lockedSession = previousRecord;
+        }
+        return false;
+      }
+      if (!_isCurrent(verified.sessionId) || _phase != SessionPhase.ready) {
+        return false;
+      }
+      markActivity();
+      notifyListeners();
+      return true;
+    } on PlatformException {
+      return false;
+    } finally {
+      _pinBusy = false;
+    }
+  }
+
+  void lockQuickPin() {
+    if (!hasQuickPin || _phase != SessionPhase.ready) return;
+    _pinVerification = null;
+    _pinTimer?.cancel();
+    _show(SessionPhase.locked);
+  }
+
+  Future<PinUnlockResult> unlockQuickPin(String pin) async {
+    final locked = _lockedSession;
+    final installationId = _installationId;
+    if (_phase != SessionPhase.locked ||
+        locked == null ||
+        installationId == null ||
+        _pinBusy ||
+        !QuickPinSecret.isValidPin(pin)) {
+      return PinUnlockResult.unavailable;
+    }
+    if (_remainingSession <= Duration.zero) {
+      await _end(SessionPhase.expired, revoke: true);
+      return PinUnlockResult.unavailable;
+    }
+    if (pinAttemptsRemaining == 0) return PinUnlockResult.passwordRequired;
+    _pinBusy = true;
+    try {
+      // Reserve the attempt durably before doing any PIN verification.
+      final attempted = locked.reserveAttempt();
+      _lockedSession = attempted;
+      await _store.saveLocked(attempted);
+      final secret = await attempted.derive(pin);
+      final stored = attempted.open(secret, installationId);
+      if (_disposed || _phase != SessionPhase.locked || !hasQuickPin) {
+        return PinUnlockResult.unavailable;
+      }
+      if (_remainingSession <= Duration.zero ||
+          !_allowedWorker(stored.credentials) ||
+          stored.installationId != installationId ||
+          stored.scope != config.sessionScope) {
+        await _end(SessionPhase.expired, revoke: true);
+        return PinUnlockResult.unavailable;
+      }
+      _credentials ??= stored.credentials;
+      _warehouse ??= stored.warehouse;
+      _identifier ??= stored.identifier;
+      _lastActivity = _clock();
+      _pinSecret = secret;
+      _limitExpiry(_credentials!);
+      _scheduleIdle();
+      await _saveSession(resetPinAttempts: true);
+      if (_phase != SessionPhase.locked) return PinUnlockResult.unavailable;
+      _show(SessionPhase.checking);
+      await _verifyWarehouse();
+      return PinUnlockResult.unlocked;
+    } on InvalidCipherTextException {
+      return pinAttemptsRemaining == 0
+          ? PinUnlockResult.passwordRequired
+          : PinUnlockResult.incorrect;
+    } on PlatformException {
+      return PinUnlockResult.unavailable;
+    } on FormatException {
+      return PinUnlockResult.unavailable;
+    } on TypeError {
+      return PinUnlockResult.unavailable;
+    } finally {
+      _pinBusy = false;
     }
   }
 
@@ -266,7 +481,7 @@ class SessionController extends ChangeNotifier {
       await _saveSession();
       if (!_isCurrent(sessionId)) return;
       onAuthenticated?.call();
-      _show(SessionPhase.ready);
+      if (_phase != SessionPhase.locked) _show(SessionPhase.ready);
     } on ApiFailure catch (failure) {
       if (!_isCurrent(sessionId)) return;
       switch (failure.status) {
@@ -279,6 +494,7 @@ class SessionController extends ChangeNotifier {
             revoke: true,
           );
         default:
+          if (_phase == SessionPhase.locked) return;
           if (failure.unavailable && _warehouse != null) {
             _show(SessionPhase.ready);
             return;
@@ -291,15 +507,15 @@ class SessionController extends ChangeNotifier {
           );
       }
     } on PlatformException {
-      if (_isCurrent(sessionId)) {
+      if (_isCurrent(sessionId) && _phase != SessionPhase.locked) {
         _show(SessionPhase.blocked, SessionIssue.storage);
       }
     } on FormatException {
-      if (_isCurrent(sessionId)) {
+      if (_isCurrent(sessionId) && _phase != SessionPhase.locked) {
         _show(SessionPhase.blocked, SessionIssue.unexpected);
       }
     } on TypeError {
-      if (_isCurrent(sessionId)) {
+      if (_isCurrent(sessionId) && _phase != SessionPhase.locked) {
         _show(SessionPhase.blocked, SessionIssue.unexpected);
       }
     } finally {
@@ -652,6 +868,12 @@ class SessionController extends ChangeNotifier {
     _lastActivity = null;
     _expiresAt = null;
     _lastSnapshot = null;
+    _identifier = null;
+    final wasColdLocked = credentials == null && _lockedSession != null;
+    _lockedSession = null;
+    _pinSecret = null;
+    _pinVerification = null;
+    _pinTimer?.cancel();
     _idleTimer?.cancel();
     _show(SessionPhase.signingOut);
 
@@ -668,6 +890,9 @@ class SessionController extends ChangeNotifier {
     }
     if (cleanupIssue == null && !await _purgeLocalData()) {
       cleanupIssue = SessionIssue.privateData;
+    }
+    if (revoke && wasColdLocked && destination == SessionPhase.signedOut) {
+      issue ??= SessionIssue.serverSignOut;
     }
     if (revoke && credentials != null) {
       final revoked = await _revoke(credentials, refresh);
@@ -743,6 +968,7 @@ class SessionController extends ChangeNotifier {
     final now = _clock();
     _lastActivity = now;
     _scheduleIdle();
+    _schedulePin();
     final lastSnapshot = _lastSnapshot;
     if (lastSnapshot == null ||
         now.difference(lastSnapshot) >= const Duration(seconds: 30)) {
@@ -755,9 +981,13 @@ class SessionController extends ChangeNotifier {
   }
 
   Future<void> resumed() async {
-    if (_credentials == null) return;
+    if (_credentials == null && !hasQuickPin) return;
     if (_remainingSession <= Duration.zero) {
       await _end(SessionPhase.expired, revoke: true);
+    } else if (_phase == SessionPhase.ready &&
+        hasQuickPin &&
+        _clock().difference(_lastActivity!) >= pinIdleLimit) {
+      lockQuickPin();
     } else if (_phase == SessionPhase.ready || _phase == SessionPhase.blocked) {
       await _verifyWarehouse();
     }
@@ -779,30 +1009,46 @@ class SessionController extends ChangeNotifier {
     }
   }
 
-  Future<void> _saveSession() {
+  StoredSession _sessionSnapshot() => StoredSession(
+    config.sessionScope,
+    _credentials!,
+    _lastActivity!,
+    warehouse: _warehouse,
+    installationId: _installationId,
+    expiresAt: _expiresAt,
+    identifier: _identifier,
+  );
+
+  Future<void> _saveSession({bool resetPinAttempts = false}) {
     _lastSnapshot = _clock();
-    return _store.save(
-      StoredSession(
-        config.sessionScope,
-        _credentials!,
-        _lastActivity!,
-        warehouse: _warehouse,
-        installationId: _installationId,
-        expiresAt: _expiresAt,
-      ),
-    );
+    final snapshot = _sessionSnapshot();
+    final secret = _pinSecret;
+    if (secret == null) return _store.save(snapshot);
+    final sealed = LockedSession.seal(snapshot, secret);
+    final attempts = resetPinAttempts ? 0 : _lockedSession?.attempts ?? 0;
+    _lockedSession = LockedSession({...sealed.data, 'attempts': attempts});
+    return _store.saveLocked(_lockedSession!);
+  }
+
+  void _schedulePin() {
+    _pinTimer?.cancel();
+    if (!hasQuickPin || _phase != SessionPhase.ready) return;
+    final elapsed = _clock().difference(_lastActivity!);
+    _pinTimer = Timer(pinIdleLimit - elapsed, lockQuickPin);
   }
 
   void _show(SessionPhase phase, [SessionIssue? issue]) {
     if (_disposed) return;
     _phase = phase;
     _issue = issue;
+    if (phase == SessionPhase.ready) _schedulePin();
     notifyListeners();
   }
 
   @override
   void dispose() {
     _disposed = true;
+    _pinTimer?.cancel();
     _idleTimer?.cancel();
     super.dispose();
   }

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../app/worker_theme.dart';
+import '../../app/session/quick_pin_screen.dart';
+import '../../app/session/session_controller.dart';
 import '../../l10n/generated/worker_strings.dart';
 import '../../shared/widgets/language_selector.dart';
 
@@ -13,6 +15,7 @@ class SettingsScreen extends StatelessWidget {
     required this.onLocaleChanged,
     required this.onSignOut,
     required this.countDrafts,
+    this.session,
   });
 
   final String warehouseName;
@@ -21,6 +24,7 @@ class SettingsScreen extends StatelessWidget {
   final ValueChanged<Locale> onLocaleChanged;
   final VoidCallback onSignOut;
   final Future<int> Function() countDrafts;
+  final SessionController? session;
 
   Future<void> _confirmSignOut(BuildContext context) async {
     int? drafts;
@@ -30,18 +34,7 @@ class SettingsScreen extends StatelessWidget {
       // Sign-out still runs the purge if the count cannot be read.
     }
     if (!context.mounted) return;
-    final confirmed = await showModalBottomSheet<bool>(
-      context: context,
-      showDragHandle: true,
-      useSafeArea: true,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      constraints: const BoxConstraints(maxWidth: 560),
-      builder: (context) => _SignOutConfirmation(drafts: drafts),
-    );
+    final confirmed = await confirmWorkerSignOut(context, drafts: drafts);
     if (context.mounted && confirmed == true) onSignOut();
   }
 
@@ -134,6 +127,10 @@ class SettingsScreen extends StatelessWidget {
             ],
           ),
         ),
+        if (session case final controller?) ...[
+          const SizedBox(height: 12),
+          QuickPinSettings(session: controller),
+        ],
         const SizedBox(height: 12),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -164,6 +161,20 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 }
+
+Future<bool?> confirmWorkerSignOut(BuildContext context, {int? drafts}) =>
+    showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      constraints: const BoxConstraints(maxWidth: 560),
+      builder: (context) => _SignOutConfirmation(drafts: drafts),
+    );
 
 class _WarehouseCard extends StatelessWidget {
   const _WarehouseCard({required this.name});

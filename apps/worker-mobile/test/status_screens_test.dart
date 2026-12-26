@@ -142,7 +142,7 @@ void main() {
     SessionPhase.checking,
     SessionPhase.signingOut,
   ]) {
-    testWidgets('$phase keeps the existing checking screen and spinner', (
+    testWidgets('$phase shows the loading bar without the wordmark', (
       tester,
     ) async {
       final session = _Session(phase, null);
@@ -151,10 +151,20 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       final strings = _strings(tester);
 
-      expect(find.byType(SessionFrame), findsOneWidget);
+      expect(find.text('JAHEZ'), findsNothing);
       expect(find.byType(WorkerStatusView), findsNothing);
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      expect(find.text(strings.checkingSession), findsOneWidget);
+      final bar = find.byKey(const ValueKey('session-loading-bar'));
+      expect(bar, findsOneWidget);
+      expect(tester.getSize(bar), const Size(150, 5));
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(
+        find.text(
+          phase == SessionPhase.signingOut
+              ? strings.signOut
+              : strings.checkingSession,
+        ),
+        findsOneWidget,
+      );
       expect(find.text(strings.sessionEndedBadge), findsNothing);
       expect(find.text(strings.signInAgain), findsNothing);
       expect(_buttons(), findsNothing);

@@ -12,6 +12,9 @@ import android.os.SystemClock
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.security.GeneralSecurityException
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 
 class MainActivity : FlutterActivity() {
     companion object {
@@ -31,6 +34,19 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        MethodChannel(engine.dartExecutor.binaryMessenger, "online.jahez.worker/quick-pin")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "derive" || Build.VERSION.SDK_INT < 26) {
+                    result.notImplemented()
+                } else {
+                    deriveQuickPin(
+                        call.argument<String>("pin"),
+                        call.argument<ByteArray>("salt"),
+                        call.argument<Int>("rounds"),
+                        result
+                    )
+                }
+            }
         channel = MethodChannel(engine.dartExecutor.binaryMessenger, "online.jahez.worker/staff-alerts")
         channel?.setMethodCallHandler { call, result ->
             when (call.method) {
@@ -54,6 +70,29 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    private fun deriveQuickPin(
+        pin: String?, salt: ByteArray?, rounds: Int?, result: MethodChannel.Result
+    ) {
+        if (pin == null || pin.length != 6 || pin.any { it !in '0'..'9' } ||
+            salt?.size != 16 || rounds != 600_000
+        ) {
+            result.error("quick_pin_parameters", null, null)
+            return
+        }
+        Thread {
+            val spec = PBEKeySpec(pin.toCharArray(), salt, rounds, 256)
+            try {
+                val key = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                    .generateSecret(spec).encoded
+                runOnUiThread { result.success(key) }
+            } catch (_: GeneralSecurityException) {
+                runOnUiThread { result.error("quick_pin_key", null, null) }
+            } finally {
+                spec.clearPassword()
+            }
+        }.start()
     }
 
     override fun cleanUpFlutterEngine(engine: FlutterEngine) {

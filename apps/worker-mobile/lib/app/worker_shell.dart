@@ -340,6 +340,7 @@ class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
                           ),
                       ] else ...[
                         SettingsScreen(
+                          session: session,
                           warehouseName: warehouse.name,
                           idleLimit: session.idleLimit,
                           locale: widget.locale,

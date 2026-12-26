@@ -1,3 +1,4 @@
+import CommonCrypto
 import Flutter
 import UIKit
 import UserNotifications
@@ -20,6 +21,10 @@ import UserNotifications
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let pinChannel = FlutterMethodChannel(name: "online.jahez.worker/quick-pin",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger())
+    pinChannel.setMethodCallHandler(Self.deriveQuickPin)
+
     let channel = FlutterMethodChannel(name: "online.jahez.worker/staff-alerts",
       binaryMessenger: engineBridge.applicationRegistrar.messenger())
     alerts = channel
@@ -43,6 +48,35 @@ import UserNotifications
         UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
         result(nil)
       default: result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  private static func deriveQuickPin(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
+    guard call.method == "derive" else { result(FlutterMethodNotImplemented); return }
+    guard let args = call.arguments as? [String: Any],
+          let pin = args["pin"] as? String, pin.utf8.count == 6,
+          pin.utf8.allSatisfy({ (48...57).contains($0) }),
+          let salt = args["salt"] as? FlutterStandardTypedData, salt.data.count == 16,
+          let rounds = args["rounds"] as? UInt32, rounds == 600_000 else {
+      result(FlutterError(code: "quick_pin_parameters", message: nil, details: nil))
+      return
+    }
+    DispatchQueue.global(qos: .userInitiated).async {
+      var key = [UInt8](repeating: 0, count: 32)
+      let status = salt.data.withUnsafeBytes { saltBytes in
+        pin.withCString { password in
+          CCKeyDerivationPBKDF(CCPBKDFAlgorithm(kCCPBKDF2), password, 6,
+            saltBytes.bindMemory(to: UInt8.self).baseAddress, 16,
+            CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256), rounds, &key, 32)
+        }
+      }
+      let reply = status == kCCSuccess
+        ? FlutterStandardTypedData(bytes: Data(key))
+        : nil
+      DispatchQueue.main.async {
+        if let reply { result(reply) }
+        else { result(FlutterError(code: "quick_pin_key", message: nil, details: nil)) }
       }
     }
   }

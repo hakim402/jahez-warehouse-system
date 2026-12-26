@@ -19,6 +19,7 @@ dependencies:
   image_picker: ^1.2.4
   intl: any
   path_provider: ^2.1.6
+  pointycastle: ^3.9.1
   socket_io_client: ^3.1.6
   sqlite3: ^3.5.2
   uuid: ^4.6.0

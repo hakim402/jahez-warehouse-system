@@ -7,6 +7,7 @@ import '../api/worker_api.dart';
 import '../features/office_requests/worker_alerts.dart';
 import '../features/delivery_notes/delivery_note_controller.dart';
 import '../features/photos/receipt_photo_controller.dart';
+import '../features/settings/settings_screen.dart' show confirmWorkerSignOut;
 import '../l10n/generated/worker_strings.dart';
 import '../shared/widgets/product_thumbnail.dart';
 import '../offline/open_worker_database.dart';
@@ -17,6 +18,7 @@ import '../offline/receipt_sync_controller.dart';
 import '../offline/receipt_photo_store.dart';
 import '../offline/receiving_store.dart';
 import '../offline/worker_database.dart';
+import 'session/quick_pin_screen.dart';
 import 'session/session_controller.dart';
 import 'session/session_screen.dart';
 import 'session/session_store.dart';
@@ -198,6 +200,18 @@ class _WorkerAppState extends State<WorkerApp> with WidgetsBindingObserver {
             session: _session,
             locale: _locale,
             onLocaleChanged: _changeLanguage,
+          ),
+          SessionPhase.locked => QuickPinScreen(
+            key: const ValueKey('quick-pin-unlock'),
+            session: _session,
+            onUsePassword: () async {
+              final confirmed = await confirmWorkerSignOut(context);
+              if (mounted &&
+                  confirmed == true &&
+                  _session.phase == SessionPhase.locked) {
+                await _session.signOut();
+              }
+            },
           ),
           SessionPhase.ready => WorkerShell(
             key: ValueKey(_session.receivingScope),
