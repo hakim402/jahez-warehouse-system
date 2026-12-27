@@ -988,6 +988,7 @@ async function main() {
   const profile = process.argv[2] ?? 'international';
   assert.ok(['international', 'cn-mainland'].includes(profile), 'Choose international or cn-mainland');
   const previousVersion = {
+    '--upgrade-customer-deliveries': '0050_unexpected_receipt_products',
     '--upgrade-unexpected-products': '0049_worker_session_week',
     '--upgrade-sign-in-protection': '0046_office_attention',
     '--upgrade-office-attention': '0045_hostinger_receipt_email',
@@ -1144,7 +1145,7 @@ async function main() {
           ['Legacy phone', fixture.legacyWhatsApp, fixture.customer]);
       }
       await seedHistoricalReceipt(pool, fixture, !previousVersion.startsWith('0013'),
-        [documentMigration, '0035_owner_mfa'].includes(previousVersion));
+        [documentMigration, '0035_owner_mfa', '0050_unexpected_receipt_products'].includes(previousVersion));
       if (hostingerEmailOnly && ['0042_managed_user_profile_photos', '0044_staff_direct_notifications'].includes(previousVersion)) {
         const { rows: [job] } = await pool.query(
           `INSERT INTO export_jobs (tenant_id, warehouse_id, kind, status, requested_by, storage_provider, object_key, file_name)
@@ -1179,7 +1180,7 @@ async function main() {
         '0042_managed_user_profile_photos',
         '0043_manual_trash_purge',
         '0044_staff_direct_notifications', '0045_hostinger_receipt_email', '0046_office_attention', '0047_sign_in_protection',
-        '0048_worker_catalog_photo_access', '0049_worker_session_week', '0050_unexpected_receipt_products',
+        '0048_worker_catalog_photo_access', '0049_worker_session_week', '0050_unexpected_receipt_products', '0051_customer_deliveries',
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);
@@ -1202,7 +1203,7 @@ async function main() {
     assert.equal((await pool.query('SELECT count(*) FROM owner_mfa')).rows[0].count, '0');
     assert.equal((await pool.query('SELECT count(*) FROM receipt_whatsapp_deliveries')).rows[0].count, '0');
     assert.equal((await pool.query('SELECT count(*) FROM document_email_deliveries')).rows[0].count, '0');
-    if ([documentMigration, '0035_owner_mfa'].includes(previousVersion)) {
+    if ([documentMigration, '0035_owner_mfa', '0050_unexpected_receipt_products'].includes(previousVersion)) {
       assert.equal((await pool.query('SELECT count(*) FROM receipt_approvals')).rows[0].count, '1');
     }
     assert.equal((await pool.query('SELECT count(*) FROM warehouses WHERE receipt_review_enabled')).rows[0].count, '0');
@@ -1612,6 +1613,15 @@ async function main() {
       const checkUnexpected = unexpectedBrowser ? (accounts, browser) =>
         require('./unexpected-products-browser.cjs').checkUnexpectedProductsBrowser(request, fixture, accounts, browser) : undefined;
       await checkReviewQueueBrowser(request, origin, fixture, pool, testDelivery ?? checkSettings ?? checkMfa ?? checkSignIn ?? checkReconciliation ?? checkAttention ?? checkUnexpected);
+      return;
+    }
+    if (process.argv.includes('--customer-delivery-schema')) {
+      if (upgrade) {
+        const { rows } = await pool.query(`SELECT r.source, a.snapshot->>'receiptNo' AS voucher FROM receipts r
+          JOIN receipt_approvals a ON a.receipt_id = r.id WHERE r.receipt_no = 'LEGACY-RCPT'`);
+        assert.deepEqual(rows, [{ source: 'purchase_order', voucher: 'LEGACY-RCPT' }]);
+      }
+      console.log('PASS customer delivery schema ' + (upgrade ? 'populated upgrade' : 'fresh'));
       return;
     }
     if (process.argv.includes('--unexpected-products') || process.argv.includes('--upgrade-unexpected-products')) {
