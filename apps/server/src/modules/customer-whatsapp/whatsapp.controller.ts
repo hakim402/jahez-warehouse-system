@@ -17,6 +17,20 @@ export class WhatsAppOfficeController {
     return this.delivery.status(req.user!, warehouse, receipt);
   }
 
+  @Get('receipts/:receiptId/whatsapp/manual')
+  @Header('Cache-Control', 'private, no-store')
+  manualStatus(@Req() req: AuthenticatedRequest, @Param('warehouseId') warehouse: string, @Param('receiptId') receipt: string) {
+    return this.delivery.manualShare(req.user!, warehouse, receipt);
+  }
+
+  @Post('receipts/:receiptId/whatsapp/manual')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  confirmShare(@Req() req: AuthenticatedRequest, @Param('warehouseId') warehouse: string, @Param('receiptId') receipt: string,
+    @Body() input: Record<string, unknown>) {
+    return this.delivery.manualShare(req.user!, warehouse, receipt, input ?? {});
+  }
+
   @Post('receipt-reviews/:reviewId/whatsapp-consent/lookup')
   @HttpCode(200)
   @Header('Cache-Control', 'private, no-store')

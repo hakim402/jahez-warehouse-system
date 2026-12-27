@@ -12,7 +12,7 @@ async function checkCustomerDeliveries(api, fixture, pool, hooks) {
     source: 'customer_delivery', clientOperationId: randomUUID(), warehouseId: warehouse,
     receivedAt: '2026-12-27T09:00:00Z', proposedCustomerName: 'Synthetic customer', shippingMark: 'TEST-22',
     lines: [
-      { receiptLineId: rows[0], description: 'Small appliances', cartons: 20, cbmBasis: 'row_total', cbmValue: 3.32 },
+      { receiptLineId: rows[0], description: 'Small appliances', material: 'Steel', cartons: 20, cbmBasis: 'row_total', cbmValue: 3.32 },
       { receiptLineId: rows[1], description: 'Spare parts', cartons: 2, cbmBasis: 'row_total', cbmValue: 0.804 },
     ],
   };
@@ -50,7 +50,10 @@ async function checkCustomerDeliveries(api, fixture, pool, hooks) {
     if (status === 200) revision = result.revision;
     return result;
   }
-  const approval = approvalDetails({ customerEmail: 'reviewed@example.test', pricing: { decision: 'priced', currency: 'USD', ratePerCbm: '10' } });
+  const approval = approvalDetails({
+    lineDetails: [{ receiptLineId: rows[0], description: 'Approved appliances', customerNote: 'Keep dry' },
+      { receiptLineId: rows[1], customerNote: 'Handle upright' }],
+    customerEmail: 'reviewed@example.test', pricing: { decision: 'priced', currency: 'USD', ratePerCbm: '10' } });
   assert.equal((await command('approve', { approval }, owner, 409)).code, 'CUSTOMER_REQUIRED');
   await command('confirm-customer', { customerId: customer }, worker, 403);
   await command('confirm-customer', { customerId: customer });

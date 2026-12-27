@@ -1,5 +1,5 @@
 import { issueEvidenceTarget } from './receipt-evidence';
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { PoolClient } from 'pg';
 import type { ApprovalDetails } from './receipt-approval-input';
 import type { ActualLine } from './receipt-review-input';
@@ -49,9 +49,19 @@ export async function recordReceiptApproval(
     [review.receipt_id, JSON.stringify(release.actualLines)],
   );
   const byLine = new Map(products.map(product => [product.receipt_line_id, product]));
+  const { lineDetails, ...header } = approval;
+  const display = new Map(lineDetails?.map(row => [row.receiptLineId, row]));
   const lines = release.actualLines.map((line) => {
     const product = byLine.get(line.receiptLineId);
+    const approved = display.get(line.receiptLineId);
+    display.delete(line.receiptLineId);
     return {
+      ...(line.deliveryGoods ? {
+        description: approved?.description ?? line.observedName, customerNote: approved?.customerNote ?? null,
+        material: line.deliveryGoods.material,
+        cbmBasis: line.deliveryGoods.cbmBasis, cbmValue: line.deliveryGoods.cbmValue,
+        weightBasis: line.deliveryGoods.weightBasis, weightValue: line.deliveryGoods.weightValue,
+      } : {}),
       receiptLineId: line.receiptLineId, orderLineId: line.orderLineId, productId: line.productId!, modelNo: line.modelNo,
       ...(line.unexpectedKind ? { unexpectedKind: line.unexpectedKind } : {}),
       nameAr: product?.name_ar ?? null, nameEn: product?.name_en ?? null, nameCn: product?.name_cn ?? null,
@@ -63,6 +73,7 @@ export async function recordReceiptApproval(
       weightKg: line.weightKg === null ? null : line.weightKg.toFixed(3),
     };
   });
+  if (display.size) throw new BadRequestException('Voucher details must reference this delivery’s approved rows');
   const cbm = sumMeasured(release.actualLines, 'cbm', 6);
   const weight = sumMeasured(release.actualLines, 'weightKg', 3);
   if (approval.pricing.decision === 'priced' && cbm === null) {
@@ -75,6 +86,7 @@ export async function recordReceiptApproval(
     ? null : decimal((cbm * units(rate, 4) + 50_000_000n) / 100_000_000n, 2);
   const snapshot = {
     receiptId: review.receipt_id, receiptNo: release.receiptNo, reviewId: review.id,
+    ...(release.actualLines[0]?.deliveryGoods ? { source: 'customer_delivery' } : {}),
     orderId: review.order_id, warehouseId: review.warehouse_id, customerId: release.customerId,
     arrivedAt: review.arrived_at, approvedAt: release.at, approvedBy: approverId, actualRevision: release.actualRevision,
     lines,
@@ -84,7 +96,7 @@ export async function recordReceiptApproval(
       cbm: cbm === null ? null : decimal(cbm, 6),
       weightKg: weight === null ? null : decimal(weight, 3),
     },
-    ...approval,
+    ...header,
     pricing: { ...approval.pricing, totalCost },
   };
   await client.query(

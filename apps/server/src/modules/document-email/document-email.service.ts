@@ -1,3 +1,4 @@
+import { approvedVoucher } from '../exports/approved-voucher';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { recordAudit } from '../../platform/audit';
@@ -88,8 +89,23 @@ export class DocumentEmailService implements OnModuleInit {
 
   receiptStatus(actor: AuthenticatedUser, warehouse: string, receipt: string) {
     return this.office(actor, warehouse, receipt, async client => {
-      const job = await this.receiptJob(client, warehouse, receipt);
-      return this.status(client, job);
+      const voucher = await approvedVoucher(client, warehouse, receipt);
+      return this.status(client, voucher.id);
+    });
+  }
+
+  sendReceipt(actor: AuthenticatedUser, warehouse: string, receipt: string, value: unknown) {
+    return this.office(actor, warehouse, receipt, async client => {
+      const voucher = await approvedVoucher(client, warehouse, receipt);
+      if (voucher.source !== 'customer_delivery') throw new ConflictException('Use the configured receipt email workflow');
+      if (!voucher.email || voucher.email !== this.recipient(value)) throw new ConflictException('Use the email reviewed at approval');
+      if (voucher.status !== 'completed') throw new ConflictException('Wait for the approved PDF');
+      this.requireSending('receipt_voucher');
+      if (await this.insert(client, actor, warehouse, voucher.id, voucher.email, 'receipt_voucher')) {
+        await recordAudit(client, { tenantId: actor.tenantId, userId: actor.id, warehouseId: warehouse, entity: 'receipt',
+          entityId: receipt, action: 'document_email.requested' });
+      }
+      return this.status(client, voucher.id);
     });
   }
 
@@ -97,7 +113,9 @@ export class DocumentEmailService implements OnModuleInit {
     const recipient = this.recipient(value);
     return this.office(actor, warehouse, receipt, async client => {
       this.requireSending('receipt_voucher');
-      const job = await this.receiptJob(client, warehouse, receipt);
+      const voucher = await approvedVoucher(client, warehouse, receipt);
+      if (voucher.source === 'customer_delivery' && recipient !== voucher.email) throw new ConflictException('Use the email reviewed at approval');
+      const job = voucher.id;
       const updated = await client.query(
         `UPDATE document_email_deliveries SET status = 'queued', recipient = $2, reason = NULL,
            first_attempt_at = NULL, transport = NULL, lease = NULL, send_key = gen_random_uuid(), due_at = now(), updated_at = now()
@@ -148,15 +166,6 @@ export class DocumentEmailService implements OnModuleInit {
     if (!value) throw new NotFoundException('Document not found');
     const { kind, ...status } = value;
     return { ...status, sendingEnabled: this.provider.supports(kind) };
-  }
-
-  private async receiptJob(client: PoolClient, warehouse: string, receipt: string) {
-    const { rows: [job] } = await client.query<{ id: string }>(
-      "SELECT id FROM export_jobs WHERE warehouse_id = $1 AND approval_receipt_id = $2 AND kind = 'receipt_voucher'",
-      [warehouse, receipt],
-    );
-    if (!job) throw new NotFoundException('Receipt voucher not found');
-    return job.id;
   }
 
   private async supplierJob(client: PoolClient, warehouse: string, order: string, job: string) {

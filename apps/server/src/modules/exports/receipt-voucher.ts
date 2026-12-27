@@ -29,12 +29,13 @@ export async function renderReceiptVoucher(snapshot: ReceiptSnapshot): Promise<B
 function voucherHtml(s: ReceiptSnapshot, css: string, logo: string, qr: string) {
   const prices = s.pricing;
   const rows = s.lines.map(line => {
-    const languages = [line.nameAr, line.nameEn, line.nameCn].filter(Boolean).map(name => `<span dir="auto">${html(name)}</span>`).join('');
+    const names = line.description ? [line.description] : [line.nameAr, line.nameEn, line.nameCn];
+    const languages = names.filter(Boolean).map(name => `<span dir="auto">${html(name)}</span>`).join('');
     const details = [line.modelNo, line.brand].filter(Boolean).join(' / ');
     const dimensions = [line.lengthCm, line.widthCm, line.heightCm];
     const size = dimensions.every(value => value !== null) ? dimensions.join(' × ') + ' cm' : line.size;
     return `<tr><td>${languages}<span dir="auto">${html(details)}</span></td><td>${line.cartons}</td>
-      <td dir="auto">${html(size)}</td><td>${html(line.cbm)}</td><td>${html(line.weightKg)}</td><td></td></tr>`;
+      <td dir="auto">${html(size)}</td><td>${html(line.cbm)}</td><td>${html(line.weightKg)}</td><td dir="auto">${html(line.customerNote)}</td></tr>`;
   }).join('');
   const padding = '<tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>'.repeat(Math.max(0, 13 - s.lines.length));
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">

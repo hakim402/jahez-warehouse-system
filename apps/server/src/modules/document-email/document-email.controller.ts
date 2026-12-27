@@ -16,6 +16,14 @@ export class DocumentEmailController {
     return this.mail.receiptStatus(req.user!, warehouse, id);
   }
 
+  @Post('receipts/:id/email/send')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  sendReceipt(@Req() req: AuthenticatedRequest, @Param('warehouseId') warehouse: string, @Param('id') id: string,
+    @Body('recipient') recipient: unknown) {
+    return this.mail.sendReceipt(req.user!, warehouse, id, recipient);
+  }
+
   @Post('receipts/:id/email')
   @HttpCode(200)
   @Header('Cache-Control', 'private, no-store')

@@ -8,6 +8,7 @@ import { CatalogPhoto, loadCatalogPhoto } from './catalog-photo';
 import { ReportFilters } from './filters';
 
 interface DocumentLine {
+  material?: string | null;
   brand: string | null;
   model: string | null;
   size: string | null;
@@ -80,7 +81,7 @@ export async function approvedReceipt(client: PoolClient, warehouseId: string, f
     customer: s.customerName, mark: s.shippingMark, supplier: s.sender, recipient: s.recipient,
     contact: s.whatsAppNumber, receivingArea: s.receivingArea, deliveryDate: s.arrivedAt.slice(0, 10),
     lines: s.lines.map(line => ({
-      brand: line.brand, model: line.modelNo, size: line.size, nameAr: line.nameAr, nameEn: line.nameEn,
+      material: line.material, brand: line.brand, model: line.modelNo, size: line.size, nameAr: line.nameAr, nameEn: line.description ?? line.nameEn,
       nameCn: line.nameCn, photoUrl: line.photoUrl ?? null, cartons: line.cartons, unitsPerCarton: line.unitsPerCarton,
       units: line.totalUnits, unitPrice: null, amount: null, length: line.lengthCm, width: line.widthCm,
       height: line.heightCm, cbm: number(line.cbm), weight: number(line.weightKg),
@@ -158,7 +159,7 @@ export async function renderJahezWorksheet(
     const grossEach = line.weight === null ? null : line.weight / line.cartons;
     const values = {
       D: line.brand, E: [line.model, measuredSize ?? line.size].filter(Boolean).join('\n'),
-      F: line.nameAr, G: line.nameEn, H: line.nameCn,
+      F: line.nameAr, G: line.nameEn, H: line.nameCn, I: line.material ?? null,
       J: line.cartons, K: line.unitsPerCarton,
       L: line.unitsPerCarton !== null && line.cartons * line.unitsPerCarton === line.units
         ? { formula: `J${row}*K${row}`, result: line.units! } : line.units,

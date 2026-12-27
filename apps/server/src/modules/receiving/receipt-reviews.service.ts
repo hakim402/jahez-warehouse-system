@@ -154,10 +154,10 @@ export class ReceiptReviewsService {
 
   async change(user: AuthenticatedUser, warehouse: string, id: string, action: string, input: unknown) {
     const reviewId = reviewUuid(id, 'reviewId');
-    const change = reviewChange(action, input);
     let stockChange: WarehouseChange | undefined;
     const result = await this.withAccess(user, warehouse, async (client, actor, warehouseId) => {
       const review = await this.load(client, actor, warehouseId, reviewId, 'FOR UPDATE');
+      const change = reviewChange(action, input, review.source === 'customer_delivery');
       const office = isOfficeRole(actor.role);
       if (change.action === 'reply' ? actor.role !== 'worker' || review.worker_id !== actor.id
           : change.action !== 'view' && !office) {

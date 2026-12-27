@@ -1168,6 +1168,9 @@ async function main() {
         if (previousVersion === '0034_staff_invitations') fixture.legacyMfaSession = stored;
         else fixture.legacyOfficeSession = stored;
       }
+      if (previousVersion === '0050_unexpected_receipt_products') {
+        fixture.previousApproval = await require('../../server/test/customer-delivery-upgrade.cjs').seedPreviousApproval(pool, fixture);
+      }
       const before = await historicalRecords(pool);
       const applied = await runMigrations(pool, role);
       const expected = [
@@ -1368,7 +1371,8 @@ async function main() {
         () => worker.get(DocumentEmailService).sweep(), server('nodemailer'));
       return;
     }
-    if (documentEmailOnly) {
+    let emailHooks;
+    if (documentEmailOnly || process.argv.includes('--customer-deliveries')) {
       const { checkDocumentEmail, simulatedEmail } = require('./document-email-checks.cjs');
       const { DocumentEmailProvider } = server('./dist/modules/document-email/document-email.provider');
       const { DocumentEmailService } = server('./dist/modules/document-email/document-email.service');
@@ -1378,10 +1382,11 @@ async function main() {
       const fake = simulatedEmail(secret, server('svix').Webhook, origin);
       fake.install(api.get(DocumentEmailProvider));
       fake.install(worker.get(DocumentEmailProvider));
-      await checkDocumentEmail(makeApi(origin), fixture, pool, {
-        ...fake, sweep: () => worker.get(DocumentEmailService).sweep(),
-      });
-      return;
+      emailHooks = { ...fake, sweep: () => worker.get(DocumentEmailService).sweep() };
+      if (documentEmailOnly) {
+        await checkDocumentEmail(makeApi(origin), fixture, pool, emailHooks);
+        return;
+      }
     }
     if (staffBrowser) {
       const { checkStaffInboxBrowser } = require('./staff-inbox-browser.cjs');
@@ -1616,7 +1621,9 @@ async function main() {
       return;
     }
     if (process.argv.includes('--customer-deliveries')) {
-      await require('../../server/test/customer-deliveries.cjs').checkCustomerDeliveries(makeApi(await api.getUrl()), fixture, pool, hooks);
+      const request = makeApi(await api.getUrl());
+      const result = await require('../../server/test/customer-deliveries.cjs').checkCustomerDeliveries(request, fixture, pool, hooks);
+      await require('../../server/test/customer-delivery-documents.cjs').checkCustomerDocuments(request, fixture, result, emailHooks);
       return;
     }
     if (process.argv.includes('--customer-delivery-schema')) {

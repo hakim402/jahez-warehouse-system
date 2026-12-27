@@ -61,7 +61,7 @@ export function openReview(input: unknown) {
   };
 }
 
-export function reviewChange(value: string, input: unknown) {
+export function reviewChange(value: string, input: unknown, direct: boolean) {
   if (!reviewActions.some((action) => action === value)) {
     throw new BadRequestException('Unknown receipt review action');
   }
@@ -110,7 +110,7 @@ export function reviewChange(value: string, input: unknown) {
     ...(action === 'return' && body.receiptLineId != null ? { receiptLineId: reviewUuid(body.receiptLineId, 'receiptLineId') } : {}),
     lines: action === 'reply' ? lineChanges(body.lines) : [],
     ...(body.requiredEvidence === undefined ? {} : { requiredEvidence: requestedEvidence(body.requiredEvidence) }),
-    ...(body.approval === undefined ? {} : { approval: approvalDetails(body.approval) }),
+    ...(body.approval === undefined ? {} : { approval: approvalDetails(body.approval, direct) }),
   };
 }
 

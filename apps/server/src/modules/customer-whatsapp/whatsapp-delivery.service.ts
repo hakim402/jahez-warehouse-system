@@ -1,3 +1,4 @@
+import { approvedVoucher } from '../exports/approved-voucher';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { recordAudit } from '../../platform/audit';
@@ -128,6 +129,32 @@ export class WhatsAppDeliveryService implements OnModuleInit {
   async status(actor: AuthenticatedUser, warehouse: string, receipt: string) {
     this.requireOffice(actor, warehouse, receipt);
     return this.database.withTenant(actor.tenantId, actor.id, client => this.details(client, warehouse, receipt));
+  }
+
+  async manualShare(actor: AuthenticatedUser, warehouse: string, receipt: string, confirmation?: { recipient?: unknown; confirmed?: unknown }) {
+    this.requireOffice(actor, warehouse, receipt);
+    return this.database.withTenant(actor.tenantId, actor.id, async client => {
+      const voucher = await approvedVoucher(client, warehouse, receipt);
+      if (voucher.source !== 'customer_delivery') throw new ConflictException('Manual sharing requires a customer delivery');
+      if (confirmation) {
+        if (confirmation.confirmed !== true) throw new BadRequestException('Confirm that you shared the PDF');
+        if (voucher.status !== 'completed' || !voucher.number || confirmation.recipient !== voucher.number) {
+          throw new ConflictException('Share the completed voucher with its reviewed WhatsApp recipient');
+        }
+        const saved = await client.query(
+          'INSERT INTO receipt_manual_shares(document_job_id,confirmed_by) VALUES ($1,$2) ON CONFLICT DO NOTHING',
+          [voucher.id, actor.id],
+        );
+        if (saved.rowCount) await recordAudit(client, { tenantId: actor.tenantId, userId: actor.id, warehouseId: warehouse,
+          entity: 'receipt', entityId: receipt, action: 'receipt.whatsapp.manual_confirmation', after: { documentJobId: voucher.id } });
+      }
+      const { rows: [share] } = await client.query(
+        'SELECT confirmed_at AS "confirmedAt", confirmed_by AS "confirmedBy" FROM receipt_manual_shares WHERE document_job_id = $1',
+        [voucher.id],
+      );
+      return { status: share ? 'staff_confirmed' : 'not_confirmed', documentJobId: voucher.id, documentStatus: voucher.status,
+        recipient: voucher.number, confirmedAt: share?.confirmedAt ?? null, confirmedBy: share?.confirmedBy ?? null };
+    });
   }
 
   async lookupConsent(actor: AuthenticatedUser, warehouse: string, review: string, number: unknown) {
