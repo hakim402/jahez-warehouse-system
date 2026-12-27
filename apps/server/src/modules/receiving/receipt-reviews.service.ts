@@ -11,7 +11,7 @@ import { TenancyService } from '../tenancy/tenancy.service';
 import { AuthenticatedUser, isOfficeRole } from '../tenancy/types';
 import { ActualLine, openReview, reviewChange, reviewUuid } from './receipt-review-input';
 import { appendRevisionIssues, compareReceipt, comparisonGaps, receivingTolerance } from './receipt-discrepancies';
-import { calculateCbm } from './receiving.service';
+import { calculateCbm, deliveryTotals } from './delivery-measurements';
 import { createReceiptReview, HistoryAction, recordReview, ReviewRow, ReviewStatus } from './receipt-review-store';
 import { recordReceiptApproval, ReleasedReceipt, requireApprovalEvidence } from './receipt-approval-store';
 import { ReceiptReleaseService } from './receipt-release.service';
@@ -46,7 +46,7 @@ export class ReceiptReviewsService {
     const cursor = after === undefined ? null : reviewUuid(after, 'after');
     return this.withAccess(user, warehouse, async (client, actor, warehouseId) => {
       const result = await client.query<ReviewRow>(
-        `SELECT r.*, receipt.status AS stock_status, receipt.released_at, v.viewed_at
+        `SELECT r.*, receipt.source, receipt.status AS stock_status, receipt.released_at, v.viewed_at
          FROM receipt_reviews r
          JOIN receipts receipt ON receipt.id = r.receipt_id
          LEFT JOIN receipt_review_views v ON v.review_id = r.id AND v.revision = r.revision AND v.user_id = $4
@@ -214,6 +214,14 @@ export class ReceiptReviewsService {
     let issueId = change.issueId;
     let released: ReleasedReceipt | undefined;
     switch (change.action) {
+      case 'confirm-customer': {
+        if (review.source !== 'customer_delivery') throw new BadRequestException('Customer selection requires a direct delivery');
+        const customer = await client.query("SELECT id FROM parties WHERE id = $1 AND type = 'customer' FOR KEY SHARE", [change.customerId]);
+        if (!customer.rowCount) throw new BadRequestException('Select a customer from the tenant catalog');
+        await client.query('UPDATE receipt_reviews SET confirmed_customer_id = $2 WHERE id = $1', [review.id, change.customerId]);
+        action = 'customer_confirmed';
+        break;
+      }
       case 'reassign':
         await this.checkAssignee(client, review.warehouse_id, change.assigneeId);
         assignee = change.assigneeId;
@@ -223,16 +231,24 @@ export class ReceiptReviewsService {
         if (!review.worker_id || !await this.activeMember(client, review.warehouse_id, review.worker_id, ['worker'])) {
           throw new ConflictException('The original worker is unavailable in this warehouse');
         }
+        if (change.receiptLineId) {
+          if (issueId || !(await client.query('SELECT id FROM receipt_lines WHERE id = $1 AND receipt_id = $2',
+            [change.receiptLineId, review.receipt_id])).rowCount) throw new BadRequestException('Select a row on this receipt for the new issue');
+        }
         if (issueId) {
           await this.setIssueStatus(client, review.id, issueId, 'returned', ['new', 'under_review']);
         } else {
           const inserted = await client.query<{ id: string }>(
-            `INSERT INTO receipt_review_issues (review_id, kind, status, created_revision)
-             VALUES ($1, 'manual', 'returned', $2) RETURNING id`, [review.id, review.revision + 1],
+            `INSERT INTO receipt_review_issues (review_id, kind, status, created_revision, receipt_line_id)
+             VALUES ($1, 'manual', 'returned', $2, $3) RETURNING id`, [review.id, review.revision + 1, change.receiptLineId ?? null],
           );
           issueId = inserted.rows[0].id;
         }
         if (change.requiredEvidence !== undefined) {
+          if (review.source === 'customer_delivery' && change.requiredEvidence.some(p => ['supplier_invoice','supplier_receipt'].includes(p)) &&
+              (await client.query('SELECT receipt_line_id FROM receipt_review_issues WHERE id = $1 AND review_id = $2', [issueId, review.id])).rows[0]?.receipt_line_id) {
+            throw new BadRequestException('Request supplier paperwork on a delivery-level issue');
+          }
           await client.query(
             `UPDATE receipt_review_issues
              SET required_evidence = ARRAY(
@@ -294,15 +310,16 @@ export class ReceiptReviewsService {
       await lockCatalog(client, actor.tenantId);
       const snapshot = await recordReceiptApproval(client, next, released, change.approval, actor.id);
       const voucher = await this.exports.queueReceiptDocument(client, actor, review.warehouse_id, review.receipt_id, 'receipt_voucher');
-      if (snapshot.whatsAppNumber) {
+      if (review.source !== 'customer_delivery' && snapshot.whatsAppNumber) {
         await this.whatsapp.recordApproval(client, actor, review.warehouse_id, review.receipt_id, voucher.id, snapshot.whatsAppNumber);
       }
-      await this.email.recordApproval(client, actor, review.warehouse_id, voucher.id, change.approval.customerEmail);
+      if (review.source !== 'customer_delivery') await this.email.recordApproval(client, actor, review.warehouse_id, voucher.id, change.approval.customerEmail);
     }
     await recordReview(client, actor, next, action, issueId, action === 'reassigned' || action === 'replied' ? assignee : null, change.note, {
       ...(change.requiredEvidence !== undefined ? { requiredEvidence: change.requiredEvidence } : {}),
       ...(action === 'reassigned' ? { previousAssigneeId: review.assignee_id } : {}),
       ...(released ? { snapshotReceiptId: review.receipt_id } : {}),
+      ...(change.customerId ? { customerId: change.customerId } : {}),
       ...(change.identity ? { receiptLineId: change.identity.receiptLineId, disposition: change.identity.disposition } : {}),
     });
     if (action === 'returned' || action === 'replied' || action === 'reassigned' || action === 'approved') {
@@ -318,7 +335,7 @@ export class ReceiptReviewsService {
       'SELECT actual_lines FROM receipt_review_revisions WHERE review_id = $1 ORDER BY revision DESC LIMIT 1', [review.id],
     );
     const line = previous.actual_lines.find(item => item.receiptLineId === identity.receiptLineId);
-    if (!line || !line.unexpectedKind) throw new BadRequestException('Select an unexpected receipt line');
+    if (!line || (!line.unexpectedKind && !line.deliveryGoods)) throw new BadRequestException('Select a goods row requiring identification');
     await lockCatalog(client, actor.tenantId);
     let productId = identity.productId ?? line.productId;
     if (identity.newProduct) productId = (await createCatalogProduct(client, actor, identity.newProduct)).id;
@@ -367,7 +384,17 @@ export class ReceiptReviewsService {
       const edit = corrections.get(line.receiptLineId);
       if (!edit) return line;
       corrections.delete(line.receiptLineId);
-      const revised = { ...line, ...edit, ...(line.unexpectedKind ? { disposition: 'held' as const } : {}) };
+      const { cbmBasis, cbmValue, weightBasis, weightValue, ...observations } = edit;
+      const revised = { ...line, ...observations, ...(line.unexpectedKind || line.deliveryGoods ? { disposition: 'held' as const } : {}) };
+      if (line.deliveryGoods) {
+        if ('weightKg' in edit || edit.observedName === null) throw new BadRequestException('Supply a description and use weightValue with its basis');
+        revised.deliveryGoods = { ...line.deliveryGoods,
+          ...(cbmBasis !== undefined && { cbmBasis }), ...(cbmValue !== undefined && { cbmValue }),
+          ...(weightBasis !== undefined && { weightBasis }), ...(weightValue !== undefined && { weightValue }) };
+        Object.assign(revised, deliveryTotals(revised, revised.deliveryGoods));
+      } else if ([cbmBasis, cbmValue, weightBasis, weightValue].some(value => value !== undefined)) {
+        throw new BadRequestException('Measurement basis edits require a customer delivery');
+      }
       if ('cartons' in edit || 'unitsPerCarton' in edit || 'totalUnits' in edit) {
         const packedUnits = revised.unitsPerCarton === null ? null : revised.unitsPerCarton * revised.cartons;
         if (edit.totalUnits != null && packedUnits !== null && edit.totalUnits !== packedUnits) {
@@ -378,7 +405,7 @@ export class ReceiptReviewsService {
         revised.totalUnits = edit.totalUnits ?? packedUnits ?? previousCount;
         revised.totalUnitsObserved = revised.totalUnits !== null;
       }
-      if ('cartons' in edit || 'lengthCm' in edit || 'widthCm' in edit || 'heightCm' in edit) {
+      if (!line.deliveryGoods && ('cartons' in edit || 'lengthCm' in edit || 'widthCm' in edit || 'heightCm' in edit)) {
         revised.cbm = calculateCbm(revised);
       }
       return revised;
@@ -386,7 +413,7 @@ export class ReceiptReviewsService {
     if (corrections.size) throw new BadRequestException('Every correction must reference a line on this receipt');
     if (review.stock_status === 'held') {
       await this.release.reserveCorrection(client, review, actual);
-      if (review.expected_lines.some(line => line.remainingUnits !== undefined)) {
+      if (review.source === 'customer_delivery' || review.expected_lines.some(line => line.remainingUnits !== undefined)) {
         const tolerance = await receivingTolerance(client, actor.tenantId);
         await appendRevisionIssues(client, review.id, review.revision + 1,
           compareReceipt(review.expected_lines, previous.actual_lines, tolerance, true),
@@ -415,7 +442,7 @@ export class ReceiptReviewsService {
     client: PoolClient, actor: AuthenticatedUser, warehouseId: string, id: string, lock: 'FOR UPDATE' | 'FOR SHARE',
   ) {
     const { rows: [review] } = await client.query<ReviewRow>(
-      `SELECT review.*, receipt.status AS stock_status, receipt.released_at FROM receipt_reviews review
+      `SELECT review.*, receipt.source, receipt.status AS stock_status, receipt.released_at FROM receipt_reviews review
        JOIN receipts receipt ON receipt.id = review.receipt_id
        WHERE review.warehouse_id = $1 AND review.id = $2
          AND ($3::boolean OR review.worker_id = $4) ${lock} OF review`,
@@ -476,6 +503,7 @@ function acknowledge(review: ReviewRow): Acknowledgment {
 function summary(review: ReviewRow) {
   return {
     ...acknowledge(review),
+    ...(review.source === 'customer_delivery' ? { source: review.source, confirmedCustomerId: review.confirmed_customer_id } : {}),
     receiptId: review.receipt_id, orderId: review.order_id, warehouseId: review.warehouse_id,
     workerId: review.worker_id, assigneeId: review.assignee_id,
     arrivedAt: review.arrived_at, submittedAt: review.submitted_at, createdAt: review.created_at,

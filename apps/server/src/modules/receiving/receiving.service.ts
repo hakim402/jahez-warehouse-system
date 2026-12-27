@@ -1,3 +1,4 @@
+import { issueEvidenceTarget } from './receipt-evidence';
 import {
   BadRequestException,
   ConflictException,
@@ -21,7 +22,14 @@ import {
 import { createReceiptReview, readReceiptActual } from './receipt-review-store';
 import { compareReceipt, ExpectedLine, receivingTolerance, saveReceiptFindings } from './receipt-discrepancies';
 
-const EVIDENCE_PURPOSES = ['receipt_photo', 'piece_photo', 'damage_photo'];
+import { calculateCbm, DeliveryGoods, deliveryTotals, measurementBasis } from './delivery-measurements';
+
+// Parties are tenant-wide. Worker selection is limited to customers already associated with this warehouse.
+const warehouseCustomers = `FROM parties p WHERE p.type = 'customer' AND (
+  EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = p.id AND o.warehouse_id = $1) OR
+  EXISTS (SELECT 1 FROM receipts r WHERE r.customer_id = p.id AND r.warehouse_id = $1))`;
+
+const EVIDENCE_PURPOSES = ['receipt_photo', 'piece_photo', 'damage_photo', 'carton_label', 'customer_mark'];
 
 interface OrderLineRow extends OrderLineBalance {
   brand: string | null;
@@ -62,6 +70,7 @@ interface ReceiptLineInput {
   totalUnits?: number;
   modelNo?: string;
   observation?: string;
+  deliveryGoods?: DeliveryGoods;
   receiptLineId?: string;
   unexpectedKind?: 'wrong' | 'additional';
   observedName?: string;
@@ -80,19 +89,26 @@ export class ReceivingService {
   async confirmReceipt(user: AuthenticatedUser, input: Record<string, unknown>) {
     const operationId = requireUuid(input.clientOperationId, 'Client operation id');
     const warehouseId = requireUuid(input.warehouseId, 'Warehouse id');
-    const orderId = requireUuid(input.orderId, 'Order id');
-    const lines = normalizeLines(input.lines);
+    if (input.source !== undefined && !['purchase_order', 'customer_delivery'].includes(String(input.source))) {
+      throw new BadRequestException('Unsupported receipt source');
+    }
+    const delivery = input.source === 'customer_delivery' ? deliveryHeader(input) : null;
+    const orderId = delivery ? null : requireUuid(input.orderId, 'Order id');
+    const lines = normalizeLines(input.lines, Boolean(delivery));
     const receivedAt = optionalTimestamp(input.receivedAt);
+    if (delivery && !receivedAt) throw new BadRequestException('Arrival time is required');
     const workerNote = optionalObservation(input.workerNote, 'Worker note');
     const requestHash = createHash('sha256')
       .update(JSON.stringify({
-        warehouseId, orderId, lines, receivedAt: receivedAt?.toISOString() ?? null,
+        warehouseId, orderId, ...(delivery ? { delivery } : {}), lines, receivedAt: receivedAt?.toISOString() ?? null,
         ...(workerNote === undefined ? {} : { workerNote }),
       }))
       .digest('hex');
 
     const membership = await this.tenancy.findWarehouseAccess(user.id, warehouseId, user.tenantId);
     if (!membership) throw new ForbiddenException('Warehouse access denied');
+
+    if (delivery && membership.role !== 'worker') throw new ForbiddenException('Worker access required to submit a customer delivery');
 
     const { response, change } = await this.database.withTenant(user.tenantId, user.id, async (client) => {
       // Claim the operation in the same transaction as its receipt and acknowledgment.
@@ -115,14 +131,16 @@ export class ReceivingService {
         return { response, change: null };
       }
 
-      const order = await lockReceivingOrder(client, orderId, warehouseId);
+      if (delivery?.customerId && !(await client.query(`SELECT p.id ${warehouseCustomers} AND p.id = $2`,
+        [warehouseId, delivery.customerId])).rowCount) throw new BadRequestException('Select a customer in this warehouse or enter a proposed name');
+      const order = orderId ? await lockReceivingOrder(client, orderId, warehouseId) : null;
       const { rows: [warehouse] } = await client.query<{ receipt_review_enabled: boolean; has_held_receipts: boolean }>(
         `SELECT w.receipt_review_enabled, EXISTS (
            SELECT 1 FROM receipts WHERE order_id = $2 AND warehouse_id = w.id AND status = 'held'
          ) AS has_held_receipts FROM warehouses w WHERE w.id = $1`, [warehouseId, orderId],
       );
       if (!warehouse) throw new ForbiddenException('Warehouse access denied');
-      const hold = warehouse.receipt_review_enabled;
+      const hold = Boolean(delivery) || warehouse.receipt_review_enabled;
       if (!hold && lines.some(line => line.unexpectedKind)) {
         throw new ConflictException({ code: 'RECEIPT_REVIEW_REQUIRED', message: 'Unexpected products require warehouse receipt review' });
       }
@@ -130,16 +148,16 @@ export class ReceivingService {
         throw new ConflictException('Existing held receipts must be resolved before receiving without review');
       }
 
-      const orderLines = await client.query<OrderLineRow>(
+      const orderLines = orderId ? (await client.query<OrderLineRow>(
         `SELECT l.id, l.product_id, l.brand, l.size, l.cartons, l.qty, l.qty_per_carton, l.cbm, l.weight,
                 l.length_cm, l.width_cm, l.height_cm, p.model_no, progress.*
          FROM order_lines l JOIN products p ON p.id = l.product_id CROSS JOIN LATERAL receiving_line_progress(l.order_id, l.id) progress
          WHERE l.order_id = $1`,
         [orderId],
-      );
-      const byId = new Map(orderLines.rows.map((row) => [row.id, row]));
+      )).rows : [];
+      const byId = new Map(orderLines.map((row) => [row.id, row]));
       const prepared = await prepareLines(client, lines, byId);
-      if (hold) checkReceiptBalance(prepared, byId);
+      if (hold && order) checkReceiptBalance(prepared, byId);
       const counter = await client.query<{ next_value: string }>(
         `INSERT INTO document_counters (tenant_id, kind, next_value)
          VALUES ($1, 'receipt', 1)
@@ -152,34 +170,38 @@ export class ReceivingService {
 
       const inserted = await client.query(
         `INSERT INTO receipts
-           (tenant_id, warehouse_id, receipt_no, order_id, customer_id, supplier_id, received_by, received_at, status, created_by, worker_note)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $7, $10)
-         RETURNING *`,
-        [user.tenantId, warehouseId, receiptNo, orderId, order.customer_id, order.supplier_id, user.id, receivedAt ?? new Date(), hold ? 'held' : 'confirmed', workerNote ?? null],
+           (tenant_id, warehouse_id, receipt_no, order_id, customer_id, supplier_id, received_by, received_at, status, created_by, worker_note, id, source, delivery)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $7, $10, $11, $12, $13)
+         ON CONFLICT (id) DO NOTHING RETURNING *`,
+        [user.tenantId, warehouseId, receiptNo, orderId, order?.customer_id ?? delivery?.customerId, order?.supplier_id, user.id, receivedAt ?? new Date(), hold ? 'held' : 'confirmed', workerNote ?? null,
+          delivery ? operationId : randomUUID(), delivery ? 'customer_delivery' : 'purchase_order', delivery],
       );
+      if (!inserted.rowCount) throw new ConflictException('Receipt ID is already in use');
       const receipt = inserted.rows[0];
 
       const savedLines: SavedReceiptLine[] = [];
       for (const line of prepared) {
-        const cbm = calculateCbm(line);
+        const { cbm, weightKg } = line.deliveryGoods ? deliveryTotals(line, line.deliveryGoods) : { cbm: calculateCbm(line), weightKg: line.weightKg };
         const saved = await client.query<SavedReceiptLine>(
           `INSERT INTO receipt_lines
              (tenant_id, receipt_id, order_line_id, product_id, cartons, qty, length_cm, width_cm, height_cm, cbm, weight_kg, condition, brand, size, created_by,
-              observed_units_per_carton, observed_model_no, observed_unit_count, observation, id, unexpected_kind, observed_name)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
+              observed_units_per_carton, observed_model_no, observed_unit_count, observation, id, unexpected_kind, observed_name, delivery_goods)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
+           ON CONFLICT (id) DO NOTHING
            RETURNING *`,
           [
             user.tenantId, receipt.id, line.orderLineId, line.productId, line.cartons, line.qty,
-            line.lengthCm, line.widthCm, line.heightCm, cbm, line.weightKg, line.condition,
+            line.lengthCm, line.widthCm, line.heightCm, cbm, weightKg, line.condition,
             line.brand, line.size, user.id, line.unitsPerCarton ?? null, line.modelNo ?? null,
             line.totalUnits !== undefined || line.unitsPerCarton !== undefined, line.observation ?? null,
-            line.receiptLineId ?? randomUUID(), line.unexpectedKind ?? null, line.observedName ?? null,
+            line.receiptLineId ?? randomUUID(), line.unexpectedKind ?? null, line.observedName ?? null, line.deliveryGoods ?? null,
           ],
         );
+        if (!saved.rowCount) throw new ConflictException('Receipt line ID is already in use');
         savedLines.push(saved.rows[0]);
       }
 
-      const expected = orderLines.rows.map(expectedLine);
+      const expected = orderLines.map(expectedLine);
       const actual = await readReceiptActual(client, receipt.id);
       const enhanced = hold || workerNote !== undefined ||
         lines.some(line => line.unitsPerCarton !== undefined || line.totalUnits !== undefined ||
@@ -195,7 +217,7 @@ export class ReceivingService {
         }, null, { expected, actual }, true);
         reviewId = review.id;
         await this.staff.record(client, review.id, review.revision, 'submitted');
-      } else {
+      } else if (order) {
         await this.inventory.postReceiptMovements(client, {
           tenantId: user.tenantId,
           userId: user.id,
@@ -214,7 +236,7 @@ export class ReceivingService {
         });
       }
 
-      await refreshReceivingOrder(client, orderId, warehouseId);
+      if (orderId) await refreshReceivingOrder(client, orderId, warehouseId);
       const detail = await this.loadReceiptResponse(client, receipt.id, user);
       const response = reviewId ? { ...detail, reviewId } : detail;
       await client.query(
@@ -245,6 +267,17 @@ export class ReceivingService {
     return response;
   }
 
+  async customers(user: AuthenticatedUser, warehouse: string, query = '') {
+    const warehouseId = requireUuid(warehouse, 'Warehouse id');
+    if (typeof query !== 'string' || query.length > 200 || query.includes('\0')) throw new BadRequestException('Invalid customer search');
+    if (!await this.tenancy.findWarehouseAccess(user.id, warehouseId, user.tenantId)) throw new ForbiddenException('Warehouse access denied');
+    return this.database.withTenant(user.tenantId, user.id, async client => (await client.query(
+      `SELECT p.id, p.name, p.shipping_mark AS "shippingMark" ${warehouseCustomers}
+       AND position(lower($2) in lower(concat_ws(' ', p.name, p.shipping_mark))) > 0
+       ORDER BY p.name, p.id LIMIT 100`, [warehouseId, query.trim()],
+    )).rows);
+  }
+
   async catalogProducts(user: AuthenticatedUser, warehouse: string, query?: string) {
     if (query !== undefined && (typeof query !== 'string' || query.length > 200 || query.includes('\0'))) {
       throw new BadRequestException('Invalid catalog search');
@@ -264,8 +297,8 @@ export class ReceivingService {
     const receiptId = requireUuid(id, 'Receipt id');
     const cursor = after === undefined ? null : requireUuid(after, 'Cursor');
     return this.database.withTenant(user.tenantId, user.id, async client => {
-      const { rows: [receipt] } = await client.query<{ warehouse_id: string; received_by: string | null }>(
-        'SELECT warehouse_id, received_by FROM receipts WHERE id = $1', [receiptId],
+      const { rows: [receipt] } = await client.query<{ warehouse_id: string; received_by: string | null; source: string }>(
+        'SELECT warehouse_id, received_by, source FROM receipts WHERE id = $1', [receiptId],
       );
       if (!receipt) throw new NotFoundException('Receipt not found');
       const membership = await this.tenancy.findWarehouseAccess(user.id, receipt.warehouse_id, user.tenantId);
@@ -291,12 +324,10 @@ export class ReceivingService {
                 i.required_evidence AS "requiredEvidence",
                 ARRAY(SELECT purpose FROM unnest(i.required_evidence) AS required(purpose)
                   WHERE EXISTS (SELECT 1 FROM files f WHERE f.warehouse_id = $2 AND f.purpose = required.purpose AND
-                    ((f.entity_type = 'receipt' AND f.entity_id = $1) OR (f.entity_type = 'receipt_line' AND EXISTS (
-                      SELECT 1 FROM receipt_lines line WHERE line.id = f.entity_id AND line.receipt_id = $1
-                        AND (i.receipt_line_id IS NULL OR i.receipt_line_id = line.id)))))) AS fulfilled
+                    ${issueEvidenceTarget('$1', '$3::boolean')})) AS fulfilled
          FROM receipt_review_issues i
          WHERE i.review_id = (SELECT id FROM receipt_reviews WHERE receipt_id = $1)
-         ORDER BY i.created_revision, i.id`, [receiptId, receipt.warehouse_id],
+         ORDER BY i.created_revision, i.id`, [receiptId, receipt.warehouse_id, receipt.source === 'customer_delivery'],
       );
       const { rows: [paperwork] } = await client.query<{ uploaded: boolean }>(
         `SELECT EXISTS (SELECT 1 FROM files f WHERE f.warehouse_id = $2
@@ -342,8 +373,12 @@ export class ReceivingService {
   private async loadReceiptResponse(client: PoolClient, receiptId: string, user: AuthenticatedUser) {
     const receipts = await client.query('SELECT * FROM receipts WHERE id = $1', [receiptId]);
     const receipt = receipts.rows[0];
-    if (!receipt) throw new NotFoundException('Receipt not found');
-    const lines = await client.query('SELECT * FROM receipt_lines WHERE receipt_id = $1 ORDER BY created_at, id', [receiptId]);
+    if (!receipt || (receipt.source === 'customer_delivery' && !isOfficeRole(user.role) && receipt.received_by !== user.id)) {
+      throw new NotFoundException('Receipt not found');
+    }
+    const lines = await client.query(
+      `SELECT * FROM receipt_lines WHERE receipt_id = $1 ORDER BY (delivery_goods->>'position')::int, created_at, id`, [receiptId],
+    );
     const findings = await client.query('SELECT * FROM findings WHERE receipt_id = $1 ORDER BY created_at, id', [receiptId]);
     const movements = receipt.status === 'held' ? null : await client.query(
       "SELECT * FROM stock_movements WHERE ref_id = $1 AND kind = 'receipt' ORDER BY created_at, id",
@@ -379,6 +414,7 @@ export class ReceivingService {
     return {
       id: receipt.id,
       receiptNo: receipt.receipt_no,
+      ...(receipt.delivery ? { source: receipt.source, delivery: receipt.delivery } : {}),
       orderId: receipt.order_id,
       warehouseId: receipt.warehouse_id,
       status: receipt.status,
@@ -396,6 +432,7 @@ export class ReceivingService {
         id: line.id,
         orderLineId: line.order_line_id,
         productId: line.product_id,
+        ...(line.delivery_goods ? { description: line.observed_name, ...line.delivery_goods } : {}),
         brand: line.brand,
         size: line.size,
         cartons: line.cartons,
@@ -486,12 +523,26 @@ function optionalObservation(value: unknown, label: string): string | undefined 
   return value.trim();
 }
 
-function normalizeLines(value: unknown): ReceiptLineInput[] {
+function deliveryHeader(input: Record<string, unknown>) {
+  const proposedCustomerName = optionalObservation(input.proposedCustomerName, 'Proposed customer name') ?? null;
+  const customerId = optionalUuid(input.customerId);
+  if (input.orderId != null || input.supplierId != null || Boolean(customerId) === Boolean(proposedCustomerName)) {
+    throw new BadRequestException('Customer deliveries require one customer ID or proposed name and no order or supplier');
+  }
+  return {
+    customerId, proposedCustomerName, shippingMark: optionalObservation(input.shippingMark, 'Shipping mark'),
+    sender: optionalObservation(input.sender, 'Sender'), carrier: optionalObservation(input.carrier, 'Carrier'),
+    trackingReference: optionalObservation(input.trackingReference, 'Tracking reference'),
+    receivingArea: optionalObservation(input.receivingArea, 'Receiving area'),
+  };
+}
+
+function normalizeLines(value: unknown, direct: boolean): ReceiptLineInput[] {
   if (!Array.isArray(value) || value.length === 0 || value.length > 250) {
     throw new BadRequestException('Between 1 and 250 receipt lines are required');
   }
   const ids = new Set<string>();
-  return value.map((raw) => {
+  return value.map((raw, position) => {
     if (typeof raw !== 'object' || raw === null) throw new BadRequestException('Invalid receipt line');
     const line = raw as Record<string, unknown>;
     const condition = line.condition === undefined ? 'ok' : line.condition;
@@ -500,7 +551,7 @@ function normalizeLines(value: unknown): ReceiptLineInput[] {
     }
     const modelNo = optionalObservation(line.modelNo, 'Model');
     const observation = optionalObservation(line.observation, 'Line observation');
-    const observedName = optionalObservation(line.observedName, 'Observed name');
+    const observedName = optionalObservation(direct ? line.description : line.observedName, 'Observed name');
     const unexpectedKind = line.unexpectedKind;
     if (unexpectedKind !== undefined && unexpectedKind !== 'wrong' && unexpectedKind !== 'additional') {
       throw new BadRequestException('Unexpected kind must be wrong or additional');
@@ -512,7 +563,22 @@ function normalizeLines(value: unknown): ReceiptLineInput[] {
       throw new BadRequestException('Unexpected products require a stable line id and valid order context');
     }
     if (unexpectedKind && !line.productId && !observedName) throw new BadRequestException('Unidentified products require an observed name');
+    let deliveryGoods: DeliveryGoods | undefined;
+    if (direct) {
+      if (!receiptLineId || !observedName || line.orderLineId != null || unexpectedKind || line.weightKg != null || line.cbm != null) {
+        throw new BadRequestException('Customer goods require a stable row ID, description and explicit measurement basis');
+      }
+      deliveryGoods = {
+        position,
+        cbmBasis: measurementBasis(line.cbmBasis, true), cbmValue: optionalMeasurement(line.cbmValue, 6, 1_000_000),
+        weightBasis: measurementBasis(line.weightBasis, false), weightValue: optionalMeasurement(line.weightValue, 3, 1_000_000_000),
+        material: optionalObservation(line.material, 'Material') ?? null, shippingMark: optionalObservation(line.shippingMark, 'Mark') ?? null,
+        declaredCartons: line.declaredCartons == null ? null : positiveInt(line.declaredCartons, 'Declared cartons'),
+        carrierLabel: optionalObservation(line.carrierLabel, 'Carrier label') ?? null,
+      };
+    }
     return {
+      ...(deliveryGoods ? { deliveryGoods } : {}),
       ...(receiptLineId === undefined ? {} : { receiptLineId }),
       ...(unexpectedKind === undefined ? {} : { unexpectedKind }),
       ...(observedName === undefined ? {} : { observedName }),
@@ -559,7 +625,7 @@ async function prepareLines(client: PoolClient, lines: ReceiptLineInput[], byId:
         qty,
       });
     } else {
-      if (!line.productId && !line.unexpectedKind) throw new BadRequestException('Product id is required for an unmatched line');
+      if (!line.productId && !line.unexpectedKind && !line.deliveryGoods) throw new BadRequestException('Product id is required for an unmatched line');
       if (line.productId) {
         const products = await client.query('SELECT id FROM products WHERE id = $1', [line.productId]);
         if (products.rows.length === 0) throw new BadRequestException('Invalid product id');
@@ -568,13 +634,6 @@ async function prepareLines(client: PoolClient, lines: ReceiptLineInput[], byId:
     }
   }
   return prepared;
-}
-
-export function calculateCbm(line: { lengthCm: number | null; widthCm: number | null; heightCm: number | null; cartons: number }): number | null {
-  if (line.lengthCm === null || line.widthCm === null || line.heightCm === null) return null;
-  const cbm = Number(((line.lengthCm * line.widthCm * line.heightCm) / 1_000_000 * line.cartons).toFixed(6));
-  if (!Number.isFinite(cbm) || cbm >= 1_000_000) throw new BadRequestException('Calculated CBM exceeds the maximum value');
-  return cbm;
 }
 
 function expectedLine(line: OrderLineRow): ExpectedLine {

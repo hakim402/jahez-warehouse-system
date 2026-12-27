@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { normalizeSignInEmail } from '../auth/sign-in-email';
 
-const evidencePurposes = ['receipt_photo', 'piece_photo', 'damage_photo', 'supplier_receipt', 'supplier_invoice'] as const;
+const evidencePurposes = ['receipt_photo', 'piece_photo', 'damage_photo', 'carton_label', 'customer_mark', 'supplier_receipt', 'supplier_invoice'] as const;
 const currencies = new Set(Intl.supportedValuesOf('currency'));
 
 export function requestedEvidence(value: unknown): string[] | undefined {

@@ -1,3 +1,4 @@
+import { issueEvidenceTarget } from './receipt-evidence';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { PoolClient } from 'pg';
 import type { ApprovalDetails } from './receipt-approval-input';
@@ -11,13 +12,9 @@ export async function requireApprovalEvidence(client: PoolClient, review: Review
      WHERE i.review_id = $1 AND NOT EXISTS (
        SELECT 1 FROM files f
        WHERE f.warehouse_id = $2 AND f.purpose = required.purpose
-         AND ((f.entity_type = 'receipt' AND f.entity_id = $3)
-           OR (f.entity_type = 'receipt_line' AND EXISTS (
-             SELECT 1 FROM receipt_lines line WHERE line.id = f.entity_id AND line.receipt_id = $3
-               AND (i.receipt_line_id IS NULL OR i.receipt_line_id = line.id)
-           )))
+         AND ${issueEvidenceTarget('$3', '$4::boolean')}
      )
-     ORDER BY i.id, required.purpose`, [review.id, review.warehouse_id, review.receipt_id],
+     ORDER BY i.id, required.purpose`, [review.id, review.warehouse_id, review.receipt_id, review.source === 'customer_delivery'],
   );
   if (missing.rowCount) {
     throw new ConflictException({

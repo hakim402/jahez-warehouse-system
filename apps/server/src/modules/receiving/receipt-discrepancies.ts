@@ -53,6 +53,13 @@ export function compareReceipt(
     const where = { receiptLineId: line.receiptLineId, orderLineId: line.orderLineId };
     if (line.observation) issues.push({ ...where, kind: 'worker_concern', note: line.observation });
     if (line.condition === 'damaged') issues.push({ ...where, kind: 'damaged', actual: line.cartons });
+    if (line.deliveryGoods) {
+      const declared = line.deliveryGoods.declaredCartons;
+      if (declared != null && line.cartons !== declared) {
+        issues.push({ ...where, kind: line.cartons < declared ? 'missing' : 'extra', expected: declared, actual: line.cartons });
+      }
+      continue;
+    }
     if (line.unexpectedKind || !ordered || ordered.productId !== line.productId) {
       issues.push({ ...where, kind: 'wrong', actual: line.cartons, note: 'Product does not match an ordered line' });
       continue;

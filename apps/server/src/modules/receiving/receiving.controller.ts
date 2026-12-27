@@ -14,6 +14,11 @@ export class ReceivingController {
     return this.receiving.confirmReceipt(request.user!, body ?? {});
   }
 
+  @Get('customers')
+  customers(@Req() request: AuthenticatedRequest, @Query('warehouseId') warehouse: string, @Query('q') query?: string) {
+    return this.receiving.customers(request.user!, warehouse, query);
+  }
+
   @Get('catalog')
   catalog(@Req() request: AuthenticatedRequest, @Query('warehouseId') warehouse: string, @Query('q') query?: string) {
     return this.receiving.catalogProducts(request.user!, warehouse, query);

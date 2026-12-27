@@ -3,7 +3,9 @@ import { approvalDetails, requestedEvidence } from './receipt-approval-input';
 import { isUuid } from '../tenancy/types';
 import { catalogProductFields } from '../catalog/catalog.service';
 
-export const reviewActions = ['view', 'return', 'reply', 'resolve', 'reassign', 'approve', 'identify'] as const;
+import { type DeliveryGoods, type DeliveryMeasurements, measurementBasis } from './delivery-measurements';
+
+export const reviewActions = ['view', 'return', 'reply', 'resolve', 'reassign', 'approve', 'identify', 'confirm-customer'] as const;
 export type ReviewAction = typeof reviewActions[number];
 
 export interface ActualLine {
@@ -11,6 +13,7 @@ export interface ActualLine {
   orderLineId: string | null;
   productId: string | null;
   unexpectedKind?: 'wrong' | 'additional';
+  deliveryGoods?: DeliveryGoods | null;
   observedName?: string | null;
   disposition?: 'accepted' | 'held';
   modelNo: string | null;
@@ -28,7 +31,7 @@ export interface ActualLine {
 }
 
 type LineChange = Pick<ActualLine, 'receiptLineId'> & Partial<Omit<ActualLine,
-  'receiptLineId' | 'orderLineId' | 'productId' | 'cbm' | 'totalUnitsObserved'>>;
+  'receiptLineId' | 'orderLineId' | 'productId' | 'cbm' | 'totalUnitsObserved' | 'deliveryGoods'>> & Partial<DeliveryMeasurements>;
 
 export function reviewUuid(value: unknown, field: string): string {
   if (!isUuid(value)) throw new BadRequestException(`${field} must be a UUID`);
@@ -65,11 +68,12 @@ export function reviewChange(value: string, input: unknown) {
   const action = value as ReviewAction;
   const fields = {
     view: ['issueId'],
-    return: ['issueId', 'note', 'requiredEvidence'],
+    return: ['issueId', 'receiptLineId', 'note', 'requiredEvidence'],
     reply: ['issueId', 'note', 'lines'],
     resolve: ['issueId', 'note'],
     reassign: ['assigneeId'],
     approve: ['approval'],
+    'confirm-customer': ['customerId'],
     identify: ['receiptLineId', 'productId', 'newProduct', 'disposition', 'note'],
   };
   const { body, operationId } = reviewCommand(input, fields[action]);
@@ -102,6 +106,8 @@ export function reviewChange(value: string, input: unknown) {
   }
   return {
     action, operationId, expectedRevision, issueId, note, assigneeId, identity,
+    ...(action === 'confirm-customer' ? { customerId: reviewUuid(body.customerId, 'customerId') } : {}),
+    ...(action === 'return' && body.receiptLineId != null ? { receiptLineId: reviewUuid(body.receiptLineId, 'receiptLineId') } : {}),
     lines: action === 'reply' ? lineChanges(body.lines) : [],
     ...(body.requiredEvidence === undefined ? {} : { requiredEvidence: requestedEvidence(body.requiredEvidence) }),
     ...(body.approval === undefined ? {} : { approval: approvalDetails(body.approval) }),
@@ -127,10 +133,12 @@ function lineChanges(value: unknown): LineChange[] {
     for (const field of ['unitsPerCarton', 'totalUnits'] as const) {
       if (field in line) change[field] = line[field] === null ? null : positiveInteger(line[field], field);
     }
-    for (const field of ['lengthCm', 'widthCm', 'heightCm', 'weightKg'] as const) {
+    if ('cbmBasis' in line) change.cbmBasis = measurementBasis(line.cbmBasis, true);
+    if ('weightBasis' in line) change.weightBasis = measurementBasis(line.weightBasis, false);
+    for (const field of ['cbmValue', 'weightValue', 'lengthCm', 'widthCm', 'heightCm', 'weightKg'] as const) {
       if (!(field in line)) continue;
       const measurement = line[field];
-      const max = field === 'weightKg' ? 1_000_000_000 : 100_000_000;
+      const max = field === 'cbmValue' ? 1_000_000 : field === 'weightValue' || field === 'weightKg' ? 1_000_000_000 : 100_000_000;
       if (measurement !== null &&
           (typeof measurement !== 'number' || !Number.isFinite(measurement) || measurement < 0 || measurement >= max)) {
         throw new BadRequestException(`${field} is outside its allowed range`);

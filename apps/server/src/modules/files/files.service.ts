@@ -19,7 +19,7 @@ import { TenancyService } from '../tenancy/tenancy.service';
 import { AuthenticatedUser, isOfficeRole, isUuid, WarehouseAccess } from '../tenancy/types';
 
 const PURPOSES = [
-  'receipt_photo', 'piece_photo', 'damage_photo', 'adjustment_photo',
+  'receipt_photo', 'piece_photo', 'damage_photo', 'carton_label', 'customer_mark', 'adjustment_photo',
   'expense_invoice', 'invoice_source', 'delivery_note', 'other', 'supplier_receipt', 'supplier_invoice',
 ] as const;
 const ENTITY_TYPES = ['receipt', 'receipt_line', 'order', 'expense', 'adjustment', 'import'] as const;
@@ -41,7 +41,7 @@ const SUPPLIER_PAPERWORK = new Set(['supplier_receipt', 'supplier_invoice']);
 const OFFICE_ONLY_UPLOADS = new Set(['expense_invoice', 'invoice_source']);
 const OFFICE_ONLY_DOWNLOADS = new Set([...OFFICE_ONLY_UPLOADS, ...SUPPLIER_PAPERWORK]);
 // Goods evidence belongs to the original receipt worker (or the uploader); Office keeps warehouse-wide access.
-const GOODS_PHOTOS = new Set(['receipt_photo', 'piece_photo', 'damage_photo', 'adjustment_photo']);
+const GOODS_PHOTOS = new Set(['receipt_photo', 'piece_photo', 'damage_photo', 'carton_label', 'customer_mark', 'adjustment_photo']);
 
 export interface FileRecord {
   id: string;
@@ -105,15 +105,31 @@ export class FilesService {
     if (!ALLOWED_CONTENT_TYPES.has(contentType)) {
       throw new BadRequestException('Unsupported file type; upload photos, PDF, Excel, or CSV evidence');
     }
+    if (['carton_label', 'customer_mark'].includes(purpose) &&
+        (!contentType.startsWith('image/') || !entityId || !['receipt','receipt_line'].includes(entityType!))) {
+      throw new BadRequestException('Attach this image to its receipt or goods row');
+    }
     if (supplierPaperwork && !contentType.startsWith('image/')) {
       throw new BadRequestException('Supplier paperwork must be a supported photo');
     }
     const sha256 = createHash('sha256').update(file.buffer).digest('hex');
 
+    if (entityType === 'receipt' || entityType === 'receipt_line') {
+      // Commit the binding before touching storage. Only a successfully stored file fulfills an issue.
+      await this.database.withTenant(user.tenantId, user.id, async client => {
+        const source = supplierPaperwork
+          ? await this.assertSupplierReceipt(client, membership, entityId!)
+          : await this.assertEntityLink(client, membership, entityType, entityId, purpose);
+        if (source === 'customer_delivery') {
+          await client.query(
+            `INSERT INTO customer_evidence_targets (tenant_id, warehouse_id, upload_id, actor_id, purpose, entity_type, entity_id)
+             SELECT $1,$2,$3,$4,$5,$6,$7 WHERE NOT EXISTS (SELECT 1 FROM files WHERE upload_id=$3)
+             ON CONFLICT DO NOTHING`, [user.tenantId, membership.warehouseId, uploadId, user.id, purpose, entityType, entityId],
+          );
+        }
+      });
+    }
     return this.database.withTenant(user.tenantId, user.id, async (client) => {
-      if (supplierPaperwork) {
-        await this.assertSupplierReceipt(client, membership, entityId!);
-      }
       // Claim the upload id first so an independent photo retry returns the original record instead of duplicating evidence.
       const id = randomUUID();
       const now = new Date();
@@ -138,6 +154,9 @@ export class FilesService {
         const row = existing.rows[0];
         if (!row) throw new ConflictException('Upload id is already recorded');
         const privateRetry = supplierPaperwork || SUPPLIER_PAPERWORK.has(row.purpose);
+        if (row.uploaded_by !== user.id || row.purpose !== purpose || row.entity_type !== entityType || row.entity_id !== entityId) {
+          throw new ConflictException('Upload ID belongs to a different uploader or evidence target');
+        }
         if (row.warehouse_id !== membership.warehouseId || row.sha256 !== sha256 || (privateRetry && (
           row.uploaded_by !== user.id || row.purpose !== purpose || row.entity_type !== entityType ||
           row.entity_id !== entityId || row.content_type !== contentType ||
@@ -149,7 +168,7 @@ export class FilesService {
       }
 
       const row = claimed.rows[0];
-      if (!supplierPaperwork) await this.assertEntityLink(client, membership.warehouseId, entityType, entityId);
+      if (entityType !== 'receipt' && entityType !== 'receipt_line') await this.assertEntityLink(client, membership, entityType, entityId, purpose);
       // A failed storage write rolls back the claim so the worker can retry the same upload id.
       if (membership.role === 'worker' && (purpose === 'delivery_note' || purpose === 'supplier_invoice')) {
         await this.notices.workerDocument(client, row.id);
@@ -266,29 +285,37 @@ export class FilesService {
 
   private async assertSupplierReceipt(client: PoolClient, membership: WarehouseAccess, receiptId: string) {
     const receipt = await client.query(
-      `SELECT 1 FROM receipts WHERE id = $1 AND warehouse_id = $2 AND status IN ('held', 'confirmed')
+      `SELECT source FROM receipts WHERE id = $1 AND warehouse_id = $2 AND status IN ('held', 'confirmed')
        AND ($3::boolean OR received_by = $4)`, [receiptId, membership.warehouseId, isOfficeRole(membership.role), membership.userId],
     );
     if (!receipt.rowCount) throw new NotFoundException('Linked receipt is unavailable for supplier paperwork');
+    return receipt.rows[0].source as string;
   }
 
   private async assertEntityLink(
     client: PoolClient,
-    warehouseId: string,
+    membership: WarehouseAccess,
     entityType: string | null,
     entityId: string | null,
+    purpose: string,
   ) {
+    const warehouseId = membership.warehouseId;
     if (!entityType || !entityId) return;
     if (entityType === 'receipt') {
-      const found = await client.query('SELECT id FROM receipts WHERE id = $1 AND warehouse_id = $2', [entityId, warehouseId]);
+      const found = await client.query(`SELECT source FROM receipts WHERE id = $1 AND warehouse_id = $2
+        AND (source <> 'customer_delivery' OR $3 OR received_by = $4)`, [entityId, warehouseId, isOfficeRole(membership.role), membership.userId]);
+      if (found.rows[0]?.source === 'customer_delivery' && !GOODS_PHOTOS.has(purpose)) throw new BadRequestException('Choose a receipt evidence purpose');
       if (found.rowCount === 0) throw new NotFoundException('Linked receipt not found in this warehouse');
+      return found.rows[0].source as string;
     } else if (entityType === 'receipt_line') {
       const found = await client.query(
-        `SELECT rl.id FROM receipt_lines rl JOIN receipts r ON r.id = rl.receipt_id
-         WHERE rl.id = $1 AND r.warehouse_id = $2`,
-        [entityId, warehouseId],
+        `SELECT r.source FROM receipt_lines rl JOIN receipts r ON r.id = rl.receipt_id
+         WHERE rl.id = $1 AND r.warehouse_id = $2 AND (r.source <> 'customer_delivery' OR $3 OR r.received_by = $4)`,
+        [entityId, warehouseId, isOfficeRole(membership.role), membership.userId],
       );
+      if (found.rows[0]?.source === 'customer_delivery' && !GOODS_PHOTOS.has(purpose)) throw new BadRequestException('Choose a receipt evidence purpose');
       if (found.rowCount === 0) throw new NotFoundException('Linked receipt line not found in this warehouse');
+      return found.rows[0].source as string;
     } else if (entityType === 'order') {
       const found = await client.query('SELECT id FROM orders WHERE id = $1 AND warehouse_id = $2', [entityId, warehouseId]);
       if (found.rowCount === 0) throw new NotFoundException('Linked order not found in this warehouse');

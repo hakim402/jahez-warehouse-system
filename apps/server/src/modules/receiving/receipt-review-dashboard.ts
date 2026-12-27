@@ -10,8 +10,9 @@ interface DashboardRow {
   warehouse_name: string;
   receipt_id: string;
   receipt_no: string;
-  order_id: string;
-  order_no: string;
+  order_id: string | null;
+  source: string;
+  order_no: string | null;
   revision: number;
   status: ReviewStatus;
   stock_state: 'posted' | 'held' | 'released';
@@ -53,7 +54,7 @@ export class ReceiptReviewDashboard {
 
       const result = await client.query<DashboardRow>(
         `SELECT r.id, r.warehouse_id, w.name AS warehouse_name, r.receipt_id, receipt.receipt_no,
-                r.order_id, o.order_no, r.revision, r.status, r.submitted_at,
+                receipt.source, r.order_id, o.order_no, r.revision, r.status, r.submitted_at,
                 CASE WHEN receipt.status = 'held' THEN 'held'
                      WHEN receipt.released_at IS NOT NULL THEN 'released' ELSE 'posted' END AS stock_state,
                 r.assignee_id, assignee.name AS assignee_name, assignment.active AS assignee_available,
@@ -63,7 +64,7 @@ export class ReceiptReviewDashboard {
          FROM receipt_reviews r
          JOIN warehouses w ON w.id = r.warehouse_id
          JOIN receipts receipt ON receipt.id = r.receipt_id
-         JOIN orders o ON o.id = r.order_id
+         LEFT JOIN orders o ON o.id = r.order_id
          LEFT JOIN staff_review_settings settings ON settings.warehouse_id = r.warehouse_id
          LEFT JOIN users assignee ON assignee.id = r.assignee_id AND assignee.tenant_id = r.tenant_id
          LEFT JOIN users worker ON worker.id = r.worker_id AND worker.tenant_id = r.tenant_id
@@ -117,7 +118,7 @@ function dashboardReview(row: DashboardRow) {
   }
   return {
     id: row.id, warehouseId: row.warehouse_id, warehouseName: row.warehouse_name,
-    receiptId: row.receipt_id, receiptNo: row.receipt_no, orderId: row.order_id, orderNo: row.order_no,
+    source: row.source, receiptId: row.receipt_id, receiptNo: row.receipt_no, orderId: row.order_id, orderNo: row.order_no,
     revision: row.revision, status: row.status, stockState: row.stock_state, submittedAt: row.submitted_at,
     assignee, nextActor, ageSeconds: row.age_seconds, overdue: row.overdue,
     lastAction: row.last_action

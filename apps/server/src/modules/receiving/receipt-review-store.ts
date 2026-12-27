@@ -6,12 +6,14 @@ import type { ExpectedLine } from './receipt-discrepancies';
 import { ActualLine } from './receipt-review-input';
 
 export type ReviewStatus = 'new' | 'under_review' | 'returned' | 'resolved' | 'approved';
-export type HistoryAction = 'opened' | 'viewed' | 'returned' | 'replied' | 'resolved' | 'reassigned' | 'approved' | 'identity_resolved';
+export type HistoryAction = 'opened' | 'viewed' | 'returned' | 'replied' | 'resolved' | 'reassigned' | 'approved' | 'identity_resolved' | 'customer_confirmed';
 
 export interface ReviewRow {
   id: string;
   receipt_id: string;
-  order_id: string;
+  order_id: string | null;
+  confirmed_customer_id: string | null;
+  source?: string;
   warehouse_id: string;
   worker_id: string | null;
   arrived_at: Date;
@@ -30,7 +32,7 @@ export interface ReviewRow {
 
 export interface ReviewReceipt {
   id: string;
-  orderId: string;
+  orderId: string | null;
   workerId: string | null;
   arrivedAt: Date;
   submittedAt: Date;
@@ -91,8 +93,8 @@ export async function readReceiptActual(client: PoolClient, receiptId: string) {
             length_cm::float8 AS "lengthCm", width_cm::float8 AS "widthCm", height_cm::float8 AS "heightCm",
             cbm::float8, weight_kg::float8 AS "weightKg", condition, observation,
             unexpected_kind AS "unexpectedKind", observed_name AS "observedName",
-            CASE WHEN unexpected_kind IS NOT NULL THEN 'held' END AS disposition
-     FROM receipt_lines WHERE receipt_id = $1 ORDER BY id`, [receiptId],
+            delivery_goods AS "deliveryGoods", CASE WHEN unexpected_kind IS NOT NULL OR delivery_goods IS NOT NULL THEN 'held' END AS disposition
+     FROM receipt_lines WHERE receipt_id = $1 ORDER BY (delivery_goods->>'position')::int, id`, [receiptId],
   );
   return result.rows;
 }
