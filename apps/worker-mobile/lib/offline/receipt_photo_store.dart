@@ -206,8 +206,9 @@ class ReceiptPhotoStore {
   }) => _database.transaction(() async {
     if (!active()) return;
     final draft = await _draft(scope, 'customer:$operationId');
-    if (draft == null || draft.draftId != operationId)
+    if (draft == null || draft.draftId != operationId) {
       throw StateError('Delivery draft unavailable');
+    }
     final lines = (jsonDecode(draft.snapshot) as Map)['lines'] as List;
     if (lineId != null &&
             (!lines.any((r) => r['receiptLineId'] == lineId) ||

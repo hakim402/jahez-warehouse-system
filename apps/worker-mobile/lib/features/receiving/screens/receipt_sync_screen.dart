@@ -17,6 +17,7 @@ import '../../office_requests/office_requests.dart';
 import '../../photos/receipt_photo_evidence.dart';
 import '../receiving_repository.dart';
 import 'receipt/receipt_status_panel.dart';
+import '../customer_delivery/customer_delivery_status.dart';
 import 'receiving_header.dart';
 
 class ReceiptSyncScreen extends StatelessWidget {
@@ -230,6 +231,19 @@ class ReceiptSyncScreen extends StatelessWidget {
   }
 
   void _open(BuildContext context, LocalReceipt receipt) {
+    if (receipt.customerDelivery) {
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => CustomerDeliveryStatus(
+            initial: receipt,
+            sync: sync,
+            photos: photos,
+            onOffice: onOpenOffice,
+          ),
+        ),
+      );
+      return;
+    }
     Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (context) => Scaffold(

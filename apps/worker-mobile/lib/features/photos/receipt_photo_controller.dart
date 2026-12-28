@@ -28,6 +28,7 @@ class ReceiptPhotoController extends ChangeNotifier {
   bool _running = false;
   bool _rerun = false;
   bool _disposed = false;
+  String? _retryId;
   String? uploadingId;
 
   bool _active(String scope) =>
@@ -234,11 +235,18 @@ class ReceiptPhotoController extends ChangeNotifier {
     }
   }
 
+  void retryPhoto(String id) {
+    _retryId = id;
+    kick();
+  }
+
   Future<void> _upload() async {
     final scope = _session.receivingScope;
     final owner = _session.receivingOwnerScope;
     if (scope == null || owner == null || !_active(scope)) return;
     _running = true;
+    final retryId = _retryId;
+    _retryId = null;
     bool active() => _active(scope);
     try {
       final photos = await _store.list(owner);
@@ -246,7 +254,11 @@ class ReceiptPhotoController extends ChangeNotifier {
       Map<String, LocalReceipt>? receipts;
       for (final photo in photos) {
         if (!active()) break;
-        if (photo.fileId != null || !photo.retryable) continue;
+        if (photo.fileId != null ||
+            !photo.retryable ||
+            retryId != null && photo.id != retryId) {
+          continue;
+        }
         try {
           var entityId = photo.entityId;
           if (entityId == null) {
@@ -343,7 +355,7 @@ String? receiptEvidenceLineId(
   bool damage = false,
 }) {
   final matches = receipt.lines.where(
-    (line) => line['unexpectedKind'] != null
+    (line) => receipt.customerDelivery || line['unexpectedKind'] != null
         ? line['id'] == orderLineId
         : line['orderLineId'] == orderLineId,
   );

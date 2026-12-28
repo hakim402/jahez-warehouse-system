@@ -1,7 +1,16 @@
 import 'dart:typed_data';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/material.dart';
+import 'package:worker_mobile/app/worker_theme.dart';
+import 'package:worker_mobile/l10n/generated/worker_strings.dart';
+import 'package:worker_mobile/features/receiving/customer_delivery/customer_delivery_screen.dart';
+import 'package:worker_mobile/features/receiving/receiving_repository.dart';
+import 'package:worker_mobile/offline/receipt_sync_controller.dart';
 import 'package:worker_mobile/api/receipt_evidence.dart';
+import 'package:worker_mobile/api/receipt_sync.dart';
+import 'package:worker_mobile/api/worker_review.dart';
+import 'package:worker_mobile/features/photos/receipt_photo_controller.dart';
 import 'package:worker_mobile/offline/customer_delivery.dart';
 import 'package:worker_mobile/offline/receiving_store.dart';
 import 'package:worker_mobile/offline/receipt_photo_store.dart';
@@ -83,4 +92,288 @@ void main() {
       expect(await photos.bytes('owner', photo.id), [1, 2]);
     },
   );
+  test(
+    'customer receipt freezes payload, accepts no-order acknowledgment and resolves exact evidence',
+    () async {
+      final db = WorkerDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final store = ReceivingStore(db);
+      final d = sample();
+      await store.saveCustomerDraft('scope', d, () => true);
+      final frozen = (await store.confirmCustomer(
+        'scope',
+        'owner',
+        'warehouse',
+        d.id,
+        () => true,
+      ))!;
+      expect(frozen.payload['orderId'], isNull);
+      expect(frozen.payload['source'], 'customer_delivery');
+      d.lines.last['cartons'] = 3;
+      await store.saveCustomerDraft('scope', d, () => true);
+      expect(await store.customerDrafts('scope'), isEmpty);
+      expect(
+        (await store.confirmCustomer(
+          'scope',
+          'owner',
+          'warehouse',
+          d.id,
+          () => true,
+        ))!.payload,
+        frozen.payload,
+      );
+      final second = (frozen.payload['lines'] as List).last as Map;
+      final ackJson = <String, Object?>{
+        'id': d.id,
+        'receiptNo': 'RCPT-000148',
+        'source': 'customer_delivery',
+        'orderId': null,
+        'warehouseId': 'warehouse',
+        'orderStatus': null,
+        'stockState': 'held',
+        'reviewId': 'review',
+        'findings': [],
+        'stockMovements': [],
+        'lines': [
+          for (final r in frozen.payload['lines'] as List)
+            {
+              'id': r['receiptLineId'],
+              'orderLineId': null,
+              'description': r['description'],
+              'cartons': r['cartons'],
+              'condition': 'ok',
+            },
+        ],
+      };
+      final ack = ReceiptPushResult.fromJson({
+        'results': [
+          {
+            'index': 0,
+            'operationId': d.id,
+            'status': 'accepted',
+            'receipt': ackJson,
+          },
+        ],
+      }, frozen.payload).receipt!;
+      expect(
+        receiptEvidenceLineId(ack, second['receiptLineId']),
+        second['receiptLineId'],
+      );
+      expect(
+        ReceiptAcknowledgment.fromJson(ack.toJson()).source,
+        'customer_delivery',
+      );
+      await store.acceptReceipt('scope', 'owner', d.id, ack, () => true);
+      expect(await store.pendingReceipts('owner'), isEmpty);
+      expect(
+        (await store.receiptHistory('owner')).single.acknowledgment!.stockState,
+        'held',
+      );
+      expect(
+        (await store.read('scope', ownerScope: 'owner')).receipts,
+        isEmpty,
+      );
+      final review = WorkerReview({
+        'id': 'review',
+        'warehouseId': 'warehouse',
+        'receiptId': d.id,
+        'orderId': null,
+        'source': 'customer_delivery',
+        'workerId': 'worker',
+        'revision': 2,
+        'status': 'returned',
+        'expectedLines': [],
+        'actualRevisions': [
+          {
+            'lines': [
+              {
+                'receiptLineId': second['receiptLineId'],
+                'observedName': 'Spare USB-C cables',
+                'deliveryGoods': {
+                  'declaredCartons': 3,
+                  'cbmBasis': 'row_total',
+                  'cbmValue': 0.804,
+                },
+              },
+            ],
+          },
+        ],
+        'issues': [
+          {
+            'receiptLineId': second['receiptLineId'],
+            'requiredEvidence': ['carton_label', 'receipt_photo'],
+          },
+        ],
+        'history': [],
+      });
+      expect(
+        WorkerReview(review.toJson()).latestLines.single['deliveryGoods'],
+        isA<Map>(),
+      );
+      final requests = readEvidenceRequests(
+        review.toJson(),
+        reviewId: 'review',
+        warehouseId: 'warehouse',
+        receiptId: d.id,
+      );
+      expect(
+        requests.map((r) => r.kind),
+        containsAll([ReceiptPhotoKind.cartonLabel, ReceiptPhotoKind.line]),
+      );
+      expect(
+        requests.every((r) => r.receiptLineId == second['receiptLineId']),
+        isTrue,
+      );
+    },
+  );
+  testWidgets('V2 compact goods and packing editor fit a narrow phone', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final draft = sample()..data['_draftPage'] = 'goods';
+    final repo = _DeliveryRepository(true);
+    addTearDown(repo.sync.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: workerTheme(const Locale('en')),
+        localizationsDelegates: WorkerStrings.localizationsDelegates,
+        supportedLocales: WorkerStrings.supportedLocales,
+        home: CustomerDeliveryScreen(
+          repository: repo,
+          photos: null,
+          draft: draft,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('How many cartons arrived?'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Packing details'),
+      100,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.tap(find.text('Packing details'));
+    await tester.pumpAndSettle();
+    expect(find.text('Actual cartons'), findsOneWidget);
+    expect(find.text('Pieces per carton'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Save packing'));
+    await tester.pumpAndSettle();
+    expect(find.text('How many cartons arrived?'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  for (final online in [true, false]) {
+    testWidgets('V2 review on narrow phone queues once, online=$online', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final d = sample()..data['_draftPage'] = 'review';
+      final repo = _DeliveryRepository(online);
+      addTearDown(repo.sync.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: workerTheme(const Locale('en')),
+          localizationsDelegates: WorkerStrings.localizationsDelegates,
+          supportedLocales: WorkerStrings.supportedLocales,
+          home: CustomerDeliveryScreen(
+            repository: repo,
+            photos: null,
+            draft: d,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('22'), findsOneWidget);
+      expect(find.text('4.124'), findsOneWidget);
+      await tester.tap(
+        find.text(online ? 'Submit to office' : 'Save on this device'),
+      );
+      await tester.pumpAndSettle();
+      expect(repo.submits, 1);
+      expect(
+        find.text(online ? 'Receipt submitted' : 'Saved on this device'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+}
+
+class _DeliveryRepository implements ReceivingRepository {
+  _DeliveryRepository(bool online) : sync = _DeliverySync(online);
+  @override
+  final _DeliverySync sync;
+  int submits = 0;
+  @override
+  bool get active => true;
+  @override
+  String? get warehouseName => 'Yiwu Warehouse';
+  @override
+  String? get workerName => 'Lin Wei';
+  @override
+  Future<void> saveCustomerDraft(CustomerDelivery draft) async {}
+  @override
+  Future<LocalReceipt?> confirmCustomer(CustomerDelivery d) async {
+    submits++;
+    final ack = sync.lastCheckSucceeded == true
+        ? ReceiptAcknowledgment.fromJson({
+            'id': d.id,
+            'receiptNo': 'RCPT-000148',
+            'source': 'customer_delivery',
+            'warehouseId': 'warehouse',
+            'orderId': null,
+            'orderStatus': null,
+            'stockState': 'held',
+            'findings': [],
+            'lines': [
+              for (final line in d.lines)
+                {
+                  'id': line['receiptLineId'],
+                  'cartons': line['cartons'],
+                  'condition': 'ok',
+                },
+            ],
+          })
+        : null;
+    sync.receipt = LocalReceipt(
+      d.historyOrder,
+      d.payload('warehouse'),
+      acknowledgment: ack,
+    );
+    return sync.receipt;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _DeliverySync extends ChangeNotifier implements ReceiptSyncController {
+  _DeliverySync(this.lastCheckSucceeded);
+  @override
+  final bool? lastCheckSucceeded;
+  @override
+  bool get busy => false;
+  LocalReceipt? receipt;
+  @override
+  Future<List<LocalReceipt>> history() async =>
+      receipt == null ? [] : [receipt!];
+  @override
+  Future<ReceiptAcknowledgment?> currentReceipt(
+    ReceiptAcknowledgment ack,
+  ) async => ack;
+  @override
+  void kick() {}
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

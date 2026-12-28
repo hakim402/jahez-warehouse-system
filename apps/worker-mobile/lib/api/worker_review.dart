@@ -12,27 +12,48 @@ ReviewJson logisticsFields(ReviewJson row, List<String> keys) => {
       key: row[key],
 };
 
-ReviewJson logisticsLine(ReviewJson row) => logisticsFields(row, const [
-  'id',
-  'receiptLineId',
-  'orderLineId',
-  'productId',
-  'unexpectedKind',
-  'observedName',
-  'cartons',
-  'unitsPerCarton',
-  'totalUnits',
-  'modelNo',
-  'lengthCm',
-  'widthCm',
-  'heightCm',
-  'weightKg',
-  'cbm',
-  'condition',
-  'observation',
-  'totalUnitsInferred',
-  'packingInferred',
-]);
+ReviewJson logisticsLine(ReviewJson row) => {
+  ...logisticsFields(row, const [
+    'id',
+    'receiptLineId',
+    'orderLineId',
+    'productId',
+    'unexpectedKind',
+    'observedName',
+    'description',
+    'declaredCartons',
+    'carrierLabel',
+    'cbmBasis',
+    'cbmValue',
+    'weightBasis',
+    'weightValue',
+    'cartons',
+    'unitsPerCarton',
+    'totalUnits',
+    'modelNo',
+    'lengthCm',
+    'widthCm',
+    'heightCm',
+    'weightKg',
+    'cbm',
+    'condition',
+    'observation',
+    'totalUnitsInferred',
+    'packingInferred',
+  ]),
+  if (row['deliveryGoods'] is Map)
+    'deliveryGoods': logisticsFields(
+      (row['deliveryGoods'] as Map).cast<String, Object?>(),
+      const [
+        'declaredCartons',
+        'carrierLabel',
+        'cbmBasis',
+        'cbmValue',
+        'weightBasis',
+        'weightValue',
+      ],
+    ),
+};
 
 List<ReviewJson> reviewRows(Object? value) =>
     (value as List).cast<ReviewJson>();
@@ -97,7 +118,8 @@ class WorkerReview {
     : id = json['id'] as String,
       warehouseId = json['warehouseId'] as String,
       receiptId = json['receiptId'] as String,
-      orderId = json['orderId'] as String,
+      orderId = json['orderId'] as String?,
+      source = json['source'] as String?,
       workerId = json['workerId'] as String,
       revision = json['revision'] as int,
       status = json['status'] as String,
@@ -114,7 +136,9 @@ class WorkerReview {
   final String id;
   final String warehouseId;
   final String receiptId;
-  final String orderId;
+  final String? orderId;
+  final String? source;
+  bool get customerDelivery => orderId == null;
   final String workerId;
   final int revision;
   final String status;
@@ -131,6 +155,7 @@ class WorkerReview {
     'warehouseId': warehouseId,
     'receiptId': receiptId,
     'orderId': orderId,
+    if (source != null) 'source': source,
     'workerId': workerId,
     'revision': revision,
     'status': status,
@@ -175,6 +200,8 @@ class WorkerReview {
                 'damage_photo',
                 'supplier_receipt',
                 'supplier_invoice',
+                'carton_label',
+                'customer_mark',
               }.contains(purpose))
                 purpose,
           ],

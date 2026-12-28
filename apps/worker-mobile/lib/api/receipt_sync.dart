@@ -4,9 +4,14 @@ class ReceiptAcknowledgment {
   ReceiptAcknowledgment.fromJson(Map<String, Object?> json)
     : id = _text(json['id']),
       number = _text(json['receiptNo']),
-      orderId = _text(json['orderId']),
+      orderId = json['source'] == 'customer_delivery'
+          ? json['orderId'] as String?
+          : _text(json['orderId']),
+      source = json['source'] as String?,
       warehouseId = _text(json['warehouseId']),
-      orderStatus = _text(json['orderStatus']),
+      orderStatus = json['source'] == 'customer_delivery'
+          ? null
+          : _text(json['orderStatus']),
       stockState = json['stockState'] as String?,
       reviewId = json['reviewId'] as String?,
       releasedCartons = (json['stockMovements'] as List? ?? []).fold<int>(
@@ -23,6 +28,8 @@ class ReceiptAcknowledgment {
               'productId',
               'unexpectedKind',
               'observedName',
+              'description',
+              'cbm',
               'cartons',
               'totalUnits',
             ])
@@ -77,6 +84,13 @@ class ReceiptAcknowledgment {
               'modelNo',
               'observation',
               'cbm',
+              'description',
+              'declaredCartons',
+              'carrierLabel',
+              'cbmBasis',
+              'cbmValue',
+              'weightBasis',
+              'weightValue',
             ])
               if (line[key] != null) key: line[key],
             'condition': _text(line['condition']),
@@ -86,9 +100,11 @@ class ReceiptAcknowledgment {
 
   final String id;
   final String number;
-  final String orderId;
+  final String? orderId;
+  final String? source;
+  bool get customerDelivery => source == 'customer_delivery';
   final String warehouseId;
-  final String orderStatus;
+  final String? orderStatus;
   final String? stockState;
   final String? reviewId;
   final int releasedCartons;
@@ -101,6 +117,7 @@ class ReceiptAcknowledgment {
     'id': id,
     'receiptNo': number,
     'orderId': orderId,
+    if (source != null) 'source': source,
     'warehouseId': warehouseId,
     'orderStatus': orderStatus,
     if (stockState != null) 'stockState': stockState,
@@ -159,8 +176,21 @@ class ReceiptPushResult {
           result['receipt'] as Map<String, Object?>,
         );
         if (receipt.warehouseId != operation['warehouseId'] ||
-            receipt.orderId != operation['orderId']) {
+            receipt.orderId != operation['orderId'] ||
+            (operation['source'] == 'customer_delivery' &&
+                (!receipt.customerDelivery ||
+                    receipt.id != operation['clientOperationId']))) {
           throw const FormatException('Receipt acknowledgment scope mismatch');
+        }
+        if (operation['source'] == 'customer_delivery') {
+          final expected = (operation['lines'] as List)
+              .map((line) => line['receiptLineId'])
+              .toSet();
+          final actual = receipt.lines.map((line) => line['id']).toSet();
+          if (receipt.lines.length != expected.length ||
+              !actual.containsAll(expected)) {
+            throw const FormatException('Delivery acknowledgment row mismatch');
+          }
         }
         return ReceiptPushResult.accepted(receipt);
       case 'rejected':

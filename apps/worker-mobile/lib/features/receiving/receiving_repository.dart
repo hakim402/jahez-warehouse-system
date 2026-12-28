@@ -15,6 +15,7 @@ class ReceivingRepository {
   final ReceiptSyncController sync;
 
   String? get warehouseName => active ? _session.warehouse?.name : null;
+  String? get workerName => active ? _session.receivingWorkerName : null;
 
   bool get active => _session.receivingScope == _scope;
 
@@ -79,6 +80,18 @@ class ReceivingRepository {
       _store.saveCustomerDraft(_scope, draft, () => active);
   Future<List<Map<String, Object?>>> customers(String query) =>
       _session.fetchReceivingCustomers(_scope, query);
+
+  Future<LocalReceipt?> confirmCustomer(CustomerDelivery draft) async {
+    final receipt = await _store.confirmCustomer(
+      _scope,
+      _ownerScope,
+      _session.config.warehouseId,
+      draft.id,
+      () => active,
+    );
+    if (receipt != null && active) sync.kick();
+    return receipt;
+  }
 
   Future<LocalReceipt?> confirm(WorkerOrder order) async {
     final receipt = await _store.confirm(

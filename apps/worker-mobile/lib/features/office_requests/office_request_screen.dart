@@ -611,6 +611,8 @@ String officeEvidenceLabel(WorkerStrings s, String purpose) =>
       'supplier_invoice' => s.supplierInvoicePhoto,
       'damage_photo' => s.officeDamagePhoto,
       'piece_photo' => s.officePiecePhoto,
+      'carton_label' => 'Carton label',
+      'customer_mark' => 'Customer logo / mark',
       _ => s.officeReceiptPhoto,
     };
 
@@ -708,6 +710,46 @@ class OfficeComparison extends StatelessWidget {
     final s = WorkerStrings.of(context);
     final text = Theme.of(context).textTheme;
     final packs = review.relevantLines(lines, issue);
+    if (review.customerDelivery) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final pack in packs)
+            WorkflowPanel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    (pack['observedName'] ?? 'Product').toString(),
+                    style: text.titleMedium,
+                  ),
+                  if (!otherOnly) ...[
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Actual cartons counted'),
+                      trailing: Text('${pack['cartons']}'),
+                    ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Declared on carrier label'),
+                      trailing: Text(
+                        '${(pack['deliveryGoods'] as Map?)?['declaredCartons'] ?? 'Unknown'}',
+                      ),
+                    ),
+                  ],
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Volume for row'),
+                    trailing: Text(
+                      pack['cbm'] == null ? 'Unknown' : '${pack['cbm']} CBM',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

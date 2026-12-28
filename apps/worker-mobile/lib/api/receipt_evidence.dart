@@ -240,7 +240,12 @@ List<ReceiptEvidenceRequest> readEvidenceRequests(
     for (final issue in (review['issues'] as List).cast<Map<String, Object?>>())
       for (final purpose in issue['requiredEvidence'] as List? ?? [])
         for (final kind in ReceiptPhotoKind.values)
-          if (kind.purpose == purpose && kind != ReceiptPhotoKind.line)
+          if (kind.purpose == purpose &&
+              (purpose != 'receipt_photo' ||
+                  (review['source'] == 'customer_delivery' &&
+                          issue['receiptLineId'] != null
+                      ? kind == ReceiptPhotoKind.line
+                      : kind == ReceiptPhotoKind.receipt)))
             (
               kind: kind,
               receiptLineId: kind.receiptLevel

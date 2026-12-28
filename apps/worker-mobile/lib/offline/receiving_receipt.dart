@@ -262,6 +262,8 @@ class LocalReceipt {
   final bool retryable;
   final ReceiptAcknowledgment? acknowledgment;
 
+  bool get customerDelivery => payload['source'] == 'customer_delivery';
+
   String get operationId => payload['clientOperationId'] as String;
   String get reference =>
       acknowledgment?.number ??

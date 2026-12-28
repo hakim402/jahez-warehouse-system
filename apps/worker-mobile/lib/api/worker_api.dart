@@ -32,6 +32,7 @@ class Credentials {
     required this.userId,
     required this.tenantId,
     required this.role,
+    this.name,
     this.sessionExpiresAt,
   });
 
@@ -44,6 +45,7 @@ class Credentials {
       userId: user['id'] as String,
       tenantId: user['tenantId'] as String,
       role: user['role'] as String,
+      name: user['name'] as String?,
       sessionExpiresAt: json['sessionExpiresAt'] == null
           ? null
           : DateTime.parse(json['sessionExpiresAt'] as String).toUtc(),
@@ -68,6 +70,7 @@ class Credentials {
   final String userId;
   final String tenantId;
   final String role;
+  final String? name;
   final DateTime? sessionExpiresAt;
 
   Map<String, Object?> toJson() => {
@@ -76,7 +79,12 @@ class Credentials {
     'sessionId': sessionId,
     if (sessionExpiresAt != null)
       'sessionExpiresAt': sessionExpiresAt!.toIso8601String(),
-    'user': {'id': userId, 'tenantId': tenantId, 'role': role},
+    'user': {
+      'id': userId,
+      'tenantId': tenantId,
+      'role': role,
+      if (name != null) 'name': name,
+    },
   };
 }
 

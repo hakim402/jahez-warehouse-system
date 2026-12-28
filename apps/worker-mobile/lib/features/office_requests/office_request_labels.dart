@@ -44,7 +44,8 @@ String reviewField(WorkerStrings s, String field) => switch (field) {
   'widthCm' => s.officeWidth,
   'heightCm' => s.officeHeight,
   'cbm' => s.officeVolume,
-  'weightKg' => s.officeWeight,
+  'weightKg' || 'weightValue' => s.officeWeight,
+  'cbmValue' => s.officeVolume,
   'condition' => s.officeCondition,
   _ => s.officeLineNote,
 };

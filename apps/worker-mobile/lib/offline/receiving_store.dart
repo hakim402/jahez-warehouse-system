@@ -42,6 +42,13 @@ class ReceivingStore {
     bool Function() active,
   ) => _database.transaction(() async {
     if (!active()) return;
+    final pending = await (_database.select(
+      _database.localReceipts,
+    )..where((r) => r.operationId.equals(delivery.id))).getSingleOrNull();
+    final synced = await (_database.select(
+      _database.syncedReceipts,
+    )..where((r) => r.operationId.equals(delivery.id))).getSingleOrNull();
+    if (pending != null || synced != null || !active()) return;
     await _database
         .into(_database.receiptDrafts)
         .insertOnConflictUpdate(
@@ -91,7 +98,8 @@ class ReceivingStore {
                   for (final row in await (_database.select(
                     _database.localReceipts,
                   )..where((row) => row.ownerScope.equals(ownerScope))).get())
-                    row.orderId: _decodeReceipt(row),
+                    if (!row.orderId.startsWith('customer:'))
+                      row.orderId: _decodeReceipt(row),
                 },
         );
       });
@@ -454,6 +462,49 @@ class ReceivingStore {
           ),
         );
     return next;
+  });
+
+  Future<LocalReceipt?> confirmCustomer(
+    String scope,
+    String owner,
+    String warehouse,
+    String id,
+    bool Function() active,
+  ) => _database.transaction(() async {
+    if (!active()) return null;
+    final key = 'customer:$id';
+    final existing = await _receipt(owner, key);
+    if (existing != null) return _decodeReceipt(existing);
+    final stored =
+        await (_database.select(_database.receiptDrafts)..where(
+              (r) =>
+                  r.scope.equals(scope) &
+                  r.orderId.equals(key) &
+                  r.draftId.equals(id),
+            ))
+            .getSingleOrNull();
+    if (stored == null || !active()) return null;
+    final draft = CustomerDelivery(
+      jsonDecode(stored.snapshot) as Map<String, Object?>,
+    );
+    if (!draft.valid) throw ArgumentError('Invalid customer delivery');
+    final order = draft.historyOrder;
+    final payload = draft.payload(warehouse);
+    await _database
+        .into(_database.localReceipts)
+        .insert(
+          LocalReceiptsCompanion.insert(
+            ownerScope: owner,
+            orderId: key,
+            operationId: id,
+            snapshot: jsonEncode(order.toJson()),
+            payload: jsonEncode(payload),
+          ),
+        );
+    await (_database.delete(
+      _database.receiptDrafts,
+    )..where((r) => r.scope.equals(scope) & r.orderId.equals(key))).go();
+    return LocalReceipt(order, payload);
   });
 
   Future<LocalReceipt?> confirm(

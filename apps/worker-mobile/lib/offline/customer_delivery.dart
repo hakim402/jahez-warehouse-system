@@ -1,4 +1,5 @@
 import 'package:uuid/uuid.dart';
+import '../api/worker_order.dart';
 
 class CustomerDelivery {
   CustomerDelivery(this.data);
@@ -81,6 +82,26 @@ class CustomerDelivery {
       lines.isNotEmpty &&
       lines.length <= 250 &&
       lines.every(validLine);
+  // Local history uses the same identity and quantity presentation as PO receipts.
+  // This projection never becomes part of the Server operation.
+  WorkerOrder get historyOrder => WorkerOrder.fromJson({
+    'id': 'customer:$id',
+    'orderNo': 'Customer delivery',
+    'status': 'ready',
+    'supplier': {'name': customer},
+    'customer': {'shippingMark': data['shippingMark']},
+    'expectedCartons': cartons,
+    'remainingCartons': cartons,
+    'lines': [
+      for (final row in lines)
+        {
+          'id': row['receiptLineId'],
+          'remainingCartons': row['cartons'],
+          'product': {'nameEn': row['description'], 'modelNo': row['modelNo']},
+        },
+    ],
+  });
+
   Map<String, Object?> payload(String warehouse) => {
     for (final key in [
       'source',

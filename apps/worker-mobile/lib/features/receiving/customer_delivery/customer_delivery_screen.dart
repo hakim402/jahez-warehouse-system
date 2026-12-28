@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'customer_delivery_status.dart';
 
 import 'package:flutter/material.dart';
 
@@ -227,6 +228,10 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
   List<ReceiptPhoto> pictures = [];
   bool busy = false;
   bool get online => repo.sync.lastCheckSucceeded == true;
+  String get deliveryContext => [
+    draft.customer,
+    data['shippingMark']?.toString() ?? '',
+  ].where((v) => v.isNotEmpty).join(' · ');
   Future<void> _save() => repo.saveCustomerDraft(draft);
   void _change(Map<String, Object?> entity, String key, Object? value) {
     if (value == null || value == '') {
@@ -234,17 +239,39 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
     } else {
       entity[key] = value;
     }
-    if (entity != product)
+    if (page == _Page.measure && mounted) setState(() {});
+    if (entity != product) {
       unawaited(
         _save().catchError((Object e) {
           if (mounted) setState(() => error = 'Could not save draft.');
         }),
       );
+    }
   }
 
   @override
   void initState() {
     super.initState();
+    if (lines.isNotEmpty) {
+      final storedPage = data['_draftPage'];
+      if (storedPage is String) {
+        final resume = _Page.values
+            .where((p) => p.name == storedPage)
+            .firstOrNull;
+        if (resume != null &&
+            [
+              _Page.goods,
+              _Page.packing,
+              _Page.measure,
+              _Page.review,
+            ].contains(resume)) {
+          page = resume;
+        }
+      } else {
+        page = _Page.goods;
+      }
+      index = (data['_draftIndex'] as int? ?? 0).clamp(0, lines.length - 1);
+    }
     widget.photos?.addListener(_refreshPhotos);
     _refreshPhotos();
   }
@@ -262,12 +289,19 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
 
   Future<void> _go(_Page next) async {
     FocusManager.instance.primaryFocus?.unfocus();
-    await _save();
-    if (mounted && repo.active)
-      setState(() {
-        page = next;
-        error = null;
-      });
+    data['_draftPage'] = next.name;
+    data['_draftIndex'] = index;
+    try {
+      await _save();
+      if (mounted && repo.active) {
+        setState(() {
+          page = next;
+          error = null;
+        });
+      }
+    } catch (_) {
+      if (mounted) _fail('Could not save draft. Try again.');
+    }
   }
 
   void _fail(String message) => setState(() => error = message);
@@ -341,6 +375,34 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
       await _go(evidenceReturn);
     } catch (_) {
       if (mounted) _fail('Could not attach photo. Try again.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _submit() async {
+    if (busy || !repo.active) return;
+    if (!draft.valid) {
+      _fail('Check customer, product quantities and measurements.');
+      return;
+    }
+    setState(() => busy = true);
+    try {
+      await _save();
+      final receipt = await repo.confirmCustomer(draft);
+      if (receipt == null || !mounted) return;
+      await Navigator.of(context).pushReplacement<void, void>(
+        MaterialPageRoute(
+          builder: (_) => CustomerDeliveryStatus(
+            initial: receipt,
+            sync: repo.sync,
+            photos: widget.photos,
+            onOffice: widget.onOffice,
+          ),
+        ),
+      );
+    } catch (_) {
+      if (mounted) _fail('Could not save delivery. Try again.');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -436,15 +498,64 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
     IconData icon,
     String title,
     String? detail,
-    VoidCallback action,
-  ) => ListTile(
-    contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-    leading: WorkflowIcon(icon),
-    title: Text(title),
-    subtitle: detail == null ? null : Text(detail),
-    trailing: const Icon(Icons.chevron_right, color: JahezColors.deep),
-    onTap: action,
-  );
+    VoidCallback action, {
+    bool compact = false,
+  }) {
+    return ListTile(
+      dense: compact,
+      visualDensity: compact ? VisualDensity.compact : null,
+      minVerticalPadding: compact ? 4 : null,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+      leading: WorkflowIcon(icon),
+      title: Text(title),
+      subtitle: !compact && detail != null ? Text(detail) : null,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (compact && detail != null)
+            Text(
+              detail,
+              style: const TextStyle(fontSize: 12, color: JahezColors.muted),
+            ),
+          const Icon(Icons.chevron_right, color: JahezColors.deep),
+        ],
+      ),
+      onTap: action,
+    );
+  }
+
+  Widget _thumbnail(Map<String, Object?> item) {
+    final photo = pictures
+        .where(
+          (p) =>
+              p.orderLineId == item['receiptLineId'] &&
+              (p.kind == ReceiptPhotoKind.line.name ||
+                  p.kind == ReceiptPhotoKind.piece.name),
+        )
+        .firstOrNull;
+    if (photo == null) {
+      return Image.asset(
+        'assets/brand/queue-carton.png',
+        width: 40,
+        height: 40,
+      );
+    }
+    return FutureBuilder(
+      future: widget.photos?.preview(photo),
+      builder: (context, snapshot) => snapshot.data == null
+          ? Image.asset('assets/brand/queue-carton.png', width: 40, height: 40)
+          : ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.memory(
+                snapshot.data!,
+                width: 44,
+                height: 44,
+                fit: BoxFit.cover,
+              ),
+            ),
+    );
+  }
+
   Widget _strip(Map<String, Object?> item, {Widget? trailing}) => Container(
     padding: const EdgeInsets.all(10),
     decoration: BoxDecoration(
@@ -453,7 +564,7 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
     ),
     child: Row(
       children: [
-        Image.asset('assets/brand/queue-carton.png', width: 40),
+        _thumbnail(item),
         const SizedBox(width: 8),
         Expanded(
           child: Column(
@@ -467,7 +578,7 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
             ],
           ),
         ),
-        if (trailing != null) trailing,
+        ?trailing,
       ],
     ),
   );
@@ -504,6 +615,12 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
       ],
     ),
   ], color: JahezColors.lavender);
+  String _weight(Map<String, Object?> item) {
+    final v = item['weightValue'];
+    if (v is! num) return 'Unknown';
+    return '${deliveryNumber(v * (item['weightBasis'] == 'per_carton' ? (int.tryParse(item['cartons'].toString()) ?? 0) : 1))} kg';
+  }
+
   String _volume(Map<String, Object?> item) {
     final v = CustomerDelivery.volume(item);
     return v == null ? 'Unknown' : '${deliveryNumber(v)} CBM';
@@ -548,7 +665,18 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
     ),
     const WorkflowSection('Arrival details'),
     _field('Shipping mark', data, 'shippingMark'),
-    _field('Receiving area', data, 'receivingArea'),
+    Row(
+      children: [
+        Expanded(child: _field('Receiving area', data, 'receivingArea')),
+        const SizedBox(width: 8),
+        Expanded(
+          child: InputDecorator(
+            decoration: const InputDecoration(labelText: 'Received by'),
+            child: Text(repo.workerName ?? 'Signed-in worker'),
+          ),
+        ),
+      ],
+    ),
     ListTile(
       title: const Text('Date and time'),
       subtitle: Text(
@@ -570,7 +698,7 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
           context: context,
           initialTime: TimeOfDay.fromDateTime(old),
         );
-        if (time != null && mounted)
+        if (time != null && mounted) {
           setState(
             () => _change(
               data,
@@ -584,6 +712,7 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
               ).toUtc().toIso8601String(),
             ),
           );
+        }
       },
     ),
     ExpansionTile(
@@ -597,7 +726,7 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
     ),
   ];
   List<Widget> _goods() => [
-    _heading('Check goods', draft.customer),
+    _heading('Check goods', deliveryContext),
     if (lines.isEmpty)
       _panel([const Text('Add one row per product and packing size.')])
     else ...[
@@ -633,7 +762,10 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
                 () => _change(
                   row,
                   'cartons',
-                  ((row['cartons'] as int? ?? 1) - 1).clamp(1, 2147483647),
+                  ((int.tryParse(row['cartons'].toString()) ?? 1) - 1).clamp(
+                    1,
+                    2147483647,
+                  ),
                 ),
               ),
               icon: const Icon(Icons.remove),
@@ -660,7 +792,10 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
                 () => _change(
                   row,
                   'cartons',
-                  ((row['cartons'] as int? ?? 0) + 1).clamp(1, 2147483647),
+                  ((int.tryParse(row['cartons'].toString()) ?? 0) + 1).clamp(
+                    1,
+                    2147483647,
+                  ),
                 ),
               ),
               icon: const Icon(Icons.add),
@@ -683,14 +818,22 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
               ? null
               : '${row['unitsPerCarton']} pcs / carton',
           () => _go(_Page.packing),
+          compact: true,
         ),
         _tile(
           Icons.straighten,
           'Size and weight',
           _volume(row),
           () => _go(_Page.measure),
+          compact: true,
         ),
-        _tile(Icons.edit_outlined, 'Product details', null, _edit),
+        _tile(
+          Icons.edit_outlined,
+          'Product details',
+          null,
+          _edit,
+          compact: true,
+        ),
       ]),
       const WorkflowSection('Photos'),
       _panel([
@@ -700,6 +843,7 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
             _kind(k),
             _attached(row['receiptLineId'] as String, k) ? 'Attached' : 'Add',
             () => _photo(row['receiptLineId'] as String, k, _Page.goods),
+            compact: true,
           ),
       ]),
     ],
@@ -710,7 +854,7 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
     ),
   ];
   List<Widget> _details() => [
-    _heading(adding ? 'Add a product' : 'Product details', draft.customer),
+    _heading(adding ? 'Add a product' : 'Product details', deliveryContext),
     _field('Product description', product!, 'description'),
     const Text('A catalog match is optional.'),
     _field('Model number', product!, 'modelNo'),
@@ -727,12 +871,27 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
     _field('Observation', product!, 'observation'),
   ];
   List<Widget> _packing() => [
-    _heading('Packing details', draft.customer),
+    _heading('Packing details', deliveryContext),
     _strip(row),
     const WorkflowSection('Received packing'),
     _panel([
-      _field('Actual cartons', row, 'cartons', integer: true),
-      _field('Pieces per carton', row, 'unitsPerCarton', integer: true),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: _field('Actual cartons', row, 'cartons', integer: true),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _field(
+              'Pieces per carton',
+              row,
+              'unitsPerCarton',
+              integer: true,
+            ),
+          ),
+        ],
+      ),
     ]),
     const WorkflowSection('Carrier label'),
     _panel([
@@ -831,10 +990,11 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
           fontWeight: FontWeight.bold,
         ),
       ),
+      Text('Gross weight for row · ${_weight(row)}'),
     ]),
   ];
   List<Widget> _review() => [
-    _heading('Photos and confirm', draft.customer),
+    _heading('Photos and confirm', deliveryContext),
     const WorkflowSection('Delivery summary'),
     _summary(),
     const WorkflowSection('Receipt photos'),
@@ -865,6 +1025,7 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
                   Text(
                     '${p.orderLineId == null ? 'Whole delivery' : 'Item ${lines.indexWhere((r) => r['receiptLineId'] == p.orderLineId) + 1}'} · ${_kind(ReceiptPhotoKind.values.byName(p.kind))}',
                     textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 12),
                   ),
                 ],
               ),
@@ -923,7 +1084,7 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
             ReceiptPhotoKind.customerMark,
           ];
     return [
-      _heading('Add evidence', draft.customer),
+      _heading('Add evidence', deliveryContext),
       _select(
         'Attach to',
         target ?? '',
@@ -974,12 +1135,14 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
         FutureBuilder(
           future: lookup,
           builder: (context, snapshot) {
-            if (snapshot.hasError)
+            if (snapshot.hasError) {
               return const Text(
                 'Customer lookup unavailable. Enter a name only.',
               );
-            if (!snapshot.hasData)
+            }
+            if (!snapshot.hasData) {
               return const Center(child: CircularProgressIndicator());
+            }
             return Column(
               children: [
                 for (final c in snapshot.data!)
@@ -990,8 +1153,9 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
                       data.remove('proposedCustomerName');
                       data['customerId'] = c['id'];
                       data['customerName'] = c['name'];
-                      if (c['shippingMark'] != null)
+                      if (c['shippingMark'] != null) {
                         data['shippingMark'] = c['shippingMark'];
+                      }
                       _go(_Page.arrival);
                     },
                   ),
@@ -1070,11 +1234,8 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
       ),
       _Page.evidence => ('Add photo', _capture),
       _Page.review => (
-        'Save draft on device',
-        () async {
-          await _save();
-          if (mounted) Navigator.pop(context);
-        },
+        online ? 'Submit to office' : 'Save on this device',
+        _submit,
       ),
     };
     return PopScope(
@@ -1084,9 +1245,19 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back_ios_new, size: 20),
+          leadingWidth: 118,
+          leading: TextButton.icon(
+            icon: const Icon(Icons.arrow_back_ios_new, size: 16),
             onPressed: _back,
+            label: Text(switch (page) {
+              _Page.goods || _Page.name || _Page.search => 'Arrival',
+              _Page.details ||
+              _Page.packing ||
+              _Page.measure ||
+              _Page.review => 'Check goods',
+              _Page.evidence => 'Photos',
+              _Page.arrival => 'Back',
+            }, style: const TextStyle(fontSize: 12)),
           ),
           centerTitle: true,
           title: WorkflowBadge('Step $step of 3'),
@@ -1134,7 +1305,7 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
                       TextButton(
                         onPressed: () async {
                           await _save();
-                          if (mounted) Navigator.pop(context);
+                          if (context.mounted) Navigator.pop(context);
                         },
                         child: const Text('Save draft on device'),
                       ),

@@ -100,6 +100,8 @@ class SessionController extends ChangeNotifier {
   SessionPhase get phase => _phase;
   SessionIssue? get issue => _issue;
   Warehouse? get warehouse => _warehouse;
+  String? get receivingWorkerName =>
+      receivingScope == null ? null : _credentials?.name;
   String? get receivingScope {
     final credentials = _credentials;
     final owner = _receivingOwner;

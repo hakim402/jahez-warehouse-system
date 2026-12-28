@@ -241,7 +241,9 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
   void _edit(ReviewJson line, String field, String value) {
     final id = line['receiptLineId'] as String;
     final next = _edits.putIfAbsent(id, () => {});
-    if (value == (line[field]?.toString() ?? '')) {
+    if (value ==
+        ((line[field] ?? (line['deliveryGoods'] as Map?)?[field])?.toString() ??
+            '')) {
       next.remove(field);
     } else {
       next[field] = value;
@@ -251,14 +253,65 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
     _persistEdit();
   }
 
-  List<ReviewJson> _corrections() => [
-    for (final entry in _edits.entries)
-      {
-        'receiptLineId': entry.key,
-        for (final field in entry.value.entries)
-          field.key: officeCorrectionValue(field.key, field.value),
-      },
-  ];
+  List<ReviewJson> _corrections() {
+    return [
+      for (final entry in _edits.entries) _correction(entry.key, entry.value),
+    ];
+  }
+
+  ReviewJson _correction(String id, Map<String, String> edits) {
+    final fields = <String, Object?>{
+      'receiptLineId': id,
+      for (final e in edits.entries)
+        e.key: officeCorrectionValue(e.key, e.value),
+    };
+    if (!_review.customerDelivery) return fields;
+    final line = _review.latestLines.firstWhere(
+      (r) => r['receiptLineId'] == id,
+    );
+    for (final (basis, value) in [
+      ('cbmBasis', 'cbmValue'),
+      ('weightBasis', 'weightValue'),
+    ]) {
+      if (edits.containsKey(basis) || edits.containsKey(value)) {
+        final selected = _value(line, basis);
+        fields[basis] = selected.isEmpty ? null : selected;
+        fields[value] = selected.isEmpty || selected == 'per_carton_dimensions'
+            ? null
+            : officeCorrectionValue(value, _value(line, value));
+        if (selected.isNotEmpty &&
+            selected != 'per_carton_dimensions' &&
+            fields[value] == null) {
+          throw const FormatException();
+        }
+        if (basis == 'cbmBasis' && selected != 'per_carton_dimensions') {
+          fields.addAll({'lengthCm': null, 'widthCm': null, 'heightCm': null});
+        }
+      }
+    }
+    return fields;
+  }
+
+  Widget _measurementBasis(WorkerStrings s, ReviewJson line, String field) {
+    final options = {
+      '': 'Unknown',
+      'row_total': 'Total for row',
+      'per_carton': 'Per carton',
+      if (field == 'cbmBasis') 'per_carton_dimensions': 'Dimensions per carton',
+    };
+    return DropdownButtonFormField<String>(
+      key: ValueKey((line['receiptLineId'], field, _fieldGeneration)),
+      initialValue: _value(line, field),
+      decoration: InputDecoration(
+        labelText: field == 'cbmBasis' ? 'Volume basis' : 'Weight basis',
+      ),
+      onChanged: _editable ? (v) => _edit(line, field, v!) : null,
+      items: [
+        for (final e in options.entries)
+          DropdownMenuItem(value: e.key, child: Text(e.value)),
+      ],
+    );
+  }
 
   Future<void> _send() async {
     if (_saving || !_active || (_command == null && !_editable)) return;
@@ -274,6 +327,44 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
             note.length > 2000 ||
             _unavailableEdits.isNotEmpty) {
           throw const FormatException();
+        }
+        if (_review.customerDelivery && _issue != null) {
+          final requested =
+              readEvidenceRequests(
+                _review.toJson(),
+                reviewId: _review.id,
+                warehouseId: _review.warehouseId,
+                receiptId: _receipt.id,
+              ).where(
+                (req) =>
+                    (_issue!['requiredEvidence'] as List? ?? []).contains(
+                      req.kind.purpose,
+                    ) &&
+                    (req.receiptLineId == null ||
+                        req.receiptLineId == _issue!['receiptLineId']),
+              );
+          final local = await widget.photos?.list() ?? [];
+          ReceiptEvidenceManifest? manifest;
+          try {
+            manifest = await _manifest;
+          } catch (_) {}
+          for (final req in requested) {
+            final entity = req.receiptLineId ?? _receipt.id;
+            final attached = local.any(
+              (p) =>
+                  ReceiptPhotoKind.values.byName(p.kind).purpose ==
+                      req.kind.purpose &&
+                  (p.entityId == entity ||
+                      p.operationId == _receipt.id &&
+                          (p.orderLineId ?? _receipt.id) == entity),
+            );
+            if (!attached &&
+                !(manifest?.fulfilled(widget.issueId, req.kind.purpose) ??
+                    false)) {
+              if (mounted) setState(() => _error = 'required_photo');
+              return;
+            }
+          }
         }
         final corrections = _corrections();
         await _saveDraft();
@@ -327,7 +418,9 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
   }
 
   String _value(ReviewJson line, String field) =>
-      _edits[line['receiptLineId']]?[field] ?? line[field]?.toString() ?? '';
+      _edits[line['receiptLineId']]?[field] ??
+      (line[field] ?? (line['deliveryGoods'] as Map?)?[field])?.toString() ??
+      '';
 
   Widget _field(WorkerStrings s, ReviewJson line, String field) {
     final number =
@@ -373,6 +466,9 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
         'id': _review.id,
         'warehouseId': _review.warehouseId,
         'receiptId': _review.receiptId,
+        'source': _review.customerDelivery
+            ? 'customer_delivery'
+            : _review.source,
         'issues': [issue],
       },
       reviewId: _review.id,
@@ -480,6 +576,7 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
       'invalid' => s.officeInvalid,
       'send' => s.officeReplyFailed,
       'photo' => s.officePhotoFailed,
+      'required_photo' => 'Attach the requested photo for this product.',
       _ => null,
     };
     final question = _review.question(widget.issueId);
@@ -594,7 +691,11 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
                                 child: Text('×'),
                               ),
                               Expanded(
-                                child: _field(s, line, 'unitsPerCarton'),
+                                child: _review.customerDelivery
+                                    ? Text(
+                                        'Declared cartons: ${(line['deliveryGoods'] as Map?)?['declaredCartons'] ?? 'Unknown'}',
+                                      )
+                                    : _field(s, line, 'unitsPerCarton'),
                               ),
                             ],
                           ),
@@ -620,17 +721,38 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
                         for (final field in [
                           'totalUnits',
                           'modelNo',
-                          if (line['unexpectedKind'] != null) 'observedName',
-                          'lengthCm',
-                          'widthCm',
-                          'heightCm',
-                          'weightKg',
+                          if (line['unexpectedKind'] != null ||
+                              _review.customerDelivery)
+                            'observedName',
+                          if (_review.customerDelivery) 'unitsPerCarton',
+                          if (!_review.customerDelivery) ...[
+                            'lengthCm',
+                            'widthCm',
+                            'heightCm',
+                          ],
+                          if (!_review.customerDelivery) 'weightKg',
                           'observation',
                         ])
                           Padding(
                             padding: const EdgeInsets.only(bottom: 9),
                             child: _field(s, line, field),
                           ),
+                        if (_review.customerDelivery) ...[
+                          _measurementBasis(s, line, 'cbmBasis'),
+                          if (_value(line, 'cbmBasis') ==
+                              'per_carton_dimensions')
+                            for (final field in [
+                              'lengthCm',
+                              'widthCm',
+                              'heightCm',
+                            ])
+                              _field(s, line, field)
+                          else if (_value(line, 'cbmBasis').isNotEmpty)
+                            _field(s, line, 'cbmValue'),
+                          _measurementBasis(s, line, 'weightBasis'),
+                          if (_value(line, 'weightBasis').isNotEmpty)
+                            _field(s, line, 'weightValue'),
+                        ],
                         DropdownButtonFormField<String>(
                           key: ValueKey((
                             line['receiptLineId'],
@@ -738,13 +860,28 @@ Object? officeCorrectionValue(String field, String input) {
         throw const FormatException();
       }
       return count;
+    case 'cbmBasis':
+    case 'weightBasis':
+      if (value.isEmpty) return null;
+      if (value == 'row_total' ||
+          value == 'per_carton' ||
+          field == 'cbmBasis' && value == 'per_carton_dimensions') {
+        return value;
+      }
+      throw const FormatException();
+    case 'cbmValue':
+    case 'weightValue':
     case 'lengthCm':
     case 'widthCm':
     case 'heightCm':
     case 'weightKg':
       if (value.isEmpty) return null;
       final measurement = double.tryParse(value.replaceAll(',', '.'));
-      final max = field == 'weightKg' ? 1000000000 : 100000000;
+      final max = field == 'cbmValue'
+          ? 1000000
+          : field == 'weightKg' || field == 'weightValue'
+          ? 1000000000
+          : 100000000;
       if (measurement == null ||
           !measurement.isFinite ||
           measurement < 0 ||
