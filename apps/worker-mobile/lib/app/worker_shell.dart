@@ -241,6 +241,7 @@ class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
       photos: widget.photos,
       supplier: _openDeliveryNote,
       onOffice: _openOfficeInbox,
+      requests: _requests,
     );
   }
 

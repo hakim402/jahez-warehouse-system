@@ -226,7 +226,7 @@ void main() {
       );
     },
   );
-  testWidgets('V2 compact goods and packing editor fit a narrow phone', (
+  testWidgets('V3 goods board and packing editor fit a narrow phone', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(320, 700);
@@ -249,9 +249,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('How many cartons arrived?'), findsOneWidget);
+    expect(find.text('Check goods'), findsOneWidget);
+    await tester.tap(find.byTooltip('Edit product').first);
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.text('Packing details'),
+      find.text('Pieces per carton'),
       100,
       scrollable: find
           .descendant(
@@ -260,18 +262,17 @@ void main() {
           )
           .first,
     );
-    await tester.tap(find.text('Packing details'));
     await tester.pumpAndSettle();
-    expect(find.text('Actual cartons'), findsOneWidget);
     expect(find.text('Pieces per carton'), findsOneWidget);
+    expect(find.text('Actual cartons counted'), findsWidgets);
     expect(tester.takeException(), isNull);
-    await tester.tap(find.text('Save packing'));
+    await tester.tap(find.text('Save row'));
     await tester.pumpAndSettle();
-    expect(find.text('How many cartons arrived?'), findsOneWidget);
+    expect(find.text('Check goods'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
   for (final online in [true, false]) {
-    testWidgets('V2 review on narrow phone queues once, online=$online', (
+    testWidgets('V3 review on narrow phone queues once, online=$online', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(320, 700);
@@ -294,17 +295,32 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('22'), findsOneWidget);
-      expect(find.text('4.124'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('22 · 4.124 CBM'),
+        100,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('22 · 4.124 CBM'), findsOneWidget);
       await tester.tap(
         find.text(online ? 'Submit to office' : 'Save on this device'),
       );
       await tester.pumpAndSettle();
       expect(repo.submits, 1);
-      expect(
-        find.text(online ? 'Receipt submitted' : 'Saved on this device'),
-        findsOneWidget,
-      );
+      expect(find.text('Recorded on device'), findsOneWidget);
+      if (online) {
+        expect(find.text('RCPT-000148'), findsOneWidget);
+        expect(find.text('Office review'), findsOneWidget);
+        expect(find.text('Held'), findsWidgets);
+      } else {
+        expect(find.text('Waiting for sync'), findsWidgets);
+        expect(find.text('Sync when online'), findsOneWidget);
+      }
       expect(tester.takeException(), isNull);
     });
   }

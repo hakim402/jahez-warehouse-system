@@ -5,11 +5,15 @@ import 'package:flutter/material.dart';
 
 import '../../../api/receipt_evidence.dart';
 import '../../../app/worker_theme.dart';
+import '../../../l10n/generated/worker_strings.dart';
 import '../../../offline/customer_delivery.dart';
-import '../../../offline/worker_database.dart';
+import '../../../offline/receiving_receipt.dart';
 import '../../../shared/widgets/worker_workflow.dart';
 import '../../photos/photo_capture.dart';
 import '../../photos/receipt_photo_controller.dart';
+import '../../office_requests/office_requests.dart';
+import '../../photos/receipt_photo_evidence.dart';
+import '../../../offline/worker_database.dart';
 import '../receiving_repository.dart';
 
 Future<void> openDeliveryChoice(
@@ -18,7 +22,9 @@ Future<void> openDeliveryChoice(
   required ReceiptPhotoController? photos,
   required VoidCallback supplier,
   VoidCallback? onOffice,
+  OfficeRequests? requests,
 }) async {
+  final strings = WorkerStrings.of(context);
   final choice = await showModalBottomSheet<bool>(
     context: context,
     showDragHandle: true,
@@ -29,23 +35,23 @@ Future<void> openDeliveryChoice(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'Delivery without order',
-              style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+            Text(
+              strings.homeDeliveryWithoutOrder,
+              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
             ),
-            const Text('Whose goods are you receiving?'),
+            Text(strings.deliveryChoiceQuestion),
             const SizedBox(height: 12),
             for (final route in [
               (
                 true,
-                'Customer goods for export',
-                'Count the cartons and submit for approval.',
+                strings.deliveryRouteCustomer,
+                strings.deliveryRouteCustomerHelp,
                 'home-receiving',
               ),
               (
                 false,
-                'Supplier delivery awaiting an order',
-                'Capture the note for Office to link an order.',
+                strings.deliveryRouteSupplier,
+                strings.deliveryRouteSupplierHelp,
                 'home-delivery-note',
               ),
             ])
@@ -85,42 +91,53 @@ Future<void> openDeliveryChoice(
   if (!context.mounted || !repository.active) return;
   await Navigator.of(context).push<void>(
     MaterialPageRoute(
-      builder: (_) => drafts.isEmpty
-          ? CustomerDeliveryScreen(
-              repository: repository,
-              photos: photos,
-              draft: CustomerDelivery.create(),
-              onOffice: onOffice,
-            )
-          : CustomerDeliveryList(
-              repository: repository,
-              photos: photos,
-              drafts: drafts,
-              onOffice: onOffice,
-            ),
+      builder: (_) => CustomerDeliveryHome(
+        repository: repository,
+        photos: photos,
+        drafts: drafts,
+        onOffice: onOffice,
+        requests: requests,
+      ),
     ),
   );
 }
 
-class CustomerDeliveryList extends StatefulWidget {
-  const CustomerDeliveryList({
+/// Board 1 — delivery home with device drafts and submitted deliveries.
+class CustomerDeliveryHome extends StatefulWidget {
+  const CustomerDeliveryHome({
     super.key,
     required this.repository,
     required this.photos,
     required this.drafts,
     this.onOffice,
+    this.requests,
   });
   final ReceivingRepository repository;
   final ReceiptPhotoController? photos;
   final List<CustomerDelivery> drafts;
   final VoidCallback? onOffice;
+  final OfficeRequests? requests;
   @override
-  State<CustomerDeliveryList> createState() => _CustomerDeliveryListState();
+  State<CustomerDeliveryHome> createState() => _CustomerDeliveryHomeState();
 }
 
-class _CustomerDeliveryListState extends State<CustomerDeliveryList> {
+class _CustomerDeliveryHomeState extends State<CustomerDeliveryHome> {
   late List<CustomerDelivery> drafts = widget.drafts;
-  Future<void> _open(CustomerDelivery draft) async {
+  List<LocalReceipt> submitted = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _reload();
+  }
+
+  Future<void> _reload() async {
+    final history = await widget.repository.sync.history();
+    if (!mounted) return;
+    setState(() => submitted = history.where((r) => r.customerDelivery).toList());
+  }
+
+  Future<void> _openDraft(CustomerDelivery draft) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => CustomerDeliveryScreen(
@@ -128,68 +145,171 @@ class _CustomerDeliveryListState extends State<CustomerDeliveryList> {
           photos: widget.photos,
           draft: draft,
           onOffice: widget.onOffice,
+          requests: widget.requests,
         ),
       ),
     );
     final next = await widget.repository.customerDrafts();
     if (mounted) setState(() => drafts = next);
+    await _reload();
+  }
+
+  Future<void> _openReceipt(LocalReceipt receipt) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => CustomerDeliveryStatus(
+          initial: receipt,
+          sync: widget.repository.sync,
+          photos: widget.photos,
+          onOffice: widget.onOffice,
+          requests: widget.requests,
+        ),
+      ),
+    );
+    await _reload();
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: workerWorkflowBackground,
-    appBar: AppBar(),
-    body: ListView(
-      padding: workerWorkflowPadding,
-      children: [
-        WorkflowHeading(
-          'Customer deliveries',
-          subtitle: widget.repository.warehouseName,
-        ),
-        if (drafts.isNotEmpty) const WorkflowSection('On this device'),
-        for (final draft in drafts)
-          WorkflowPanel(
-            child: ListTile(
-              title: Text(
-                draft.customer.isEmpty
-                    ? 'Customer delivery draft'
-                    : draft.customer,
-              ),
-              subtitle: Text(
-                '${draft.lines.length} products · ${draft.cartons} cartons',
-              ),
-              trailing: const WorkflowBadge(
-                'Draft',
-                tone: WorkerTone.attention,
-              ),
-              onTap: () => _open(draft),
-            ),
+  Widget build(BuildContext context) {
+    final strings = WorkerStrings.of(context);
+    final held = submitted.where((r) => r.acknowledgment?.stockState != 'released').length;
+    final approved = submitted.length - held;
+    return Scaffold(
+      backgroundColor: workerWorkflowBackground,
+      appBar: AppBar(),
+      body: ListView(
+        padding: workerWorkflowPadding,
+        children: [
+          WorkflowHeading(
+            strings.deliveryHomeTitle,
+            subtitle: widget.repository.warehouseName,
           ),
-      ],
-    ),
-    bottomNavigationBar: SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: FilledButton(
-          onPressed: () => _open(CustomerDelivery.create()),
-          child: const Text('New customer delivery'),
+          Row(
+            children: [
+              for (final tile in [
+                (drafts.length, strings.deliveryDraftsLabel, Icons.edit_note),
+                (held, strings.deliveryHeldLabel, Icons.schedule),
+                (approved, strings.deliveryApprovedLabel, Icons.task_alt),
+              ])
+                Expanded(
+                  child: Container(
+                    margin: const EdgeInsetsDirectional.only(end: 8),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      border: Border.all(color: JahezColors.border),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Column(
+                      children: [
+                        Icon(tile.$3, color: JahezColors.deep, size: 22),
+                        const SizedBox(height: 6),
+                        Text(
+                          tile.$1.toString(),
+                          style: const TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                            color: JahezColors.deep,
+                          ),
+                        ),
+                        Text(
+                          tile.$2,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          if (drafts.isNotEmpty) ...[
+            WorkflowSection(strings.deliveryOnDevice),
+            for (final draft in drafts)
+              _DeliveryCard(
+                title: draft.customer.isEmpty
+                    ? strings.deliveryDraftTitle
+                    : draft.customer,
+                detail:
+                    '${strings.deliveryCartonsValue(draft.cartons)} · ${draft.lines.length} ${strings.deliveryProductsLabel}',
+                badge: strings.deliveryDraftsLabel,
+                tone: WorkerTone.attention,
+                onTap: () => _openDraft(draft),
+              ),
+          ],
+          if (submitted.isNotEmpty) ...[
+            WorkflowSection(strings.deliveryWithOffice),
+            for (final receipt in submitted)
+              Builder(
+                builder: (context) {
+                  final draft = CustomerDelivery(receipt.payload);
+                  final released =
+                      receipt.acknowledgment?.stockState == 'released';
+                  final queued = receipt.acknowledgment == null;
+                  return _DeliveryCard(
+                    title: draft.customer,
+                    detail:
+                        '${receipt.reference} · ${strings.deliveryCartonsValue(draft.cartons)}',
+                    badge: queued
+                        ? strings.deliveryQueued
+                        : released
+                        ? strings.deliveryApprovedLabel
+                        : strings.deliveryHeldLabel,
+                    tone: released
+                        ? WorkerTone.success
+                        : WorkerTone.attention,
+                    onTap: () => _openReceipt(receipt),
+                  );
+                },
+              ),
+          ],
+        ],
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: FilledButton(
+            onPressed: () => _openDraft(CustomerDelivery.create()),
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+            child: Text(strings.deliveryNew),
+          ),
         ),
+      ),
+    );
+  }
+}
+
+class _DeliveryCard extends StatelessWidget {
+  const _DeliveryCard({
+    required this.title,
+    required this.detail,
+    required this.badge,
+    required this.tone,
+    required this.onTap,
+  });
+  final String title;
+  final String detail;
+  final String badge;
+  final WorkerTone tone;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: WorkflowPanel(
+      padding: EdgeInsets.zero,
+      child: ListTile(
+        leading: Image.asset('assets/brand/queue-carton.png', width: 40),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+        subtitle: Text(detail),
+        trailing: WorkflowBadge(badge, tone: tone),
+        onTap: onTap,
       ),
     ),
   );
 }
 
-enum _Page {
-  arrival,
-  search,
-  name,
-  goods,
-  details,
-  packing,
-  measure,
-  evidence,
-  review,
-}
+enum _Page { arrival, goods, editor, measure, evidence, review }
 
 class CustomerDeliveryScreen extends StatefulWidget {
   const CustomerDeliveryScreen({
@@ -198,17 +318,32 @@ class CustomerDeliveryScreen extends StatefulWidget {
     required this.photos,
     required this.draft,
     this.onOffice,
+    this.requests,
   });
   final ReceivingRepository repository;
   final ReceiptPhotoController? photos;
   final CustomerDelivery draft;
   final VoidCallback? onOffice;
+  final OfficeRequests? requests;
 
   @override
   State<CustomerDeliveryScreen> createState() => _CustomerDeliveryScreenState();
 }
 
 class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
+  static const _rowKinds = [
+    ReceiptPhotoKind.cartonLabel,
+    ReceiptPhotoKind.line,
+    ReceiptPhotoKind.piece,
+    ReceiptPhotoKind.damage,
+    ReceiptPhotoKind.customerMark,
+  ];
+  static const _deliveryKinds = [
+    ReceiptPhotoKind.customerMark,
+    ReceiptPhotoKind.supplierReceipt,
+    ReceiptPhotoKind.supplierInvoice,
+  ];
+
   CustomerDelivery get draft => widget.draft;
   ReceivingRepository get repo => widget.repository;
   Map<String, Object?> get data => draft.data;
@@ -222,9 +357,9 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
   Map<String, Object?>? product;
   String? error;
   String query = '';
+  bool nameOnly = false;
   Future<List<Map<String, Object?>>>? lookup;
   String? target;
-  ReceiptPhotoKind kind = ReceiptPhotoKind.cartonLabel;
   List<ReceiptPhoto> pictures = [];
   bool busy = false;
   bool get online => repo.sync.lastCheckSucceeded == true;
@@ -232,6 +367,7 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
     draft.customer,
     data['shippingMark']?.toString() ?? '',
   ].where((v) => v.isNotEmpty).join(' · ');
+
   Future<void> _save() => repo.saveCustomerDraft(draft);
   void _change(Map<String, Object?> entity, String key, Object? value) {
     if (value == null || value == '') {
@@ -239,11 +375,11 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
     } else {
       entity[key] = value;
     }
-    if (page == _Page.measure && mounted) setState(() {});
+    if (mounted) setState(() {});
     if (entity != product) {
       unawaited(
         _save().catchError((Object e) {
-          if (mounted) setState(() => error = 'Could not save draft.');
+          if (mounted) setState(() => error = WorkerStrings.of(context).deliverySaveDraftFail);
         }),
       );
     }
@@ -252,21 +388,14 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
   @override
   void initState() {
     super.initState();
+    nameOnly = data['proposedCustomerName'] != null;
     if (lines.isNotEmpty) {
       final storedPage = data['_draftPage'];
       if (storedPage is String) {
         final resume = _Page.values
             .where((p) => p.name == storedPage)
             .firstOrNull;
-        if (resume != null &&
-            [
-              _Page.goods,
-              _Page.packing,
-              _Page.measure,
-              _Page.review,
-            ].contains(resume)) {
-          page = resume;
-        }
+        if (resume != null && resume != _Page.arrival) page = resume;
       } else {
         page = _Page.goods;
       }
@@ -300,30 +429,32 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
         });
       }
     } catch (_) {
-      if (mounted) _fail('Could not save draft. Try again.');
+      if (mounted) _fail(WorkerStrings.of(context).deliverySaveDraftFail);
     }
   }
 
   void _fail(String message) => setState(() => error = message);
+
   void _add() {
     if (lines.length >= 250) {
-      _fail('Maximum 250 products.');
+      _fail(WorkerStrings.of(context).deliveryMaxRows);
       return;
     }
     adding = true;
     product = CustomerDelivery.newLine();
-    _go(_Page.details);
+    _go(_Page.editor);
   }
 
-  void _edit() {
+  void _edit(int at) {
     adding = false;
-    product = Map.of(row);
-    _go(_Page.details);
+    index = at;
+    product = Map.of(lines[at]);
+    _go(_Page.editor);
   }
 
   void _saveProduct() {
     if (!CustomerDelivery.validLine(product!)) {
-      _fail('Enter a description, valid quantities and measurements.');
+      _fail(WorkerStrings.of(context).deliveryValidFail);
       return;
     }
     if (adding) {
@@ -336,30 +467,19 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
     _go(_Page.goods);
   }
 
-  void _nextProduct() {
-    if (!CustomerDelivery.validLine(row)) {
-      _fail('Check the carton count, packing and measurements.');
-      return;
-    }
-    if (index < lines.length - 1 && !editingReview) {
-      setState(() => index++);
-      _save();
-    } else {
-      editingReview = false;
-      _go(_Page.review);
-    }
-  }
+  int _count(String? lineId, ReceiptPhotoKind kind) =>
+      pictures
+          .where((p) => p.orderLineId == lineId && p.kind == kind.name)
+          .length;
 
-  void _photo(String? id, ReceiptPhotoKind purpose, _Page back) {
-    target = id;
-    kind = purpose;
-    evidenceReturn = back;
-    _go(_Page.evidence);
-  }
+  ReceiptPhoto? _thumb(String? lineId, ReceiptPhotoKind kind) =>
+      pictures
+          .where((p) => p.orderLineId == lineId && p.kind == kind.name)
+          .firstOrNull;
 
-  Future<void> _capture() async {
+  Future<void> _capture(String? lineId, ReceiptPhotoKind kind, _Page back) async {
     final controller = widget.photos;
-    if (controller == null) return;
+    if (controller == null || busy) return;
     final source = await choosePhotoSource(context);
     if (source == null || !mounted) return;
     setState(() => busy = true);
@@ -368,13 +488,13 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
       await controller.captureCustomerEvidence(
         source: source,
         operationId: draft.id,
-        lineId: target,
+        lineId: lineId,
         kind: kind,
       );
       await _refreshPhotos();
-      await _go(evidenceReturn);
+      await _go(back);
     } catch (_) {
-      if (mounted) _fail('Could not attach photo. Try again.');
+      if (mounted) _fail(WorkerStrings.of(context).deliveryAttachFail);
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -383,7 +503,7 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
   Future<void> _submit() async {
     if (busy || !repo.active) return;
     if (!draft.valid) {
-      _fail('Check customer, product quantities and measurements.');
+      _fail(WorkerStrings.of(context).deliveryCheckFail);
       return;
     }
     setState(() => busy = true);
@@ -398,11 +518,12 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
             sync: repo.sync,
             photos: widget.photos,
             onOffice: widget.onOffice,
+            requests: widget.requests,
           ),
         ),
       );
     } catch (_) {
-      if (mounted) _fail('Could not save delivery. Try again.');
+      if (mounted) _fail(WorkerStrings.of(context).deliverySubmitFail);
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -413,28 +534,18 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
       case _Page.arrival:
         await _save();
         if (mounted) Navigator.pop(context);
-        break;
-      case _Page.search:
-      case _Page.name:
-        await _go(_Page.arrival);
-        break;
       case _Page.goods:
         await _go(editingReview ? _Page.review : _Page.arrival);
-        break;
-      case _Page.details:
+      case _Page.editor:
         product = null;
         await _go(_Page.goods);
-        break;
-      case _Page.packing:
       case _Page.measure:
-        await _go(_Page.goods);
-        break;
+        await _go(_Page.editor);
       case _Page.evidence:
         await _go(evidenceReturn);
-        break;
       case _Page.review:
+        editingReview = false;
         await _go(_Page.goods);
-        break;
     }
   }
 
@@ -467,6 +578,7 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
       ),
     ),
   );
+
   Widget _select(
     String label,
     String? value,
@@ -485,60 +597,27 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
       onChanged: changed,
     ),
   );
-  Widget _heading(String title, [String? subtitle]) =>
-      WorkflowHeading(title, subtitle: subtitle);
-  Widget _panel(List<Widget> children, {Color? color}) => WorkflowPanel(
-    color: color ?? Colors.white,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: children,
+
+  Widget _chip(String label, {bool attention = false}) => Container(
+    margin: const EdgeInsetsDirectional.only(end: 6),
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    decoration: BoxDecoration(
+      color: attention ? const Color(0xfffff1df) : JahezColors.lavender,
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Text(
+      label,
+      style: const TextStyle(fontSize: 12, color: JahezColors.ink),
     ),
   );
-  Widget _tile(
-    IconData icon,
-    String title,
-    String? detail,
-    VoidCallback action, {
-    bool compact = false,
-  }) {
-    return ListTile(
-      dense: compact,
-      visualDensity: compact ? VisualDensity.compact : null,
-      minVerticalPadding: compact ? 4 : null,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-      leading: WorkflowIcon(icon),
-      title: Text(title),
-      subtitle: !compact && detail != null ? Text(detail) : null,
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (compact && detail != null)
-            Text(
-              detail,
-              style: const TextStyle(fontSize: 12, color: JahezColors.muted),
-            ),
-          const Icon(Icons.chevron_right, color: JahezColors.deep),
-        ],
-      ),
-      onTap: action,
-    );
-  }
 
   Widget _thumbnail(Map<String, Object?> item) {
-    final photo = pictures
-        .where(
-          (p) =>
-              p.orderLineId == item['receiptLineId'] &&
-              (p.kind == ReceiptPhotoKind.line.name ||
-                  p.kind == ReceiptPhotoKind.piece.name),
-        )
-        .firstOrNull;
+    final photo = _thumb(
+      item['receiptLineId'] as String?,
+      ReceiptPhotoKind.line,
+    );
     if (photo == null) {
-      return Image.asset(
-        'assets/brand/queue-carton.png',
-        width: 40,
-        height: 40,
-      );
+      return Image.asset('assets/brand/queue-carton.png', width: 40, height: 40);
     }
     return FutureBuilder(
       future: widget.photos?.preview(photo),
@@ -546,695 +625,745 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
           ? Image.asset('assets/brand/queue-carton.png', width: 40, height: 40)
           : ClipRRect(
               borderRadius: BorderRadius.circular(8),
-              child: Image.memory(
-                snapshot.data!,
-                width: 44,
-                height: 44,
-                fit: BoxFit.cover,
-              ),
+              child: Image.memory(snapshot.data!, width: 44, height: 44, fit: BoxFit.cover),
             ),
     );
   }
 
-  Widget _strip(Map<String, Object?> item, {Widget? trailing}) => Container(
-    padding: const EdgeInsets.all(10),
-    decoration: BoxDecoration(
-      color: JahezColors.lavender,
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: Row(
-      children: [
-        _thumbnail(item),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                item['description']?.toString() ?? '',
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-              if (item['modelNo'] != null) Text(item['modelNo'].toString()),
-            ],
-          ),
-        ),
-        ?trailing,
-      ],
-    ),
-  );
-  Widget _summary() => _panel([
-    Row(
-      children: [
-        for (final stat in [
-          (draft.cartons.toString(), 'Counted cartons'),
-          (
-            deliveryNumber(draft.cbm),
-            draft.incomplete ? 'Known CBM subtotal' : 'Total CBM',
-          ),
-          (lines.length.toString(), 'Products'),
-        ])
-          Expanded(
-            child: Column(
-              children: [
-                Text(
-                  stat.$1,
-                  style: const TextStyle(
-                    fontSize: 25,
-                    fontWeight: FontWeight.bold,
-                    color: JahezColors.deep,
-                  ),
-                ),
-                Text(
-                  stat.$2,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 12),
-                ),
-              ],
-            ),
-          ),
-      ],
-    ),
-  ], color: JahezColors.lavender);
   String _weight(Map<String, Object?> item) {
     final v = item['weightValue'];
-    if (v is! num) return 'Unknown';
-    return '${deliveryNumber(v * (item['weightBasis'] == 'per_carton' ? (int.tryParse(item['cartons'].toString()) ?? 0) : 1))} kg';
+    if (v is! num) return WorkerStrings.of(context).deliveryUnknownWeight;
+    final total = v * (item['weightBasis'] == 'per_carton'
+        ? (int.tryParse(item['cartons'].toString()) ?? 0)
+        : 1);
+    return '${deliveryNumber(total)} kg';
   }
 
   String _volume(Map<String, Object?> item) {
     final v = CustomerDelivery.volume(item);
-    return v == null ? 'Unknown' : '${deliveryNumber(v)} CBM';
+    return v == null
+        ? WorkerStrings.of(context).deliveryBasisUnknown
+        : '${deliveryNumber(v)} CBM';
   }
 
-  String _kind(ReceiptPhotoKind k) => switch (k) {
-    ReceiptPhotoKind.cartonLabel => 'Carton label',
-    ReceiptPhotoKind.customerMark => 'Customer logo / mark',
-    ReceiptPhotoKind.line || ReceiptPhotoKind.receipt => 'Goods photo',
-    ReceiptPhotoKind.piece => 'Piece photo',
-    ReceiptPhotoKind.damage => 'Damage photo',
-    ReceiptPhotoKind.supplierReceipt => 'Supplier receipt',
-    ReceiptPhotoKind.supplierInvoice => 'Supplier invoice',
-  };
-  bool _attached(String? id, ReceiptPhotoKind k) =>
-      pictures.any((p) => p.orderLineId == id && p.kind == k.name);
-  List<Widget> _arrival() => [
-    _heading('Customer and arrival', repo.warehouseName),
-    const WorkflowSection('Customer'),
-    _panel([
-      _tile(
-        Icons.search,
-        draft.customer.isEmpty ? 'Find a customer' : draft.customer,
-        data['customerId'] != null
-            ? 'Selected customer'
-            : draft.customer.isEmpty
-            ? 'Search by customer name or shipping mark'
-            : 'Name only · Office will confirm',
-        () {
-          if (online) {
-            lookup = repo.customers(query);
-            _go(_Page.search);
-          } else {
-            _go(_Page.name);
-          }
-        },
-      ),
-    ]),
-    TextButton(
-      onPressed: () => _go(_Page.name),
-      child: const Text('Enter name only'),
-    ),
-    const WorkflowSection('Arrival details'),
-    _field('Shipping mark', data, 'shippingMark'),
-    Row(
-      children: [
-        Expanded(child: _field('Receiving area', data, 'receivingArea')),
-        const SizedBox(width: 8),
-        Expanded(
-          child: InputDecorator(
-            decoration: const InputDecoration(labelText: 'Received by'),
-            child: Text(repo.workerName ?? 'Signed-in worker'),
-          ),
-        ),
-      ],
-    ),
-    ListTile(
-      title: const Text('Date and time'),
-      subtitle: Text(
-        DateTime.parse(
-          data['receivedAt'] as String,
-        ).toLocal().toString().split('.').first,
-      ),
-      trailing: const Icon(Icons.calendar_today),
-      onTap: () async {
-        final old = DateTime.parse(data['receivedAt'] as String).toLocal();
-        final date = await showDatePicker(
-          context: context,
-          firstDate: DateTime(2000),
-          lastDate: DateTime.now().add(const Duration(days: 1)),
-          initialDate: old,
-        );
-        if (date == null || !mounted) return;
-        final time = await showTimePicker(
-          context: context,
-          initialTime: TimeOfDay.fromDateTime(old),
-        );
-        if (time != null && mounted) {
-          setState(
-            () => _change(
-              data,
-              'receivedAt',
-              DateTime(
-                date.year,
-                date.month,
-                date.day,
-                time.hour,
-                time.minute,
-              ).toUtc().toIso8601String(),
-            ),
-          );
-        }
-      },
-    ),
-    ExpansionTile(
-      title: const Text('Sender, carrier and tracking'),
-      children: [
-        _field('Sender', data, 'sender'),
-        _field('Carrier', data, 'carrier'),
-        _field('Tracking reference', data, 'trackingReference'),
-        _field('Arrival note', data, 'workerNote'),
-      ],
-    ),
-  ];
-  List<Widget> _goods() => [
-    _heading('Check goods', deliveryContext),
-    if (lines.isEmpty)
-      _panel([const Text('Add one row per product and packing size.')])
-    else ...[
-      _strip(
-        row,
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
+  List<Widget> _arrival() {
+    final strings = WorkerStrings.of(context);
+    return [
+      WorkflowHeading(strings.deliveryStepArrivalTitle, subtitle: repo.warehouseName),
+      WorkflowSection(strings.deliveryCustomerCard),
+      WorkflowPanel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            IconButton(
-              onPressed: index > 0 ? () => setState(() => index--) : null,
-              icon: const Icon(Icons.chevron_left),
-            ),
-            Text('${index + 1} of ${lines.length}'),
-            IconButton(
-              onPressed: index < lines.length - 1
-                  ? () => setState(() => index++)
-                  : null,
-              icon: const Icon(Icons.chevron_right),
-            ),
-          ],
-        ),
-      ),
-      const SizedBox(height: 10),
-      _panel([
-        const Text(
-          'How many cartons arrived?',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-        ),
-        Row(
-          children: [
-            IconButton.filledTonal(
-              onPressed: () => setState(
-                () => _change(
-                  row,
-                  'cartons',
-                  ((int.tryParse(row['cartons'].toString()) ?? 1) - 1).clamp(
-                    1,
-                    2147483647,
+            Row(
+              children: [
+                for (final option in [
+                  (false, strings.deliveryKnown),
+                  (true, strings.deliveryNameOnly),
+                ])
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 6),
+                      child: ChoiceChip(
+                        label: Text(option.$2),
+                        selected: nameOnly == option.$1,
+                        showCheckmark: false,
+                        onSelected: (_) => setState(() {
+                          nameOnly = option.$1;
+                          if (nameOnly) lookup = null;
+                        }),
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              icon: const Icon(Icons.remove),
+              ],
             ),
-            Expanded(
-              child: TextFormField(
-                key: ValueKey((index, row['cartons'])),
-                initialValue: row['cartons'].toString(),
-                textAlign: TextAlign.center,
-                keyboardType: TextInputType.number,
-                style: const TextStyle(
-                  fontSize: 25,
-                  fontWeight: FontWeight.bold,
-                  color: JahezColors.deep,
+            if (draft.customer.isNotEmpty)
+              WorkflowPanel(
+                color: JahezColors.lavender,
+                child: Row(
+                  children: [
+                    const Icon(Icons.person_outline, color: JahezColors.deep),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            draft.customer,
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          Text(
+                            data['customerId'] != null
+                                ? strings.deliveryKnown
+                                : strings.deliveryNameOnlyBadge,
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                onFieldSubmitted: (v) => setState(
-                  () => _change(row, 'cartons', int.tryParse(v) ?? 0),
+              )
+            else if (nameOnly)
+              _field(strings.deliveryEnterName, data, 'proposedCustomerName')
+            else if (!online)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(strings.deliveryLookupOffline),
+                    TextButton(
+                      onPressed: () => setState(() => nameOnly = true),
+                      child: Text(strings.deliveryNameOnly),
+                    ),
+                  ],
                 ),
-                onChanged: (v) => _change(row, 'cartons', int.tryParse(v) ?? 0),
+              )
+            else ...[
+              TextField(
+                decoration: InputDecoration(labelText: strings.deliverySearchHint),
+                onChanged: (v) => setState(() {
+                  query = v;
+                  lookup = repo.customers(v);
+                }),
               ),
-            ),
-            IconButton.filledTonal(
-              onPressed: () => setState(
-                () => _change(
-                  row,
-                  'cartons',
-                  ((int.tryParse(row['cartons'].toString()) ?? 0) + 1).clamp(
-                    1,
-                    2147483647,
-                  ),
-                ),
-              ),
-              icon: const Icon(Icons.add),
-            ),
-          ],
-        ),
-        Text(
-          row['declaredCartons'] == null
-              ? 'Carrier count unknown'
-              : 'Carrier label declares ${row['declaredCartons']} cartons',
-          textAlign: TextAlign.center,
-        ),
-      ], color: JahezColors.lavender),
-      const SizedBox(height: 10),
-      _panel([
-        _tile(
-          Icons.inventory_2_outlined,
-          'Packing details',
-          row['unitsPerCarton'] == null
-              ? null
-              : '${row['unitsPerCarton']} pcs / carton',
-          () => _go(_Page.packing),
-          compact: true,
-        ),
-        _tile(
-          Icons.straighten,
-          'Size and weight',
-          _volume(row),
-          () => _go(_Page.measure),
-          compact: true,
-        ),
-        _tile(
-          Icons.edit_outlined,
-          'Product details',
-          null,
-          _edit,
-          compact: true,
-        ),
-      ]),
-      const WorkflowSection('Photos'),
-      _panel([
-        for (final k in [ReceiptPhotoKind.line, ReceiptPhotoKind.piece])
-          _tile(
-            Icons.camera_alt_outlined,
-            _kind(k),
-            _attached(row['receiptLineId'] as String, k) ? 'Attached' : 'Add',
-            () => _photo(row['receiptLineId'] as String, k, _Page.goods),
-            compact: true,
-          ),
-      ]),
-    ],
-    TextButton.icon(
-      onPressed: _add,
-      icon: const Icon(Icons.add),
-      label: const Text('Add another product'),
-    ),
-  ];
-  List<Widget> _details() => [
-    _heading(adding ? 'Add a product' : 'Product details', deliveryContext),
-    _field('Product description', product!, 'description'),
-    const Text('A catalog match is optional.'),
-    _field('Model number', product!, 'modelNo'),
-    _field('Actual cartons counted', product!, 'cartons', integer: true),
-    _field('Brand', product!, 'brand'),
-    _field('Material', product!, 'material'),
-    _field('Row shipping mark', product!, 'shippingMark'),
-    _select(
-      'Condition',
-      product!['condition'] as String?,
-      {'ok': 'Good', 'damaged': 'Damaged'},
-      (v) => setState(() => _change(product!, 'condition', v)),
-    ),
-    _field('Observation', product!, 'observation'),
-  ];
-  List<Widget> _packing() => [
-    _heading('Packing details', deliveryContext),
-    _strip(row),
-    const WorkflowSection('Received packing'),
-    _panel([
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: _field('Actual cartons', row, 'cartons', integer: true),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: _field(
-              'Pieces per carton',
-              row,
-              'unitsPerCarton',
-              integer: true,
-            ),
-          ),
-        ],
-      ),
-    ]),
-    const WorkflowSection('Carrier label'),
-    _panel([
-      _field('Declared cartons', row, 'declaredCartons', integer: true),
-      _field('Label text', row, 'carrierLabel'),
-    ]),
-    if (row['declaredCartons'] != null &&
-        row['declaredCartons'] != row['cartons'])
-      const WorkflowPanel(
-        color: Color(0xfffff1df),
-        child: Text(
-          'Count differs from the carrier label. Only physically counted cartons enter the delivery total.',
-        ),
-      ),
-  ];
-  void _basis(String key, String? value, List<String> clear) => setState(() {
-    for (final k in clear) {
-      row.remove(k);
-    }
-    _change(row, key, value);
-  });
-  List<Widget> _measure() => [
-    _heading('Size and weight'),
-    _strip(row, trailing: Text('${row['cartons']} cartons')),
-    const SizedBox(height: 10),
-    _panel([
-      const Text(
-        'Carton size',
-        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-      ),
-      Image.asset('assets/brand/carton-dimensions.png', height: 90),
-      _select(
-        'Volume basis',
-        row['cbmBasis'] as String?,
-        {
-          'row_total': 'Total for row',
-          'per_carton': 'Per carton',
-          'per_carton_dimensions': 'Dimensions per carton',
-          '': 'Unknown',
-        },
-        (v) => _basis('cbmBasis', v, [
-          'cbmValue',
-          'lengthCm',
-          'widthCm',
-          'heightCm',
-        ]),
-      ),
-      if (row['cbmBasis'] == 'per_carton_dimensions')
-        Row(
-          children: [
-            for (final (label, key) in [
-              ('Length', 'lengthCm'),
-              ('Width', 'widthCm'),
-              ('Height', 'heightCm'),
-            ])
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 3),
-                  child: _field(label, row, key, number: true, suffix: 'cm'),
-                ),
-              ),
-          ],
-        )
-      else if (row['cbmBasis'] != null)
-        _field(
-          'Volume',
-          row,
-          'cbmValue',
-          number: true,
-          suffix: row['cbmBasis'] == 'per_carton'
-              ? 'CBM / carton'
-              : 'CBM / row',
-        ),
-    ], color: JahezColors.lavender),
-    const WorkflowSection('Gross weight'),
-    _select(
-      'Weight basis',
-      row['weightBasis'] as String?,
-      {'row_total': 'Total for row', 'per_carton': 'Per carton', '': 'Unknown'},
-      (v) => _basis('weightBasis', v, ['weightValue']),
-    ),
-    if (row['weightBasis'] != null)
-      _field(
-        'Gross weight',
-        row,
-        'weightValue',
-        number: true,
-        suffix: row['weightBasis'] == 'per_carton' ? 'kg / carton' : 'kg / row',
-      ),
-    _panel([
-      Text('Volume for ${row['cartons']} cartons'),
-      Text(
-        _volume(row),
-        style: const TextStyle(
-          color: JahezColors.deep,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-      Text('Gross weight for row · ${_weight(row)}'),
-    ]),
-  ];
-  List<Widget> _review() => [
-    _heading('Photos and confirm', deliveryContext),
-    const WorkflowSection('Delivery summary'),
-    _summary(),
-    const WorkflowSection('Receipt photos'),
-    if (pictures.isNotEmpty)
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final p in pictures)
-            SizedBox(
-              width: 145,
-              child: Column(
-                children: [
-                  FutureBuilder(
-                    future: widget.photos?.preview(p),
-                    builder: (context, snapshot) => snapshot.data == null
-                        ? const Icon(Icons.image_outlined, size: 44)
-                        : ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: Image.memory(
-                              snapshot.data!,
-                              height: 90,
-                              width: 145,
-                              fit: BoxFit.cover,
+              FutureBuilder(
+                future: lookup,
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) return Text(strings.deliveryLookupOffline);
+                  if (!snapshot.hasData) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  return Column(
+                    children: [
+                      for (final c in snapshot.data!)
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: CircleAvatar(
+                            backgroundColor: JahezColors.lavender,
+                            child: Text(
+                              c['name'].toString().characters.first.toUpperCase(),
                             ),
                           ),
-                  ),
-                  Text(
-                    '${p.orderLineId == null ? 'Whole delivery' : 'Item ${lines.indexWhere((r) => r['receiptLineId'] == p.orderLineId) + 1}'} · ${_kind(ReceiptPhotoKind.values.byName(p.kind))}',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                ],
+                          title: Text(c['name'].toString()),
+                          subtitle: Text(c['shippingMark']?.toString() ?? ''),
+                          onTap: () {
+                            setState(() {
+                              data.remove('proposedCustomerName');
+                              data['customerId'] = c['id'];
+                              data['customerName'] = c['name'];
+                              if (c['shippingMark'] != null) {
+                                data['shippingMark'] = c['shippingMark'];
+                              }
+                            });
+                            unawaited(_save());
+                          },
+                        ),
+                    ],
+                  );
+                },
               ),
-            ),
-        ],
-      ),
-    OutlinedButton.icon(
-      onPressed: () => _photo(
-        lines.first['receiptLineId'] as String,
-        ReceiptPhotoKind.cartonLabel,
-        _Page.review,
-      ),
-      icon: const Icon(Icons.camera_alt_outlined),
-      label: const Text('Add evidence'),
-    ),
-    const Text(
-      'Optional: customer mark, supplier paperwork or handwritten voucher.',
-    ),
-    const WorkflowSection('Items'),
-    _panel([
-      for (final (i, r) in lines.indexed)
-        _tile(
-          Icons.inventory_2_outlined,
-          r['description'].toString(),
-          '${r['cartons']} cartons · ${_volume(r)} for row',
-          () {
-            index = i;
-            editingReview = true;
-            _go(_Page.goods);
-          },
+            ],
+          ],
         ),
-    ]),
-    for (final r in lines.where(
-      (r) =>
-          r['declaredCartons'] != null && r['declaredCartons'] != r['cartons'],
-    ))
+      ),
+      WorkflowSection(strings.deliveryArrival),
       WorkflowPanel(
-        color: const Color(0xfffff1df),
-        child: Text(
-          'Carrier label discrepancy · ${r['description']} · ${r['cartons']} counted, ${r['declaredCartons']} declared.',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _field(strings.deliveryShippingMark, data, 'shippingMark'),
+            Row(
+              children: [
+                Expanded(child: _field(strings.deliveryReceivingArea, data, 'receivingArea')),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: InputDecorator(
+                    decoration: InputDecoration(labelText: strings.deliveryReceivedBy),
+                    child: Text(repo.workerName ?? strings.deliverySignedWorker),
+                  ),
+                ),
+              ],
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(strings.deliveryDateTime),
+              subtitle: Text(
+                DateTime.parse(data['receivedAt'] as String).toLocal().toString().split('.').first,
+              ),
+              trailing: const Icon(Icons.calendar_today),
+              onTap: () async {
+                final old = DateTime.parse(data['receivedAt'] as String).toLocal();
+                final date = await showDatePicker(
+                  context: context,
+                  firstDate: DateTime(2000),
+                  lastDate: DateTime.now().add(const Duration(days: 1)),
+                  initialDate: old,
+                );
+                if (date == null || !mounted) return;
+                final time = await showTimePicker(
+                  context: context,
+                  initialTime: TimeOfDay.fromDateTime(old),
+                );
+                if (time != null && mounted) {
+                  _change(
+                    data,
+                    'receivedAt',
+                    DateTime(date.year, date.month, date.day, time.hour, time.minute)
+                        .toUtc()
+                        .toIso8601String(),
+                  );
+                }
+              },
+            ),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: Text(strings.deliveryTransport),
+              children: [
+                _field(strings.deliverySender, data, 'sender'),
+                _field(strings.deliveryCarrier, data, 'carrier'),
+                _field(strings.deliveryTracking, data, 'trackingReference'),
+                _field(strings.deliveryArrivalNote, data, 'workerNote'),
+              ],
+            ),
+          ],
         ),
       ),
-  ];
-  List<Widget> _evidence() {
-    final kinds = target == null
-        ? [
-            ReceiptPhotoKind.customerMark,
-            ReceiptPhotoKind.supplierReceipt,
-            ReceiptPhotoKind.supplierInvoice,
-          ]
-        : [
-            ReceiptPhotoKind.cartonLabel,
-            ReceiptPhotoKind.line,
-            ReceiptPhotoKind.piece,
-            ReceiptPhotoKind.damage,
-            ReceiptPhotoKind.customerMark,
-          ];
+    ];
+  }
+
+  List<Widget> _goods() {
+    final strings = WorkerStrings.of(context);
     return [
-      _heading('Add evidence', deliveryContext),
-      _select(
-        'Attach to',
-        target ?? '',
-        {
-          '': 'Whole delivery',
-          for (final (i, r) in lines.indexed)
-            r['receiptLineId'] as String: 'Item ${i + 1} · ${r['description']}',
-        },
-        (v) => setState(() {
-          target = v == '' ? null : v;
-          kind = target == null
-              ? ReceiptPhotoKind.customerMark
-              : ReceiptPhotoKind.cartonLabel;
-        }),
-      ),
-      _select(
-        'Photo type',
-        kind.name,
-        {for (final k in kinds) k.name: _kind(k)},
-        (v) => setState(() => kind = ReceiptPhotoKind.values.byName(v!)),
-      ),
-      _panel([
-        const Icon(
-          Icons.photo_camera_outlined,
-          size: 75,
-          color: JahezColors.deep,
+      WorkflowHeading(strings.deliveryCheckGoods, subtitle: deliveryContext),
+      WorkflowPanel(
+        color: JahezColors.lavender,
+        child: Row(
+          children: [
+            for (final stat in [
+              (draft.cartons.toString(), strings.deliveryCountedCartons),
+              (
+                deliveryNumber(draft.cbm),
+                draft.incomplete ? strings.deliveryKnownSubtotal : strings.deliveryTotalCbm,
+              ),
+              (lines.length.toString(), strings.deliveryProductsLabel),
+            ])
+              Expanded(
+                child: Column(
+                  children: [
+                    Text(
+                      stat.$1,
+                      style: const TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                        color: JahezColors.deep,
+                      ),
+                    ),
+                    Text(stat.$2, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12)),
+                  ],
+                ),
+              ),
+          ],
         ),
-        const Text('Choose a photo to attach.', textAlign: TextAlign.center),
-      ]),
+      ),
+      for (final (at, item) in lines.indexed)
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: WorkflowPanel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _thumbnail(item),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item['description']?.toString() ?? '',
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          if (item['modelNo'] != null) Text(item['modelNo'].toString()),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: strings.deliveryEditRow,
+                      onPressed: () => _edit(at),
+                      icon: const Icon(Icons.edit_outlined, color: JahezColors.deep),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    IconButton.filledTonal(
+                      onPressed: () => setState(
+                        () => _change(
+                          item,
+                          'cartons',
+                          ((int.tryParse(item['cartons'].toString()) ?? 1) - 1)
+                              .clamp(1, 2147483647),
+                        ),
+                      ),
+                      icon: const Icon(Icons.remove),
+                    ),
+                    Expanded(
+                      child: TextFormField(
+                        key: ValueKey((at, item['cartons'])),
+                        initialValue: item['cartons'].toString(),
+                        textAlign: TextAlign.center,
+                        keyboardType: TextInputType.number,
+                        style: const TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold,
+                          color: JahezColors.deep,
+                        ),
+                        onChanged: (v) =>
+                            setState(() => _change(item, 'cartons', int.tryParse(v) ?? 0)),
+                      ),
+                    ),
+                    IconButton.filledTonal(
+                      onPressed: () => setState(
+                        () => _change(
+                          item,
+                          'cartons',
+                          ((int.tryParse(item['cartons'].toString()) ?? 0) + 1)
+                              .clamp(1, 2147483647),
+                        ),
+                      ),
+                      icon: const Icon(Icons.add),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  children: [
+                    _chip(_volume(item)),
+                    _chip(
+                      _weight(item),
+                      attention: item['weightValue'] == null,
+                    ),
+                    if (item['condition'] == 'damaged') _chip(strings.deliveryDamaged, attention: true),
+                    if (item['declaredCartons'] != null && item['declaredCartons'] != item['cartons'])
+                      _chip(strings.deliveryCarrierDeclares(item['declaredCartons'] as int), attention: true),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    for (final kind in _rowKinds)
+                      Expanded(
+                        child: _EvidenceTile(
+                          kind: kind,
+                          count: _count(item['receiptLineId'] as String?, kind),
+                          photo: _thumb(item['receiptLineId'] as String?, kind),
+                          photos: widget.photos,
+                          onTap: () {
+                            target = item['receiptLineId'] as String?;
+                            evidenceReturn = _Page.goods;
+                            _go(_Page.evidence);
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: OutlinedButton.icon(
+          onPressed: _add,
+          icon: const Icon(Icons.add),
+          label: Text(strings.deliveryAddRow),
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _editor() {
+    final strings = WorkerStrings.of(context);
+    final entity = product!;
+    return [
+      WorkflowHeading(
+        adding ? strings.deliveryAddRow : strings.deliveryDetailsSection,
+        subtitle: deliveryContext,
+      ),
+      WorkflowPanel(
+        child: ExpansionTile(
+          initiallyExpanded: true,
+          tilePadding: EdgeInsets.zero,
+          title: Text(strings.deliveryDetailsSection, style: const TextStyle(fontWeight: FontWeight.bold)),
+          children: [
+            _field(strings.deliveryDescription, entity, 'description'),
+            Text(strings.deliveryCatalogOptional),
+            _field(strings.deliveryModel, entity, 'modelNo'),
+            _field(strings.deliveryCartonsCounted, entity, 'cartons', integer: true),
+            _field(strings.deliveryBrand, entity, 'brand'),
+            _field(strings.deliveryMaterial, entity, 'material'),
+            _field(strings.deliveryRowMark, entity, 'shippingMark'),
+            _select(
+              strings.deliveryCondition,
+              entity['condition'] as String?,
+              {'ok': strings.deliveryConditionOk, 'damaged': strings.deliveryDamaged},
+              (v) => setState(() => _change(entity, 'condition', v)),
+            ),
+            _field(strings.deliveryObservation, entity, 'observation'),
+          ],
+        ),
+      ),
+      const SizedBox(height: 10),
+      WorkflowPanel(
+        child: ExpansionTile(
+          initiallyExpanded: true,
+          tilePadding: EdgeInsets.zero,
+          title: Text(strings.deliveryPackingSection, style: const TextStyle(fontWeight: FontWeight.bold)),
+          children: [
+            Row(
+              children: [
+                Expanded(child: _field(strings.deliveryCartonsCounted, entity, 'cartons', integer: true)),
+                const SizedBox(width: 8),
+                Expanded(child: _field(strings.piecesPerCarton, entity, 'unitsPerCarton', integer: true)),
+              ],
+            ),
+            _field(strings.deliveryCarrierDeclaresLabel, entity, 'declaredCartons', integer: true),
+            _field(strings.deliveryLabelText, entity, 'carrierLabel'),
+            if (entity['declaredCartons'] != null && entity['declaredCartons'] != entity['cartons'])
+              Text(strings.deliveryLabelMismatchHelp),
+          ],
+        ),
+      ),
+      const SizedBox(height: 10),
+      WorkflowPanel(
+        padding: EdgeInsets.zero,
+        child: ListTile(
+          leading: const WorkflowIcon(Icons.straighten),
+          title: Text(strings.deliverySizeSection),
+          subtitle: Text('${_volume(entity)} · ${_weight(entity)}'),
+          trailing: const Icon(Icons.chevron_right, color: JahezColors.deep),
+          onTap: () => _go(_Page.measure),
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _measure() {
+    final strings = WorkerStrings.of(context);
+    final entity = product ?? row;
+    return [
+      WorkflowHeading(strings.deliverySizeSection, subtitle: deliveryContext),
+      WorkflowPanel(
+        color: JahezColors.lavender,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(strings.deliveryCartonSize, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            Align(
+              child: Image.asset('assets/brand/carton-dimensions.png', height: 90),
+            ),
+            _select(
+              strings.deliveryVolumeBasis,
+              entity['cbmBasis'] as String?,
+              {
+                'row_total': strings.deliveryBasisRowTotal,
+                'per_carton': strings.deliveryBasisPerCarton,
+                'per_carton_dimensions': strings.deliveryBasisDimensions,
+                '': strings.deliveryBasisUnknown,
+              },
+              (v) => _basis('cbmBasis', v, ['cbmValue', 'lengthCm', 'widthCm', 'heightCm']),
+            ),
+            if (entity['cbmBasis'] == 'per_carton_dimensions')
+              Row(
+                children: [
+                  for (final (label, key) in [
+                    (strings.deliveryLength, 'lengthCm'),
+                    (strings.deliveryWidth, 'widthCm'),
+                    (strings.deliveryHeight, 'heightCm'),
+                  ])
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        child: _field(label, entity, key, number: true, suffix: 'cm'),
+                      ),
+                    ),
+                ],
+              )
+            else if (entity['cbmBasis'] != null)
+              _field(
+                strings.deliveryVolume,
+                entity,
+                'cbmValue',
+                number: true,
+                suffix: entity['cbmBasis'] == 'per_carton' ? 'CBM / carton' : 'CBM / row',
+              ),
+          ],
+        ),
+      ),
+      WorkflowSection(strings.deliveryGrossWeight),
+      _select(
+        strings.deliveryWeightBasis,
+        entity['weightBasis'] as String?,
+        {
+          'row_total': strings.deliveryBasisRowTotal,
+          'per_carton': strings.deliveryBasisPerCarton,
+          '': strings.deliveryBasisUnknown,
+        },
+        (v) => _basis('weightBasis', v, ['weightValue']),
+      ),
+      if (entity['weightBasis'] != null)
+        _field(
+          strings.deliveryGrossWeight,
+          entity,
+          'weightValue',
+          number: true,
+          suffix: entity['weightBasis'] == 'per_carton' ? 'kg / carton' : 'kg / row',
+        ),
+      WorkflowPanel(
+        color: JahezColors.lavender,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(strings.deliveryVolumeFor(entity['cartons'] as int? ?? 0)),
+            Text(
+              _volume(entity),
+              style: const TextStyle(color: JahezColors.deep, fontWeight: FontWeight.bold, fontSize: 18),
+            ),
+            Text(strings.deliveryWeightFor(_weight(entity))),
+          ],
+        ),
+      ),
+    ];
+  }
+
+  void _basis(String key, String? value, List<String> clear) => setState(() {
+    final entity = product ?? row;
+    for (final k in clear) {
+      entity.remove(k);
+    }
+    _change(entity, key, value);
+  });
+
+  List<Widget> _evidence() {
+    final strings = WorkerStrings.of(context);
+    final lineId = target;
+    final kinds = lineId == null ? _deliveryKinds : _rowKinds;
+    final rowIndex = lineId == null
+        ? null
+        : lines.indexWhere((r) => r['receiptLineId'] == lineId);
+    return [
+      WorkflowHeading(
+        strings.deliveryEvidence,
+        subtitle: lineId == null
+            ? deliveryContext
+            : strings.deliveryRowOf(rowIndex! + 1, lines.length),
+      ),
+      WorkflowPanel(
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final kind in kinds)
+              SizedBox(
+                width: 104,
+                child: _EvidenceTile(
+                  kind: kind,
+                  count: _count(lineId, kind),
+                  photo: _thumb(lineId, kind),
+                  photos: widget.photos,
+                  label: photoKindLabel(strings, kind.name),
+                  onTap: () => _capture(lineId, kind, _Page.evidence),
+                ),
+              ),
+          ],
+        ),
+      ),
+      if (lineId != null) ...[
+        WorkflowSection(strings.deliveryDocuments),
+        WorkflowPanel(
+          child: Column(
+            children: [
+              for (final kind in [
+                ReceiptPhotoKind.supplierReceipt,
+                ReceiptPhotoKind.supplierInvoice,
+              ])
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const WorkflowIcon(Icons.description_outlined),
+                  title: Text(
+                    kind == ReceiptPhotoKind.supplierReceipt
+                        ? strings.supplierReceiptPhoto
+                        : strings.supplierInvoicePhoto,
+                  ),
+                  trailing: Text(
+                    _count(null, kind) > 0
+                        ? strings.deliverySynced
+                        : strings.deliveryAdd,
+                  ),
+                  onTap: () => _capture(null, kind, _Page.evidence),
+                ),
+            ],
+          ),
+        ),
+      ],
+      const SizedBox(height: 10),
+      WorkflowPanel(
+        color: JahezColors.lavender,
+        child: Row(
+          children: [
+            const WorkflowIcon(Icons.lock_outline),
+            const SizedBox(width: 10),
+            Expanded(child: Text(strings.deliveryEvidencePrivate)),
+          ],
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _review() {
+    final strings = WorkerStrings.of(context);
+    return [
+      WorkflowHeading(strings.deliveryReview, subtitle: deliveryContext),
+      WorkflowSection(strings.deliveryCustomerCard),
+      WorkflowPanel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 8,
+              alignment: WrapAlignment.spaceBetween,
+              children: [
+                Text(draft.customer, style: const TextStyle(fontWeight: FontWeight.bold)),
+                if (data['customerId'] == null)
+                  WorkflowBadge(strings.deliveryNameOnlyBadge, tone: WorkerTone.attention),
+              ],
+            ),
+            if (data['shippingMark'] != null) Text(strings.deliveryShippingMarkValue(data['shippingMark'].toString())),
+            if (data['receivingArea'] != null) Text(data['receivingArea'].toString()),
+            Text(
+              DateTime.parse(data['receivedAt'] as String).toLocal().toString().split('.').first,
+            ),
+          ],
+        ),
+      ),
+      WorkflowSection(strings.deliverySummaryGoods),
+      WorkflowPanel(
+        child: Column(
+          children: [
+            for (final (at, r) in lines.indexed)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: _thumbnail(r),
+                title: Text(r['description'].toString()),
+                subtitle: Text('${r['cartons']} · ${_volume(r)}'),
+                trailing: const Icon(Icons.chevron_right, color: JahezColors.deep),
+                onTap: () {
+                  editingReview = true;
+                  _edit(at);
+                },
+              ),
+            const Divider(height: 18),
+            Row(
+              children: [
+                Expanded(child: Text(strings.deliveryCountedCartons)),
+                Text('${draft.cartons} · ${deliveryNumber(draft.cbm)} CBM',
+                    style: const TextStyle(fontWeight: FontWeight.bold, color: JahezColors.deep)),
+              ],
+            ),
+          ],
+        ),
+      ),
+      WorkflowSection(strings.deliveryEvidence),
+      WorkflowPanel(
+        child: Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final kind in [..._rowKinds, ..._deliveryKinds])
+              if (pictures.any((p) => p.kind == kind.name))
+                _chip(
+                  '${pictures.where((p) => p.kind == kind.name).length} ${photoKindLabel(strings, kind.name)}',
+                ),
+            if (pictures.isEmpty) Text(strings.deliveryAddEvidence),
+          ],
+        ),
+      ),
+      OutlinedButton.icon(
+        onPressed: () {
+          target = null;
+          evidenceReturn = _Page.review;
+          _go(_Page.evidence);
+        },
+        icon: const Icon(Icons.camera_alt_outlined),
+        label: Text(strings.deliveryAddEvidence),
+      ),
+      if (lines.any(
+        (r) => r['declaredCartons'] != null && r['declaredCartons'] != r['cartons'],
+      ))
+        WorkflowPanel(
+          color: const Color(0xfffff1df),
+          child: Text(strings.deliveryLabelMismatchHelp),
+        ),
+      const SizedBox(height: 10),
+      WorkflowPanel(
+        color: JahezColors.lavender,
+        child: Row(
+          children: [
+            const WorkflowIcon(Icons.cloud_upload_outlined),
+            const SizedBox(width: 10),
+            Expanded(child: Text(strings.deliverySavedDeviceNote)),
+          ],
+        ),
+      ),
     ];
   }
 
   @override
   Widget build(BuildContext context) {
-    final step = page.index <= _Page.name.index
-        ? 1
-        : page == _Page.review || page == _Page.evidence
-        ? 3
-        : 2;
+    final strings = WorkerStrings.of(context);
+    final step = switch (page) {
+      _Page.arrival => 1,
+      _Page.review || _Page.evidence => 3,
+      _ => 2,
+    };
     final children = switch (page) {
       _Page.arrival => _arrival(),
-      _Page.search => [
-        _heading('Find a customer', repo.warehouseName),
-        TextField(
-          decoration: const InputDecoration(labelText: 'Name or shipping mark'),
-          onChanged: (v) => setState(() => lookup = repo.customers(v)),
-        ),
-        FutureBuilder(
-          future: lookup,
-          builder: (context, snapshot) {
-            if (snapshot.hasError) {
-              return const Text(
-                'Customer lookup unavailable. Enter a name only.',
-              );
-            }
-            if (!snapshot.hasData) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            return Column(
-              children: [
-                for (final c in snapshot.data!)
-                  ListTile(
-                    title: Text(c['name'].toString()),
-                    subtitle: Text(c['shippingMark']?.toString() ?? ''),
-                    onTap: () {
-                      data.remove('proposedCustomerName');
-                      data['customerId'] = c['id'];
-                      data['customerName'] = c['name'];
-                      if (c['shippingMark'] != null) {
-                        data['shippingMark'] = c['shippingMark'];
-                      }
-                      _go(_Page.arrival);
-                    },
-                  ),
-              ],
-            );
-          },
-        ),
-      ],
-      _Page.name => [
-        _heading('Enter customer name', repo.warehouseName),
-        if (!online)
-          const WorkflowBadge(
-            'Offline · Office will match the name after sync',
-            tone: WorkerTone.attention,
-          ),
-        TextFormField(
-          initialValue: draft.customer,
-          autofocus: true,
-          decoration: const InputDecoration(labelText: 'Customer name'),
-          onChanged: (v) {
-            data.remove('customerId');
-            data.remove('customerName');
-            _change(data, 'proposedCustomerName', v);
-          },
-        ),
-      ],
       _Page.goods => _goods(),
-      _Page.details => _details(),
-      _Page.packing => _packing(),
+      _Page.editor => _editor(),
       _Page.measure => _measure(),
-      _Page.review => _review(),
       _Page.evidence => _evidence(),
+      _Page.review => _review(),
     };
     final (label, VoidCallback action) = switch (page) {
       _Page.arrival => (
-        'Check goods',
+        strings.deliveryCheckGoods,
         () => draft.customer.trim().isNotEmpty
             ? _go(_Page.goods)
-            : _fail('Choose or enter a customer.'),
+            : _fail(strings.deliveryChooseCustomer),
       ),
-      _Page.search => ('Enter name only', () => _go(_Page.name)),
-      _Page.name => (
-        'Use this name',
-        () {
-          final name = draft.customer.trim();
-          if (name.isEmpty) {
-            _fail('Enter a customer name.');
-            return;
-          }
-          data.remove('customerId');
-          data.remove('customerName');
-          data['proposedCustomerName'] = name;
-          _go(_Page.arrival);
-        },
-      ),
-      _Page.goods => (
-        lines.isEmpty
-            ? 'Add a product'
-            : index < lines.length - 1 && !editingReview
-            ? 'Next item'
-            : 'Photos and confirm',
-        lines.isEmpty ? _add : _nextProduct,
-      ),
-      _Page.details => ('Save product', _saveProduct),
-      _Page.packing => (
-        'Save packing',
-        () => CustomerDelivery.validLine(row)
-            ? _go(_Page.goods)
-            : _fail('Enter valid carton and packing values.'),
-      ),
+      _Page.goods => (strings.deliveryReview, () {
+        if (lines.isEmpty || !lines.every(CustomerDelivery.validLine)) {
+          _fail(strings.deliveryCheckRowFail);
+          return;
+        }
+        editingReview = false;
+        _go(_Page.review);
+      }),
+      _Page.editor => (strings.deliverySaveRow, _saveProduct),
       _Page.measure => (
-        'Save measurements',
+        strings.deliverySaveMeasure,
         () => CustomerDelivery.validLine(row)
-            ? _go(_Page.goods)
-            : _fail('Enter positive measurements or select Unknown.'),
+            ? _go(editingReview ? _Page.review : _Page.goods)
+            : _fail(strings.deliveryMeasureFail),
       ),
-      _Page.evidence => ('Add photo', _capture),
+      _Page.evidence => (strings.deliveryDone, () => _go(evidenceReturn)),
       _Page.review => (
-        online ? 'Submit to office' : 'Save on this device',
+        online ? strings.deliverySubmitOffice : strings.deliverySaveDevice,
         _submit,
       ),
     };
@@ -1249,23 +1378,24 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
           leading: TextButton.icon(
             icon: const Icon(Icons.arrow_back_ios_new, size: 16),
             onPressed: _back,
-            label: Text(switch (page) {
-              _Page.goods || _Page.name || _Page.search => 'Arrival',
-              _Page.details ||
-              _Page.packing ||
-              _Page.measure ||
-              _Page.review => 'Check goods',
-              _Page.evidence => 'Photos',
-              _Page.arrival => 'Back',
-            }, style: const TextStyle(fontSize: 12)),
+            label: Text(
+              switch (page) {
+                _Page.arrival => strings.deliveryBack,
+                _Page.goods => strings.deliveryArrival,
+                _Page.editor || _Page.measure => strings.deliveryCheckGoods,
+                _Page.evidence => strings.deliveryCheckGoods,
+                _Page.review => strings.deliveryCheckGoods,
+              },
+              style: const TextStyle(fontSize: 12),
+            ),
           ),
           centerTitle: true,
-          title: WorkflowBadge('Step $step of 3'),
+          title: WorkflowBadge(strings.deliveryStepOf(step, 3)),
           actions: [
             if (!online)
-              const Padding(
-                padding: EdgeInsets.only(right: 10),
-                child: Text('Offline'),
+              Padding(
+                padding: const EdgeInsets.only(right: 10),
+                child: Text(strings.deliveryOffline),
               ),
           ],
         ),
@@ -1281,10 +1411,7 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
                     if (error != null)
                       Padding(
                         padding: const EdgeInsets.all(8),
-                        child: Text(
-                          error!,
-                          style: const TextStyle(color: Colors.red),
-                        ),
+                        child: Text(error!, style: const TextStyle(color: Colors.red)),
                       ),
                   ],
                 ),
@@ -1296,9 +1423,7 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
                   children: [
                     FilledButton(
                       onPressed: busy || !repo.active ? null : action,
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(52),
-                      ),
+                      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
                       child: Text(label),
                     ),
                     if (page == _Page.goods)
@@ -1307,18 +1432,94 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
                           await _save();
                           if (context.mounted) Navigator.pop(context);
                         },
-                        child: const Text('Save draft on device'),
+                        child: Text(strings.deliverySaveDraft),
                       ),
                     if (page == _Page.review)
                       TextButton(
                         onPressed: () => _go(_Page.goods),
-                        child: const Text('Edit items'),
+                        child: Text(strings.deliveryEditItems),
                       ),
                   ],
                 ),
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EvidenceTile extends StatelessWidget {
+  const _EvidenceTile({
+    required this.kind,
+    required this.count,
+    required this.photo,
+    required this.photos,
+    required this.onTap,
+    this.label,
+  });
+  final ReceiptPhotoKind kind;
+  final int count;
+  final ReceiptPhoto? photo;
+  final ReceiptPhotoController? photos;
+  final VoidCallback onTap;
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = WorkerStrings.of(context);
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: count > 0 ? JahezColors.lavender : Colors.white,
+          border: Border.all(color: JahezColors.border),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          children: [
+            Stack(
+              children: [
+                photo == null
+                    ? const Icon(Icons.photo_camera_outlined, size: 26, color: JahezColors.deep)
+                    : FutureBuilder(
+                        future: photos?.preview(photo!),
+                        builder: (context, snapshot) => snapshot.data == null
+                            ? const Icon(Icons.image_outlined, size: 26)
+                            : ClipRRect(
+                                borderRadius: BorderRadius.circular(6),
+                                child: Image.memory(snapshot.data!, width: 34, height: 34, fit: BoxFit.cover),
+                              ),
+                      ),
+                if (count > 0)
+                  Positioned(
+                    top: -4,
+                    right: -6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: JahezColors.deep,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        count.toString(),
+                        style: const TextStyle(color: Colors.white, fontSize: 10),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              label ?? photoKindLabel(strings, kind.name),
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              style: const TextStyle(fontSize: 10),
+            ),
+          ],
         ),
       ),
     );

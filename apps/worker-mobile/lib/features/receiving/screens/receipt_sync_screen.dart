@@ -239,6 +239,7 @@ class ReceiptSyncScreen extends StatelessWidget {
             sync: sync,
             photos: photos,
             onOffice: onOpenOffice,
+            requests: requests,
           ),
         ),
       );

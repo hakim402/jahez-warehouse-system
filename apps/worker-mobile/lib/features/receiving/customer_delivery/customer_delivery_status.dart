@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import '../../../api/receipt_sync.dart';
+import '../../../api/worker_review.dart';
 import '../../../app/worker_theme.dart';
 import '../../../offline/customer_delivery.dart';
 import '../../../l10n/generated/worker_strings.dart';
 import '../../../offline/receiving_receipt.dart';
 import '../../../offline/receipt_sync_controller.dart';
 import '../../../shared/widgets/worker_workflow.dart';
+import '../../office_requests/office_requests.dart';
 import '../../photos/receipt_photo_controller.dart';
 import '../../photos/receipt_photo_evidence.dart';
 
@@ -16,12 +18,14 @@ class CustomerDeliveryStatus extends StatelessWidget {
     required this.sync,
     this.photos,
     this.onOffice,
+    this.requests,
     this.showUploads = false,
   });
   final LocalReceipt initial;
   final ReceiptSyncController sync;
   final ReceiptPhotoController? photos;
   final VoidCallback? onOffice;
+  final OfficeRequests? requests;
   final bool showUploads;
 
   @override
@@ -29,7 +33,7 @@ class CustomerDeliveryStatus extends StatelessWidget {
     backgroundColor: workerWorkflowBackground,
     appBar: AppBar(),
     body: ListenableBuilder(
-      listenable: Listenable.merge([sync, photos]),
+      listenable: Listenable.merge([sync, photos, requests]),
       builder: (context, _) => FutureBuilder(
         future: sync.history(),
         builder: (context, snapshot) {
@@ -55,25 +59,17 @@ class CustomerDeliveryStatus extends StatelessWidget {
     LocalReceipt receipt,
     ReceiptAcknowledgment? current,
   ) {
+    final strings = WorkerStrings.of(context);
     final ack = current ?? receipt.acknowledgment;
     final released = ack?.stockState == 'released';
     final queued = ack == null;
     final draft = CustomerDelivery(receipt.payload);
-    final title = released
-        ? 'Receipt review'
-        : queued
-        ? 'Saved on this device'
-        : 'Receipt submitted';
-    final headline = released
-        ? 'Receipt approved'
-        : queued
-        ? (receipt.failureStatus != null ? 'Sync failed' : 'Waiting for sync')
-        : 'Received · awaiting office approval';
-    final detail = released
-        ? 'Office released the accepted cartons to customer stock.'
-        : queued
-        ? 'The delivery and photos are queued on this device.'
-        : 'Office has your delivery. These cartons are on hold.';
+    final failed = receipt.failureStatus != null;
+    final pending = requests == null || ack?.reviewId == null
+        ? const <WorkerInboxItem>[]
+        : requests!.items.values
+              .where((i) => i.reviewId == ack!.reviewId && !i.opened)
+              .toList();
     return SafeArea(
       child: Column(
         children: [
@@ -82,58 +78,73 @@ class CustomerDeliveryStatus extends StatelessWidget {
               padding: workerWorkflowPadding,
               children: [
                 WorkflowHeading(
-                  showUploads ? 'Sync & uploads' : title,
-                  subtitle: queued ? receipt.order.supplier : ack.number,
+                  receipt.reference,
+                  subtitle: strings.deliveryRouteCustomer,
                 ),
                 WorkflowPanel(
-                  color: released
-                      ? WorkerTone.success.background
-                      : WorkerTone.attention.background,
-                  child: Row(
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      WorkflowIcon(
-                        released
-                            ? Icons.check_circle_outline
-                            : queued
-                            ? Icons.cloud_off
-                            : Icons.schedule,
-                        tone: released
-                            ? WorkerTone.success
-                            : WorkerTone.attention,
+                      _step(
+                        context,
+                        state: _StepState.done,
+                        label: strings.deliveryTimelineRecorded,
+                        last: false,
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              headline,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            Text(detail),
-                          ],
-                        ),
+                      _step(
+                        context,
+                        state: queued
+                            ? failed
+                                  ? _StepState.failed
+                                  : _StepState.current
+                            : _StepState.done,
+                        label: strings.deliveryTimelineSubmitted,
+                        badge: queued
+                            ? (failed
+                                  ? strings.deliverySyncFailed
+                                  : strings.deliveryWaitingSync)
+                            : null,
+                        tone: failed ? WorkerTone.attention : null,
+                        last: false,
+                      ),
+                      _step(
+                        context,
+                        state: queued
+                            ? _StepState.todo
+                            : released
+                            ? _StepState.done
+                            : _StepState.current,
+                        label: strings.deliveryTimelineReview,
+                        badge: queued || released
+                            ? null
+                            : strings.deliveryHeldLabel,
+                        last: false,
+                      ),
+                      _step(
+                        context,
+                        state: released ? _StepState.done : _StepState.todo,
+                        label: strings.deliveryTimelineReleased,
+                        last: true,
                       ),
                     ],
                   ),
                 ),
-                if (!showUploads) ...[
-                  const WorkflowSection('Submitted quantities'),
+                if (!queued) ...[
                   WorkflowPanel(
                     child: Row(
                       children: [
                         for (final pair in [
-                          (draft.cartons.toString(), 'Counted cartons'),
+                          (draft.cartons.toString(), strings.deliveryCountedCartons),
                           (
                             deliveryNumber(draft.cbm),
                             draft.incomplete
-                                ? 'Known CBM subtotal'
-                                : 'Total CBM',
+                                ? strings.deliveryKnownSubtotal
+                                : strings.deliveryTotalCbm,
                           ),
-                          (draft.lines.length.toString(), 'Products'),
+                          (
+                            draft.lines.length.toString(),
+                            strings.deliveryProductsLabel,
+                          ),
                         ])
                           Expanded(
                             child: Column(
@@ -153,142 +164,255 @@ class CustomerDeliveryStatus extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  WorkflowPanel(
-                    child: Column(
-                      children: [
-                        ListTile(
-                          title: const Text('Stock status'),
-                          trailing: Text(
-                            released
-                                ? 'Released'
-                                : queued
-                                ? 'Waiting for sync'
-                                : 'On hold',
-                          ),
-                        ),
-                        ListTile(
-                          title: const Text('Available for dispatch'),
-                          trailing: Text(
-                            released
-                                ? '${ack!.releasedCartons} cartons'
-                                : queued
-                                ? 'Waiting for sync'
-                                : '0 cartons',
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                 ],
-                if (showUploads && photos != null) ...[
-                  const WorkflowSection('Photos'),
+                if (photos != null) ...[
+                  WorkflowSection(strings.deliveryUploads),
                   FutureBuilder(
                     future: photos!.list(operationId: receipt.operationId),
-                    builder: (context, snapshot) => Column(
-                      children: [
-                        for (final photo in snapshot.data ?? [])
-                          WorkflowPanel(
-                            child: ListTile(
-                              title: Text(
-                                photoKindLabel(
-                                  WorkerStrings.of(context),
-                                  photo.kind,
+                    builder: (context, snapshot) {
+                      final items = snapshot.data ?? const [];
+                      return WorkflowPanel(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Text(
+                                  strings.deliveryUploads,
+                                  style: const TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                const Spacer(),
+                                Text(
+                                  strings.deliveryUploadsCount(items.length),
+                                  style: TextStyle(
+                                    color: JahezColors.deep.withValues(
+                                      alpha: 0.6,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            for (final photo in items)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 6,
+                                ),
+                                child: Row(
+                                  children: [
+                                    WorkflowIcon(
+                                      Icons.photo_library_outlined,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            '${photoKindLabel(strings, photo.kind)} · ${_rowLabel(strings, draft, photo.orderLineId)}',
+                                          ),
+                                          Text(
+                                            _at(context, photo.capturedAt),
+                                            style: TextStyle(
+                                              color: JahezColors.deep
+                                                  .withValues(alpha: 0.6),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (photo.fileId != null)
+                                      WorkflowBadge(
+                                        strings.deliverySynced,
+                                        tone: WorkerTone.success,
+                                      )
+                                    else if (photo.failureStatus != null) ...[
+                                      WorkflowBadge(
+                                        strings.deliverySyncFailed,
+                                        tone: WorkerTone.attention,
+                                      ),
+                                      if (photo.retryable)
+                                        TextButton(
+                                          onPressed: () =>
+                                              photos!.retryPhoto(photo.id),
+                                          child: Text(
+                                            strings.deliveryRetryPhoto,
+                                          ),
+                                        ),
+                                    ] else
+                                      WorkflowBadge(
+                                        strings.deliveryQueued,
+                                        tone: WorkerTone.attention,
+                                      ),
+                                  ],
                                 ),
                               ),
-                              subtitle: Text(
-                                photo.orderLineId == null
-                                    ? 'Whole delivery'
-                                    : draft.lines
-                                              .where(
-                                                (r) =>
-                                                    r['receiptLineId'] ==
-                                                    photo.orderLineId,
-                                              )
-                                              .firstOrNull?['description']
-                                              ?.toString() ??
-                                          'Product evidence',
-                              ),
-                              trailing: photo.fileId != null
-                                  ? const WorkflowBadge(
-                                      'Synced',
-                                      tone: WorkerTone.success,
-                                    )
-                                  : photo.failureStatus != null
-                                  ? TextButton(
-                                      onPressed: photo.retryable
-                                          ? () => photos!.retryPhoto(photo.id)
-                                          : null,
-                                      child: const Text('Retry this photo'),
-                                    )
-                                  : const WorkflowBadge(
-                                      'Queued',
-                                      tone: WorkerTone.attention,
-                                    ),
-                            ),
-                          ),
-                      ],
-                    ),
+                          ],
+                        ),
+                      );
+                    },
                   ),
                 ],
-                if (!queued && !showUploads) ...[
-                  const WorkflowSection('Action history'),
+                if (pending.isNotEmpty && onOffice != null)
                   WorkflowPanel(
-                    child: Column(
-                      children: [
-                        if (released)
-                          const ListTile(
-                            leading: Icon(Icons.check_circle_outline),
-                            title: Text('Receipt approved'),
-                          ),
-                        const ListTile(
-                          leading: Icon(Icons.receipt_long_outlined),
-                          title: Text('Receipt submitted'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (showUploads && queued)
-                  FilledButton(
-                    onPressed: receipt.retryable && !sync.busy
-                        ? sync.kick
-                        : null,
-                    child: const Text('Sync when online'),
-                  ),
-                if (!showUploads)
-                  OutlinedButton(
-                    onPressed: () => Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => CustomerDeliveryStatus(
-                          initial: receipt,
-                          sync: sync,
-                          photos: photos,
-                          showUploads: true,
-                          onOffice: onOffice,
-                        ),
+                    padding: EdgeInsets.zero,
+                    child: ListTile(
+                      onTap: onOffice,
+                      title: Text(
+                        strings.deliveryOfficeRequests,
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      subtitle: Text(
+                        pending.first.subject ??
+                            pending.first.message ??
+                            strings.deliveryOfficeRequests,
+                      ),
+                      leading: CircleAvatar(
+                        backgroundColor: JahezColors.lavender,
+                        child: Text('${pending.length}'),
+                      ),
+                      trailing: const Icon(
+                        Icons.chevron_right,
+                        color: JahezColors.deep,
                       ),
                     ),
-                    child: const Text('View sync & uploads'),
                   ),
-                if (!queued && onOffice != null && !showUploads)
-                  OutlinedButton(
-                    onPressed: onOffice,
-                    child: const Text('View Office requests'),
+                if (!queued && !released)
+                  WorkflowPanel(
+                    color: JahezColors.lavender,
+                    child: Row(
+                      children: [
+                        const WorkflowIcon(Icons.info_outline),
+                        const SizedBox(width: 10),
+                        Expanded(child: Text(strings.deliveryHeldNote)),
+                      ],
+                    ),
                   ),
               ],
             ),
           ),
+          if (queued && receipt.retryable)
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: sync.busy ? null : sync.kick,
+                  child: Text(strings.deliverySyncWhenOnline),
+                ),
+              ),
+            ),
         ],
       ),
     );
   }
+
+  String _rowLabel(
+    WorkerStrings strings,
+    CustomerDelivery draft,
+    String? orderLineId,
+  ) {
+    if (orderLineId == null) return strings.deliveryWholeDelivery;
+    final index = draft.lines.indexWhere(
+      (r) => r['receiptLineId'] == orderLineId,
+    );
+    return index < 0
+        ? strings.deliveryWholeDelivery
+        : strings.deliveryRowShort(index + 1);
+  }
+
+  String _at(BuildContext context, DateTime at) {
+    final local = MaterialLocalizations.of(context);
+    final localAt = at.toLocal();
+    return '${local.formatMediumDate(localAt)} ${local.formatTimeOfDay(TimeOfDay.fromDateTime(localAt))}';
+  }
+}
+
+enum _StepState { done, current, todo, failed }
+
+Widget _step(
+  BuildContext context, {
+  required _StepState state,
+  required String label,
+  required bool last,
+  String? badge,
+  WorkerTone? tone,
+}) {
+  final muted = state == _StepState.todo;
+  final color = state == _StepState.failed
+      ? WorkerTone.attention.foreground
+      : state == _StepState.todo
+      ? JahezColors.deep.withValues(alpha: 0.35)
+      : JahezColors.deep;
+  return Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Column(
+        children: [
+          Container(
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: state == _StepState.done || state == _StepState.failed
+                  ? color
+                  : Colors.transparent,
+              border: Border.all(color: color, width: 2),
+            ),
+            child: state == _StepState.done || state == _StepState.failed
+                ? const Icon(Icons.check, size: 16, color: Colors.white)
+                : state == _StepState.current
+                ? Center(
+                    child: Container(
+                      width: 12,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: color,
+                      ),
+                    ),
+                  )
+                : null,
+          ),
+          if (!last)
+            Container(
+              width: 2,
+              height: 28,
+              color: muted ? JahezColors.deep.withValues(alpha: 0.2) : color,
+            ),
+        ],
+      ),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Padding(
+          padding: EdgeInsets.only(bottom: last ? 0 : 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: muted
+                        ? JahezColors.deep.withValues(alpha: 0.5)
+                        : JahezColors.ink,
+                  ),
+                ),
+              ),
+              if (badge != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: WorkflowBadge(badge, tone: tone ?? WorkerTone.accent),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
 }

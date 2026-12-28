@@ -897,8 +897,8 @@ String _addLabel(WorkerStrings strings, ReceiptPhotoKind kind) =>
       ReceiptPhotoKind.line => strings.addLinePhoto,
       ReceiptPhotoKind.piece => strings.addPiecePhoto,
       ReceiptPhotoKind.damage => strings.addDamagePhoto,
-      ReceiptPhotoKind.cartonLabel => 'Carton label',
-      ReceiptPhotoKind.customerMark => 'Customer logo / mark',
+      ReceiptPhotoKind.cartonLabel => strings.deliveryCartonLabel,
+      ReceiptPhotoKind.customerMark => strings.deliveryCustomerMark,
       ReceiptPhotoKind.supplierReceipt => strings.supplierReceiptPhoto,
       ReceiptPhotoKind.supplierInvoice => strings.supplierInvoicePhoto,
     };
@@ -909,8 +909,8 @@ String photoKindLabel(WorkerStrings strings, String kind) =>
       ReceiptPhotoKind.line => strings.linePhotos,
       ReceiptPhotoKind.piece => strings.piecePhoto,
       ReceiptPhotoKind.damage => strings.damagePhoto,
-      ReceiptPhotoKind.cartonLabel => 'Carton label',
-      ReceiptPhotoKind.customerMark => 'Customer logo / mark',
+      ReceiptPhotoKind.cartonLabel => strings.deliveryCartonLabel,
+      ReceiptPhotoKind.customerMark => strings.deliveryCustomerMark,
       ReceiptPhotoKind.supplierReceipt => strings.supplierReceiptPhoto,
       ReceiptPhotoKind.supplierInvoice => strings.supplierInvoicePhoto,
     };
