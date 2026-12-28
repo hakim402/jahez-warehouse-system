@@ -66,8 +66,8 @@ export function ApprovedDelivery({ review, scope, remaining, active }: {
             reload={voucher.isError && !voucherMissing && !denied(voucher.error) ? () => { void voucher.refetch(); } : undefined}
             layout={({ details, actions, feedback, job }) => <div className={styles.voucher}>
               {details}
-              {active && job && !direct ? <DocumentSharing scope={scope} kind="receipt" recordId={review.receiptId} reference={approved.receiptNo}
-                job={job} number={approved.whatsAppNumber} email={approved.customerEmail} documentActions={actions} /> : actions}
+              {active && job ? <DocumentSharing scope={scope} kind="receipt" recordId={review.receiptId} reference={approved.receiptNo}
+                job={job} number={approved.whatsAppNumber} email={approved.customerEmail} customerDelivery={direct} documentActions={actions} /> : actions}
               {feedback}
             </div>} />
           <ExportDocument scope={scope} kind="approved_receipt" recordId={review.receiptId} title={t('reportApprovedExcel')}

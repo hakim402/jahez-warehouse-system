@@ -43,6 +43,17 @@ OFFICE_BROWSER_DIST="$test_dist" node apps/office-web/test/pilot-smoke.cjs inter
 
 This mode uses the same disposable database, restricted runtime role, API, and job worker as the pilot smoke. Chrome serves the synthetic Office bundle and forwards its REST traffic to that API. The fixture covers owner and trader scoping, held and released quantities, unavailable assignees, stale reassignment, server cursors, loading and empty states, and narrow Arabic RTL and Simplified Chinese. It also covers the 400-piece packing dispute, split and inferred packs, correction and stale draft recovery, exact retry, private paperwork in receipts and dispatches, legacy findings, and keyboard navigation. Approval checks cover warehouse and assignment denial, missing evidence and CBM, priced and unpriced snapshots, documented consent, customer-only preview, stale and lost-response retries, partial stock release, historical receipts, and narrow layouts in all three languages. Set `OFFICE_BROWSER_ARTIFACTS` to an existing directory to keep local screenshots.
 
+### Customer-owned deliveries
+
+Use the disposable PostgreSQL and synthetic Office bundle above. These modes use synthetic identities, restrict network traffic to the local API, and capture document delivery with a simulated email provider.
+
+```bash
+OFFICE_BROWSER_DIST="$test_dist" node apps/office-web/test/pilot-smoke.cjs international --customer-delivery-browser
+OFFICE_BROWSER_DIST="$test_dist" node apps/office-web/test/pilot-smoke.cjs international --customer-delivery-documents-browser
+```
+
+The review mode exercises the queue, no-PO receipt and issue links, customer and product mapping, a worker reply for the second row, row-scoped evidence, stale approval, exact retry, and the release of 22 cartons from a 4.124 CBM delivery. The document mode adds private PDF preview and authenticated download, inspection of the approved workbook, explicit email and retry, and staff confirmation after the WhatsApp download-and-chat action. Set `OFFICE_BROWSER_ARTIFACTS` to an existing local directory to retain synthetic screenshots.
+
 ### Unexpected receiving products
 
 With the same disposable PostgreSQL connection, run `international --unexpected-products` for fresh migration 0050 and `cn-mainland --upgrade-unexpected-products` for the previous 0049 schema. These modes cover wrong/additional/unidentified goods, review-disabled rejection, catalog match/create and exact retries, correction acceptance reset, immutable originals, evidence and authorization gates, actual stock, dispatch, approval snapshots, rendered workbook quantities, reports and PO balances. Explicit unexpected goods resolved to the original SKU still do not fulfill the order.

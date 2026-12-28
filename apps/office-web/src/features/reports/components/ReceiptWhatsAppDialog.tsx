@@ -13,15 +13,17 @@ export function supportsPdfShare() {
   return typeof navigator.share === 'function' && typeof navigator.canShare === 'function';
 }
 
-export function ReceiptWhatsAppDialog({ scope, job, number, whatsapp, close }: {
+export function ReceiptWhatsAppDialog({ scope, job, number, whatsapp, close, manualConfirmation }: {
   scope: WarehouseScope;
   job: ExportJob;
   number?: string | null;
   whatsapp?: string;
   close: () => void;
+  manualConfirmation?: { pending: boolean; failed: boolean; confirmed: boolean; confirm: () => void };
 }) {
   const { t } = useTranslation();
   const [sharing, setSharing] = useState(false);
+  const [handledPdf, setHandledPdf] = useState(false);
   const [shareError, setShareError] = useState(false);
   const pdf = useQuery({
     queryKey: scope.queryKey('export-pdf-share', job.id),
@@ -40,7 +42,7 @@ export function ReceiptWhatsAppDialog({ scope, job, number, whatsapp, close }: {
     if (!file || !canShare || sharing) return;
     setSharing(true);
     setShareError(false);
-    try { await navigator.share({ files: [file] }); }
+    try { await navigator.share({ files: [file] }); setHandledPdf(true); }
     catch (error) {
       if (!(error instanceof DOMException && error.name === 'AbortError')) setShareError(true);
     } finally {
@@ -60,15 +62,21 @@ export function ReceiptWhatsAppDialog({ scope, job, number, whatsapp, close }: {
       {pdf.isError && <button type="button" className="button button-primary" disabled={pdf.isFetching}
         onClick={() => void pdf.refetch()}>{t('retry')}</button>}
       {file && whatsapp && <a className={'button' + (canShare ? '' : ' button-primary')} href={whatsapp}
-        target="_blank" rel="noopener noreferrer" onClick={() => downloadBlob(file, file.name)}>
+        target="_blank" rel="noopener noreferrer" onClick={() => { downloadBlob(file, file.name); setHandledPdf(true); }}>
         <Download size={16} aria-hidden="true" />{t('documentDownloadPdfOpenWhatsApp')}
       </a>}
-      {file && !whatsapp && <button type="button" className="button" onClick={() => downloadBlob(file, file.name)}>
+      {file && !whatsapp && <button type="button" className="button" onClick={() => { downloadBlob(file, file.name); setHandledPdf(true); }}>
         <Download size={16} aria-hidden="true" />{t('documentDownloadPdf')}
       </button>}
       {canShare && <button type="button" className="button button-primary" disabled={sharing} onClick={() => void sharePdf()}>
         <Share size={16} aria-hidden="true" />{t('documentSharePdf')}
       </button>}
     </div>
+    {manualConfirmation && <div className="office-dialog-body">
+      <p className="secondary-line">{t(manualConfirmation.confirmed ? 'documentWhatsAppConfirmed' : 'documentWhatsAppConfirmHelp')}</p>
+      {manualConfirmation.failed && <p role="alert" className="field-error">{t('documentWhatsAppConfirmError')}</p>}
+      {!manualConfirmation.confirmed && <button type="button" className="button"
+        disabled={!handledPdf || manualConfirmation.pending} onClick={manualConfirmation.confirm}>{t('documentWhatsAppConfirm')}</button>}
+    </div>}
   </OfficeDialog>;
 }

@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 
-async function checkCustomerDeliveryBrowser(api, fixture, accounts, browser, hooks) {
+async function checkCustomerDeliveryBrowser(api, fixture, accounts, browser, hooks, documents) {
   const { warehouse, unassigned, customer, product } = fixture;
   const { owner, worker, trader } = accounts;
   const { page, pageFor, path, present, click, capture, requests } = browser;
@@ -73,6 +73,9 @@ async function checkCustomerDeliveryBrowser(api, fixture, accounts, browser, hoo
     await fill(page, 'Resolution note', 'Checked catalog match');
     await click(page, 'Save product resolution', '[role=dialog] button');
     await page.waitForFunction(() => !document.querySelector('[role=dialog]'));
+    const latest = await review();
+    await page.waitForFunction(revision => [...document.querySelectorAll('main aside span')]
+      .some(node => node.textContent.trim() === 'Revision ' + revision), {}, latest.revision);
   };
 
   await map('Pilot appliances');
@@ -126,6 +129,10 @@ async function checkCustomerDeliveryBrowser(api, fixture, accounts, browser, hoo
   await photo(receiptLineId);
   await path(page, reviewUrl + '&tab=approval');
   await fill(page, 'Pilot spare parts', 'Handle upright');
+  if (documents) {
+    await fill(page, 'Customer email', 'reviewed@example.test');
+    await fill(page, 'WhatsApp number (E.164)', '+12025550143');
+  }
   await click(page, 'Unpriced', 'fieldset label');
   requests.before = { path: reviewApi + '/approve', run: async () => {
     const current = await review();
@@ -162,6 +169,9 @@ async function checkCustomerDeliveryBrowser(api, fixture, accounts, browser, hoo
     assert.ok(await narrow.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await capture(narrow, 'direct-approval-narrow-' + language);
     await narrow.close();
+  }
+  if (documents) {
+    await require('./direct-document-browser.cjs').checkDirectDocuments(api, fixture, browser, token, workerToken, receipt, documents.mail, documents.Workbook);
   }
   console.log('PASS direct delivery browser review, targeted worker reply, customer and product mapping, and 22-carton release');
 }
