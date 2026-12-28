@@ -13,6 +13,7 @@ import '../features/office_requests/office_requests.dart';
 import '../features/office_requests/worker_alerts.dart';
 import '../features/photos/receipt_photo_controller.dart';
 import '../features/receiving/receiving_repository.dart';
+import '../features/receiving/customer_delivery/customer_delivery_screen.dart';
 import '../features/receiving/screens/receipt_sync_screen.dart';
 import '../features/receiving/screens/receiving_queue_screen.dart';
 import '../features/settings/settings_screen.dart';
@@ -231,6 +232,18 @@ class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
     );
   }
 
+  void _openDeliveryChoice() {
+    final repository = _receiving();
+    if (repository == null) return;
+    openDeliveryChoice(
+      context,
+      repository: repository,
+      photos: widget.photos,
+      supplier: _openDeliveryNote,
+      onOffice: _openOfficeInbox,
+    );
+  }
+
   void _openDeliveryNote() {
     final receiving = _receiving();
     final notes = widget.notes;
@@ -320,7 +333,7 @@ class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
                             notes: widget.notes,
                             onCaptureNote: widget.notes == null
                                 ? null
-                                : _openDeliveryNote,
+                                : _openDeliveryChoice,
                             onDispatch: dispatch == null ? null : _openDispatch,
                             onSync: _openSync,
                             onReceiving: () {
@@ -333,6 +346,7 @@ class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
                                     photos: widget.photos,
                                     notes: widget.notes,
                                     onOpenOffice: _openOfficeInbox,
+                                    onDeliveryChoice: _openDeliveryChoice,
                                   ),
                                 ),
                               );

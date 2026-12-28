@@ -531,6 +531,14 @@ class SessionController extends ChangeNotifier {
     (token) => _api.getReceivingCatalog(config.warehouseId, token, query),
   );
 
+  Future<List<Map<String, Object?>>> fetchReceivingCustomers(
+    String scope,
+    String query,
+  ) => _warehouseRequest(
+    scope,
+    (token) => _api.getReceivingCustomers(config.warehouseId, token, query),
+  );
+
   Future<List<WorkerOrder>> fetchReceivingQueue(String scope) =>
       _warehouseRequest(
         scope,

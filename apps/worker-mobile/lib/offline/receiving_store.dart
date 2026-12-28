@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import '../api/worker_order.dart';
 import '../api/receipt_sync.dart';
 import 'receiving_receipt.dart';
+import 'customer_delivery.dart';
 import 'worker_database.dart';
 
 export 'receiving_receipt.dart';
@@ -22,6 +23,37 @@ class ReceivingStore {
   ReceivingStore(this._database);
 
   final WorkerDatabase _database;
+
+  Future<List<CustomerDelivery>> customerDrafts(String scope) async =>
+      (await (_database.select(_database.receiptDrafts)..where(
+                (r) => r.scope.equals(scope) & r.orderId.like('customer:%'),
+              ))
+              .get())
+          .map(
+            (r) => CustomerDelivery(
+              jsonDecode(r.snapshot) as Map<String, Object?>,
+            ),
+          )
+          .toList();
+
+  Future<void> saveCustomerDraft(
+    String scope,
+    CustomerDelivery delivery,
+    bool Function() active,
+  ) => _database.transaction(() async {
+    if (!active()) return;
+    await _database
+        .into(_database.receiptDrafts)
+        .insertOnConflictUpdate(
+          ReceiptDraftsCompanion.insert(
+            scope: scope,
+            orderId: 'customer:${delivery.id}',
+            draftId: delivery.id,
+            snapshot: jsonEncode(delivery.data),
+            cartonEdits: '{}',
+          ),
+        );
+  });
 
   Future<({int orders, int receipts})> homeCounts(
     String scope,
@@ -48,7 +80,11 @@ class ReceivingStore {
         )..where((row) => row.scope.equals(scope))).get();
         return CachedReceiving(
           queue.map((row) => _decodeOrder(row.snapshot)).toList(),
-          {for (final row in drafts) row.orderId: _decodeDraft(row)},
+          {
+            for (final row in drafts)
+              if (!row.orderId.startsWith('customer:'))
+                row.orderId: _decodeDraft(row),
+          },
           receipts: ownerScope == null
               ? const {}
               : {

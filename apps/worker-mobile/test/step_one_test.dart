@@ -439,6 +439,8 @@ void main() {
 }
 
 class _WidgetReceivingStore implements ReceivingStore {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
   List<WorkerOrder> orders = [];
   final drafts = <String, ReceiptDraft>{};
   final pending = <LocalReceipt>[];

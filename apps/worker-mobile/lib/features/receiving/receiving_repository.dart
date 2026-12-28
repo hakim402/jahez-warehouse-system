@@ -1,4 +1,5 @@
 import '../../api/worker_order.dart';
+import '../../offline/customer_delivery.dart';
 import '../../app/session/session_controller.dart';
 import '../../offline/receiving_store.dart';
 import '../../offline/receipt_sync_controller.dart';
@@ -71,6 +72,13 @@ class ReceivingRepository {
     WorkerOrder order,
     List<UnexpectedReceiptItem> items,
   ) => _store.saveUnexpected(_scope, _ownerScope, order, items, () => active);
+
+  Future<List<CustomerDelivery>> customerDrafts() =>
+      _store.customerDrafts(_scope);
+  Future<void> saveCustomerDraft(CustomerDelivery draft) =>
+      _store.saveCustomerDraft(_scope, draft, () => active);
+  Future<List<Map<String, Object?>>> customers(String query) =>
+      _session.fetchReceivingCustomers(_scope, query);
 
   Future<LocalReceipt?> confirm(WorkerOrder order) async {
     final receipt = await _store.confirm(

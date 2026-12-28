@@ -420,7 +420,9 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
   ) {
     final damage = kind == ReceiptPhotoKind.damage;
     final icon = switch (kind) {
-      ReceiptPhotoKind.line => Icons.inventory_2_outlined,
+      ReceiptPhotoKind.line ||
+      ReceiptPhotoKind.cartonLabel ||
+      ReceiptPhotoKind.customerMark => Icons.inventory_2_outlined,
       ReceiptPhotoKind.piece => Icons.category_outlined,
       ReceiptPhotoKind.damage => Icons.warning_amber_rounded,
       ReceiptPhotoKind.receipt ||
@@ -895,6 +897,8 @@ String _addLabel(WorkerStrings strings, ReceiptPhotoKind kind) =>
       ReceiptPhotoKind.line => strings.addLinePhoto,
       ReceiptPhotoKind.piece => strings.addPiecePhoto,
       ReceiptPhotoKind.damage => strings.addDamagePhoto,
+      ReceiptPhotoKind.cartonLabel => 'Carton label',
+      ReceiptPhotoKind.customerMark => 'Customer logo / mark',
       ReceiptPhotoKind.supplierReceipt => strings.supplierReceiptPhoto,
       ReceiptPhotoKind.supplierInvoice => strings.supplierInvoicePhoto,
     };
@@ -905,6 +909,8 @@ String photoKindLabel(WorkerStrings strings, String kind) =>
       ReceiptPhotoKind.line => strings.linePhotos,
       ReceiptPhotoKind.piece => strings.piecePhoto,
       ReceiptPhotoKind.damage => strings.damagePhoto,
+      ReceiptPhotoKind.cartonLabel => 'Carton label',
+      ReceiptPhotoKind.customerMark => 'Customer logo / mark',
       ReceiptPhotoKind.supplierReceipt => strings.supplierReceiptPhoto,
       ReceiptPhotoKind.supplierInvoice => strings.supplierInvoicePhoto,
     };

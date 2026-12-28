@@ -5,6 +5,8 @@ enum ReceiptPhotoKind {
   line('receipt_photo'),
   piece('piece_photo'),
   damage('damage_photo'),
+  cartonLabel('carton_label'),
+  customerMark('customer_mark'),
   supplierReceipt('supplier_receipt'),
   supplierInvoice('supplier_invoice');
 

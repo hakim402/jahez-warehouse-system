@@ -157,6 +157,30 @@ class ReceiptPhotoController extends ChangeNotifier {
     }
   }
 
+  Future<void> captureCustomerEvidence({
+    required ImageSource source,
+    required String operationId,
+    required String? lineId,
+    required ReceiptPhotoKind kind,
+  }) async {
+    final scope = _session.receivingScope;
+    final owner = _session.receivingOwnerScope;
+    if (scope == null || owner == null) return;
+    bool active() => !_disposed && _session.receivingScope == scope;
+    final jpeg = await captureWorkerPhoto(_picker, source, active);
+    if (jpeg == null) return;
+    await _store.addCustomerEvidence(
+      scope: scope,
+      owner: owner,
+      operationId: operationId,
+      lineId: lineId,
+      kind: kind,
+      jpeg: jpeg,
+      active: active,
+    );
+    if (active()) notifyListeners();
+  }
+
   Future<void> captureReviewEvidence({
     required String scope,
     required ImageSource source,

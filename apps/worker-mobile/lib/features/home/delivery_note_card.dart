@@ -37,7 +37,13 @@ class DeliveryNoteCard extends StatelessWidget {
                         children: [
                           Flexible(
                             child: Text(
-                              strings.homeCaptureDeliveryNote,
+                              switch (Localizations.localeOf(
+                                context,
+                              ).languageCode) {
+                                'ar' => 'اختر نوع التسليم',
+                                'zh' => '选择交货类型',
+                                _ => 'Choose delivery type',
+                              },
                               style: theme.textTheme.titleSmall?.copyWith(
                                 color: JahezColors.deep,
                                 fontWeight: FontWeight.w700,

@@ -24,6 +24,7 @@ class ReceivingQueueScreen extends StatefulWidget {
     this.photos,
     this.onOpenOffice,
     this.notes,
+    this.onDeliveryChoice,
   });
 
   final ReceivingRepository repository;
@@ -31,6 +32,7 @@ class ReceivingQueueScreen extends StatefulWidget {
   final ReceiptPhotoController? photos;
   final VoidCallback? onOpenOffice;
   final DeliveryNoteController? notes;
+  final VoidCallback? onDeliveryChoice;
 
   @override
   State<ReceivingQueueScreen> createState() => _ReceivingQueueScreenState();
@@ -308,6 +310,10 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
             child: DeliveryNoteCard(
               onTap: () {
                 if (!_active) return;
+                if (widget.onDeliveryChoice != null) {
+                  widget.onDeliveryChoice!();
+                  return;
+                }
                 Navigator.of(context).push<void>(
                   MaterialPageRoute(
                     builder: (_) => DeliveryNoteScreen(

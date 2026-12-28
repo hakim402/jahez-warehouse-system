@@ -300,6 +300,17 @@ class WorkerApi {
     query: {'warehouseId': warehouseId, 'q': query},
   )).cast<Map<String, Object?>>();
 
+  Future<List<Map<String, Object?>>> getReceivingCustomers(
+    String warehouseId,
+    String token,
+    String query,
+  ) async => (await _request<List<Object?>>(
+    'GET',
+    '/receipts/customers',
+    accessToken: token,
+    query: {'warehouseId': warehouseId, 'q': query},
+  )).cast<Map<String, Object?>>();
+
   Future<ReceiptPushResult> pushReceipt(
     Map<String, Object?> payload,
     String accessToken,

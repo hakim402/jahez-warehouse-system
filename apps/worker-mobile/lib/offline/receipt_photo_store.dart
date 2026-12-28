@@ -195,6 +195,46 @@ class ReceiptPhotoStore {
         .insert(ReceiptPhotoBytesCompanion.insert(photoId: id, jpeg: jpeg));
   });
 
+  Future<void> addCustomerEvidence({
+    required String scope,
+    required String owner,
+    required String operationId,
+    required String? lineId,
+    required ReceiptPhotoKind kind,
+    required Uint8List jpeg,
+    required bool Function() active,
+  }) => _database.transaction(() async {
+    if (!active()) return;
+    final draft = await _draft(scope, 'customer:$operationId');
+    if (draft == null || draft.draftId != operationId)
+      throw StateError('Delivery draft unavailable');
+    final lines = (jsonDecode(draft.snapshot) as Map)['lines'] as List;
+    if (lineId != null &&
+            (!lines.any((r) => r['receiptLineId'] == lineId) ||
+                kind.receiptLevel) ||
+        lineId == null &&
+            !kind.receiptLevel &&
+            kind != ReceiptPhotoKind.customerMark) {
+      throw ArgumentError('Invalid delivery evidence target');
+    }
+    final id = const Uuid().v4();
+    await _database
+        .into(_database.receiptPhotos)
+        .insert(
+          ReceiptPhotosCompanion.insert(
+            id: id,
+            ownerScope: owner,
+            operationId: operationId,
+            orderLineId: Value(lineId),
+            kind: kind.name,
+            capturedAt: DateTime.now().toUtc(),
+          ),
+        );
+    await _database
+        .into(_database.receiptPhotoBytes)
+        .insert(ReceiptPhotoBytesCompanion.insert(photoId: id, jpeg: jpeg));
+  });
+
   Future<void> addReviewEvidence({
     required String owner,
     required String receiptId,
