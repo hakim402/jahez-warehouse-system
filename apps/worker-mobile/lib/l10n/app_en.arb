@@ -841,5 +841,26 @@
         "type": "int"
       }
     }
+  },
+  "deliveryCountTab": "Count",
+  "deliveryGoodsRows": "Goods rows",
+  "deliveryProductCount": "Product and count",
+  "deliveryRowPhotos": "Row photos",
+  "deliverySavedCount": "{count} saved",
+  "deliveryAddShort": "Add row",
+  "deliveryReceivingDetails": "Receiving details",
+  "deliveryEditGoodsRow": "Edit goods row",
+  "deliveryActualReceived": "Actual cartons received",
+  "deliveryPhotoLabelHint": "Printed label on the outer carton",
+  "deliveryPhotoItemHint": "The product as received",
+  "deliveryPhotoPieceHint": "One individual piece",
+  "deliveryPhotoDamageHint": "The affected area",
+  "deliveryPhotoMarkHint": "Identifying logo or shipping mark",
+  "@deliverySavedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }

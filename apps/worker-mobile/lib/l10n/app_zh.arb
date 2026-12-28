@@ -708,5 +708,19 @@
   "quickPinUsePassword": "使用密码",
   "quickPinStep": "第 {step} 步，共 2 步",
   "quickPinClear": "清除",
-  "quickPinDeleteDigit": "删除数字"
+  "quickPinDeleteDigit": "删除数字",
+  "deliveryCountTab": "清点",
+  "deliveryGoodsRows": "货物行",
+  "deliveryProductCount": "产品与数量",
+  "deliveryRowPhotos": "本行照片",
+  "deliverySavedCount": "已保存 {count} 张",
+  "deliveryAddShort": "添加行",
+  "deliveryReceivingDetails": "收货信息",
+  "deliveryEditGoodsRow": "编辑货物行",
+  "deliveryActualReceived": "实际收到的箱数",
+  "deliveryPhotoLabelHint": "外箱上的印刷标签",
+  "deliveryPhotoItemHint": "收货时的产品",
+  "deliveryPhotoPieceHint": "单个物件",
+  "deliveryPhotoDamageHint": "受损部位",
+  "deliveryPhotoMarkHint": "识别标志或唛头"
 }

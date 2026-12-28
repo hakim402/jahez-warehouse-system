@@ -708,5 +708,19 @@
   "quickPinUsePassword": "استخدم كلمة المرور",
   "quickPinStep": "الخطوة {step} من 2",
   "quickPinClear": "مسح",
-  "quickPinDeleteDigit": "احذف رقمًا"
+  "quickPinDeleteDigit": "احذف رقمًا",
+  "deliveryCountTab": "العد",
+  "deliveryGoodsRows": "صفوف البضائع",
+  "deliveryProductCount": "المنتج والعدد",
+  "deliveryRowPhotos": "صور صف البضائع",
+  "deliverySavedCount": "المحفوظة: {count}",
+  "deliveryAddShort": "إضافة صف",
+  "deliveryReceivingDetails": "تفاصيل الاستلام",
+  "deliveryEditGoodsRow": "تعديل صف البضائع",
+  "deliveryActualReceived": "الكراتين المستلمة فعليًا",
+  "deliveryPhotoLabelHint": "الملصق المطبوع على الكرتون الخارجي",
+  "deliveryPhotoItemHint": "المنتج كما تم استلامه",
+  "deliveryPhotoPieceHint": "قطعة واحدة",
+  "deliveryPhotoDamageHint": "المنطقة المتضررة",
+  "deliveryPhotoMarkHint": "الشعار المميز أو علامة الشحن"
 }

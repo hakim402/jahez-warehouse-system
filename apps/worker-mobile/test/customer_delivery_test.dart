@@ -227,7 +227,7 @@ void main() {
     },
   );
   testWidgets(
-    'V3 resumes the saved goods and can reopen packing on a narrow phone',
+    'V4 resumes the saved goods and can reopen packing on a narrow phone',
     (tester) async {
       tester.view.physicalSize = const Size(320, 700);
       tester.view.devicePixelRatio = 1;
@@ -250,7 +250,33 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Check goods'), findsOneWidget);
-      await tester.tap(find.byTooltip('Edit product').first);
+      final rowPhotos = find.widgetWithText(InkWell, 'Row photos').first;
+      await tester.scrollUntilVisible(
+        rowPhotos.hitTestable(),
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(rowPhotos);
+      await tester.pumpAndSettle();
+      for (final label in [
+        'Carton label',
+        'Item photo',
+        'Piece photo',
+        'Damage photo',
+        'Customer logo / mark',
+      ]) {
+        expect(find.text(label), findsOneWidget);
+      }
+      expect(find.text('USB wall chargers'), findsWidgets);
+      await tester.tap(find.byType(CloseButton));
+      await tester.pumpAndSettle();
+      final edit = find.byTooltip('Edit product').first;
+      await tester.ensureVisible(edit);
+      await tester.pumpAndSettle();
+      await tester.tap(edit);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Packing'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('Pieces per carton'),
@@ -264,7 +290,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Pieces per carton'), findsOneWidget);
-      expect(find.text('Actual cartons counted'), findsWidgets);
+      expect(find.text('Actual cartons counted'), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.tap(find.text('Save row'));
       await tester.pumpAndSettle();
@@ -272,7 +298,7 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
-  testWidgets('V3 saves measurements from the first new row', (tester) async {
+  testWidgets('V4 saves measurements from the first new row', (tester) async {
     final draft = CustomerDelivery.create()
       ..data['proposedCustomerName'] = 'Atlas Export';
     final repo = _DeliveryRepository(true);
@@ -292,7 +318,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Check goods'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Add goods row'));
+    await tester.tap(find.text('Add row'));
     await tester.pumpAndSettle();
     final description = find.widgetWithText(
       TextFormField,
@@ -300,6 +326,8 @@ void main() {
     );
     await tester.enterText(description, 'First delivery product');
     FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Packing'));
     await tester.pumpAndSettle();
     final size = find.text('Size and weight');
     await tester.scrollUntilVisible(
@@ -321,6 +349,56 @@ void main() {
     await tester.tap(find.text('Save row'));
     await tester.pumpAndSettle();
     expect(draft.lines.single['description'], 'First delivery product');
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('photo picker and saved gallery stay on the selected goods row', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(402, 874);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final draft = sample()..data['_draftPage'] = 'goods';
+    final repo = _DeliveryRepository(true);
+    final photos = _RowPhotos(draft);
+    addTearDown(repo.sync.dispose);
+    addTearDown(photos.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: workerTheme(const Locale('en')),
+        localizationsDelegates: WorkerStrings.localizationsDelegates,
+        supportedLocales: WorkerStrings.supportedLocales,
+        home: CustomerDeliveryScreen(
+          repository: repo,
+          photos: photos,
+          draft: draft,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final row = find.widgetWithText(InkWell, 'Row photos').last;
+    await tester.scrollUntilVisible(
+      row.hitTestable(),
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    final mark = find.widgetWithText(ListTile, 'Customer logo / mark');
+    expect(
+      find.descendant(of: mark, matching: find.text('1 saved')),
+      findsOneWidget,
+    );
+    final damage = find.widgetWithText(ListTile, 'Damage photo');
+    expect(
+      find.descendant(of: damage, matching: find.text('Add')),
+      findsOneWidget,
+    );
+    await tester.tap(mark);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(ListTile, 'Spare USB-C cables'), findsOneWidget);
+    expect(photos.previewed, ['mark']);
     expect(tester.takeException(), isNull);
   });
   for (final online in [true, false]) {
@@ -442,6 +520,39 @@ class _DeliverySync extends ChangeNotifier implements ReceiptSyncController {
   ) async => ack;
   @override
   void kick() {}
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _RowPhotos extends ChangeNotifier implements ReceiptPhotoController {
+  _RowPhotos(this.draft);
+  final CustomerDelivery draft;
+  final previewed = <String>[];
+  @override
+  Future<List<ReceiptPhoto>> list({
+    String? operationId,
+    String? orderId,
+  }) async => [
+    for (final (index, id, kind) in [
+      (0, 'damage', ReceiptPhotoKind.damage),
+      (1, 'mark', ReceiptPhotoKind.customerMark),
+    ])
+      ReceiptPhoto(
+        id: id,
+        ownerScope: 'owner',
+        operationId: draft.id,
+        orderLineId: draft.lines[index]['receiptLineId'] as String,
+        kind: kind.name,
+        capturedAt: DateTime(2026),
+        retryable: false,
+      ),
+  ];
+  @override
+  Future<Uint8List?> preview(ReceiptPhoto photo) async {
+    previewed.add(photo.id);
+    return null;
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

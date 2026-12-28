@@ -134,7 +134,9 @@ class _CustomerDeliveryHomeState extends State<CustomerDeliveryHome> {
   Future<void> _reload() async {
     final history = await widget.repository.sync.history();
     if (!mounted) return;
-    setState(() => submitted = history.where((r) => r.customerDelivery).toList());
+    setState(
+      () => submitted = history.where((r) => r.customerDelivery).toList(),
+    );
   }
 
   Future<void> _openDraft(CustomerDelivery draft) async {
@@ -172,7 +174,9 @@ class _CustomerDeliveryHomeState extends State<CustomerDeliveryHome> {
   @override
   Widget build(BuildContext context) {
     final strings = WorkerStrings.of(context);
-    final held = submitted.where((r) => r.acknowledgment?.stockState != 'released').length;
+    final held = submitted
+        .where((r) => r.acknowledgment?.stockState != 'released')
+        .length;
     final approved = submitted.length - held;
     return Scaffold(
       backgroundColor: workerWorkflowBackground,
@@ -255,9 +259,7 @@ class _CustomerDeliveryHomeState extends State<CustomerDeliveryHome> {
                         : released
                         ? strings.deliveryApprovedLabel
                         : strings.deliveryHeldLabel,
-                    tone: released
-                        ? WorkerTone.success
-                        : WorkerTone.attention,
+                    tone: released ? WorkerTone.success : WorkerTone.attention,
                     onTap: () => _openReceipt(receipt),
                   );
                 },
@@ -270,7 +272,9 @@ class _CustomerDeliveryHomeState extends State<CustomerDeliveryHome> {
           padding: const EdgeInsets.all(16),
           child: FilledButton(
             onPressed: () => _openDraft(CustomerDelivery.create()),
-            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(52),
+            ),
             child: Text(strings.deliveryNew),
           ),
         ),
@@ -349,6 +353,7 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
   Map<String, Object?> get data => draft.data;
   List<Map<String, Object?>> get lines => draft.lines;
   int index = 0;
+  _EditorTab tab = _EditorTab.count;
   _Page page = _Page.arrival;
   _Page evidenceReturn = _Page.review;
   bool editingReview = false;
@@ -378,7 +383,11 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
     if (entity != product) {
       unawaited(
         _save().catchError((Object e) {
-          if (mounted) setState(() => error = WorkerStrings.of(context).deliverySaveDraftFail);
+          if (mounted) {
+            setState(
+              () => error = WorkerStrings.of(context).deliverySaveDraftFail,
+            );
+          }
         }),
       );
     }
@@ -422,6 +431,7 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
       if (mounted && repo.active) {
         setState(() {
           page = next;
+          if (next == _Page.goods) product = null;
           error = null;
         });
       }
@@ -437,12 +447,14 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
       _fail(WorkerStrings.of(context).deliveryMaxRows);
       return;
     }
+    tab = _EditorTab.count;
     adding = true;
     product = CustomerDelivery.newLine();
     _go(_Page.editor);
   }
 
   void _edit(int at) {
+    tab = _EditorTab.count;
     adding = false;
     index = at;
     product = Map.of(lines[at]);
@@ -460,21 +472,22 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
     } else {
       lines[index] = product!;
     }
-    product = null;
     _go(_Page.goods);
   }
 
-  int _count(String? lineId, ReceiptPhotoKind kind) =>
-      pictures
-          .where((p) => p.orderLineId == lineId && p.kind == kind.name)
-          .length;
+  int _count(String? lineId, ReceiptPhotoKind kind) => pictures
+      .where((p) => p.orderLineId == lineId && p.kind == kind.name)
+      .length;
 
-  ReceiptPhoto? _thumb(String? lineId, ReceiptPhotoKind kind) =>
-      pictures
-          .where((p) => p.orderLineId == lineId && p.kind == kind.name)
-          .firstOrNull;
+  ReceiptPhoto? _thumb(String? lineId, ReceiptPhotoKind kind) => pictures
+      .where((p) => p.orderLineId == lineId && p.kind == kind.name)
+      .firstOrNull;
 
-  Future<void> _capture(String? lineId, ReceiptPhotoKind kind, _Page back) async {
+  Future<void> _capture(
+    String? lineId,
+    ReceiptPhotoKind kind,
+    _Page back,
+  ) async {
     final controller = widget.photos;
     if (controller == null || busy) return;
     final source = await choosePhotoSource(context);
@@ -534,7 +547,6 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
       case _Page.goods:
         await _go(editingReview ? _Page.review : _Page.arrival);
       case _Page.editor:
-        product = null;
         await _go(_Page.goods);
       case _Page.measure:
         await _go(_Page.editor);
@@ -614,7 +626,11 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
       ReceiptPhotoKind.line,
     );
     if (photo == null) {
-      return Image.asset('assets/brand/queue-carton.png', width: 40, height: 40);
+      return Image.asset(
+        'assets/brand/queue-carton.png',
+        width: 40,
+        height: 40,
+      );
     }
     return FutureBuilder(
       future: widget.photos?.preview(photo),
@@ -622,7 +638,12 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
           ? Image.asset('assets/brand/queue-carton.png', width: 40, height: 40)
           : ClipRRect(
               borderRadius: BorderRadius.circular(8),
-              child: Image.memory(snapshot.data!, width: 44, height: 44, fit: BoxFit.cover),
+              child: Image.memory(
+                snapshot.data!,
+                width: 44,
+                height: 44,
+                fit: BoxFit.cover,
+              ),
             ),
     );
   }
@@ -630,9 +651,11 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
   String _weight(Map<String, Object?> item) {
     final v = item['weightValue'];
     if (v is! num) return WorkerStrings.of(context).deliveryUnknownWeight;
-    final total = v * (item['weightBasis'] == 'per_carton'
-        ? (int.tryParse(item['cartons'].toString()) ?? 0)
-        : 1);
+    final total =
+        v *
+        (item['weightBasis'] == 'per_carton'
+            ? (int.tryParse(item['cartons'].toString()) ?? 0)
+            : 1);
     return '${deliveryNumber(total)} kg';
   }
 
@@ -646,12 +669,16 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
   List<Widget> _arrival() {
     final strings = WorkerStrings.of(context);
     return [
-      WorkflowHeading(strings.deliveryStepArrivalTitle, subtitle: repo.warehouseName),
-      WorkflowSection(strings.deliveryCustomerCard),
+      WorkflowHeading(
+        strings.deliveryStepArrivalTitle,
+        subtitle: repo.warehouseName,
+      ),
+
       WorkflowPanel(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            WorkflowSection(strings.deliveryCustomerCard),
             Row(
               children: [
                 for (final option in [
@@ -666,15 +693,24 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
                         selected: nameOnly == option.$1,
                         showCheckmark: false,
                         onSelected: (_) => setState(() {
+                          if (nameOnly == option.$1) return;
                           nameOnly = option.$1;
-                          if (nameOnly) lookup = null;
+                          if (nameOnly) {
+                            lookup = null;
+                            data.remove('customerId');
+                            data.remove('customerName');
+                          } else {
+                            data.remove('proposedCustomerName');
+                            if (online) lookup = repo.customers(query);
+                          }
+                          unawaited(_save());
                         }),
                       ),
                     ),
                   ),
               ],
             ),
-            if (draft.customer.isNotEmpty)
+            if (data['customerId'] != null && !nameOnly)
               WorkflowPanel(
                 color: JahezColors.lavender,
                 child: Row(
@@ -719,7 +755,9 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
               )
             else ...[
               TextField(
-                decoration: InputDecoration(labelText: strings.deliverySearchHint),
+                decoration: InputDecoration(
+                  labelText: strings.deliverySearchHint,
+                ),
                 onChanged: (v) => setState(() {
                   query = v;
                   lookup = repo.customers(v);
@@ -728,7 +766,10 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
               FutureBuilder(
                 future: lookup,
                 builder: (context, snapshot) {
-                  if (snapshot.hasError) return Text(strings.deliveryLookupOffline);
+                  if (snapshot.hasError) {
+                    return Text(strings.deliveryLookupOffline);
+                  }
+                  if (lookup == null) return const SizedBox.shrink();
                   if (!snapshot.hasData) {
                     return const Center(child: CircularProgressIndicator());
                   }
@@ -740,7 +781,11 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
                           leading: CircleAvatar(
                             backgroundColor: JahezColors.lavender,
                             child: Text(
-                              c['name'].toString().characters.first.toUpperCase(),
+                              c['name']
+                                  .toString()
+                                  .characters
+                                  .first
+                                  .toUpperCase(),
                             ),
                           ),
                           title: Text(c['name'].toString()),
@@ -765,33 +810,33 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
           ],
         ),
       ),
-      WorkflowSection(strings.deliveryArrival),
+      const SizedBox(height: 10),
       WorkflowPanel(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            WorkflowSection(strings.deliveryReceivingDetails),
             _field(strings.deliveryShippingMark, data, 'shippingMark'),
-            Row(
-              children: [
-                Expanded(child: _field(strings.deliveryReceivingArea, data, 'receivingArea')),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: InputDecorator(
-                    decoration: InputDecoration(labelText: strings.deliveryReceivedBy),
-                    child: Text(repo.workerName ?? strings.deliverySignedWorker),
-                  ),
-                ),
-              ],
+            _field(strings.deliveryReceivingArea, data, 'receivingArea'),
+            InputDecorator(
+              decoration: InputDecoration(
+                labelText: strings.deliveryReceivedBy,
+              ),
+              child: Text(repo.workerName ?? strings.deliverySignedWorker),
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(strings.deliveryDateTime),
               subtitle: Text(
-                DateTime.parse(data['receivedAt'] as String).toLocal().toString().split('.').first,
+                DateTime.parse(
+                  data['receivedAt'] as String,
+                ).toLocal().toString().split('.').first,
               ),
               trailing: const Icon(Icons.calendar_today),
               onTap: () async {
-                final old = DateTime.parse(data['receivedAt'] as String).toLocal();
+                final old = DateTime.parse(
+                  data['receivedAt'] as String,
+                ).toLocal();
                 final date = await showDatePicker(
                   context: context,
                   firstDate: DateTime(2000),
@@ -807,9 +852,13 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
                   _change(
                     data,
                     'receivedAt',
-                    DateTime(date.year, date.month, date.day, time.hour, time.minute)
-                        .toUtc()
-                        .toIso8601String(),
+                    DateTime(
+                      date.year,
+                      date.month,
+                      date.day,
+                      time.hour,
+                      time.minute,
+                    ).toUtc().toIso8601String(),
                   );
                 }
               },
@@ -830,223 +879,416 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
     ];
   }
 
+  Future<void> _rowPhotos(int at) async {
+    final s = WorkerStrings.of(context);
+    final item = lines[at];
+    final id = item['receiptLineId'] as String;
+    final kind = await showModalBottomSheet<ReceiptPhotoKind>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    s.deliveryRowPhotos,
+                    style: Theme.of(ctx).textTheme.headlineSmall,
+                  ),
+                ),
+                CloseButton(onPressed: () => Navigator.pop(ctx)),
+              ],
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: _thumbnail(item),
+              title: Text(item['description'].toString()),
+              subtitle: Text(
+                [
+                  s.deliveryRowOf(at + 1, lines.length),
+                  if (item['modelNo'] != null) item['modelNo'],
+                ].join(' · '),
+              ),
+            ),
+            const Divider(),
+            for (final k in _rowKinds)
+              Builder(
+                builder: (context) {
+                  final (ic, hint) = switch (k) {
+                    ReceiptPhotoKind.cartonLabel => (
+                      Icons.qr_code_scanner,
+                      s.deliveryPhotoLabelHint,
+                    ),
+                    ReceiptPhotoKind.line => (
+                      Icons.inventory_2_outlined,
+                      s.deliveryPhotoItemHint,
+                    ),
+                    ReceiptPhotoKind.piece => (
+                      Icons.category_outlined,
+                      s.deliveryPhotoPieceHint,
+                    ),
+                    ReceiptPhotoKind.damage => (
+                      Icons.warning_amber,
+                      s.deliveryPhotoDamageHint,
+                    ),
+                    _ => (Icons.image_outlined, s.deliveryPhotoMarkHint),
+                  };
+                  final count = _count(id, k);
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: WorkflowIcon(ic),
+                    title: Text(photoKindLabel(s, k.name)),
+                    subtitle: Text(hint),
+                    trailing: Text(
+                      count == 0 ? s.deliveryAdd : s.deliverySavedCount(count),
+                    ),
+                    onTap: () => Navigator.pop(ctx, k),
+                  );
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+    if (kind == null || !mounted) return;
+    final saved = pictures
+        .where((p) => p.orderLineId == id && p.kind == kind.name)
+        .toList();
+    if (saved.isNotEmpty) {
+      final add = await showModalBottomSheet<bool>(
+        context: context,
+        showDragHandle: true,
+        useSafeArea: true,
+        isScrollControlled: true,
+        builder: (ctx) => SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            children: [
+              ListTile(
+                title: Text(photoKindLabel(s, kind.name)),
+                subtitle: Text(item['description'].toString()),
+                trailing: const CloseButton(),
+              ),
+              for (final p in saved)
+                FutureBuilder(
+                  future: widget.photos?.preview(p),
+                  builder: (context, snapshot) => snapshot.data == null
+                      ? const Icon(Icons.image_outlined)
+                      : Image.memory(
+                          snapshot.data!,
+                          height: 180,
+                          fit: BoxFit.contain,
+                        ),
+                ),
+              FilledButton.icon(
+                onPressed: () => Navigator.pop(ctx, true),
+                icon: const Icon(Icons.add_a_photo_outlined),
+                label: Text(s.deliveryAddPhoto),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (add != true || !mounted) return;
+    }
+    await _capture(id, kind, _Page.goods);
+  }
+
+  Widget _counter(Map<String, Object?> item) => _CartonStepper(
+    key: ValueKey(item['receiptLineId']),
+    value: int.tryParse(item['cartons'].toString()) ?? 0,
+    label: WorkerStrings.of(context).deliveryCartonsCounted,
+    onChanged: (v) => _change(item, 'cartons', v),
+  );
+
   List<Widget> _goods() {
-    final strings = WorkerStrings.of(context);
+    final s = WorkerStrings.of(context);
     return [
-      WorkflowHeading(strings.deliveryCheckGoods, subtitle: deliveryContext),
+      WorkflowHeading(s.deliveryCheckGoods, subtitle: deliveryContext),
       WorkflowPanel(
-        color: JahezColors.lavender,
+        color: const Color(0xff302443),
         child: Row(
           children: [
             for (final stat in [
-              (draft.cartons.toString(), strings.deliveryCountedCartons),
+              (draft.cartons.toString(), s.deliveryCountedCartons),
               (
                 deliveryNumber(draft.cbm),
-                draft.incomplete ? strings.deliveryKnownSubtotal : strings.deliveryTotalCbm,
+                draft.incomplete ? s.deliveryKnownSubtotal : s.deliveryTotalCbm,
               ),
-              (lines.length.toString(), strings.deliveryProductsLabel),
+              (lines.length.toString(), s.deliveryGoodsRows),
             ])
               Expanded(
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       stat.$1,
                       style: const TextStyle(
+                        color: Colors.white,
                         fontSize: 24,
                         fontWeight: FontWeight.bold,
-                        color: JahezColors.deep,
                       ),
                     ),
-                    Text(stat.$2, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12)),
+                    Text(
+                      stat.$2,
+                      style: const TextStyle(color: Colors.white, fontSize: 12),
+                    ),
                   ],
                 ),
               ),
           ],
         ),
       ),
-      for (final (at, item) in lines.indexed)
-        Padding(
-          padding: const EdgeInsets.only(top: 10),
-          child: WorkflowPanel(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _thumbnail(item),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            item['description']?.toString() ?? '',
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          if (item['modelNo'] != null) Text(item['modelNo'].toString()),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: strings.deliveryEditRow,
-                      onPressed: () => _edit(at),
-                      icon: const Icon(Icons.edit_outlined, color: JahezColors.deep),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    IconButton.filledTonal(
-                      onPressed: () => setState(
-                        () => _change(
-                          item,
-                          'cartons',
-                          ((int.tryParse(item['cartons'].toString()) ?? 1) - 1)
-                              .clamp(1, 2147483647),
-                        ),
-                      ),
-                      icon: const Icon(Icons.remove),
-                    ),
-                    Expanded(
-                      child: TextFormField(
-                        key: ValueKey((at, item['cartons'])),
-                        initialValue: item['cartons'].toString(),
-                        textAlign: TextAlign.center,
-                        keyboardType: TextInputType.number,
-                        style: const TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.bold,
-                          color: JahezColors.deep,
-                        ),
-                        onChanged: (v) =>
-                            setState(() => _change(item, 'cartons', int.tryParse(v) ?? 0)),
-                      ),
-                    ),
-                    IconButton.filledTonal(
-                      onPressed: () => setState(
-                        () => _change(
-                          item,
-                          'cartons',
-                          ((int.tryParse(item['cartons'].toString()) ?? 0) + 1)
-                              .clamp(1, 2147483647),
-                        ),
-                      ),
-                      icon: const Icon(Icons.add),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  children: [
-                    _chip(_volume(item)),
-                    _chip(
-                      _weight(item),
-                      attention: item['weightValue'] == null,
-                    ),
-                    if (item['condition'] == 'damaged') _chip(strings.deliveryDamaged, attention: true),
-                    if (item['declaredCartons'] != null && item['declaredCartons'] != item['cartons'])
-                      _chip(strings.deliveryCarrierDeclares(item['declaredCartons'] as int), attention: true),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    for (final kind in _rowKinds)
-                      Expanded(
-                        child: _EvidenceTile(
-                          kind: kind,
-                          count: _count(item['receiptLineId'] as String?, kind),
-                          photo: _thumb(item['receiptLineId'] as String?, kind),
-                          photos: widget.photos,
-                          onTap: () {
-                            target = item['receiptLineId'] as String?;
-                            evidenceReturn = _Page.goods;
-                            _go(_Page.evidence);
-                          },
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
       Padding(
-        padding: const EdgeInsets.only(top: 10),
-        child: OutlinedButton.icon(
-          onPressed: _add,
-          icon: const Icon(Icons.add),
-          label: Text(strings.deliveryAddRow),
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                s.deliveryGoodsRows,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
+            FilledButton.tonalIcon(
+              onPressed: _add,
+              icon: const Icon(Icons.add),
+              label: Text(s.deliveryAddShort),
+            ),
+          ],
         ),
       ),
+      for (final (at, item) in lines.indexed) _goodsCard(at, item),
     ];
   }
 
-  List<Widget> _editor() {
-    final strings = WorkerStrings.of(context);
-    final entity = product!;
-    return [
-      WorkflowHeading(
-        adding ? strings.deliveryAddRow : strings.deliveryDetailsSection,
-        subtitle: deliveryContext,
-      ),
-      WorkflowPanel(
-        child: ExpansionTile(
-          initiallyExpanded: true,
-          tilePadding: EdgeInsets.zero,
-          title: Text(strings.deliveryDetailsSection, style: const TextStyle(fontWeight: FontWeight.bold)),
-          children: [
-            _field(strings.deliveryDescription, entity, 'description'),
-            Text(strings.deliveryCatalogOptional),
-            _field(strings.deliveryModel, entity, 'modelNo'),
-            _field(strings.deliveryCartonsCounted, entity, 'cartons', integer: true),
-            _field(strings.deliveryBrand, entity, 'brand'),
-            _field(strings.deliveryMaterial, entity, 'material'),
-            _field(strings.deliveryRowMark, entity, 'shippingMark'),
-            _select(
-              strings.deliveryCondition,
-              entity['condition'] as String?,
-              {'ok': strings.deliveryConditionOk, 'damaged': strings.deliveryDamaged},
-              (v) => setState(() => _change(entity, 'condition', v)),
-            ),
-            _field(strings.deliveryObservation, entity, 'observation'),
-          ],
-        ),
-      ),
-      const SizedBox(height: 10),
-      WorkflowPanel(
-        child: ExpansionTile(
-          initiallyExpanded: true,
-          tilePadding: EdgeInsets.zero,
-          title: Text(strings.deliveryPackingSection, style: const TextStyle(fontWeight: FontWeight.bold)),
+  Widget _goodsCard(int at, Map<String, Object?> item) {
+    final s = WorkerStrings.of(context);
+    final count = pictures
+        .where((p) => p.orderLineId == item['receiptLineId'])
+        .length;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: WorkflowPanel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
-                Expanded(child: _field(strings.deliveryCartonsCounted, entity, 'cartons', integer: true)),
-                const SizedBox(width: 8),
-                Expanded(child: _field(strings.piecesPerCarton, entity, 'unitsPerCarton', integer: true)),
+                _thumbnail(item),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item['description'].toString(),
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      Text(
+                        [
+                          s.deliveryRowShort(at + 1),
+                          if (item['modelNo'] != null) item['modelNo'],
+                        ].join(' · '),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: s.deliveryEditRow,
+                  onPressed: () => _edit(at),
+                  icon: const Icon(Icons.edit_outlined),
+                ),
               ],
             ),
-            _field(strings.deliveryCarrierDeclaresLabel, entity, 'declaredCartons', integer: true),
-            _field(strings.deliveryLabelText, entity, 'carrierLabel'),
-            if (entity['declaredCartons'] != null && entity['declaredCartons'] != entity['cartons'])
-              Text(strings.deliveryLabelMismatchHelp),
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(s.deliveryCountedCartons),
+                      Text(
+                        '${_volume(item)} · ${_weight(item)}',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                _counter(item),
+              ],
+            ),
+            if (item['condition'] == 'damaged')
+              _chip(s.deliveryDamaged, attention: true),
+            if (item['declaredCartons'] is int &&
+                item['declaredCartons'] != item['cartons'])
+              _chip(
+                '${s.deliveryCarrierDeclares(item['declaredCartons'] as int)} · ${s.deliveryCountedCartons}: ${item['cartons']}',
+                attention: true,
+              ),
+            const Divider(height: 8),
+            InkWell(
+              onTap: () => _rowPhotos(at),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.photo_camera_outlined,
+                      color: JahezColors.deep,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(s.deliveryRowPhotos)),
+                    Text(
+                      count == 0
+                          ? s.deliveryAddPhoto
+                          : s.deliverySavedCount(count),
+                    ),
+                    const Icon(Icons.chevron_right),
+                  ],
+                ),
+              ),
+            ),
           ],
         ),
       ),
-      const SizedBox(height: 10),
-      WorkflowPanel(
-        padding: EdgeInsets.zero,
-        child: ListTile(
-          leading: const WorkflowIcon(Icons.straighten),
-          title: Text(strings.deliverySizeSection),
-          subtitle: Text('${_volume(entity)} · ${_weight(entity)}'),
-          trailing: const Icon(Icons.chevron_right, color: JahezColors.deep),
-          onTap: () => _go(_Page.measure),
-        ),
+    );
+  }
+
+  List<Widget> _editor() {
+    final s = WorkerStrings.of(context), entity = product!;
+    Widget panel(String title, List<Widget> children) => WorkflowPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(title, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 12),
+          ...children,
+        ],
       ),
+    );
+    return [
+      WorkflowHeading(
+        adding ? s.deliveryAddRow : s.deliveryEditGoodsRow,
+        subtitle: deliveryContext,
+      ),
+      SegmentedButton<_EditorTab>(
+        style: SegmentedButton.styleFrom(
+          minimumSize: const Size(0, 46),
+          backgroundColor: const Color(0xffeae7ed),
+          selectedBackgroundColor: Colors.white,
+          selectedForegroundColor: JahezColors.deep,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+        showSelectedIcon: false,
+        segments: [
+          ButtonSegment(
+            value: _EditorTab.count,
+            label: Text(s.deliveryCountTab),
+          ),
+          ButtonSegment(
+            value: _EditorTab.details,
+            label: Text(s.deliveryDetailsSection),
+          ),
+          ButtonSegment(
+            value: _EditorTab.packing,
+            label: Text(s.deliveryPackingSection),
+          ),
+        ],
+        selected: {tab},
+        onSelectionChanged: (v) {
+          FocusManager.instance.primaryFocus?.unfocus();
+          setState(() => tab = v.single);
+        },
+      ),
+      const SizedBox(height: 12),
+      if (tab == _EditorTab.count) ...[
+        panel(s.deliveryProductCount, [
+          _field(s.deliveryDescription, entity, 'description'),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(s.deliveryCountedCartons),
+                    Text(
+                      s.deliveryActualReceived,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              _counter(entity),
+            ],
+          ),
+        ]),
+        const SizedBox(height: 10),
+        panel(s.deliveryCondition, [
+          SegmentedButton<String>(
+            style: SegmentedButton.styleFrom(
+              minimumSize: const Size(0, 44),
+              selectedBackgroundColor: entity['condition'] == 'damaged'
+                  ? const Color(0xfffff0dc)
+                  : const Color(0xffeaf4ef),
+              selectedForegroundColor: entity['condition'] == 'damaged'
+                  ? const Color(0xff894519)
+                  : const Color(0xff23614c),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            segments: [
+              ButtonSegment(value: 'ok', label: Text(s.deliveryConditionOk)),
+              ButtonSegment(value: 'damaged', label: Text(s.deliveryDamaged)),
+            ],
+            selected: {entity['condition'] as String? ?? 'ok'},
+            onSelectionChanged: (v) => _change(entity, 'condition', v.single),
+          ),
+          const SizedBox(height: 12),
+          _field(s.deliveryObservation, entity, 'observation'),
+        ]),
+      ] else if (tab == _EditorTab.details)
+        panel(s.deliveryDetailsSection, [
+          _field(s.deliveryModel, entity, 'modelNo'),
+          _field(s.deliveryBrand, entity, 'brand'),
+          _field(s.deliveryMaterial, entity, 'material'),
+          _field(s.deliveryRowMark, entity, 'shippingMark'),
+        ])
+      else ...[
+        panel(s.deliveryPackingSection, [
+          _field(s.piecesPerCarton, entity, 'unitsPerCarton', integer: true),
+          _field(
+            s.deliveryCarrierDeclaresLabel,
+            entity,
+            'declaredCartons',
+            integer: true,
+          ),
+          _field(s.deliveryLabelText, entity, 'carrierLabel'),
+          if (entity['declaredCartons'] != null &&
+              entity['declaredCartons'] != entity['cartons'])
+            _chip(s.deliveryLabelMismatchHelp, attention: true),
+        ]),
+        const SizedBox(height: 10),
+        WorkflowPanel(
+          padding: EdgeInsets.zero,
+          child: ListTile(
+            leading: const WorkflowIcon(Icons.straighten),
+            title: Text(s.deliverySizeSection),
+            subtitle: Text('${_volume(entity)} · ${_weight(entity)}'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _go(_Page.measure),
+          ),
+        ),
+      ],
     ];
   }
 
@@ -1060,9 +1302,15 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(strings.deliveryCartonSize, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            Text(
+              strings.deliveryCartonSize,
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
             Align(
-              child: Image.asset('assets/brand/carton-dimensions.png', height: 90),
+              child: Image.asset(
+                'assets/brand/carton-dimensions.png',
+                height: 90,
+              ),
             ),
             _select(
               strings.deliveryVolumeBasis,
@@ -1073,7 +1321,12 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
                 'per_carton_dimensions': strings.deliveryBasisDimensions,
                 '': strings.deliveryBasisUnknown,
               },
-              (v) => _basis('cbmBasis', v, ['cbmValue', 'lengthCm', 'widthCm', 'heightCm']),
+              (v) => _basis('cbmBasis', v, [
+                'cbmValue',
+                'lengthCm',
+                'widthCm',
+                'heightCm',
+              ]),
             ),
             if (entity['cbmBasis'] == 'per_carton_dimensions')
               Row(
@@ -1086,7 +1339,13 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
                     Expanded(
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 3),
-                        child: _field(label, entity, key, number: true, suffix: 'cm'),
+                        child: _field(
+                          label,
+                          entity,
+                          key,
+                          number: true,
+                          suffix: 'cm',
+                        ),
                       ),
                     ),
                 ],
@@ -1097,7 +1356,9 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
                 entity,
                 'cbmValue',
                 number: true,
-                suffix: entity['cbmBasis'] == 'per_carton' ? 'CBM / carton' : 'CBM / row',
+                suffix: entity['cbmBasis'] == 'per_carton'
+                    ? 'CBM / carton'
+                    : 'CBM / row',
               ),
           ],
         ),
@@ -1119,17 +1380,27 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
           entity,
           'weightValue',
           number: true,
-          suffix: entity['weightBasis'] == 'per_carton' ? 'kg / carton' : 'kg / row',
+          suffix: entity['weightBasis'] == 'per_carton'
+              ? 'kg / carton'
+              : 'kg / row',
         ),
       WorkflowPanel(
         color: JahezColors.lavender,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(strings.deliveryVolumeFor(int.tryParse(entity['cartons'].toString()) ?? 0)),
+            Text(
+              strings.deliveryVolumeFor(
+                int.tryParse(entity['cartons'].toString()) ?? 0,
+              ),
+            ),
             Text(
               _volume(entity),
-              style: const TextStyle(color: JahezColors.deep, fontWeight: FontWeight.bold, fontSize: 18),
+              style: const TextStyle(
+                color: JahezColors.deep,
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+              ),
             ),
             Text(strings.deliveryWeightFor(_weight(entity))),
           ],
@@ -1226,7 +1497,7 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
     final strings = WorkerStrings.of(context);
     return [
       WorkflowHeading(strings.deliveryReview, subtitle: deliveryContext),
-      WorkflowSection(strings.deliveryCustomerCard),
+
       WorkflowPanel(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1235,15 +1506,29 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
               spacing: 8,
               alignment: WrapAlignment.spaceBetween,
               children: [
-                Text(draft.customer, style: const TextStyle(fontWeight: FontWeight.bold)),
+                Text(
+                  draft.customer,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
                 if (data['customerId'] == null)
-                  WorkflowBadge(strings.deliveryNameOnlyBadge, tone: WorkerTone.attention),
+                  WorkflowBadge(
+                    strings.deliveryNameOnlyBadge,
+                    tone: WorkerTone.attention,
+                  ),
               ],
             ),
-            if (data['shippingMark'] != null) Text(strings.deliveryShippingMarkValue(data['shippingMark'].toString())),
-            if (data['receivingArea'] != null) Text(data['receivingArea'].toString()),
+            if (data['shippingMark'] != null)
+              Text(
+                strings.deliveryShippingMarkValue(
+                  data['shippingMark'].toString(),
+                ),
+              ),
+            if (data['receivingArea'] != null)
+              Text(data['receivingArea'].toString()),
             Text(
-              DateTime.parse(data['receivedAt'] as String).toLocal().toString().split('.').first,
+              DateTime.parse(
+                data['receivedAt'] as String,
+              ).toLocal().toString().split('.').first,
             ),
           ],
         ),
@@ -1258,7 +1543,10 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
                 leading: _thumbnail(r),
                 title: Text(r['description'].toString()),
                 subtitle: Text('${r['cartons']} · ${_volume(r)}'),
-                trailing: const Icon(Icons.chevron_right, color: JahezColors.deep),
+                trailing: const Icon(
+                  Icons.chevron_right,
+                  color: JahezColors.deep,
+                ),
                 onTap: () {
                   editingReview = true;
                   _edit(at);
@@ -1268,8 +1556,13 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
             Row(
               children: [
                 Expanded(child: Text(strings.deliveryCountedCartons)),
-                Text('${draft.cartons} · ${deliveryNumber(draft.cbm)} CBM',
-                    style: const TextStyle(fontWeight: FontWeight.bold, color: JahezColors.deep)),
+                Text(
+                  '${draft.cartons} · ${deliveryNumber(draft.cbm)} CBM',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: JahezColors.deep,
+                  ),
+                ),
               ],
             ),
           ],
@@ -1300,7 +1593,9 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
         label: Text(strings.deliveryAddEvidence),
       ),
       if (lines.any(
-        (r) => r['declaredCartons'] != null && r['declaredCartons'] != r['cartons'],
+        (r) =>
+            r['declaredCartons'] != null &&
+            r['declaredCartons'] != r['cartons'],
       ))
         WorkflowPanel(
           color: const Color(0xfffff1df),
@@ -1343,14 +1638,17 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
             ? _go(_Page.goods)
             : _fail(strings.deliveryChooseCustomer),
       ),
-      _Page.goods => (strings.deliveryReview, () {
-        if (lines.isEmpty || !lines.every(CustomerDelivery.validLine)) {
-          _fail(strings.deliveryCheckRowFail);
-          return;
-        }
-        editingReview = false;
-        _go(_Page.review);
-      }),
+      _Page.goods => (
+        strings.deliveryReview,
+        () {
+          if (lines.isEmpty || !lines.every(CustomerDelivery.validLine)) {
+            _fail(strings.deliveryCheckRowFail);
+            return;
+          }
+          editingReview = false;
+          _go(_Page.review);
+        },
+      ),
       _Page.editor => (strings.deliverySaveRow, _saveProduct),
       _Page.measure => (
         strings.deliverySaveMeasure,
@@ -1370,25 +1668,47 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
         if (!didPop) _back();
       },
       child: Scaffold(
+        backgroundColor: const Color(0xfffaf9f7),
         appBar: AppBar(
-          leadingWidth: 118,
+          leadingWidth: 145,
           leading: TextButton.icon(
             icon: const Icon(Icons.arrow_back_ios_new, size: 16),
             onPressed: _back,
-            label: Text(
-              switch (page) {
-                _Page.arrival => strings.deliveryBack,
-                _Page.goods => strings.deliveryArrival,
-                _Page.editor || _Page.measure => strings.deliveryCheckGoods,
-                _Page.evidence => strings.deliveryCheckGoods,
-                _Page.review => strings.deliveryCheckGoods,
-              },
-              style: const TextStyle(fontSize: 12),
-            ),
+            label: Text(switch (page) {
+              _Page.arrival => strings.deliveryBack,
+              _Page.goods => strings.deliveryArrival,
+              _Page.editor => strings.deliveryCheckGoods,
+              _Page.measure => strings.deliveryPackingSection,
+              _Page.evidence => strings.deliveryCheckGoods,
+              _Page.review => strings.deliveryCheckGoods,
+            }, style: const TextStyle(fontSize: 12)),
           ),
-          centerTitle: true,
-          title: WorkflowBadge(strings.deliveryStepOf(step, 3)),
+          centerTitle: false,
           actions: [
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 16),
+              child: Row(
+                children: [
+                  Text(
+                    strings.deliveryStepOf(step, 3),
+                    style: Theme.of(context).textTheme.labelMedium,
+                  ),
+                  const SizedBox(width: 6),
+                  for (int n = 1; n <= 3; n++)
+                    Container(
+                      width: 10,
+                      height: 3,
+                      margin: const EdgeInsetsDirectional.only(end: 2),
+                      decoration: BoxDecoration(
+                        color: n <= step
+                            ? JahezColors.deep
+                            : JahezColors.border,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                ],
+              ),
+            ),
             if (!online)
               Padding(
                 padding: const EdgeInsets.only(right: 10),
@@ -1408,19 +1728,34 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
                     if (error != null)
                       Padding(
                         padding: const EdgeInsets.all(8),
-                        child: Text(error!, style: const TextStyle(color: Colors.red)),
+                        child: Text(
+                          error!,
+                          style: const TextStyle(color: Colors.red),
+                        ),
                       ),
                   ],
                 ),
               ),
-              Padding(
+              Container(
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  border: Border(top: BorderSide(color: JahezColors.border)),
+                ),
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     FilledButton(
-                      onPressed: busy || !repo.active ? null : action,
-                      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                      onPressed:
+                          busy ||
+                              !repo.active ||
+                              (page == _Page.editor &&
+                                  !CustomerDelivery.validLine(product!))
+                          ? null
+                          : action,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(52),
+                      ),
                       child: Text(label),
                     ),
                     if (page == _Page.goods)
@@ -1481,14 +1816,23 @@ class _EvidenceTile extends StatelessWidget {
             Stack(
               children: [
                 photo == null
-                    ? const Icon(Icons.photo_camera_outlined, size: 26, color: JahezColors.deep)
+                    ? const Icon(
+                        Icons.photo_camera_outlined,
+                        size: 26,
+                        color: JahezColors.deep,
+                      )
                     : FutureBuilder(
                         future: photos?.preview(photo!),
                         builder: (context, snapshot) => snapshot.data == null
                             ? const Icon(Icons.image_outlined, size: 26)
                             : ClipRRect(
                                 borderRadius: BorderRadius.circular(6),
-                                child: Image.memory(snapshot.data!, width: 34, height: 34, fit: BoxFit.cover),
+                                child: Image.memory(
+                                  snapshot.data!,
+                                  width: 34,
+                                  height: 34,
+                                  fit: BoxFit.cover,
+                                ),
                               ),
                       ),
                 if (count > 0)
@@ -1496,14 +1840,20 @@ class _EvidenceTile extends StatelessWidget {
                     top: -4,
                     right: -6,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1,
+                      ),
                       decoration: BoxDecoration(
                         color: JahezColors.deep,
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
                         count.toString(),
-                        style: const TextStyle(color: Colors.white, fontSize: 10),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                        ),
                       ),
                     ),
                   ),
@@ -1521,4 +1871,85 @@ class _EvidenceTile extends StatelessWidget {
       ),
     );
   }
+}
+
+enum _EditorTab { count, details, packing }
+
+class _CartonStepper extends StatefulWidget {
+  const _CartonStepper({
+    super.key,
+    required this.value,
+    required this.label,
+    required this.onChanged,
+  });
+  final int value;
+  final String label;
+  final ValueChanged<int> onChanged;
+  @override
+  State<_CartonStepper> createState() => _CartonStepperState();
+}
+
+class _CartonStepperState extends State<_CartonStepper> {
+  late final controller = TextEditingController(text: widget.value.toString());
+  @override
+  void didUpdateWidget(_CartonStepper old) {
+    super.didUpdateWidget(old);
+    if (old.value != widget.value &&
+        (int.tryParse(controller.text) ?? 0) != widget.value) {
+      controller.value = TextEditingValue(
+        text: widget.value.toString(),
+        selection: TextSelection.collapsed(
+          offset: widget.value.toString().length,
+        ),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(color: JahezColors.border),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          onPressed: widget.value <= 1
+              ? null
+              : () => widget.onChanged(widget.value - 1),
+          icon: const Icon(Icons.remove),
+        ),
+        SizedBox(
+          width: 48,
+          child: Semantics(
+            label: widget.label,
+            child: TextField(
+              controller: controller,
+              textAlign: TextAlign.center,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                isDense: true,
+                border: InputBorder.none,
+                contentPadding: EdgeInsets.symmetric(vertical: 12),
+              ),
+              onChanged: (v) => widget.onChanged(int.tryParse(v) ?? 0),
+            ),
+          ),
+        ),
+        IconButton(
+          onPressed: widget.value >= 2147483647
+              ? null
+              : () => widget.onChanged((widget.value + 1).clamp(1, 2147483647)),
+          icon: const Icon(Icons.add),
+        ),
+      ],
+    ),
+  );
 }
