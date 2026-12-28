@@ -27,9 +27,11 @@ async function checkCustomerDeliveryBrowser(api, fixture, accounts, browser, hoo
     return result.stockMovements.reduce((total, movement) => total + movement.cartons, 0);
   };
   const pick = async (active, label, value) => {
-    const handle = await active.waitForFunction(text =>
-      [...document.querySelectorAll('label')].find(item => item.textContent.trim() === text)?.control,
-    {}, label);
+    const handle = await active.waitForFunction((text, selected) => {
+      const control = [...document.querySelectorAll('label')].find(item => item.textContent.trim() === text)?.control;
+      return control instanceof HTMLSelectElement && !control.disabled &&
+        [...control.options].some(option => option.value === selected) ? control : false;
+    }, {}, label, value);
     await handle.asElement().select(value);
   };
   const fill = async (active, label, value) => {
@@ -52,9 +54,47 @@ async function checkCustomerDeliveryBrowser(api, fixture, accounts, browser, hoo
   await present(page, 'Pilot appliances');
   assert.equal(await page.$('main a[href^="/orders/"]'), null);
   assert.deepEqual(orderFetches, []);
-  await capture(page, 'direct-review-desktop');
+  await present(page, '3.320 m³');
+  await present(page, '0.804 m³');
+  await present(page, 'Carrier-declared cartons');
+  const submission = await page.waitForSelector('[aria-label="Goods and stock products"] details summary');
+  assert.equal(await submission.evaluate(node => node.parentElement.open), false);
+  await capture(page, 'direct-review-desktop', true);
+  await submission.click();
+  await present(page, 'Original submission', 'main details table');
+  await submission.click();
+
+  for (const [language, customerLabel, productLabel] of [
+    ['en', 'Confirm stock customer', 'Resolve product identity'],
+    ['ar', 'تأكيد عميل المخزون', 'تحديد هوية المنتج'],
+    ['zh-Hans', '确认库存客户', '识别产品'],
+  ]) {
+    const narrow = await pageFor(owner, language, true);
+    await path(narrow, reviewUrl);
+    await present(narrow, 'Pilot spare parts');
+    assert.equal(await narrow.evaluate(() => document.documentElement.dir), language === 'ar' ? 'rtl' : 'ltr');
+    assert.ok(await narrow.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await capture(narrow, 'direct-review-narrow-' + language, true);
+    for (const [dialog, label] of [['customer', customerLabel], ['product', productLabel]]) {
+      await click(narrow, label, 'main button');
+      await narrow.waitForSelector('[role=dialog]', { visible: true });
+      assert.ok(await narrow.$eval('[role=dialog]', node => {
+        const bounds = node.getBoundingClientRect();
+        return bounds.left >= 0 && bounds.right <= innerWidth && node.scrollWidth <= node.clientWidth;
+      }));
+      await capture(narrow, 'direct-' + dialog + '-narrow-' + language);
+      await narrow.keyboard.press('Escape');
+      await narrow.waitForSelector('[role=dialog]', { hidden: true });
+      await narrow.waitForFunction(text => document.activeElement?.textContent.trim() === text, {}, label);
+    }
+    await narrow.close();
+  }
 
   await click(page, 'Confirm stock customer');
+  await present(page, 'Pilot Export Customer', '[role=dialog]');
+  await present(page, 'PILOT-22', '[role=dialog]');
+  assert.equal(await page.$eval('[role=dialog] button[type=submit]', button => button.disabled), true);
+  await capture(page, 'direct-confirm-customer');
   await pick(page, 'Customer', customer);
   await click(page, 'Confirm stock customer', '[role=dialog] button');
   await page.waitForFunction(() => !document.querySelector('[role=dialog]'));
@@ -69,6 +109,13 @@ async function checkCustomerDeliveryBrowser(api, fixture, accounts, browser, hoo
   };
   const map = async name => {
     await openMapping(name);
+    await present(page, name, '[role=dialog]');
+    if (name === 'Pilot appliances') {
+      await click(page, 'Create verified catalog product', '[role=dialog] fieldset label');
+      await page.waitForSelector('[role=dialog] input[value="Pilot appliances"]');
+      await click(page, 'Match existing catalog product', '[role=dialog] fieldset label');
+      await capture(page, 'direct-resolve-product');
+    }
     await pick(page, 'Product', product);
     await fill(page, 'Resolution note', 'Checked catalog match');
     await click(page, 'Save product resolution', '[role=dialog] button');
@@ -112,6 +159,21 @@ async function checkCustomerDeliveryBrowser(api, fixture, accounts, browser, hoo
     expectedRevision: replied.revision, clientOperationId: randomUUID(), issueId: issue.id, note: 'Count verified',
   } });
   await path(page, reviewUrl);
+  const openRowEvidence = async name => {
+    const target = await page.waitForFunction(value => [...document.querySelectorAll('main button')]
+      .find(button => button.textContent.trim() === 'View row evidence' && button.parentElement.parentElement.textContent.includes(value)),
+    {}, name);
+    await target.asElement().click();
+    await present(page, name, 'main [role=tabpanel]');
+  };
+  await openRowEvidence('Pilot spare parts');
+  await present(page, 'Files: 0', 'main [role=tabpanel]');
+  await click(page, 'Show all evidence');
+  await present(page, 'Files: 1', 'main [role=tabpanel]');
+  await click(page, 'Comparison', '[role=tab]');
+  await openRowEvidence('Pilot appliances');
+  await present(page, 'Files: 1', 'main [role=tabpanel]');
+  await click(page, 'Comparison', '[role=tab]');
   await map('Pilot spare parts');
 
   const traderPage = await pageFor(trader);

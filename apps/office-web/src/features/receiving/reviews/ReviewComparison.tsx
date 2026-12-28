@@ -12,7 +12,7 @@ import styles from './ReviewDetail.module.css';
 type Pack = { key: string; expected?: ExpectedReviewLine; original?: ActualReviewLine; revised?: ActualReviewLine; number: number; count: number };
 type Values = Array<{ label: string; expected: string; original: string; revised: string; difference?: string }>;
 
-export function ReviewComparison({ review, note }: { review: ReceiptReview; note?: string }) {
+export function ReviewComparison({ review, note, embedded = false }: { review: ReceiptReview; note?: string; embedded?: boolean }) {
   const { t } = useTranslation();
   const format = useRecordFormat();
   const products = useProducts();
@@ -81,7 +81,7 @@ export function ReviewComparison({ review, note }: { review: ReceiptReview; note
   const showChanges = revised.revision !== original.revision;
   const hasChanges = showChanges && values.some(value => value.original !== value.revised);
 
-  return <section className={styles.panel + ' ' + styles.comparisonPanel} aria-label={t('reviewComparison')}>
+  return <section className={styles.comparisonPanel + ' ' + (embedded ? styles.embeddedComparison : styles.panel)} aria-label={t('reviewComparison')}>
     {revised.lines.some(line => line.unexpectedKind) && <div className={styles.comparisonControls}>
       <h2>{t('unexpectedOrdered')} / {t('unexpectedPhysical')}</h2>
       <div className="table-scroll" tabIndex={0} role="region" aria-label={t('unexpectedOrderBalance')}><table className="records-table">

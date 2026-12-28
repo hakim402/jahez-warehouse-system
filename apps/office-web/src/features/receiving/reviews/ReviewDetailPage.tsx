@@ -1,6 +1,6 @@
 import { reviewQueuePath } from './review-paths';
 import { useEffect, useId, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, CircleAlert, ClipboardList, Columns3, History, Paperclip, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CircleAlert, ClipboardList, Columns3, History, LockKeyhole, Paperclip, ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router';
 import { ApiError } from '../../../api/client';
@@ -93,6 +93,8 @@ function ReviewWorkspace({ review, scope, reload }: {
   const section = sections.find(item => item.id === params.get('tab'))?.id ?? (params.has('issue') ? 'issues' : 'comparison');
   const issueId = section === 'issues' ? params.get('issue') : null;
   const issue = review.issues.find(item => item.id === issueId);
+  const evidenceRow = direct && section === 'evidence'
+    ? review.actualRevisions.at(-1)?.lines.find(line => line.receiptLineId === params.get('row')) : undefined;
   const ready = Boolean(receipt.data && (direct || order.data) && !receipt.isError && !order.isError);
   useReviewView(review, undefined, ready);
 
@@ -101,17 +103,19 @@ function ReviewWorkspace({ review, scope, reload }: {
       body.current?.focus();
       focusBody.current = false;
     }
-  }, [ready, section, issueId]);
+  }, [ready, section, issueId, evidenceRow?.receiptLineId]);
 
   useEffect(() => { if (section === 'approval') setApprovalVisited(true); }, [section]);
 
-  function open(section: Section, issueId?: string, focus = true) {
+  function open(section: Section, issueId?: string, focus = true, rowId?: string) {
     focusBody.current = focus;
     setParams(previous => {
       const next = new URLSearchParams(previous);
       next.set('tab', section);
       if (issueId) next.set('issue', issueId);
       else next.delete('issue');
+      if (rowId) next.set('row', rowId);
+      else next.delete('row');
       return next;
     });
   }
@@ -124,18 +128,25 @@ function ReviewWorkspace({ review, scope, reload }: {
   if (!receipt.data || (!direct && !order.data)) return <><BackLink /><RecordState state="loading" /></>;
 
   const files = evidence.isError ? undefined : evidence.data;
-  const photos = files?.filter(file => !isSupplierPaperwork(file));
+  const photos = files?.filter(file => !isSupplierPaperwork(file) &&
+    (!evidenceRow || file.entityType === 'receipt_line' && file.entityId === evidenceRow.receiptLineId));
   const checks = approvalChecks(review, files);
   const openIssue = (id: string) => open('issues', id);
   const openEvidence = () => open('evidence');
+  const openRowEvidence = (rowId?: string) => open('evidence', undefined, true, rowId);
+  const delivery = receipt.data.delivery;
+  const issueCount = checks.issues.length;
+  const approvalBlocked = !checks.evidenceReady || checks.customerMissing || issueCount > 0 ||
+    checks.missing.length > 0 || checks.unexpected.length > 0;
 
   return <div className={styles.workspace}>
     <BackLink />
-    <header className={'workspace-heading ' + styles.titleBar}>
+    <header className={'workspace-heading ' + styles.titleBar + (direct ? ' ' + styles.deliveryTitle : '')}>
+      {direct && <span className={styles.deliveryType}>{t('directDelivery')}</span>}
       <div className={styles.identity}>
         <h1><bdi>{receipt.data.receiptNo}</bdi></h1>
         <div className={styles.statuses}>
-          {review.stockState !== 'posted' && <StatusBadge status={review.stockState === 'held' ? 'reviewHeldStock' : 'reviewStockReleased'} />}
+          {(direct || review.stockState !== 'posted') && <StatusBadge status={review.stockState === 'held' ? 'reviewHeldStock' : 'reviewStockReleased'} />}
           <StatusBadge status={'reviewStatus_' + review.status} />
         </div>
       </div>
@@ -143,15 +154,19 @@ function ReviewWorkspace({ review, scope, reload }: {
         <ClipboardList size={17} aria-hidden="true" />{t('reviewViewOrder')}
       </Link>}
     </header>
-    <dl className={'record-details ' + styles.receiptContext}>
-      <div><dt>{t(direct ? 'directDelivery' : 'orderNo')}</dt><dd><bdi>{direct ? receipt.data.delivery?.proposedCustomerName || receipt.data.delivery?.shippingMark || t('directDelivery') : order.data?.orderNo}</bdi></dd></div>
+    {direct ? <dl className={styles.deliveryContext}>
+      <div><dt>{t('reviewArrival')}</dt><dd>{format.dateTime(review.arrivedAt)}</dd></div>
+      {delivery?.shippingMark && <div><dt>{t('shippingMark')}</dt><dd><bdi>{delivery.shippingMark}</bdi></dd></div>}
+      {delivery?.receivingArea && <div><dt>{t('approvalArea')}</dt><dd><bdi>{delivery.receivingArea}</bdi></dd></div>}
+    </dl> : <dl className={'record-details ' + styles.receiptContext}>
+      <div><dt>{t('orderNo')}</dt><dd><bdi>{order.data?.orderNo}</bdi></dd></div>
       <div><dt>{t('reviewWarehouse')}</dt><dd><bdi>{scope.active.warehouse?.name}</bdi></dd></div>
       <div><dt>{t('reviewArrival')}</dt><dd>{format.dateTime(review.arrivedAt)}</dd></div>
-    </dl>
+    </dl>}
     <nav className={styles.sections} role="tablist" aria-label={t('reviewDetailNavigation')}>
       {sections.map(({ id, label, icon: Icon }, index) => <button key={id} type="button" role="tab" id={tabId + id}
         aria-controls={tabId + 'panel'} aria-selected={section === id} tabIndex={section === id ? 0 : -1}
-        onClick={() => { if (section !== id || issueId) open(id, undefined, false); }}
+        onClick={() => { if (section !== id || issueId || evidenceRow) open(id, undefined, false); }}
         onKeyDown={event => {
           const forward = i18n.dir() === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
           const backward = forward === 'ArrowRight' ? 'ArrowLeft' : 'ArrowRight';
@@ -163,32 +178,39 @@ function ReviewWorkspace({ review, scope, reload }: {
           const target = sections[next].id;
           open(target, undefined, false);
           document.getElementById(tabId + target)?.focus();
-        }}><Icon size={16} aria-hidden="true" />{t(label)}</button>)}
+        }}><Icon size={16} aria-hidden="true" />{t(label)}
+        {direct && id === 'issues' && issueCount > 0 && <span className={styles.count} aria-hidden="true">{format.quantity(issueCount)}</span>}
+        {direct && id === 'evidence' && Boolean(files?.length) && <span className={styles.count} aria-hidden="true">{format.quantity(files?.length ?? 0)}</span>}
+      </button>)}
     </nav>
     <div ref={body} tabIndex={0} role="tabpanel" id={tabId + 'panel'} aria-labelledby={tabId + section} className={styles.body}>
       {section === 'comparison' && <div className={styles.layout}>
         <div className={styles.side}>
           {direct && <DeliveryCustomer review={review} delivery={receipt.data.delivery} canEdit={canEdit} reload={reload} />}
-          <UnexpectedProducts review={review} canEdit={canEdit} reload={reload} openIssue={openIssue} openEvidence={openEvidence}
-            returnLine={lineId => setDraft({ receiptLineId: lineId, action: 'return' })} />
-          <ReviewComparison review={review} note={receipt.data.workerNote ?? undefined} />
+          <UnexpectedProducts review={review} canEdit={canEdit} reload={reload} openIssue={openIssue} openEvidence={openRowEvidence}
+            returnLine={lineId => setDraft({ receiptLineId: lineId, action: 'return' })}
+            submission={direct ? <ReviewComparison review={review} note={receipt.data.workerNote ?? undefined} embedded /> : undefined} />
+          {!direct && <ReviewComparison review={review} note={receipt.data.workerNote ?? undefined} />}
         </div>
         <aside className={styles.side}>
-          {review.stockState === 'held' && canEdit && <ApprovalChecks checks={checks} revision={review.revision} openIssue={openIssue} openEvidence={openEvidence}>
-            <button type="button" className="button" disabled={!checks.evidenceReady || Boolean(checks.customerMissing || checks.issues.length || checks.missing.length || checks.unexpected.length)}
-              onClick={() => open('approval')}>{t('approvalReview')}</button>
-          </ApprovalChecks>}
-          <ReviewIssues review={review} compact userId={userId} open={openIssue} onIssues={() => open('issues')} />
-          <section className={styles.panel + ' ' + styles.summary} aria-label={t('reviewDetailEvidence')}>
-            <div className={styles.panelHeading}><h2>{t('reviewDetailEvidence')}</h2>
-              {files && <span className={styles.count}>{t('reviewFileCount', { count: files.length })}</span>}</div>
-            <button type="button" className={styles.textAction} onClick={openEvidence}>{t('reviewViewEvidence')}
-              <ArrowRight size={15} className="rtl-icon" aria-hidden="true" /></button>
-          </section>
+          {review.stockState === 'held' && (canEdit || direct) &&
+            <ApprovalChecks checks={checks} revision={review.revision} openIssue={openIssue} openEvidence={openEvidence} deliverySummary={direct}>
+              {canEdit && <button type="button" className="button" disabled={approvalBlocked}
+                onClick={() => open('approval')}>{direct && approvalBlocked && <LockKeyhole size={15} aria-hidden="true" />}{t('approvalReview')}</button>}
+            </ApprovalChecks>}
+          {!direct && <>
+            <ReviewIssues review={review} compact userId={userId} open={openIssue} onIssues={() => open('issues')} />
+            <section className={styles.panel + ' ' + styles.summary} aria-label={t('reviewDetailEvidence')}>
+              <div className={styles.panelHeading}><h2>{t('reviewDetailEvidence')}</h2>
+                {files && <span className={styles.count}>{t('reviewFileCount', { count: files.length })}</span>}</div>
+              <button type="button" className={styles.textAction} onClick={openEvidence}>{t('reviewViewEvidence')}
+                <ArrowRight size={15} className="rtl-icon" aria-hidden="true" /></button>
+            </section>
+          </>}
           <ReviewHistoryPanel review={review} userId={userId} compact onHistory={() => open('history')} />
         </aside>
       </div>}
-      {section === 'issues' && <UnexpectedProducts review={review} canEdit={canEdit} reload={reload} openIssue={openIssue} openEvidence={openEvidence} />}
+      {section === 'issues' && <UnexpectedProducts review={review} canEdit={canEdit} reload={reload} openIssue={openIssue} openEvidence={openRowEvidence} />}
       {section === 'issues' && (issue
         ? <OpenReviewIssue key={issue.id} review={review} scope={scope} issue={issue} userId={userId} canEdit={canEdit}
             evidence={files} evidenceLoading={evidence.isLoading} act={action => setDraft({ issue, action })} back={() => open('issues')} />
@@ -199,11 +221,13 @@ function ReviewWorkspace({ review, scope, reload }: {
           canEdit={canEdit} active={section === 'approval'} openIssue={openIssue} openEvidence={openEvidence}
           reload={reload} refreshEvidence={() => { void evidence.refetch(); }} />
       </div>}
-      {section === 'evidence' && <div className={styles.evidence}>
-        <SupplierPaperwork scope={scope} query={evidence} reviewLayout />
+      {section === 'evidence' && <div className={evidenceRow ? undefined : styles.evidence}>
+        {!evidenceRow && <SupplierPaperwork scope={scope} query={evidence} reviewLayout />}
         <section className={styles.panel}>
-          <div className={styles.panelHeading}><h2>{t('photoEvidence')}</h2>
+          <div className={styles.panelHeading}><div><h2>{t(evidenceRow ? 'directRowEvidence' : 'photoEvidence')}</h2>
+            {evidenceRow && <p className={styles.muted}><bdi>{evidenceRow.observedName}</bdi></p>}</div>
             {photos && <span className={styles.count}>{t('reviewFileCount', { count: photos.length })}</span>}</div>
+          {evidenceRow && <button className={styles.textAction} type="button" onClick={openEvidence}>{t('directAllEvidence')}</button>}
           <ReceiptEvidence scope={scope} files={photos}
             loading={evidence.isLoading} error={evidence.isError} retry={() => { void evidence.refetch(); }} />
         </section>
