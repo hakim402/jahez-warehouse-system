@@ -30,7 +30,7 @@ const contactFields = [
 ] as const;
 
 type ApprovalProps = {
-  review: ReceiptReview; scope: WarehouseScope; order: FullOrder; receipt: ReceiptDetail; files?: OfficeFile[];
+  review: ReceiptReview; scope: WarehouseScope; order?: FullOrder; receipt: ReceiptDetail; files?: OfficeFile[];
   canEdit: boolean; active: boolean; openIssue: (id: string) => void; openEvidence: () => void;
   reload: () => Promise<ReceiptReview>; refreshEvidence: () => void;
 };
@@ -40,18 +40,21 @@ export function ReceiptApproval(props: ApprovalProps) {
   const format = useRecordFormat();
   const { review, order } = props;
   const catalog = useCatalog();
-  const remaining = order.lines.every(line => line.remainingUnits !== undefined)
+  const direct = review.source === 'customer_delivery';
+  const remaining = order?.lines.every(line => line.remainingUnits !== undefined)
     ? order.lines.reduce((sum, line) => sum + (line.remainingUnits ?? 0), 0) : null;
   if (review.stockState === 'posted') return <RecordState state="empty" message={t('approvalHistorical')} />;
   if (!catalog.data && !catalog.isError && review.stockState === 'held') return <RecordState state="loading" />;
   const parties = catalog.data?.parties ?? [];
-  const customer = parties.find(party => party.id === order.customerId);
-  const supplier = parties.find(party => party.id === order.supplierId);
+  const customer = parties.find(party => party.id === (direct ? review.confirmedCustomerId : order?.customerId));
+  const supplier = parties.find(party => party.id === order?.supplierId);
+  const delivery = props.receipt.delivery;
   return <ApprovalWorkspace {...props} remaining={remaining} products={catalog.data?.products ?? []}
     initialContact={{
-      customerEmail: customer?.email ?? '', customerName: partyName(customer, format.language), whatsAppNumber: customer?.defaultWhatsAppNumber ?? '',
-      sender: partyName(supplier, format.language), recipient: '', receivingArea: props.scope.active.warehouse?.name ?? '',
-      shippingMark: customer?.shippingMark ?? '', customerNotes: '',
+      customerEmail: customer?.email ?? '', customerName: partyName(customer, format.language) || delivery?.proposedCustomerName || '', whatsAppNumber: customer?.defaultWhatsAppNumber ?? '',
+      sender: delivery?.sender ?? partyName(supplier, format.language), recipient: '',
+      receivingArea: delivery?.receivingArea ?? props.scope.active.warehouse?.name ?? '',
+      shippingMark: delivery?.shippingMark ?? customer?.shippingMark ?? '', customerNotes: '',
     }} />;
 }
 
@@ -61,7 +64,10 @@ function ApprovalWorkspace({
   const { t } = useTranslation();
   const format = useRecordFormat();
   const refresh = useRefreshAfterApproval(scope, review);
-  const [contact, setContact] = useState(initialContact);
+  const [contactEdits, setContactEdits] = useState<Partial<VoucherContact>>({});
+  const contact = { ...initialContact, ...contactEdits };
+  const direct = review.source === 'customer_delivery';
+  const [rowNotes, setRowNotes] = useState<Record<string, string>>({});
   const [pricing, setPricing] = useState<{ decision: '' | 'priced' | 'unpriced'; currency: string; rate: string }>({ decision: '', currency: '', rate: '' });
   const [base, setBase] = useState(review);
   const [view, setView] = useState<'form' | 'preview'>('form');
@@ -100,17 +106,21 @@ function ApprovalWorkspace({
   const lines = base.actualRevisions.at(-1)?.lines ?? [];
   const totals = deliveryTotals(lines);
   const checks = approvalChecks(base, files);
-  const ready = checks.evidenceReady && !checks.issues.length && !checks.missing.length && !checks.unexpected.length && lines.length > 0;
+  const ready = checks.evidenceReady && !checks.customerMissing && !checks.issues.length && !checks.missing.length && !checks.unexpected.length && lines.length > 0;
   const number = contact.whatsAppNumber.trim();
   const customerEmail = contact.customerEmail?.trim() ?? '';
   const emailInvalid = Boolean(customerEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(customerEmail));
-  const numberInvalid = number ? !internationalNumber.test(number) : !customerEmail || emailInvalid;
+  const numberInvalid = number ? !internationalNumber.test(number) : !direct && (!customerEmail || emailInvalid);
   const price = Number(pricing.rate);
   const validRate = approvalRate.test(pricing.rate) && price > 0;
   const knownCbm = totals.cbm !== null;
   const priced = pricing.decision === 'priced';
   const validPricing = pricing.decision === 'unpriced' || priced && approvalCurrencies.includes(pricing.currency) && validRate && knownCbm;
-  const invalidContact = contactFields.find(([key]) => key === 'whatsAppNumber' ? numberInvalid : !contact[key].trim());
+  const requiredField = (key: typeof contactFields[number][0]) =>
+    key === 'customerName' || !direct && (key !== 'whatsAppNumber' || !customerEmail);
+  const invalidField = (key: typeof contactFields[number][0]) =>
+    key === 'whatsAppNumber' ? numberInvalid : requiredField(key) && !contact[key].trim();
+  const invalidContact = contactFields.some(([key]) => invalidField(key));
   const estimatedTotal = priced && knownCbm && validRate ? totals.cbm! * price : null;
   const charges = priced && pricing.currency && estimatedTotal !== null
     ? { rate: pricing.currency + ' ' + pricing.rate, estimate: pricing.currency + ' ' + format.amount(estimatedTotal) } : undefined;
@@ -130,6 +140,10 @@ function ApprovalWorkspace({
       customerEmail: customerEmail || null, customerName: contact.customerName.trim(), whatsAppNumber: number, sender: contact.sender.trim(),
       recipient: contact.recipient.trim(), receivingArea: contact.receivingArea.trim(),
       shippingMark: contact.shippingMark.trim(), customerNotes: contact.customerNotes.trim(),
+      ...(direct ? { lineDetails: lines.flatMap(line => {
+        const customerNote = rowNotes[line.receiptLineId]?.trim();
+        return customerNote ? [{ receiptLineId: line.receiptLineId, customerNote }] : [];
+      }) } : {}),
       pricing: priced ? { decision: 'priced', currency: pricing.currency, ratePerCbm: pricing.rate } : { decision: 'unpriced' },
     };
     const command = { approval, expectedRevision: base.revision, clientOperationId: crypto.randomUUID() };
@@ -139,7 +153,7 @@ function ApprovalWorkspace({
 
   if (view === 'preview') return <div tabIndex={-1} ref={previewFocus}>
     <VoucherPreview receiptNo={receipt.receiptNo} arrivedAt={review.arrivedAt} contact={contact} lines={lines}
-      products={products} charges={charges} unpriced={pricing.decision === 'unpriced'}
+      products={products} direct={direct} rowNotes={rowNotes} charges={charges} unpriced={pricing.decision === 'unpriced'}
       close={() => { shouldFocusTrigger.current = true; setView('form'); }} />
   </div>;
 
@@ -152,6 +166,8 @@ function ApprovalWorkspace({
     {replay && <p className={styles.alert} role="alert">{t('approvalReplayMessage')}</p>}
     {submit.isError && !replay && !stale && <p className={styles.alert} role="alert">{
       errorCode === 'REQUIRED_RECEIPT_EVIDENCE' ? t('approvalEvidenceServer') :
+        errorCode === 'CUSTOMER_REQUIRED' ? t('directConfirmCustomer') :
+        errorCode === 'GOODS_IDENTITY_REQUIRED' ? t('directGoodsMapping') :
         errorCode === 'APPROVAL_CBM_REQUIRED' ? t('approvalCbmRequired') :
           submit.error instanceof ApiError && [403, 404].includes(submit.error.status) ? t('approvalAssignedOnly') : t('approvalError')
     }</p>}
@@ -174,24 +190,32 @@ function ApprovalWorkspace({
           <h2>{t('approvalCustomerDetails')}</h2>
           <div className={styles.fields}>
             {contactFields.map(([key, label]) => <LabeledField key={key} label={t(label)} error={submitted &&
-              (key === 'whatsAppNumber' ? numberInvalid : !contact[key].trim())
+              invalidField(key)
               ? t(key === 'whatsAppNumber' ? 'approvalNumberError' : 'required') : undefined}>
-              {attrs => <input {...attrs} value={contact[key]} required={key !== 'whatsAppNumber' || !customerEmail} maxLength={key === 'whatsAppNumber' ? 16 : 200}
+              {attrs => <input {...attrs} value={contact[key]} required={requiredField(key)} maxLength={key === 'whatsAppNumber' ? 16 : 200}
                 type={key === 'whatsAppNumber' ? 'tel' : 'text'} dir={key === 'whatsAppNumber' ? 'ltr' : 'auto'} disabled={locked}
-                onChange={event => setContact({ ...contact, [key]: event.target.value })} />}
+                onChange={event => setContactEdits({ ...contactEdits, [key]: event.target.value })} />}
             </LabeledField>)}
-            <LabeledField label={t('approvalCustomerEmail')} hint={t('approvalCustomerEmailHelp')}
+            <LabeledField label={t('approvalCustomerEmail')} hint={t(direct ? 'optional' : 'approvalCustomerEmailHelp')}
               error={submitted && emailInvalid ? t('approvalCheckFields') : undefined}>
               {attrs => <input {...attrs} type="email" dir="ltr" maxLength={254} value={contact.customerEmail ?? ''}
-                disabled={locked} onChange={event => setContact({ ...contact, customerEmail: event.target.value })} />}
+                disabled={locked} onChange={event => setContactEdits({ ...contactEdits, customerEmail: event.target.value })} />}
             </LabeledField>
             <div className={styles.wide}><LabeledField label={t('approvalCustomerNotes')} hint={t('optional')}>
               {attrs => <textarea {...attrs} value={contact.customerNotes} maxLength={2000} rows={2} disabled={locked}
-                onChange={event => setContact({ ...contact, customerNotes: event.target.value })} />}
+                onChange={event => setContactEdits({ ...contactEdits, customerNotes: event.target.value })} />}
             </LabeledField></div>
           </div>
         </section>
-        {number && <ApprovalConsent review={review} number={number} customer={contact.customerName} active={active} canRecord={!locked} />}
+        {direct && <section className={'surface workspace-panel ' + styles.panel}>
+          <h2>{t('directRowNotes')}</h2>
+          {lines.map(line => <LabeledField key={line.receiptLineId} label={line.observedName || t('product')} hint={t('optional')}>
+            {attrs => <textarea {...attrs} rows={2} maxLength={2000} disabled={locked}
+              value={rowNotes[line.receiptLineId] ?? ''}
+              onChange={event => setRowNotes({ ...rowNotes, [line.receiptLineId]: event.target.value })} />}
+          </LabeledField>)}
+        </section>}
+        {!direct && number && <ApprovalConsent review={review} number={number} customer={contact.customerName} active={active} canRecord={!locked} />}
         <section className={'surface workspace-panel ' + styles.panel}>
           <h2>{t('approvalCharges')}</h2>
           <fieldset className={styles.choices} disabled={locked}>

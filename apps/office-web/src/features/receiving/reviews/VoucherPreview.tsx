@@ -29,8 +29,9 @@ function Headings({ fields }: { fields: string[][] }) {
   return <thead><tr>{fields.map(([ar, en]) => <th scope="col" key={en}><bdi lang="ar" dir="rtl">{ar}</bdi><div>{en}</div></th>)}</tr></thead>;
 }
 
-export function VoucherPreview({ receiptNo, arrivedAt, contact, lines, products, charges, unpriced, close }: {
+export function VoucherPreview({ receiptNo, arrivedAt, contact, lines, products, direct, rowNotes, charges, unpriced, close }: {
   receiptNo: string; arrivedAt: string; contact: VoucherContact; lines: ActualReviewLine[]; products: Product[];
+  direct?: boolean; rowNotes?: Record<string, string>;
   charges?: { rate: string; estimate: string }; unpriced: boolean; close: () => void;
 }) {
   const { t } = useTranslation();
@@ -63,10 +64,10 @@ export function VoucherPreview({ receiptNo, arrivedAt, contact, lines, products,
             const dimensions = [line.lengthCm, line.widthCm, line.heightCm];
             const size = dimensions.every(value => value != null) ? dimensions.join(' × ') + ' cm' : '';
             return <tr key={line.receiptLineId}>
-              <td className={styles.paperText}>{product?.nameAr && <div dir="rtl" lang="ar">{product.nameAr}</div>}
+              <td className={styles.paperText}>{direct ? <bdi>{line.observedName}</bdi> : <>{product?.nameAr && <div dir="rtl" lang="ar">{product.nameAr}</div>}
                 {product?.nameEn && <div>{product.nameEn}</div>}{product?.nameCn && <div lang="zh-Hans">{product.nameCn}</div>}
-                {!product && <bdi>{line.observedName}</bdi>}<bdi>{line.modelNo}</bdi></td>
-              <td>{line.cartons}</td><td>{size}</td><td>{line.cbm?.toFixed(6)}</td><td>{line.weightKg?.toFixed(3)}</td><td />
+                {!product && <bdi>{line.observedName}</bdi>}<bdi>{line.modelNo}</bdi></>}</td>
+              <td>{line.cartons}</td><td>{size}</td><td>{line.cbm?.toFixed(6)}</td><td>{line.weightKg?.toFixed(3)}</td><td><bdi>{rowNotes?.[line.receiptLineId]}</bdi></td>
             </tr>;
           })}
           <tr><th className={styles.paperTotal} scope="row">Total / الإجمالي</th><td>{totals.cartons}</td><td />

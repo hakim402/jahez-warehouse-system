@@ -1032,7 +1032,8 @@ async function main() {
   const mfaOnly = process.argv.includes('--owner-mfa-only');
   const signInProtection = process.argv.includes('--sign-in-protection');
   const unexpectedBrowser = process.argv.includes('--unexpected-products-browser');
-  const reviewsBrowser = process.argv[3] === '--review-queue-browser' || unexpectedBrowser;
+  const directBrowser = process.argv[3] === '--customer-delivery-browser';
+  const reviewsBrowser = directBrowser || process.argv[3] === '--review-queue-browser' || unexpectedBrowser;
   const deliveryBrowser = process.argv[3] === '--delivery-documents-browser';
   const attentionBrowser = process.argv.includes('--office-attention-browser');
   const reconciliationBrowser = process.argv[3] === '--invoice-reconciliation-browser';
@@ -1617,7 +1618,9 @@ async function main() {
         }) : undefined;
       const checkUnexpected = unexpectedBrowser ? (accounts, browser) =>
         require('./unexpected-products-browser.cjs').checkUnexpectedProductsBrowser(request, fixture, accounts, browser) : undefined;
-      await checkReviewQueueBrowser(request, origin, fixture, pool, testDelivery ?? checkSettings ?? checkMfa ?? checkSignIn ?? checkReconciliation ?? checkAttention ?? checkUnexpected);
+      const checkDirect = directBrowser ? (accounts, browser) =>
+        require('./customer-delivery-browser.cjs').checkCustomerDeliveryBrowser(request, fixture, accounts, browser, hooks) : undefined;
+      await checkReviewQueueBrowser(request, origin, fixture, pool, checkDirect ?? testDelivery ?? checkSettings ?? checkMfa ?? checkSignIn ?? checkReconciliation ?? checkAttention ?? checkUnexpected);
       return;
     }
     if (process.argv.includes('--customer-deliveries')) {

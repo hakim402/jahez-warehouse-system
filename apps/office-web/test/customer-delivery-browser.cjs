@@ -1,0 +1,169 @@
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+
+async function checkCustomerDeliveryBrowser(api, fixture, accounts, browser, hooks) {
+  const { warehouse, unassigned, customer, product } = fixture;
+  const { owner, worker, trader } = accounts;
+  const { page, pageFor, path, present, click, capture, requests } = browser;
+  const token = owner.accessToken;
+  const workerToken = worker.accessToken;
+  const firstLineId = randomUUID();
+  const receiptLineId = randomUUID();
+  const receipt = await api('/receipts/confirm', { token: workerToken, json: {
+    source: 'customer_delivery', clientOperationId: randomUUID(), warehouseId: warehouse,
+    receivedAt: new Date().toISOString(), proposedCustomerName: 'Pilot Export Customer', shippingMark: 'PILOT-22',
+    lines: [
+      { receiptLineId: firstLineId, description: 'Pilot appliances', cartons: 20, cbmBasis: 'row_total', cbmValue: 3.32 },
+      { receiptLineId, description: 'Pilot spare parts', cartons: 2, cbmBasis: 'per_carton', cbmValue: 0.402 },
+    ],
+  } });
+  const reviewApi = '/warehouses/' + warehouse + '/receipt-reviews/' + receipt.reviewId;
+  const query = '?warehouseId=' + warehouse;
+  const reviewUrl = '/review-queue/' + receipt.reviewId + query;
+  const review = () => api(reviewApi, { token });
+  const approval = () => api(reviewApi + '/approval', { token });
+  const directStock = async () => {
+    const result = await api('/receipts/' + receipt.id, { token });
+    return result.stockMovements.reduce((total, movement) => total + movement.cartons, 0);
+  };
+  const pick = async (active, label, value) => {
+    const handle = await active.waitForFunction(text =>
+      [...document.querySelectorAll('label')].find(item => item.textContent.trim() === text)?.control,
+    {}, label);
+    await handle.asElement().select(value);
+  };
+  const fill = async (active, label, value) => {
+    const handle = await active.waitForFunction(text =>
+      [...document.querySelectorAll('label')].find(item => item.textContent.trim() === text)?.control,
+    {}, label);
+    await handle.asElement().type(value);
+  };
+
+  assert.equal(receipt.orderId, null);
+  assert.equal(await directStock(), 0);
+  const orderFetches = [];
+  page.on('request', request => {
+    if (/\/api\/v1\/orders\/[^/]+$/.test(new URL(request.url()).pathname)) orderFetches.push(request.url());
+  });
+  await path(page, '/review-queue');
+  await present(page, receipt.receiptNo, 'main tbody');
+  await present(page, 'Customer delivery', 'main tbody');
+  await click(page, receipt.receiptNo, 'main tbody a');
+  await present(page, 'Pilot appliances');
+  assert.equal(await page.$('main a[href^="/orders/"]'), null);
+  assert.deepEqual(orderFetches, []);
+  await capture(page, 'direct-review-desktop');
+
+  await click(page, 'Confirm stock customer');
+  await pick(page, 'Customer', customer);
+  await click(page, 'Confirm stock customer', '[role=dialog] button');
+  await page.waitForFunction(() => !document.querySelector('[role=dialog]'));
+  assert.equal((await review()).confirmedCustomerId, customer);
+
+  const openMapping = async name => {
+    const handle = await page.waitForFunction(value =>
+      [...document.querySelectorAll('main section button')].find(button =>
+        button.textContent.trim() === 'Resolve product identity' && button.parentElement.parentElement.textContent.includes(value)),
+    {}, name);
+    await handle.asElement().click();
+  };
+  const map = async name => {
+    await openMapping(name);
+    await pick(page, 'Product', product);
+    await fill(page, 'Resolution note', 'Checked catalog match');
+    await click(page, 'Save product resolution', '[role=dialog] button');
+    await page.waitForFunction(() => !document.querySelector('[role=dialog]'));
+  };
+
+  await map('Pilot appliances');
+  const target = await page.waitForFunction(() => [...document.querySelectorAll('main button')]
+    .find(button => button.textContent.includes('Return') &&
+      button.parentElement.parentElement.textContent.includes('Pilot spare parts')));
+  await target.asElement().click();
+  await fill(page, 'Question for the worker', 'Please confirm the second row.');
+  await click(page, 'Product photo', '[role=dialog] fieldset label');
+  await click(page, 'Return for correction', '[role=dialog] button');
+  await page.waitForFunction(() => !document.querySelector('[role=dialog]'));
+  const returned = await review();
+  const issue = returned.issues.find(item => item.receiptLineId === receiptLineId);
+  assert.ok(issue);
+  await api(reviewApi + '/reply', { token: workerToken, json: {
+    issueId: issue.id, clientOperationId: randomUUID(), expectedRevision: returned.revision,
+    note: 'Second row confirmed', lines: [{ receiptLineId, cartons: 2 }],
+  } });
+  await path(page, reviewUrl + '&issue=' + issue.id);
+  await present(page, 'Second row confirmed');
+  assert.deepEqual(issue.requiredEvidence, ['piece_photo']);
+  const photo = async target => {
+    const form = new FormData();
+    const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
+    for (const [key, value] of Object.entries({
+      uploadId: randomUUID(), purpose: 'piece_photo', entityType: 'receipt_line', entityId: target,
+    })) form.set(key, value);
+    form.set('file', new Blob([bytes], { type: 'image/png' }), 'pilot.png');
+    return api('/files' + query, { form, token: workerToken, status: 201 });
+  };
+  await photo(firstLineId);
+  const replied = await review();
+  await api(reviewApi + '/resolve', { token, json: {
+    expectedRevision: replied.revision, clientOperationId: randomUUID(), issueId: issue.id, note: 'Count verified',
+  } });
+  await path(page, reviewUrl);
+  await map('Pilot spare parts');
+
+  const traderPage = await pageFor(trader);
+  await path(traderPage, reviewUrl + '&tab=approval');
+  await traderPage.waitForSelector('main', { visible: true });
+  assert.equal(await traderPage.$('main button[type=submit]'), null);
+  await path(traderPage, '/receipts/' + receipt.id + '?warehouseId=' + unassigned);
+  await present(traderPage, 'This receipt is unavailable');
+
+  await path(page, '/receipts/' + receipt.id + query);
+  await present(page, 'Pilot spare parts');
+  await click(page, 'Approval', '[role=tab]');
+  await present(page, 'Missing');
+  assert.equal(await page.$eval('main button[type=submit]', button => button.disabled), true);
+  await photo(receiptLineId);
+  await path(page, reviewUrl + '&tab=approval');
+  await fill(page, 'Pilot spare parts', 'Handle upright');
+  await click(page, 'Unpriced', 'fieldset label');
+  requests.before = { path: reviewApi + '/approve', run: async () => {
+    const current = await review();
+    await api(reviewApi + '/confirm-customer', { token, json: {
+      clientOperationId: randomUUID(), expectedRevision: current.revision, customerId: customer,
+    } });
+  } };
+  await click(page, 'Approve and release');
+  await click(page, 'Reload latest revision');
+  await page.waitForFunction(() => [...document.querySelectorAll('main button[type=submit]')].some(button => !button.disabled));
+  assert.equal(await page.$eval('main textarea[maxlength="2000"]:last-of-type', node => node.value) === 'Handle upright' ||
+    await page.$$eval('main textarea', nodes => nodes.some(node => node.value === 'Handle upright')), true);
+  requests.dropNext = reviewApi + '/approve';
+  await click(page, 'Approve and release');
+  await click(page, 'Retry same approval');
+  await present(page, '22 cartons', 'main [role=tabpanel] [role=status]');
+  const approvals = requests.commands.filter(command => command.path === reviewApi + '/approve');
+  assert.equal(approvals.length, 3);
+  assert.deepEqual(approvals.at(-1).body, approvals.at(-2).body);
+  assert.equal(await directStock(), 22);
+  assert.equal(await hooks.documents.jobCount(receipt.id, 'receipt_voucher'), 1);
+  const approved = await approval();
+  assert.equal(approved.totals.cbm, '4.124000');
+  assert.equal(approved.pricing.ratePerCbm, null);
+  assert.ok(approved.lines.some(line => line.customerNote === 'Handle upright'));
+  assert.deepEqual(orderFetches, []);
+  await capture(page, 'direct-approval-desktop');
+  for (const language of ['en', 'ar', 'zh-Hans']) {
+    const narrow = await pageFor(owner, language, true);
+    await path(narrow, reviewUrl + '&tab=approval');
+    await present(narrow, receipt.receiptNo, 'main h1');
+    await narrow.waitForSelector('main [role=status]', { visible: true });
+    assert.equal(await narrow.evaluate(() => document.documentElement.dir), language === 'ar' ? 'rtl' : 'ltr');
+    assert.ok(await narrow.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await capture(narrow, 'direct-approval-narrow-' + language);
+    await narrow.close();
+  }
+  console.log('PASS direct delivery browser review, targeted worker reply, customer and product mapping, and 22-carton release');
+}
+
+module.exports = { checkCustomerDeliveryBrowser };

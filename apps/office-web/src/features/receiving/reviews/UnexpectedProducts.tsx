@@ -11,31 +11,34 @@ import { useProducts } from '../../catalog/catalog-api';
 import { identifyReceiptProduct, useRefreshReviews, type ActualReviewLine, type IdentityCommand, type ReceiptReview } from './review-api';
 import styles from './ReviewDetail.module.css';
 
-export function UnexpectedProducts({ review, canEdit, reload, openIssue, openEvidence }: {
+export function UnexpectedProducts({ review, canEdit, reload, openIssue, openEvidence, returnLine }: {
   review: ReceiptReview; canEdit: boolean; reload: () => Promise<ReceiptReview>;
-  openIssue: (id: string) => void; openEvidence: () => void;
+  openIssue: (id: string) => void; openEvidence: () => void; returnLine?: (id: string) => void;
 }) {
   const { t } = useTranslation();
   const format = useRecordFormat();
   const products = useProducts();
   const refresh = useRefreshReviews();
   const [selected, setSelected] = useState<ActualReviewLine>();
-  const lines = review.actualRevisions.at(-1)?.lines.filter(line => line.unexpectedKind) ?? [];
+  const direct = review.source === 'customer_delivery';
+  const lines = review.actualRevisions.at(-1)?.lines.filter(line => line.unexpectedKind || line.deliveryGoods) ?? [];
   if (!lines.length) return null;
-  return <section className={styles.panel} aria-label={t('unexpectedProducts')}>
-    <div className={styles.panelHeading}><h2>{t('unexpectedProducts')}</h2><span className={styles.count}>{format.quantity(lines.length)}</span></div>
-    <p className="secondary-line">{t('unexpectedSeparate')}</p>
+  return <section className={styles.panel} aria-label={t(direct ? 'directGoodsMapping' : 'unexpectedProducts')}>
+    <div className={styles.panelHeading}><h2>{t(direct ? 'directGoodsMapping' : 'unexpectedProducts')}</h2><span className={styles.count}>{format.quantity(lines.length)}</span></div>
+    {!direct && <p className="secondary-line">{t('unexpectedSeparate')}</p>}
     {lines.map(line => {
       const product = products.data?.find(item => item.id === line.productId);
-      const name = productName(product, format.language) || line.observedName || t('unexpectedUnidentified');
+      const name = (direct ? line.observedName : productName(product, format.language)) || line.observedName || t('unexpectedUnidentified');
       const issue = review.issues.find(item => item.receiptLineId === line.receiptLineId && item.status !== 'resolved');
       return <div className={styles.unexpectedItem} key={line.receiptLineId}>
         <div className={styles.identity}><ProductPhoto photoUrl={product?.photoUrl} previewName={name} />
-          <div><strong><bdi>{name}</bdi></strong><span className="secondary-line">{t(line.unexpectedKind === 'wrong' ? 'unexpectedWrong' : 'unexpectedAdditional')} · {t(!line.productId ? 'unexpectedUnidentified' : line.disposition === 'accepted' ? 'unexpectedSeparateStock' : 'unexpectedHold')}</span></div>
+          <div><strong><bdi>{name}</bdi></strong><span className="secondary-line">{direct ? product && productName(product, format.language) + ' · ' : t(line.unexpectedKind === 'wrong' ? 'unexpectedWrong' : 'unexpectedAdditional') + ' · '}{t(!line.productId ? 'unexpectedUnidentified' : line.disposition === 'accepted' ? 'unexpectedSeparateStock' : 'unexpectedHold')}</span></div>
         </div>
         <p><bdi>{format.quantity(line.cartons)}</bdi> {t('cartons')} · <bdi>{format.quantity(line.totalUnits)}</bdi> {t('reviewTotalPieces')}</p>
         <div className={styles.unexpectedActions}>
           {canEdit && review.stockState === 'held' && <button type="button" className="button" onClick={() => setSelected(line)}>{t('unexpectedResolve')}</button>}
+          {direct && returnLine && review.workerId && canEdit && review.stockState === 'held' && !issue &&
+            <button type="button" className={styles.textAction} onClick={() => returnLine(line.receiptLineId)}>{t('reviewReturnIssue')}</button>}
           {issue && <button type="button" className={styles.textAction} onClick={() => openIssue(issue.id)}>{t('reviewOpenIssue')}</button>}
           <button type="button" className={styles.textAction} onClick={openEvidence}>{t('reviewViewEvidence')}</button>
         </div>
@@ -58,7 +61,8 @@ function ProductResolution({ review, line, reload, onClose, onSaved }: {
   const [productId, setProductId] = useState(line.productId ?? '');
   const [search, setSearch] = useState('');
   const [fields, setFields] = useState({ nameAr: '', nameEn: line.observedName ?? '', nameCn: '', modelNo: line.modelNo ?? '', sku: '' });
-  const [disposition, setDisposition] = useState<'held' | 'accepted'>(line.disposition ?? 'held');
+  const direct = review.source === 'customer_delivery';
+  const [disposition, setDisposition] = useState<'held' | 'accepted'>(direct ? 'accepted' : line.disposition ?? 'held');
   const [note, setNote] = useState('');
   const [invalid, setInvalid] = useState(false);
   const [attempt, setAttempt] = useState<IdentityCommand>();
@@ -91,7 +95,7 @@ function ProductResolution({ review, line, reload, onClose, onSaved }: {
   const filtered = products.data?.filter(item => item.id === productId || Object.values(item).some(value => typeof value === 'string' && value.toLocaleLowerCase().includes(search.toLocaleLowerCase()))) ?? [];
   return <OfficeDialog title={t('unexpectedResolve')} busy={busy} closeDisabled={Boolean(attempt)} onClose={onClose}>
     <form className="office-dialog-body" onSubmit={submit} noValidate>
-      <strong><bdi>{line.observedName}</bdi></strong><p className="secondary-line">{t('unexpectedSeparate')}</p>
+      <strong><bdi>{line.observedName}</bdi></strong>{!direct && <p className="secondary-line">{t('unexpectedSeparate')}</p>}
       {stale && <div role="alert" className={styles.callout}><div><strong>{t('reviewDraftStale')}</strong><p>{t('reviewDraftPreserved')}</p>
         <button className="button" type="button" disabled={busy} onClick={() => refresh.mutate()}>{t('reviewReloadLatest')}</button></div></div>}
       {refresh.isError && <p className="field-error" role="alert">{t('loadFailed')}</p>}
@@ -110,9 +114,9 @@ function ProductResolution({ review, line, reload, onClose, onSaved }: {
       </> : Object.entries(fields).map(([key, value]) => <LabeledField key={key} label={t(key)} error={invalid && key === 'nameEn' && !hasIdentity ? t('required') : undefined}>
         {attrs => <input {...attrs} value={value} maxLength={key === 'sku' ? 128 : 2000} dir="auto" disabled={locked} onChange={event => setFields({ ...fields, [key]: event.target.value })} />}
       </LabeledField>)}
-      <fieldset className={styles.choices} disabled={locked}><legend>{t('reviewStatus')}</legend>
+      {!direct && <fieldset className={styles.choices} disabled={locked}><legend>{t('reviewStatus')}</legend>
         {(['accepted', 'held'] as const).map(value => <label key={value}><input type="radio" name="disposition" checked={disposition === value} onChange={() => setDisposition(value)} />{t(value === 'accepted' ? 'unexpectedAccept' : 'unexpectedHold')}</label>)}
-      </fieldset>
+      </fieldset>}
       <LabeledField label={t('resolutionNote')} error={invalid && !note.trim() ? t('reviewNoteRequired') : undefined}>
         {attrs => <textarea {...attrs} value={note} maxLength={2000} rows={3} disabled={locked} onChange={event => setNote(event.target.value)} />}
       </LabeledField>

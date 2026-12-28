@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../../api/client';
 import { LabeledField } from '../../../shared/ui/LabeledField';
 import { OfficeDialog } from '../../../shared/ui/OfficeDialog';
-import { evidencePurposes, sendReviewCommand, type EvidencePurpose, type ReceiptReview, type ReviewIssue } from './review-api';
+import { directEvidencePurposes, evidencePurposes, sendReviewCommand, type EvidencePurpose, type ReceiptReview, type ReviewIssue } from './review-api';
 import styles from './ReviewDetail.module.css';
 
 export function canChangeIssue(review: ReceiptReview, issue: ReviewIssue, action: 'return' | 'resolve') {
@@ -13,8 +13,8 @@ export function canChangeIssue(review: ReceiptReview, issue: ReviewIssue, action
     (action !== 'return' || Boolean(review.workerId));
 }
 
-export function ReviewIssueDialog({ review, issue, action, reload, onSaved, onClose }: {
-  review: ReceiptReview; issue: ReviewIssue; action: 'return' | 'resolve';
+export function ReviewIssueDialog({ review, issue, receiptLineId, action, reload, onSaved, onClose }: {
+  review: ReceiptReview; issue?: ReviewIssue; receiptLineId?: string; action: 'return' | 'resolve';
   reload: () => Promise<ReceiptReview>; onSaved: () => void; onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -25,16 +25,16 @@ export function ReviewIssueDialog({ review, issue, action, reload, onSaved, onCl
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const attempt = useRef<{ fingerprint: string; id: string } | undefined>(undefined);
   const refresh = useMutation({ mutationFn: reload, onSuccess: current => {
-    const next = current.issues.find(item => item.id === issue.id);
-    setBase({ review: current, issue: next ?? { ...issue, status: 'resolved' } });
+    const next = issue && (current.issues.find(item => item.id === issue.id) ?? { ...issue, status: 'resolved' as const });
+    setBase({ review: current, issue: next });
     attempt.current = undefined;
     save.reset();
   } });
   const save = useMutation({
     mutationFn: () => {
       const command = {
-        expectedRevision: base.review.revision, issueId: issue.id, note: note.trim(),
-        ...(action === 'return' && required.length ? { requiredEvidence: evidencePurposes.filter(item => required.includes(item)) } : {}),
+        expectedRevision: base.review.revision, ...(issue ? { issueId: issue.id } : { receiptLineId }), note: note.trim(),
+        ...(action === 'return' && required.length ? { requiredEvidence: required } : {}),
       };
       const fingerprint = JSON.stringify(command);
       if (attempt.current?.fingerprint !== fingerprint) attempt.current = { fingerprint, id: crypto.randomUUID() };
@@ -44,8 +44,13 @@ export function ReviewIssueDialog({ review, issue, action, reload, onSaved, onCl
   });
   const stale = save.error instanceof ApiError && save.error.details.code === 'STALE_REVIEW';
   const busy = save.isPending || refresh.isPending;
-  const allowed = canChangeIssue(base.review, base.issue, action);
-  const latestReply = base.review.history.filter(entry => entry.issueId === issue.id && entry.action === 'replied').at(-1);
+  const allowed = base.issue ? canChangeIssue(base.review, base.issue, action) :
+    base.review.stockState === 'held' && Boolean(base.review.workerId) &&
+    (!receiptLineId || Boolean(base.review.actualRevisions.at(-1)?.lines.some(line => line.receiptLineId === receiptLineId)));
+  const purposes = review.source === 'customer_delivery'
+    ? directEvidencePurposes.filter(purpose => !(receiptLineId || issue?.receiptLineId) ||
+      purpose !== 'supplier_receipt' && purpose !== 'supplier_invoice') : evidencePurposes;
+  const latestReply = base.review.history.filter(entry => entry.issueId === issue?.id && entry.action === 'replied').at(-1);
   const title = t(action === 'return' ? 'reviewReturnIssue' : 'reviewResolveIssue');
 
   function submit(event: React.FormEvent) {
@@ -61,7 +66,7 @@ export function ReviewIssueDialog({ review, issue, action, reload, onSaved, onCl
 
   return <OfficeDialog title={title} busy={busy} onClose={onClose}>
     <form className="office-dialog-body" onSubmit={submit} noValidate>
-      <p><strong>{t('reviewKind_' + issue.kind)}</strong></p>
+      <p><strong>{t('reviewKind_' + (issue?.kind ?? 'manual'))}</strong></p>
       {action === 'resolve' && latestReply?.note && <div className={styles.issueSection}>
         <strong>{t('reviewAction_replied')}</strong><p className={styles.noteText}><bdi>{latestReply.note}</bdi></p>
       </div>}
@@ -79,8 +84,8 @@ export function ReviewIssueDialog({ review, issue, action, reload, onSaved, onCl
       </LabeledField>
       {action === 'return' && <fieldset className={styles.choices} disabled={busy}>
         <legend>{t('reviewRequestEvidence')} <small>· {t('optional')}</small></legend>
-        {evidencePurposes.map(item => <label key={item}>
-          <input type="checkbox" checked={base.issue.requiredEvidence.includes(item) || required.includes(item)} disabled={base.issue.requiredEvidence.includes(item)}
+        {purposes.map(item => <label key={item}>
+          <input type="checkbox" checked={base.issue?.requiredEvidence.includes(item) || required.includes(item)} disabled={base.issue?.requiredEvidence.includes(item)}
             onChange={event => setRequired(values => event.target.checked ? [...values, item] : values.filter(value => value !== item))} />
           {t('reviewEvidence_' + item)}
         </label>)}

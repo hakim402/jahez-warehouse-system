@@ -34,13 +34,14 @@ export default function ReceiptDetailPage() {
   const scope = useOfficeRecordWarehouseScope();
   const [params] = useSearchParams();
   const [review, setReview] = useState<Finding | null>(null);
-  const receipt = useReceipt(scope, receiptId);
+  const wrongWarehouse = params.has('warehouseId') && params.get('warehouseId') !== scope.warehouseId;
+  const receipt = useReceipt(scope, wrongWarehouse ? '' : receiptId);
   const legacyReceipt = receipt.data?.reviewId ? undefined : receipt.data;
   const order = useOrder(scope, legacyReceipt?.orderId ?? '');
   const evidence = useReceiptEvidence(scope, legacyReceipt);
   const catalog = useCatalog();
   if (!scope.canRead || !scope.warehouseId) return <WarehouseState active={scope.active} />;
-  if (params.has('warehouseId') && params.get('warehouseId') !== scope.warehouseId) {
+  if (wrongWarehouse) {
     return <RecordState state="error" message={t('receiptUnavailable')} />;
   }
   if (!receipt.isError && receipt.data?.reviewId) {

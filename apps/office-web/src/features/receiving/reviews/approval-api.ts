@@ -13,6 +13,7 @@ export type VoucherContact = {
   receivingArea: string; shippingMark: string; customerNotes: string;
 };
 export type ApprovalInput = VoucherContact & {
+  lineDetails?: { receiptLineId: string; description?: string; customerNote?: string }[];
   pricing: { decision: 'unpriced' } | { decision: 'priced'; currency: string; ratePerCbm: string };
 };
 export type ApprovalCommand = { expectedRevision: number; clientOperationId: string; approval: ApprovalInput };
@@ -27,7 +28,7 @@ export type DeliveryStatus = {
   hold: string | null; reason: string | null; consent: Consent; sendingEnabled: boolean; voucherStatus: ExportStatus;
 };
 
-type ReviewIdentity = Pick<ReceiptReview, 'warehouseId' | 'id' | 'receiptId'>;
+type ReviewIdentity = Pick<ReceiptReview, 'warehouseId' | 'id' | 'receiptId' | 'source'>;
 
 function warehousePath(warehouse: string) {
   return '/warehouses/' + encodeURIComponent(warehouse);
@@ -68,7 +69,7 @@ export function useApprovalDocuments(scope: WarehouseScope, review: ReviewIdenti
   });
   const delivery = useQuery({
     queryKey: scope.queryKey('receipt-approval-delivery', review.receiptId),
-    enabled,
+    enabled: enabled && review.source !== 'customer_delivery',
     queryFn: ({ signal }) => authenticatedJson<DeliveryStatus>(
       warehousePath(review.warehouseId) + '/receipts/' + receiptId + '/whatsapp', { signal }),
     refetchInterval: ({ state }) => isUnavailable(state.error) || state.data?.status === 'delivered' ? false : 5_000,
@@ -91,14 +92,14 @@ export function documentedReference(value: string) {
   return /^[a-zA-Z0-9_.:/-]{1,120}$/.test(value) && !/^\+?[\d-]{7,}$/.test(value);
 }
 
-export function useRefreshAfterApproval(scope: WarehouseScope, review: ReviewIdentity & { orderId: string }) {
+export function useRefreshAfterApproval(scope: WarehouseScope, review: ReviewIdentity & { orderId: string | null }) {
   const cache = useQueryClient();
   const refreshReviews = useRefreshReviews();
   return () => Promise.all([
     refreshReviews(),
     ...['orders', 'warehouse-data', 'stock-lots', 'dashboard-history', 'exports'].map(resource =>
       cache.invalidateQueries({ queryKey: scope.queryKey(resource) })),
-    cache.invalidateQueries({ queryKey: scope.queryKey('order', review.orderId) }),
+    ...(review.orderId ? [cache.invalidateQueries({ queryKey: scope.queryKey('order', review.orderId) })] : []),
     cache.invalidateQueries({ queryKey: scope.queryKey('receipt', review.receiptId) }),
   ]);
 }

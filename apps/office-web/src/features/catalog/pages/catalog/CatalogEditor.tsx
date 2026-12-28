@@ -27,11 +27,13 @@ const partyFields = {
 } as const;
 const photoLabels = { product: 'productPhoto', customer: 'customerPhoto', supplier: 'supplierPhoto' } as const;
 
-export function CatalogEditor({ editor, queryKey, onClose, returnFocus }: {
+export function CatalogEditor({ editor, queryKey, onClose, returnFocus, onSaved, initialFields }: {
   editor: CatalogEditorState;
   queryKey: readonly unknown[];
   onClose: () => void;
   returnFocus?: () => HTMLElement | null;
+  onSaved?: (record: Party | Product) => void;
+  initialFields?: { name?: string; shippingMark?: string };
 }) {
   const { t } = useTranslation();
   const cache = useQueryClient();
@@ -48,9 +50,10 @@ export function CatalogEditor({ editor, queryKey, onClose, returnFocus }: {
   const savedPhotoUrl = photoUrl === editor.record?.photoUrl ? photoUrl : null;
   const mutation = useMutation({
     mutationFn: (record: Parameters<typeof saveCatalogRecord>[0]) => saveCatalogRecord(record, editor.record?.id, photo?.upload),
-    onSuccess: async () => {
+    onSuccess: async record => {
       await cache.invalidateQueries({ queryKey });
       void cache.invalidateQueries({ queryKey: ['trash'] });
+      onSaved?.(record);
       onClose();
     },
   });
@@ -127,7 +130,8 @@ export function CatalogEditor({ editor, queryKey, onClose, returnFocus }: {
 
   const fields = editor.kind === 'product'
     ? productFields.map(name => ({ name, initial: editor.record?.[name] }))
-    : partyFields[editor.kind].map(name => ({ name, initial: editor.record?.[name] }));
+    : partyFields[editor.kind].map(name => ({ name, initial: editor.record?.[name] ??
+      (name === 'name' || name === 'shippingMark' ? initialFields?.[name] : undefined) }));
   const title = t(catalogAction[editor.kind][editor.record ? 'edit' : 'add']);
   const removePhotoLabel = t(errors.photo ? 'clearProductPhotoSelection' : 'removeProductPhoto');
 

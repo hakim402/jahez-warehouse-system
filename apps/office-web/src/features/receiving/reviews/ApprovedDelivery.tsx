@@ -26,6 +26,7 @@ export function ApprovedDelivery({ review, scope, remaining, active }: {
   if (!snapshot.data) return <RecordState state="loading" />;
 
   const approved = snapshot.data;
+  const direct = review.source === 'customer_delivery';
   const approver = review.history.filter(row => row.action === 'approved' && row.actorId === approved.approvedBy).at(-1);
   const workbook = exports.isError ? undefined : exports.data?.exports.find(job =>
     job.kind === 'approved_receipt' && job.filters.receiptId === review.receiptId);
@@ -65,7 +66,7 @@ export function ApprovedDelivery({ review, scope, remaining, active }: {
             reload={voucher.isError && !voucherMissing && !denied(voucher.error) ? () => { void voucher.refetch(); } : undefined}
             layout={({ details, actions, feedback, job }) => <div className={styles.voucher}>
               {details}
-              {active && job ? <DocumentSharing scope={scope} kind="receipt" recordId={review.receiptId} reference={approved.receiptNo}
+              {active && job && !direct ? <DocumentSharing scope={scope} kind="receipt" recordId={review.receiptId} reference={approved.receiptNo}
                 job={job} number={approved.whatsAppNumber} email={approved.customerEmail} documentActions={actions} /> : actions}
               {feedback}
             </div>} />
@@ -73,7 +74,7 @@ export function ApprovedDelivery({ review, scope, remaining, active }: {
             job={workbook} loading={exports.isPending} unavailable={exports.isError}
             reload={exports.isError && !denied(exports.error) ? () => { void exports.refetch(); } : undefined} />
         </section>
-        {active && approved.whatsAppNumber && <WhatsAppDelivery review={review} customer={approved.customerName} number={approved.whatsAppNumber}
+        {active && !direct && approved.whatsAppNumber && <WhatsAppDelivery review={review} customer={approved.customerName} number={approved.whatsAppNumber}
           receiptNo={approved.receiptNo} query={delivery}
           update={status => cache.setQueryData(scope.queryKey('receipt-approval-delivery', review.receiptId), status)} />}
       </div>

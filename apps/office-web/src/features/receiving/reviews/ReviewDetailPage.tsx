@@ -21,6 +21,7 @@ import { UnexpectedProducts } from './UnexpectedProducts';
 import { ReviewIssueDialog } from './ReviewIssueDialog';
 import { OpenReviewIssue, ReviewHistoryPanel, ReviewIssues } from './ReviewIssues';
 import { useReceiptReview, useRefreshReviews, type ReceiptReview, type ReviewIssue } from './review-api';
+import { DeliveryCustomer } from './DeliveryCustomer';
 import { useReviewView } from './use-review-view';
 import styles from './ReviewDetail.module.css';
 
@@ -79,10 +80,11 @@ function ReviewWorkspace({ review, scope, reload }: {
   const { session } = useSession();
   const [params, setParams] = useSearchParams();
   const receipt = useReceipt(scope, review.receiptId);
-  const order = useOrder(scope, review.orderId);
+  const direct = review.source === 'customer_delivery';
+  const order = useOrder(scope, direct ? '' : review.orderId ?? '');
   const evidence = useReceiptEvidence(scope, receipt.isError ? undefined : receipt.data);
   const refresh = useRefreshReviews();
-  const [draft, setDraft] = useState<{ issue: ReviewIssue; action: 'return' | 'resolve' }>();
+  const [draft, setDraft] = useState<{ issue?: ReviewIssue; receiptLineId?: string; action: 'return' | 'resolve' }>();
   const [approvalVisited, setApprovalVisited] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   const focusBody = useRef(false);
@@ -91,7 +93,7 @@ function ReviewWorkspace({ review, scope, reload }: {
   const section = sections.find(item => item.id === params.get('tab'))?.id ?? (params.has('issue') ? 'issues' : 'comparison');
   const issueId = section === 'issues' ? params.get('issue') : null;
   const issue = review.issues.find(item => item.id === issueId);
-  const ready = Boolean(receipt.data && order.data && !receipt.isError && !order.isError);
+  const ready = Boolean(receipt.data && (direct || order.data) && !receipt.isError && !order.isError);
   useReviewView(review, undefined, ready);
 
   useEffect(() => {
@@ -119,7 +121,7 @@ function ReviewWorkspace({ review, scope, reload }: {
     return <><BackLink /><RecordState state="error" message={denied ? t('receiptUnavailable') : undefined}
       action={denied ? undefined : () => { void receipt.refetch(); void order.refetch(); }} /></>;
   }
-  if (!receipt.data || !order.data) return <><BackLink /><RecordState state="loading" /></>;
+  if (!receipt.data || (!direct && !order.data)) return <><BackLink /><RecordState state="loading" /></>;
 
   const files = evidence.isError ? undefined : evidence.data;
   const photos = files?.filter(file => !isSupplierPaperwork(file));
@@ -137,12 +139,12 @@ function ReviewWorkspace({ review, scope, reload }: {
           <StatusBadge status={'reviewStatus_' + review.status} />
         </div>
       </div>
-      <Link className="button" to={'/orders/' + order.data.id + '?' + new URLSearchParams({ warehouseId: review.warehouseId })} state={{ openedFromInbox: true }}>
+      {order.data && !direct && <Link className="button" to={'/orders/' + order.data.id + '?' + new URLSearchParams({ warehouseId: review.warehouseId })} state={{ openedFromInbox: true }}>
         <ClipboardList size={17} aria-hidden="true" />{t('reviewViewOrder')}
-      </Link>
+      </Link>}
     </header>
     <dl className={'record-details ' + styles.receiptContext}>
-      <div><dt>{t('orderNo')}</dt><dd><bdi>{order.data.orderNo}</bdi></dd></div>
+      <div><dt>{t(direct ? 'directDelivery' : 'orderNo')}</dt><dd><bdi>{direct ? receipt.data.delivery?.proposedCustomerName || receipt.data.delivery?.shippingMark || t('directDelivery') : order.data?.orderNo}</bdi></dd></div>
       <div><dt>{t('reviewWarehouse')}</dt><dd><bdi>{scope.active.warehouse?.name}</bdi></dd></div>
       <div><dt>{t('reviewArrival')}</dt><dd>{format.dateTime(review.arrivedAt)}</dd></div>
     </dl>
@@ -166,12 +168,14 @@ function ReviewWorkspace({ review, scope, reload }: {
     <div ref={body} tabIndex={0} role="tabpanel" id={tabId + 'panel'} aria-labelledby={tabId + section} className={styles.body}>
       {section === 'comparison' && <div className={styles.layout}>
         <div className={styles.side}>
-          <UnexpectedProducts review={review} canEdit={canEdit} reload={reload} openIssue={openIssue} openEvidence={openEvidence} />
+          {direct && <DeliveryCustomer review={review} delivery={receipt.data.delivery} canEdit={canEdit} reload={reload} />}
+          <UnexpectedProducts review={review} canEdit={canEdit} reload={reload} openIssue={openIssue} openEvidence={openEvidence}
+            returnLine={lineId => setDraft({ receiptLineId: lineId, action: 'return' })} />
           <ReviewComparison review={review} note={receipt.data.workerNote ?? undefined} />
         </div>
         <aside className={styles.side}>
           {review.stockState === 'held' && canEdit && <ApprovalChecks checks={checks} revision={review.revision} openIssue={openIssue} openEvidence={openEvidence}>
-            <button type="button" className="button" disabled={!checks.evidenceReady || Boolean(checks.issues.length || checks.missing.length || checks.unexpected.length)}
+            <button type="button" className="button" disabled={!checks.evidenceReady || Boolean(checks.customerMissing || checks.issues.length || checks.missing.length || checks.unexpected.length)}
               onClick={() => open('approval')}>{t('approvalReview')}</button>
           </ApprovalChecks>}
           <ReviewIssues review={review} compact userId={userId} open={openIssue} onIssues={() => open('issues')} />
@@ -205,7 +209,7 @@ function ReviewWorkspace({ review, scope, reload }: {
         </section>
       </div>}
     </div>
-    {draft && <ReviewIssueDialog review={review} issue={draft.issue} action={draft.action} reload={reload}
+    {draft && <ReviewIssueDialog review={review} issue={draft.issue} receiptLineId={draft.receiptLineId} action={draft.action} reload={reload}
       onClose={() => setDraft(undefined)} onSaved={() => { setDraft(undefined); void refresh(); }} />}
   </div>;
 }

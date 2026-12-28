@@ -65,7 +65,13 @@ export type ReceiptFinding = {
 export type ReceiptDetail = {
   id: string;
   receiptNo: string;
-  orderId: string;
+  orderId: string | null;
+  source?: 'customer_delivery' | 'purchase_order';
+  delivery?: {
+    customerId: string | null; proposedCustomerName: string | null;
+    shippingMark?: string | null; receivingArea?: string | null; sender?: string | null;
+    carrier?: string | null; trackingReference?: string | null; workerNote?: string | null;
+  };
   warehouseId: string;
   status: string;
   stockState?: 'held' | 'released';

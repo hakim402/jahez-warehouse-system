@@ -6,24 +6,25 @@ import { getManagedUser, useAssignmentWarehouses } from '../../settings/settings
 export const reviewStatuses = ['new', 'under_review', 'returned', 'resolved', 'approved'] as const;
 export type ReviewStatus = typeof reviewStatuses[number];
 export type ReviewStockState = 'held' | 'released' | 'posted';
-export type ReviewAction = 'opened' | 'viewed' | 'returned' | 'replied' | 'resolved' | 'reassigned' | 'approved' | 'identity_resolved';
+export type ReviewAction = 'opened' | 'viewed' | 'returned' | 'replied' | 'resolved' | 'reassigned' | 'approved' | 'identity_resolved' | 'customer_confirmed';
 export type ReviewFilter = 'all' | 'open' | 'unread' | 'overdue' | 'unassigned' | ReviewStatus;
 
 type ReviewBase = {
-  id: string; warehouseId: string; receiptId: string; orderId: string; status: ReviewStatus;
+  id: string; warehouseId: string; receiptId: string; orderId: string | null; source?: 'customer_delivery' | 'purchase_order'; confirmedCustomerId?: string | null; status: ReviewStatus;
   revision: number; stockState: ReviewStockState; submittedAt: string;
 };
 export type WarehouseReview = ReviewBase & {
   viewedAt: string | null; assigneeId: string | null; workerId: string | null; arrivedAt: string;
 };
 export type DashboardReview = ReviewBase & {
-  warehouseName: string; receiptNo: string; orderNo: string; ageSeconds: number; overdue: boolean;
+  warehouseName: string; receiptNo: string; orderNo: string | null; ageSeconds: number; overdue: boolean;
   assignee: { id: string; name: string | null; available: boolean } | null;
   nextActor: { kind: 'worker' | 'reviewer' | 'owner'; name: string | null } | null;
   lastAction: { action: ReviewAction; at: string } | null;
 };
 export const evidencePurposes = ['receipt_photo', 'piece_photo', 'damage_photo', 'supplier_receipt', 'supplier_invoice'] as const;
-export type EvidencePurpose = typeof evidencePurposes[number];
+export const directEvidencePurposes = [...evidencePurposes, 'carton_label', 'customer_mark'] as const;
+export type EvidencePurpose = typeof directEvidencePurposes[number];
 type Measurements = { lengthCm?: number | null; widthCm?: number | null; heightCm?: number | null; cbm?: number | null; weightKg?: number | null };
 type ReviewLine = Measurements & {
   productId: string | null; modelNo?: string | null; cartons: number;
@@ -33,6 +34,11 @@ export type ExpectedReviewLine = ReviewLine & { orderLineId: string };
 export type ActualReviewLine = ReviewLine & {
   receiptLineId: string; orderLineId: string | null; totalUnitsObserved?: boolean;
   condition: 'ok' | 'damaged'; observation: string | null;
+  deliveryGoods?: {
+    position: number; material: string | null; shippingMark: string | null; carrierLabel: string | null;
+    declaredCartons: number | null; cbmBasis: 'row_total' | 'per_carton' | 'per_carton_dimensions' | null;
+    cbmValue: number | null; weightBasis: 'row_total' | 'per_carton' | null; weightValue: number | null;
+  } | null;
   unexpectedKind?: 'wrong' | 'additional'; observedName?: string | null; disposition?: 'accepted' | 'held';
 };
 export type ReviewRevision = { revision: number; actorId: string | null; createdAt: string; lines: ActualReviewLine[] };
@@ -121,7 +127,7 @@ export function useReviewRows(input: (WarehouseReview | DashboardReview)[], incl
       const [receipt, order] = await Promise.all([
         !dashboard || includeQuantities && detail.stockState === 'released'
           ? authenticatedJson<ReviewReceipt>('/receipts/' + encodeURIComponent(summary.receiptId), { signal }) : undefined,
-        dashboard ? undefined : authenticatedJson<{ orderNo: string }>('/orders/' + encodeURIComponent(summary.orderId), { signal }),
+        dashboard || !detail.orderId ? undefined : authenticatedJson<{ orderNo: string }>('/orders/' + encodeURIComponent(detail.orderId), { signal }),
       ]);
       return {
         id: summary.id, detail,
@@ -193,9 +199,17 @@ export function identifyReceiptProduct(review: ReceiptReview, command: IdentityC
 }
 
 export function sendReviewCommand(warehouseId: string, reviewId: string, action: 'view' | 'return' | 'resolve', command: {
-  expectedRevision: number; clientOperationId: string; issueId?: string; note?: string; requiredEvidence?: EvidencePurpose[];
+  expectedRevision: number; clientOperationId: string; issueId?: string; receiptLineId?: string; note?: string; requiredEvidence?: EvidencePurpose[];
 }) {
   return authenticatedJson<{ id: string; revision: number; status: ReviewStatus }>(
     endpoint(warehouseId) + '/' + encodeURIComponent(reviewId) + '/' + action, { method: 'POST', json: command },
   );
+}
+
+export function confirmReceiptCustomer(review: ReceiptReview, command: {
+  customerId: string; expectedRevision: number; clientOperationId: string;
+}) {
+  return authenticatedJson(endpoint(review.warehouseId) + '/' + encodeURIComponent(review.id) + '/confirm-customer', {
+    method: 'POST', json: command,
+  });
 }

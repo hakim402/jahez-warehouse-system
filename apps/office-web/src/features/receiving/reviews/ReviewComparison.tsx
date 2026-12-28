@@ -23,13 +23,14 @@ export function ReviewComparison({ review, note }: { review: ReceiptReview; note
   const revised = review.actualRevisions.find(item => String(item.revision) === selection) ?? latest;
   if (!original || !revised) return <RecordState state="empty" />;
 
+  const direct = review.source === 'customer_delivery';
   const packs = comparePacks(review.expectedLines, original.lines, revised.lines);
   const pack = packs.find(item => item.key === packSelection) ?? packs[0];
   if (!pack) return <RecordState state="empty" />;
   const name = (item: Pack) => {
     const id = item.revised?.productId ?? item.original?.productId ?? item.expected?.productId;
     const product = products.data?.find(product => product.id === id);
-    return productName(product, format.language) || item.revised?.observedName || item.original?.observedName || item.revised?.modelNo || item.original?.modelNo || item.expected?.modelNo || t('product');
+    return (direct ? item.revised?.observedName : productName(product, format.language)) || item.revised?.observedName || item.original?.observedName || item.revised?.modelNo || item.original?.modelNo || item.expected?.modelNo || t('product');
   };
   const missing = t('reviewNotOnOrder');
   const unobserved = t('reviewNotObserved');
@@ -49,7 +50,18 @@ export function ReviewComparison({ review, note }: { review: ReceiptReview; note
     return (actual < ordered ? '−' : '+') + format.quantity(Math.abs(actual - ordered));
   };
   const values: Values = [
-    { label: t('cartons'), expected: count > 1 ? '—' : numeric(expected?.cartons, missing), original: numeric(pack.original?.cartons, unobserved), revised: numeric(pack.revised?.cartons, unobserved),
+    ...(direct ? [
+      { label: t('directDescription'), expected: '', original: source(pack.original, 'observedName'), revised: source(pack.revised, 'observedName') },
+      ...(['declaredCartons', 'carrierLabel', 'shippingMark', 'material', 'cbmBasis', 'weightBasis'] as const).map(field => {
+        const value = (line?: ActualReviewLine) => {
+          const observed = line?.deliveryGoods?.[field];
+          return observed == null ? unobserved : field.endsWith('Basis') ? t('directBasis_' + observed) :
+            typeof observed === 'number' ? format.quantity(observed) : observed;
+        };
+        return { label: t('direct_' + field), expected: '', original: value(pack.original), revised: value(pack.revised) };
+      }),
+    ] : []),
+    { label: t(direct ? 'receivedCartons' : 'cartons'), expected: count > 1 ? '—' : numeric(expected?.cartons, missing), original: numeric(pack.original?.cartons, unobserved), revised: numeric(pack.revised?.cartons, unobserved),
       difference: count === 1 ? difference(pack.revised?.cartons, expected?.cartons) : undefined },
     { label: t('unitsPerCarton'), expected: numeric(expected?.unitsPerCarton, missing), original: packSize(pack.original), revised: packSize(pack.revised),
       difference: difference(pack.revised?.unitsPerCarton, expected?.unitsPerCarton) },
@@ -103,12 +115,12 @@ export function ReviewComparison({ review, note }: { review: ReceiptReview; note
     {inferred && <p className={styles.notice}><TriangleAlert size={16} aria-hidden="true" />{t('reviewPackingInferred')}</p>}
     <div className="table-scroll" tabIndex={0} role="region" aria-label={t('reviewComparison')}>
       <table className={'records-table ' + styles.comparison}>
-        <thead><tr><th scope="col">{t('reviewField')}</th><th scope="col">{t('ordered')}</th>
+        <thead><tr><th scope="col">{t('reviewField')}</th>{!direct && <th scope="col">{t('ordered')}</th>}
           <th scope="col" data-latest={!showChanges}>{t('reviewOriginal')}<span className="secondary-line">{format.dateTime(original.createdAt)}</span></th>
           {showChanges && <th scope="col" data-latest>{t('reviewRevisionNumber', { revision: revised.revision })}<span className="secondary-line">{format.dateTime(revised.createdAt)}</span></th>}
         </tr></thead>
         <tbody>{values.map(value => <tr key={value.label}>
-          <th scope="row">{value.label}</th><td><bdi>{value.expected}</bdi></td>
+          <th scope="row">{value.label}</th>{!direct && <td><bdi>{value.expected}</bdi></td>}
           {showChanges && <td><bdi>{value.original}</bdi></td>}
           <td data-changed={showChanges && value.original !== value.revised}>
             <span className={styles.comparisonValue}><bdi>{showChanges ? value.revised : value.original}</bdi>

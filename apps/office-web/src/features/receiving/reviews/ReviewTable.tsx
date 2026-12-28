@@ -50,7 +50,7 @@ export function ReviewTable<T extends WarehouseReview | DashboardReview>({ list,
   const renderReference = ({ detail, receiptNo, orderNo }: ReviewRow) => {
     const receiptPath = receiptReviewPath(detail.warehouseId, detail.id);
     return <><Link className="record-link" to={receiptPath}><bdi>{receiptNo}</bdi></Link>
-      <bdi className="secondary-line">{orderNo}</bdi></>;
+      <bdi className="secondary-line">{detail.source === 'customer_delivery' ? t('directDelivery') : orderNo}</bdi></>;
   };
   const renderStatus = ({ detail, openIssues }: ReviewRow) => {
     return <><span className={styles.status} data-state={detail.status}>{t('reviewStatus_' + detail.status)}</span>

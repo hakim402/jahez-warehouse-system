@@ -159,7 +159,7 @@ export function OpenReviewIssue({ review, scope, issue, userId, canEdit, evidenc
           </button>}
         </div>}
       </section>
-      <IssueEvidence scope={scope} issue={issue} files={evidence} loading={evidenceLoading} />
+      <IssueEvidence direct={review.source === 'customer_delivery'} scope={scope} issue={issue} files={evidence} loading={evidenceLoading} />
     </div>
   </div>;
 }
@@ -203,15 +203,15 @@ function IssueThread({ review, issue, userId }: { review: ReceiptReview; issue: 
   })}</ol>;
 }
 
-function IssueEvidence({ scope, issue, files, loading }: {
-  scope: WarehouseScope; issue: ReviewIssue; files: OfficeFile[] | undefined; loading: boolean;
+function IssueEvidence({ scope, issue, files, loading, direct }: {
+  scope: WarehouseScope; issue: ReviewIssue; files: OfficeFile[] | undefined; loading: boolean; direct: boolean;
 }) {
   const { t } = useTranslation();
   const [selected, setSelected] = useState<OfficeFile>();
   return <section className={styles.panel + ' ' + styles.openIssuePanel}>
     <h3>{t('reviewRequestedEvidence')}</h3>
     {issue.requiredEvidence.length ? <ul className={styles.issueEvidenceList}>{issue.requiredEvidence.map(purpose => {
-      const matches = files?.filter(file => matchesIssueEvidence(file, issue, purpose));
+      const matches = files?.filter(file => matchesIssueEvidence(file, issue, purpose, direct));
       const uploaded = Boolean(matches?.length);
       const label = t('reviewEvidence_' + purpose);
       return <li key={purpose}>
