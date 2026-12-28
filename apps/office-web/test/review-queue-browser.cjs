@@ -178,6 +178,12 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
     await click(page, value, '[role=option]');
     await present(page, value, reviewStatus);
   };
+  const quickViews = 'main [role="group"][aria-label="Quick views"]';
+  const chooseQuickView = async (page, value) => {
+    await click(page, value, quickViews + ' button');
+    await present(page, value, quickViews + ' button[aria-pressed="true"]');
+    await present(page, 'More statuses', reviewStatus);
+  };
   const reviewLink = 'nav a[href="/review-queue"]';
   const receivingLink = 'nav a[href="/receiving"]';
   const assertActiveReviewLink = async page => {
@@ -188,9 +194,18 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
   const quantities = (page, receiptNo) => page.$$eval('tbody tr', (rows, ref) => {
     const row = rows.find(item => item.textContent.includes(ref));
     if (!row) return;
-    const headings = [...row.closest('table').querySelectorAll('th')].map(item => item.textContent.trim());
-    return ['Held cartons', 'Released cartons'].map(heading => row.cells[headings.indexOf(heading)].textContent.trim());
+    return ['held', 'released'].map(state => row.querySelector('[data-stock="' + state + '"] dd')?.textContent.trim());
   }, receiptNo);
+
+  const assertNarrowStock = async (page, language) => {
+    const separated = await page.$$eval('main ul[aria-label] dl:has([data-stock="held"])', stocks => stocks.length > 0 &&
+      stocks.every(stock => {
+        const stockBounds = stock.getBoundingClientRect();
+        const activityBounds = stock.parentElement.nextElementSibling.getBoundingClientRect();
+        return stockBounds.right <= activityBounds.left || activityBounds.right <= stockBounds.left;
+      }));
+    assert.ok(separated, language + ' stock and last activity do not overlap');
+  };
 
   let stage = 'owner overview, sidebar and review loading';
   const page = await pageFor(owner);
@@ -218,6 +233,12 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
     await present(page, 'Assignee unavailable');
     assert.match(await contents(page), /Ningbo Warehouse/);
     assert.match(await contents(page), /Yiwu Warehouse/);
+    assert.ok(await page.$eval('main .table-scroll', table => table.scrollWidth <= table.clientWidth));
+    assert.deepEqual(await page.$$eval(quickViews + ' button', buttons => buttons.map(button => button.textContent)),
+      ['Open', 'Unassigned', 'Overdue', 'All reviews']);
+    assert.equal(await page.$('tbody a[aria-label^="Open RCPT-"]'), null);
+    await present(page, 'Next step', 'thead');
+    await capture(page, 'review-queue-v1-desktop');
     await capture(page, 'owner-dashboard');
     const secondaryLink = await page.$eval(`a[href^="/review-queue/${lost.receipt.reviewId}"]`, link => link.getAttribute('href'));
     assert.equal(secondaryLink, '/review-queue/' + lost.receipt.reviewId + '?warehouseId=' + second);
@@ -238,10 +259,10 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
     }, { timeout: 12_000 }, returned.receipt.receiptNo, held.receipt.receiptNo);
 
     stage = 'owner warehouse, overdue and unassigned filters';
-    await chooseReviewStatus(page, 'Overdue');
+    await chooseQuickView(page, 'Overdue');
     await present(page, 'Assignee unavailable');
     assert.equal(await page.$$eval('tbody tr', rows => rows.length), 1);
-    await chooseReviewStatus(page, 'Unassigned');
+    await chooseQuickView(page, 'Unassigned');
     await present(page, 'Assignee unavailable');
     await page.waitForSelector('[aria-label="Warehouse"]');
 
@@ -275,7 +296,7 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
     assert.equal(current.revision, 4);
 
     stage = 'dashboard pagination';
-    await chooseReviewStatus(page, 'Open');
+    await chooseQuickView(page, 'Open');
     await present(page, 'RCPT-BROWSER-', 'tbody');
     for (let index = 1; index <= 6; index++) {
       await click(page, 'Next page');
@@ -383,7 +404,7 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
     await capture(traderPage, 'review-queue');
     assert.deepEqual(await quantities(traderPage, held.receipt.receiptNo), ['16', '0']);
     assert.deepEqual(await quantities(traderPage, released.receipt.receiptNo), ['0', '24']);
-    await chooseReviewStatus(traderPage, 'Returned');
+    await chooseQuickView(traderPage, 'Returned');
     await present(traderPage, returned.receipt.receiptNo, 'tbody');
     assert.equal((await traderPage.$$('tbody tr')).length, 1);
     await path(traderPage, '/inventory?tab=held');
@@ -485,8 +506,20 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
       assert.equal(new URL(localized.url()).pathname, reviewRoute);
       assert.equal(await localized.$('main table'), null);
       assert.ok(await localized.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await assertNarrowStock(localized, language);
       if (language === 'en') await capture(localized, 'review-queue-mobile', true);
       await localized.browserContext().close();
+    }
+    stage = 'owner narrow Review Queue';
+    for (const language of ['en', 'ar', 'zh-Hans']) {
+      const narrowOwner = await pageFor(owner, language, true);
+      await path(narrowOwner, reviewRoute);
+      await narrowOwner.waitForSelector('main ul[aria-label] li [data-stock="held"]');
+      assert.equal(await narrowOwner.$('main table'), null);
+      assert.ok(await narrowOwner.evaluate(() => document.documentElement.scrollWidth <= innerWidth), language);
+      await assertNarrowStock(narrowOwner, language);
+      await capture(narrowOwner, 'review-queue-v1-narrow-' + language);
+      await narrowOwner.browserContext().close();
     }
     await path(page, reviewRoute);
     await present(page, 'Review queue', 'h1');

@@ -50,7 +50,10 @@ async function checkCustomerDeliveryBrowser(api, fixture, accounts, browser, hoo
   await path(page, '/review-queue');
   await present(page, receipt.receiptNo, 'main tbody');
   await present(page, 'Customer delivery', 'main tbody');
-  await click(page, receipt.receiptNo, 'main tbody a');
+  const receiptLink = 'main tbody a[href="' + reviewUrl + '"]';
+  await page.waitForSelector(receiptLink, { visible: true });
+  assert.deepEqual(await page.$$eval(receiptLink, links => links.map(link => link.textContent.trim())), [receipt.receiptNo]);
+  await page.click(receiptLink);
   await present(page, 'Pilot appliances');
   assert.equal(await page.$('main a[href^="/orders/"]'), null);
   assert.deepEqual(orderFetches, []);

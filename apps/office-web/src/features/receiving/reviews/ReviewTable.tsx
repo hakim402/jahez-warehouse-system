@@ -1,4 +1,4 @@
-import { Eye, UserRoundCog } from 'lucide-react';
+import { ClipboardList, Eye, Package, UserRoundCog } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -24,8 +24,8 @@ type ReviewList<T> = {
   hasNextPage: boolean; isFetchingNextPage: boolean; fetchNextPage: () => Promise<unknown>;
 };
 
-export function ReviewTable<T extends WarehouseReview | DashboardReview>({ list, mode, include, onClear }: {
-  list: ReviewList<T>; mode: ReviewTableMode; include?: (row: T) => boolean; onClear?: () => void;
+export function ReviewTable<T extends WarehouseReview | DashboardReview>({ list, mode, include, onClear, warehouseName }: {
+  list: ReviewList<T>; mode: ReviewTableMode; include?: (row: T) => boolean; onClear?: () => void; warehouseName?: string;
 }) {
   const { t } = useTranslation();
   const format = useRecordFormat();
@@ -47,86 +47,127 @@ export function ReviewTable<T extends WarehouseReview | DashboardReview>({ list,
   const activeUserId = session?.user.id;
   const label = t(mode === 'held' ? 'reviewHeldReceipts' : 'reviewQueue');
 
+  const isHeld = mode === 'held';
+  const showWarehouse = mode === 'owner' || Boolean(warehouseName);
+  const warehouseFor = ({ dashboard }: ReviewRow) => dashboard?.warehouseName ?? warehouseName;
+
   const renderReference = ({ detail, receiptNo, orderNo }: ReviewRow) => {
-    const receiptPath = receiptReviewPath(detail.warehouseId, detail.id);
-    return <><Link className="record-link" to={receiptPath}><bdi>{receiptNo}</bdi></Link>
-      <bdi className="secondary-line">{detail.source === 'customer_delivery' ? t('directDelivery') : orderNo}</bdi></>;
+    const direct = detail.source === 'customer_delivery';
+    const Icon = direct ? Package : ClipboardList;
+    return <div className={styles.reference}>
+      {!isHeld && <span className={styles.receiptIcon} data-direct={direct}><Icon size={16} aria-hidden="true" /></span>}
+      <div><Link className="record-link" to={receiptReviewPath(detail.warehouseId, detail.id)}><bdi>{receiptNo}</bdi></Link>
+        <bdi className="secondary-line">{direct ? t('directDelivery') : orderNo}</bdi></div>
+    </div>;
   };
   const renderStatus = ({ detail, openIssues }: ReviewRow) => {
+    const unexpected = detail.actualRevisions.at(-1)?.lines.filter(line => line.unexpectedKind) ?? [];
     return <><span className={styles.status} data-state={detail.status}>{t('reviewStatus_' + detail.status)}</span>
       <span className="secondary-line">
         {!detail.viewedAt && detail.status !== 'approved' && <><span className={styles.unread}>{t('reviewUnread')}</span> · </>}
         {openIssues ? t('reviewIssues', { count: openIssues }) : t('reviewNoIssues')}
-        {detail.actualRevisions.at(-1)?.lines.some(line => line.unexpectedKind) && <span className="secondary-line">{t('unexpectedProducts')} · {format.quantity(detail.actualRevisions.at(-1)?.lines.filter(line => line.unexpectedKind).reduce((sum, line) => sum + (line.totalUnits ?? 0), 0) ?? null)} {t('reviewTotalPieces')}</span>}
+        {unexpected.length > 0 && <span className="secondary-line">{t('unexpectedProducts')} · {format.quantity(unexpected.reduce((sum, line) => sum + (line.totalUnits ?? 0), 0))} {t('reviewTotalPieces')}</span>}
       </span></>;
   };
-  const arrival = (row: ReviewRow) => <bdi>{format.dateTime(row.detail.arrivedAt)}</bdi>;
-  const renderQuantity = (state: 'held' | 'released', row: ReviewRow) => {
-    const count = row[state];
-    return count ? <bdi className={styles.quantity} data-state={state}>{format.quantity(count)}</bdi> : format.quantity(count);
-  };
-  const assignee = ({ dashboard, detail }: ReviewRow) => {
-    if (!detail.assigneeId) return <span className="muted-text">{t('reviewUnassigned')}</span>;
+
+  const stock = (row: ReviewRow) => <dl className={styles.stock}>
+    {(['held', 'released'] as const).map(state => <div key={state} data-stock={state} data-positive={Boolean(row[state])}>
+      <dt>{t(state === 'held' ? 'reviewQueueHeld' : 'reviewQueueReleased')}</dt>
+      <dd>{format.quantity(row[state])}</dd>
+    </div>)}
+  </dl>;
+  const nextStep = ({ dashboard, detail }: ReviewRow) => {
     const assigned = dashboard?.assignee?.id === detail.assigneeId ? dashboard.assignee : null;
-    return <><bdi>{assigned?.name ?? t(detail.assigneeId === activeUserId ? 'reviewYou' : 'reviewReviewer')}</bdi>
-      {assigned?.available === false && <span data-assignee-unavailable className={'secondary-line ' + styles.alert}>{t('reviewUnavailable')}</span>}</>;
-  };
-  const nextActor = ({ dashboard, detail }: ReviewRow) => {
-    if (detail.status === 'approved') return '—';
-    const actor = dashboard?.revision === detail.revision ? dashboard.nextActor : null;
-    const actorKind = actor?.kind ?? (detail.status === 'returned' ? 'worker' : detail.assigneeId ? 'reviewer' : 'owner');
-    return <><span>{t('reviewActor_' + actorKind)}</span>
-      {actor?.name && <bdi className="secondary-line">{actor.name}</bdi>}</>;
+    const actor = dashboard?.revision === detail.revision ? dashboard.nextActor : undefined;
+    const waitingForWorker = actor ? actor.kind === 'worker' : detail.status === 'returned' && Boolean(detail.workerId);
+    const shouldAssign = mode === 'owner' && detail.status === 'new' && (!detail.assigneeId || assigned?.available === false);
+    const pendingReply = detail.status === 'under_review' &&
+      detail.issues.some(issue => issue.status === 'under_review' && detail.history.some(event => event.issueId === issue.id && event.action === 'replied'));
+    const step = detail.status === 'approved' ? 'reviewQueueComplete' : waitingForWorker ? 'reviewQueueWorker' :
+      shouldAssign ? 'reviewQueueAssign' : pendingReply ? 'reviewQueueReply' : 'reviewQueueContinue';
+    const assignee = detail.assigneeId
+      ? assigned?.name ?? t(detail.assigneeId === activeUserId ? 'reviewYou' : 'reviewReviewer')
+      : t('reviewUnassigned');
+    return <div className={styles.cellStack}>
+      <strong>{t(step)}</strong>
+      <span className="secondary-line">
+        {waitingForWorker && actor?.name && <><bdi>{actor.name}</bdi> · </>}
+        {detail.assigneeId ? <>{t('reviewAssignee')}: <bdi>{assignee}</bdi></> :
+          <>{actor?.kind === 'owner' && <>{t('reviewActor_owner')} · </>}{assignee}</>}
+      </span>
+      {assigned?.available === false && <span data-assignee-unavailable className={'secondary-line ' + styles.alert}>{t('reviewUnavailable')}</span>}
+    </div>;
   };
   const activity = ({ dashboard, detail }: ReviewRow) => {
     const latest = detail.history.at(-1);
-    const seconds = dashboard?.ageSeconds ?? Math.max(0, Math.floor((Date.now() - new Date(detail.submittedAt).getTime()) / 1000));
-    const minutes = Math.floor(seconds / 60);
+    const timestamp = latest?.createdAt ?? detail.submittedAt;
+    const minutes = Math.max(0, Math.floor((Date.now() - new Date(timestamp).getTime()) / 60_000));
     const age = minutes >= 1440 ? t('reviewDays', { value: format.quantity(Math.floor(minutes / 1440)) })
       : minutes >= 60 ? t('reviewHours', { value: format.quantity(Math.floor(minutes / 60)) })
       : t('reviewMinutes', { value: format.quantity(minutes) });
-    return <><strong className={dashboard?.overdue ? styles.alert : undefined}>
-      {dashboard?.overdue && <>{t('reviewOverdue')} · </>}{age}</strong>
-      <span className="secondary-line">{latest ? <>{t('reviewAction_' + latest.action)} · {format.dateTime(latest.createdAt)}</> : '—'}</span></>;
+    return <div className={styles.cellStack}>
+      <strong>{latest ? t('reviewAction_' + latest.action) : '—'}</strong>
+      <span className="secondary-line">
+        <time dateTime={timestamp} title={format.dateTime(timestamp)}>{t('reviewQueueAgo', { age })}</time>
+        {dashboard?.revision === detail.revision && dashboard.overdue && <> · <strong className={styles.alert}>{t('reviewOverdue')}</strong></>}
+      </span>
+    </div>;
   };
-  const actions = ({ dashboard, detail, receiptNo }: ReviewRow) => <RowMenu id={actionId(detail.id)}
-    label={t('recordActions', { name: receiptNo })}>
-    <DropdownMenu.Item asChild>
-      <Link className="menu-item" to={receiptReviewPath(detail.warehouseId, detail.id)}>
-        <Eye size={16} aria-hidden="true" />{t('viewReceipt')}
-      </Link>
-    </DropdownMenu.Item>
-    {mode === 'owner' && dashboard && detail.status !== 'approved' && <DropdownMenu.Item className="menu-item"
-      onSelect={() => setReassign({ ...dashboard, revision: detail.revision })}>
-      <UserRoundCog size={16} aria-hidden="true" />{t(detail.assigneeId ? 'reviewReassignAction' : 'reviewAssignAction')}
-    </DropdownMenu.Item>}
-  </RowMenu>;
-  const fields = [
-    ...(mode === 'owner' ? [{ key: 'reviewWarehouse', render: (row: ReviewRow) => <bdi>{row.dashboard?.warehouseName}</bdi> }] : []),
-    ...(mode === 'held' ? [{ key: 'reviewArrival', render: arrival }] : []),
+  const actions = ({ dashboard, detail, receiptNo }: ReviewRow) => {
+    if (mode !== 'owner' || !dashboard || detail.status === 'approved') return null;
+    return <div className={styles.actions}>
+      <RowMenu id={actionId(detail.id)} label={t('recordActions', { name: receiptNo })}>
+        <DropdownMenu.Item asChild>
+          <Link className="menu-item" to={receiptReviewPath(detail.warehouseId, detail.id)}>
+            <Eye size={16} aria-hidden="true" />{t('viewReceipt')}
+          </Link>
+        </DropdownMenu.Item>
+        <DropdownMenu.Item className="menu-item" onSelect={() => setReassign({ ...dashboard, revision: detail.revision })}>
+          <UserRoundCog size={16} aria-hidden="true" />{t(detail.assigneeId ? 'reviewReassignAction' : 'reviewAssignAction')}
+        </DropdownMenu.Item>
+      </RowMenu>
+    </div>;
+  };
+  const heldFields = [
+    { key: 'reviewArrival', render: (row: ReviewRow) => <bdi>{format.dateTime(row.detail.arrivedAt)}</bdi> },
     { key: 'reviewStatus', render: renderStatus },
-    ...(mode !== 'held' ? [
-      { key: 'reviewAssignee', render: assignee }, { key: 'reviewNextActor', render: nextActor },
-      { key: 'reviewAgeAndAction', render: activity },
-    ] : []),
-    { key: 'reviewHeldCartons', render: (row: ReviewRow) => renderQuantity('held', row) },
-    ...(mode !== 'held' ? [{ key: 'reviewReleasedCartons', render: (row: ReviewRow) => renderQuantity('released', row) }] : []),
+    { key: 'reviewHeldCartons', render: (row: ReviewRow) => <bdi className={styles.quantity} data-state="held">{format.quantity(row.held)}</bdi> },
+  ];
+  const queueFields = [
+    ...(showWarehouse ? [{ key: 'reviewWarehouse', render: (row: ReviewRow) => <bdi className={styles.location}>{warehouseFor(row)}</bdi> }] : []),
+    { key: 'reviewStatus', render: renderStatus },
+    { key: 'reviewNextStep', render: nextStep },
+    { key: 'reviewQueueCartons', render: stock },
+    { key: 'reviewLastActivity', render: activity },
+    ...(mode === 'owner' ? [{ key: 'actions', render: actions }] : []),
   ];
   const columns: RecordColumn<ReviewRow>[] = [
-    { id: 'reference', header: t('reviewReferences'), cell: ({ row }) => renderReference(row.original) },
-    ...fields.map(({ key, render }): RecordColumn<ReviewRow> => ({
-      id: key, header: t(key), cell: ({ row }) => render(row.original),
+    { id: 'reference', header: t(isHeld ? 'reviewReferences' : 'receipt'), cell: ({ row }) => renderReference(row.original) },
+    ...(isHeld ? heldFields : queueFields).map(({ key, render }): RecordColumn<ReviewRow> => ({
+      id: key, header: key === 'actions' ? () => <span className="sr-only">{t(key)}</span> : t(key), cell: ({ row }) => render(row.original),
     })),
-    ...(mode !== 'held' ? [{ id: 'actions', header: t('actions'),
-      cell: ({ row }: { row: { original: ReviewRow } }) => actions(row.original) }] : []),
   ];
 
-  const renderCards = (items: readonly ReviewRow[]) => <ul className={cardStyles.cards} aria-label={label}>
-    {items.map(row => <li key={row.id}>
-      <div className={cardStyles.heading}><div>{renderReference(row)}</div>{mode !== 'held' && actions(row)}</div>
+  const renderCards = (items: readonly ReviewRow[]) => <ul className={cardStyles.cards + (isHeld ? '' : ' ' + styles.queueCards)} aria-label={label}>
+    {items.map(row => isHeld ? <li key={row.id}>
+      {renderReference(row)}
       <dl className={cardStyles.metadata}>
-        {fields.map(({ key, render }) => <div key={key}><dt>{t(key)}</dt><dd>{render(row)}</dd></div>)}
+        {heldFields.map(({ key, render }) => <div key={key}><dt>{t(key)}</dt><dd>{render(row)}</dd></div>)}
       </dl>
+    </li> : <li key={row.id}>
+      <div className={styles.cardHeader}>
+        <div>{renderReference(row)}{showWarehouse && <bdi className={styles.cardWarehouse}>{warehouseFor(row)}</bdi>}</div>
+        <div className={styles.cardStatus}>{renderStatus(row)}</div>
+      </div>
+      <div className={styles.cardStep}>
+        <span className={styles.cardLabel}>{t('reviewNextStep')}</span>
+        {nextStep(row)}
+      </div>
+      <div className={styles.cardFacts}>
+        <div><span className={styles.cardLabel}>{t('reviewQueueCartons')}</span>{stock(row)}</div>
+        <div><span className={styles.cardLabel}>{t('reviewLastActivity')}</span>{activity(row)}</div>
+      </div>
+      {actions(row)}
     </li>)}
   </ul>;
 
@@ -147,7 +188,7 @@ export function ReviewTable<T extends WarehouseReview | DashboardReview>({ list,
 
   return <QueryState query={list}>
     {visible.length ? <QueryState query={query}><div className={styles.table} data-mode={mode}><DataTable records={tableRows}
-      columns={columns} label={label} footer={pager} renderCards={renderCards} /></div></QueryState>
+      columns={columns} label={label} footer={pager} renderCards={renderCards} paginate={false} /></div></QueryState>
       : <><RecordState state={onClear || list.hasNextPage ? 'noResults' : 'empty'}
         message={list.hasNextPage ? t('reviewNoPageMatches') : undefined} action={onClear} />{list.hasNextPage && pager}</>}
     {reassign && <ReviewReassignmentDialog key={reassign.id} review={reassign} returnFocus={() => document.getElementById(actionId(reassign.id))} onClose={() => setReassign(null)} />}

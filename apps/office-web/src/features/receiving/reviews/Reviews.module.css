@@ -89,17 +89,175 @@
   .metrics { grid-template-columns: minmax(0, 1fr); }
 }
 
-.queuePanel { min-inline-size: 0; }
-.queueFilter { max-inline-size: 240px; }
-.table[data-mode='owner'] :global(.records-table),
-.table[data-mode='queue'] :global(.records-table) { min-inline-size: 940px; }
+.queuePanel {
+  min-inline-size: 0;
+  border: 1px solid var(--jahez-border);
+  border-radius: var(--radius-card);
+  background: var(--jahez-white);
+}
+.toolbar, .filters, .quickViews {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.toolbar {
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-block-end: 1px solid var(--jahez-border);
+}
+.filters { gap: var(--space-2); max-inline-size: 100%; }
+.quickViews {
+  gap: 3px;
+  max-inline-size: 100%;
+  padding: 3px;
+  border: 1px solid var(--jahez-border);
+  border-radius: 10px;
+  background: #f3f0f8;
+}
+.quickViews button {
+  min-block-size: 36px;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--jahez-muted);
+  background: transparent;
+  font: inherit;
+  font-size: .875rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.quickViews button:hover { color: var(--jahez-brand-deep); }
+.quickViews [aria-pressed='true'] {
+  border-color: var(--jahez-border);
+  color: var(--jahez-brand-deep);
+  background: var(--jahez-white);
+}
+.queueFilter { flex: 0 1 auto; min-inline-size: 0; max-inline-size: 100%; }
+.queueFilter label {
+  position: absolute;
+  overflow: hidden;
+  inline-size: 1px;
+  block-size: 1px;
+  clip-path: inset(50%);
+}
+.queueFilter :global(.filter-select) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: 40px;
+  border-radius: 8px;
+  background: var(--jahez-white);
+  box-shadow: none;
+  font-size: .875rem;
+}
+.queueFilter :global(.filter-select) > span:first-child { white-space: normal; }
+
+.table:is([data-mode='owner'], [data-mode='queue']) :global(.records-table) {
+  min-inline-size: 715px;
+  font-size: .875rem;
+}
+.table:is([data-mode='owner'], [data-mode='queue']) :global(.records-table th) {
+  padding: .7rem .8rem;
+  background: #f7f4fb;
+}
+.table:is([data-mode='owner'], [data-mode='queue']) :global(.records-table td) {
+  padding: .75rem .8rem;
+  block-size: 68px;
+}
+.table:is([data-mode='owner'], [data-mode='queue']) :global(.records-table tr > :first-child) { padding-inline-start: var(--space-4); }
+.table:is([data-mode='owner'], [data-mode='queue']) :global(.records-table tr > :last-child) { padding-inline-end: var(--space-4); }
+.table:is([data-mode='owner'], [data-mode='queue']) :global(.records-table tbody tr:nth-child(even)) { background: #fdfcfe; }
+.table :global(.table-footer) { min-block-size: 42px; }
 .table .alert { color: var(--jahez-danger); }
 
+.reference { display: flex; align-items: center; gap: var(--space-2); min-inline-size: 0; }
+.reference > div { min-inline-size: 0; }
+.reference bdi { overflow-wrap: anywhere; }
+.receiptIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  border: 1px solid var(--jahez-border);
+  border-radius: 8px;
+  color: var(--jahez-muted);
+  background: #f7f5fa;
+}
+.receiptIcon[data-direct='true'] { color: var(--jahez-brand-deep); background: var(--jahez-lavender); }
+.location { font-weight: 600; overflow-wrap: anywhere; }
+.cellStack { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.status { font-size: .8rem; }
+.table:not([data-mode='held']) .status { display: inline-flex; align-items: center; gap: 5px; }
+.table:not([data-mode='held']) .status::before {
+  content: '';
+  inline-size: 5px;
+  block-size: 5px;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+}
+.table:not([data-mode='held']) .status[data-state='new'] { background: #eaf2ff; color: #264f8b; }
+.table:not([data-mode='held']) .status[data-state='resolved'] { background: #eeeaf4; color: #514065; }
+
+.stock {
+  display: inline-flex;
+  margin: 0;
+  border: 1px solid var(--jahez-border);
+  border-radius: 8px;
+  background: #f8f6fa;
+}
+.stock > div {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column-reverse;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 49px;
+  padding: .25rem .4rem;
+}
+.stock > div + div { border-inline-start: 1px solid var(--jahez-border); }
+.stock dt { color: var(--jahez-muted); font-size: .7rem; white-space: nowrap; line-height: 1.2; }
+.stock dd { margin: 0 0 .2rem; color: var(--jahez-muted); font-weight: 750; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.stock [data-stock='held'][data-positive='true'] dd { color: #83500e; }
+.stock [data-stock='released'][data-positive='true'] dd { color: #176249; }
+
+.actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); }
+.actions :global(.icon-button) { flex: none; }
+.cardHeader, .cardFacts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  align-items: start;
+  gap: var(--space-2);
+}
+.cardHeader { grid-template-columns: minmax(0, 1fr) minmax(0, 44%); }
+.cardFacts { grid-template-columns: minmax(max-content, 1fr) minmax(0, 1fr); }
+.cardStatus, .cardFacts > :last-child { text-align: end; min-inline-size: 0; }
+.cardWarehouse {
+  display: block;
+  margin-block-start: var(--space-1);
+  padding-inline-start: 40px;
+  color: var(--jahez-muted);
+  font-size: .8125rem;
+  font-weight: 620;
+}
+.cardStep { border-block-start: 1px solid var(--jahez-border); padding-block-start: var(--space-2); }
+.cardLabel { display: block; margin-block-end: .2rem; color: var(--jahez-muted); font-size: .75rem; font-weight: 620; }
+.queueCards > li { display: grid; gap: var(--space-2); }
 @media (max-width: 700px) {
-  .queuePanel {
-    border: 0;
-    background: transparent;
-    box-shadow: none;
-    backdrop-filter: none;
+  .queuePanel { border: 0; background: transparent; }
+  .toolbar { padding: 0; border: 0; gap: var(--space-2); }
+  .filters { inline-size: 100%; }
+  .toolbar[data-warehouse='true'] .filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
   }
+  .toolbar[data-warehouse='true'] .filters > :global(.clear-filters) {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .queueFilter { flex: 1 1 auto; }
+  .queueFilter :global(.filter-select) { inline-size: 100%; min-block-size: 44px; }
+  .quickViews button { min-block-size: 44px; }
+  .table :global(.table-footer) { padding-inline: 0; }
 }
