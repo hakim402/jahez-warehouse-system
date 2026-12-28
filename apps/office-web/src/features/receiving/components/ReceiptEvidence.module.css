@@ -1,5 +1,5 @@
 .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: var(--space-3); }
-.photo { display: grid; grid-template-rows: minmax(0, 1fr) auto; inline-size: 100%; padding: 0; overflow: hidden; border: 1px solid var(--jahez-border); border-radius: var(--radius-control); background: var(--jahez-lavender); cursor: zoom-in; }
+.photo { display: grid; grid-template-rows: auto 1fr; inline-size: 100%; padding: 0; overflow: hidden; border: 1px solid var(--jahez-border); border-radius: var(--radius-control); background: var(--jahez-lavender); cursor: zoom-in; }
 .photo img { inline-size: 100%; aspect-ratio: 4 / 3; min-block-size: 0; object-fit: cover; transition: transform 180ms ease-out; }
 .photo:hover img { transform: scale(1.03); }
 .placeholder, .loading, .error, .file { min-block-size: 100px; padding: var(--space-4); border: 1px dashed var(--jahez-control-border); border-radius: var(--radius-control); background: var(--glass-input); color: var(--jahez-muted); }
@@ -11,3 +11,15 @@
 @media (prefers-reduced-motion: reduce) { .photo img { transition: none; } .photo:hover img { transform: none; } }
 
 .photo > span { display: block; max-inline-size: 100%; padding: 6px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; font-size: 11px; background: var(--glass-input); }
+
+.photo > .caption {
+  display: grid;
+  align-content: start;
+  gap: .2rem;
+  padding: .55rem .65rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.caption strong { font-size: .875rem; }
+.caption bdi { color: var(--jahez-muted); font-size: .75rem; }
+.file .caption { display: grid; gap: .2rem; }

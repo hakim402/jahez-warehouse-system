@@ -28,9 +28,9 @@ import styles from './ReviewDetail.module.css';
 const sections = [
   { id: 'comparison', label: 'reviewComparison', icon: Columns3 },
   { id: 'issues', label: 'reviewDetailIssues', icon: CircleAlert },
-  { id: 'history', label: 'reviewDetailHistory', icon: History },
   { id: 'evidence', label: 'reviewDetailEvidence', icon: Paperclip },
   { id: 'approval', label: 'approvalTab', icon: ShieldCheck },
+  { id: 'history', label: 'reviewDetailHistory', icon: History },
 ] as const;
 type Section = typeof sections[number]['id'];
 
@@ -93,8 +93,9 @@ function ReviewWorkspace({ review, scope, reload }: {
   const section = sections.find(item => item.id === params.get('tab'))?.id ?? (params.has('issue') ? 'issues' : 'comparison');
   const issueId = section === 'issues' ? params.get('issue') : null;
   const issue = review.issues.find(item => item.id === issueId);
+  const reviewLines = review.actualRevisions.at(-1)?.lines ?? [];
   const evidenceRow = direct && section === 'evidence'
-    ? review.actualRevisions.at(-1)?.lines.find(line => line.receiptLineId === params.get('row')) : undefined;
+    ? reviewLines.find(line => line.receiptLineId === params.get('row')) : undefined;
   const ready = Boolean(receipt.data && (direct || order.data) && !receipt.isError && !order.isError);
   useReviewView(review, undefined, ready);
 
@@ -130,6 +131,11 @@ function ReviewWorkspace({ review, scope, reload }: {
   const files = evidence.isError ? undefined : evidence.data;
   const photos = files?.filter(file => !isSupplierPaperwork(file) &&
     (!evidenceRow || file.entityType === 'receipt_line' && file.entityId === evidenceRow.receiptLineId));
+  const rowLabels = direct ? new Map(reviewLines.map((line, index) => {
+    const row = t('directRowNumber', { number: format.quantity(index + 1) });
+    return [line.receiptLineId, line.observedName ? row + ' · ' + line.observedName : row];
+  })) : undefined;
+  const showPaperwork = !evidenceRow && (!direct || files?.some(isSupplierPaperwork));
   const checks = approvalChecks(review, files);
   const openIssue = (id: string) => open('issues', id);
   const openEvidence = () => open('evidence');
@@ -210,25 +216,27 @@ function ReviewWorkspace({ review, scope, reload }: {
           <ReviewHistoryPanel review={review} userId={userId} compact onHistory={() => open('history')} />
         </aside>
       </div>}
-      {section === 'issues' && <UnexpectedProducts review={review} canEdit={canEdit} reload={reload} openIssue={openIssue} openEvidence={openRowEvidence} />}
-      {section === 'issues' && (issue
-        ? <OpenReviewIssue key={issue.id} review={review} scope={scope} issue={issue} userId={userId} canEdit={canEdit}
+      {section === 'issues' && <div className={styles.side}>
+        {!direct && <UnexpectedProducts review={review} canEdit={canEdit} reload={reload} openIssue={openIssue} openEvidence={openRowEvidence} />}
+        {issue ? <OpenReviewIssue key={issue.id} review={review} scope={scope} issue={issue} userId={userId} canEdit={canEdit}
             evidence={files} evidenceLoading={evidence.isLoading} act={action => setDraft({ issue, action })} back={() => open('issues')} />
-        : <ReviewIssues review={review} userId={userId} open={openIssue} />)}
+          : <ReviewIssues review={review} userId={userId} open={openIssue} rowLabels={rowLabels} />}
+        {direct && !issue && <UnexpectedProducts review={review} canEdit={canEdit} reload={reload} openIssue={openIssue} openEvidence={openRowEvidence} />}
+      </div>}
       {section === 'history' && <ReviewHistoryPanel review={review} userId={userId} />}
       {(section === 'approval' || approvalVisited) && <div hidden={section !== 'approval'}>
         <ReceiptApproval review={review} scope={scope} receipt={receipt.data} order={order.data} files={files}
           canEdit={canEdit} active={section === 'approval'} openIssue={openIssue} openEvidence={openEvidence}
           reload={reload} refreshEvidence={() => { void evidence.refetch(); }} />
       </div>}
-      {section === 'evidence' && <div className={evidenceRow ? undefined : styles.evidence}>
-        {!evidenceRow && <SupplierPaperwork scope={scope} query={evidence} reviewLayout />}
+      {section === 'evidence' && <div className={showPaperwork ? styles.evidence : undefined}>
+        {showPaperwork && <SupplierPaperwork scope={scope} query={evidence} reviewLayout />}
         <section className={styles.panel}>
           <div className={styles.panelHeading}><div><h2>{t(evidenceRow ? 'directRowEvidence' : 'photoEvidence')}</h2>
             {evidenceRow && <p className={styles.muted}><bdi>{evidenceRow.observedName}</bdi></p>}</div>
             {photos && <span className={styles.count}>{t('reviewFileCount', { count: photos.length })}</span>}</div>
           {evidenceRow && <button className={styles.textAction} type="button" onClick={openEvidence}>{t('directAllEvidence')}</button>}
-          <ReceiptEvidence scope={scope} files={photos}
+          <ReceiptEvidence scope={scope} files={photos} rowLabels={rowLabels}
             loading={evidence.isLoading} error={evidence.isError} retry={() => { void evidence.refetch(); }} />
         </section>
       </div>}

@@ -23,13 +23,14 @@ function issueNumbers(issue: ReviewIssue, format: ReturnType<typeof useRecordFor
   return [issue.expectedText ?? format.quantity(issue.expected), issue.actualText ?? format.quantity(issue.actual)];
 }
 
-export function ReviewIssues({ review, userId, open, compact = false, onIssues }: {
-  review: ReceiptReview; userId: string; open: (id: string) => void; compact?: boolean; onIssues?: () => void;
+export function ReviewIssues({ review, userId, open, compact = false, onIssues, rowLabels }: {
+  review: ReceiptReview; userId: string; open: (id: string) => void; compact?: boolean; onIssues?: () => void; rowLabels?: ReadonlyMap<string, string>;
 }) {
   const { t } = useTranslation();
   const format = useRecordFormat();
   const openIssues = review.issues.filter(issue => issue.status !== 'resolved');
-  const issues = compact ? openIssues.slice(0, 3) : review.issues;
+  const issues = compact ? openIssues.slice(0, 3) :
+    rowLabels ? [...openIssues, ...review.issues.filter(issue => issue.status === 'resolved')] : review.issues;
   const resolutions = new Map(review.history.filter(row => row.action === 'resolved').map(row => [row.issueId, row]));
   return <section className={compact ? styles.panel + ' ' + styles.summary : styles.issueWorkspace}>
     <div className={compact ? styles.panelHeading : styles.panel + ' ' + styles.panelHeading}>
@@ -46,6 +47,8 @@ export function ReviewIssues({ review, userId, open, compact = false, onIssues }
         {!compact && <span className={styles.itemIcon}><Boxes size={17} aria-hidden="true" /></span>}
         <div className={styles.issueContent}>
           <h3>{t('reviewKind_' + issue.kind)}</h3>
+          {!compact && rowLabels && <p className={styles.muted}><bdi>{issue.receiptLineId
+            ? rowLabels.get(issue.receiptLineId) || t('directEvidenceUnidentifiedRow') : t('directWholeDelivery')}</bdi></p>}
           {!compact && (expected !== '—' || actual !== '—') && <IssueValues expected={expected} actual={actual} />}
           {!compact && issue.workerNote && <p><bdi>{issue.workerNote}</bdi></p>}
           {!compact && resolved && <p className={styles.muted}>

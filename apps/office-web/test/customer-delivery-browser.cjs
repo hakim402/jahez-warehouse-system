@@ -57,6 +57,13 @@ async function checkCustomerDeliveryBrowser(api, fixture, accounts, browser, hoo
   await present(page, '3.320 m³');
   await present(page, '0.804 m³');
   await present(page, 'Carrier-declared cartons');
+  assert.deepEqual(await page.$$eval('[role=tab]', tabs => tabs.map(tab => tab.textContent.trim())),
+    ['Comparison', 'Issues', 'Evidence', 'Approval', 'History']);
+  await page.focus('[role=tab][aria-selected=true]');
+  await page.keyboard.press('End');
+  await page.waitForFunction(() => document.querySelector('[role=tab][aria-selected=true]')?.textContent.trim() === 'History');
+  await page.keyboard.press('Home');
+  await page.waitForFunction(() => document.querySelector('[role=tab][aria-selected=true]')?.textContent.trim() === 'Comparison');
   const submission = await page.waitForSelector('[aria-label="Goods and stock products"] details summary');
   assert.equal(await submission.evaluate(node => node.parentElement.open), false);
   await capture(page, 'direct-review-desktop', true);
@@ -144,11 +151,11 @@ async function checkCustomerDeliveryBrowser(api, fixture, accounts, browser, hoo
   await path(page, reviewUrl + '&issue=' + issue.id);
   await present(page, 'Second row confirmed');
   assert.deepEqual(issue.requiredEvidence, ['piece_photo']);
-  const photo = async target => {
+  const photo = async (target, purpose = 'piece_photo', entityType = 'receipt_line') => {
     const form = new FormData();
     const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
     for (const [key, value] of Object.entries({
-      uploadId: randomUUID(), purpose: 'piece_photo', entityType: 'receipt_line', entityId: target,
+      uploadId: randomUUID(), purpose, entityType, entityId: target,
     })) form.set(key, value);
     form.set('file', new Blob([bytes], { type: 'image/png' }), 'pilot.png');
     return api('/files' + query, { form, token: workerToken, status: 201 });
@@ -158,6 +165,17 @@ async function checkCustomerDeliveryBrowser(api, fixture, accounts, browser, hoo
   await api(reviewApi + '/resolve', { token, json: {
     expectedRevision: replied.revision, clientOperationId: randomUUID(), issueId: issue.id, note: 'Count verified',
   } });
+  await photo(firstLineId, 'receipt_photo');
+  await photo(firstLineId, 'carton_label');
+  await photo(firstLineId, 'damage_photo');
+  await photo(receipt.id, 'receipt_photo', 'receipt');
+  await photo(receipt.id, 'customer_mark', 'receipt');
+
+  await path(page, reviewUrl + '&tab=issues');
+  await present(page, 'Row 2 · Pilot spare parts', 'main [role=tabpanel] li');
+  assert.equal(await page.$eval('main [role=tabpanel] h2', heading => heading.textContent), 'Issues');
+  await capture(page, 'direct-issues-desktop', true);
+
   await path(page, reviewUrl);
   const openRowEvidence = async name => {
     const target = await page.waitForFunction(value => [...document.querySelectorAll('main button')]
@@ -169,10 +187,41 @@ async function checkCustomerDeliveryBrowser(api, fixture, accounts, browser, hoo
   await openRowEvidence('Pilot spare parts');
   await present(page, 'Files: 0', 'main [role=tabpanel]');
   await click(page, 'Show all evidence');
-  await present(page, 'Files: 1', 'main [role=tabpanel]');
+  await present(page, 'Files: 6', 'main [role=tabpanel]');
+  for (const [kind, scope] of [
+    ['Receipt overview photo', 'Whole delivery'],
+    ['Customer mark', 'Whole delivery'],
+    ['Item photo', 'Row 1 · Pilot appliances'],
+    ['Piece photo', 'Row 1 · Pilot appliances'],
+    ['Carton label', 'Row 1 · Pilot appliances'],
+    ['Damage photo', 'Row 1 · Pilot appliances'],
+  ]) {
+    await page.waitForSelector('main button[aria-label="View photo ' + kind + ' · ' + scope + '"] img');
+  }
+  const captionTops = await page.$$eval('main button[aria-label^="View photo "] > span',
+    captions => captions.map(caption => caption.getBoundingClientRect().top));
+  assert.equal(captionTops.length, 6);
+  assert.ok(Math.max(...captionTops) - Math.min(...captionTops) <= 1);
+  await capture(page, 'direct-evidence-desktop', true);
+  await page.click('main button[aria-label="View photo Item photo · Row 1 · Pilot appliances"]');
+  await present(page, 'Item photo · Row 1 · Pilot appliances', '[role=dialog] h2');
+  const download = await page.waitForSelector('[role=dialog] a[download="pilot.png"]');
+  await download.dispose();
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('[role=dialog]', { hidden: true });
+
+  for (const language of ['en', 'ar', 'zh-Hans']) {
+    const narrow = await pageFor(owner, language, true);
+    await path(narrow, reviewUrl + '&tab=evidence');
+    await narrow.waitForFunction(() => document.querySelectorAll('main [role=tabpanel] button img').length === 6);
+    assert.equal(await narrow.evaluate(() => document.documentElement.dir), language === 'ar' ? 'rtl' : 'ltr');
+    assert.ok(await narrow.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await capture(narrow, 'direct-evidence-narrow-' + language, true);
+    await narrow.close();
+  }
   await click(page, 'Comparison', '[role=tab]');
   await openRowEvidence('Pilot appliances');
-  await present(page, 'Files: 1', 'main [role=tabpanel]');
+  await present(page, 'Files: 4', 'main [role=tabpanel]');
   await click(page, 'Comparison', '[role=tab]');
   await map('Pilot spare parts');
 

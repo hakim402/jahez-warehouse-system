@@ -14,8 +14,8 @@ const fileExtensions: Record<string, string> = {
   'application/vnd.ms-excel': 'xls', 'text/csv': 'csv',
 };
 
-export function PrivateFileDialog({ scope, fileId, name, onClose, returnFocus }: {
-  scope: WarehouseScope; fileId: string; name: string; onClose: () => void; returnFocus?: () => HTMLElement | null;
+export function PrivateFileDialog({ scope, fileId, name, title = name, onClose, returnFocus }: {
+  scope: WarehouseScope; fileId: string; name: string; title?: string; onClose: () => void; returnFocus?: () => HTMLElement | null;
 }) {
   const { t } = useTranslation();
   const query = usePrivateFile(scope, fileId);
@@ -23,9 +23,9 @@ export function PrivateFileDialog({ scope, fileId, name, onClose, returnFocus }:
   const url = useBlobUrl(query.data);
   const extension = query.data && fileExtensions[query.data.type];
   const filename = /\.[a-z0-9]{2,5}$/i.test(name) || !extension ? name : `${name}.${extension}`;
-  return <OfficeDialog title={name} onClose={onClose} returnFocus={returnFocus} wide>
+  return <OfficeDialog title={title} onClose={onClose} returnFocus={returnFocus} wide>
     <div className="office-dialog-body"><QueryState query={query}>
-      {url && (query.data?.type.startsWith('image/') && query.data !== failedBlob ? <img className={styles.image} src={url} alt={name} onError={() => setFailedBlob(query.data)} /> :
+      {url && (query.data?.type.startsWith('image/') && query.data !== failedBlob ? <img className={styles.image} src={url} alt={title} onError={() => setFailedBlob(query.data)} /> :
         <div className={styles.document}><FileText size={32} aria-hidden="true" /><p>{t('attachmentReady')}</p></div>)}
     </QueryState></div>
     {url && query.data && <div className="office-dialog-actions"><a className="button" href={url} download={filename}><Download size={16} aria-hidden="true" />{t('download')}</a></div>}
