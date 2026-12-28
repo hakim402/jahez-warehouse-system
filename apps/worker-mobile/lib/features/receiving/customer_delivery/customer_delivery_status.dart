@@ -130,11 +130,15 @@ class CustomerDeliveryStatus extends StatelessWidget {
                   ),
                 ),
                 if (!queued) ...[
+                  const SizedBox(height: 14),
                   WorkflowPanel(
                     child: Row(
                       children: [
                         for (final pair in [
-                          (draft.cartons.toString(), strings.deliveryCountedCartons),
+                          (
+                            draft.cartons.toString(),
+                            strings.deliveryCountedCartons,
+                          ),
                           (
                             deliveryNumber(draft.cbm),
                             draft.incomplete
@@ -202,9 +206,7 @@ class CustomerDeliveryStatus extends StatelessWidget {
                                 ),
                                 child: Row(
                                   children: [
-                                    WorkflowIcon(
-                                      Icons.photo_library_outlined,
-                                    ),
+                                    WorkflowIcon(Icons.photo_library_outlined),
                                     const SizedBox(width: 10),
                                     Expanded(
                                       child: Column(
@@ -256,7 +258,8 @@ class CustomerDeliveryStatus extends StatelessWidget {
                     },
                   ),
                 ],
-                if (pending.isNotEmpty && onOffice != null)
+                if (pending.isNotEmpty && onOffice != null) ...[
+                  const SizedBox(height: 14),
                   WorkflowPanel(
                     padding: EdgeInsets.zero,
                     child: ListTile(
@@ -280,7 +283,9 @@ class CustomerDeliveryStatus extends StatelessWidget {
                       ),
                     ),
                   ),
-                if (!queued && !released)
+                ],
+                if (!queued && !released) ...[
+                  const SizedBox(height: 14),
                   WorkflowPanel(
                     color: JahezColors.lavender,
                     child: Row(
@@ -291,6 +296,7 @@ class CustomerDeliveryStatus extends StatelessWidget {
                       ],
                     ),
                   ),
+                ],
               ],
             ),
           ),
