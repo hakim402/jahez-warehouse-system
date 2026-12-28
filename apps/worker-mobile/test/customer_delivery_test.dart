@@ -226,14 +226,55 @@ void main() {
       );
     },
   );
-  testWidgets('V3 goods board and packing editor fit a narrow phone', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(320, 700);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final draft = sample()..data['_draftPage'] = 'goods';
+  testWidgets(
+    'V3 resumes the saved goods and can reopen packing on a narrow phone',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final draft = sample()..data['_draftPage'] = 'editor';
+      final repo = _DeliveryRepository(true);
+      addTearDown(repo.sync.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: workerTheme(const Locale('en')),
+          localizationsDelegates: WorkerStrings.localizationsDelegates,
+          supportedLocales: WorkerStrings.supportedLocales,
+          home: CustomerDeliveryScreen(
+            repository: repo,
+            photos: null,
+            draft: draft,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Check goods'), findsOneWidget);
+      await tester.tap(find.byTooltip('Edit product').first);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Pieces per carton'),
+        100,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Pieces per carton'), findsOneWidget);
+      expect(find.text('Actual cartons counted'), findsWidgets);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Save row'));
+      await tester.pumpAndSettle();
+      expect(find.text('Check goods'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets('V3 saves measurements from the first new row', (tester) async {
+    final draft = CustomerDelivery.create()
+      ..data['proposedCustomerName'] = 'Atlas Export';
     final repo = _DeliveryRepository(true);
     addTearDown(repo.sync.dispose);
     await tester.pumpWidget(
@@ -249,12 +290,21 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Check goods'), findsOneWidget);
-    await tester.tap(find.byTooltip('Edit product').first);
+    await tester.tap(find.text('Check goods'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Add goods row'));
+    await tester.pumpAndSettle();
+    final description = find.widgetWithText(
+      TextFormField,
+      'Product description',
+    );
+    await tester.enterText(description, 'First delivery product');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    final size = find.text('Size and weight');
     await tester.scrollUntilVisible(
-      find.text('Pieces per carton'),
-      100,
+      size,
+      150,
       scrollable: find
           .descendant(
             of: find.byType(ListView),
@@ -262,13 +312,15 @@ void main() {
           )
           .first,
     );
+    await tester.tap(size);
     await tester.pumpAndSettle();
-    expect(find.text('Pieces per carton'), findsOneWidget);
-    expect(find.text('Actual cartons counted'), findsWidgets);
-    expect(tester.takeException(), isNull);
+    expect(find.text('Save measurements'), findsOneWidget);
+    await tester.tap(find.text('Save measurements'));
+    await tester.pumpAndSettle();
+    expect(find.text('Save row'), findsOneWidget);
     await tester.tap(find.text('Save row'));
     await tester.pumpAndSettle();
-    expect(find.text('Check goods'), findsOneWidget);
+    expect(draft.lines.single['description'], 'First delivery product');
     expect(tester.takeException(), isNull);
   });
   for (final online in [true, false]) {

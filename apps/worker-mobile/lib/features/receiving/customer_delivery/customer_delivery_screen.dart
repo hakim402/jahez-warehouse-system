@@ -349,7 +349,6 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
   Map<String, Object?> get data => draft.data;
   List<Map<String, Object?>> get lines => draft.lines;
   int index = 0;
-  Map<String, Object?> get row => lines[index];
   _Page page = _Page.arrival;
   _Page evidenceReturn = _Page.review;
   bool editingReview = false;
@@ -390,15 +389,13 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
     super.initState();
     nameOnly = data['proposedCustomerName'] != null;
     if (lines.isNotEmpty) {
-      final storedPage = data['_draftPage'];
-      if (storedPage is String) {
-        final resume = _Page.values
-            .where((p) => p.name == storedPage)
-            .firstOrNull;
-        if (resume != null && resume != _Page.arrival) page = resume;
-      } else {
-        page = _Page.goods;
-      }
+      // The row editor, measurements and evidence use transient UI state.
+      // A saved delivery can resume at review or at its saved goods rows.
+      page = switch (data['_draftPage']) {
+        'arrival' => _Page.arrival,
+        'review' => _Page.review,
+        _ => _Page.goods,
+      };
       index = (data['_draftIndex'] as int? ?? 0).clamp(0, lines.length - 1);
     }
     widget.photos?.addListener(_refreshPhotos);
@@ -1055,7 +1052,7 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
 
   List<Widget> _measure() {
     final strings = WorkerStrings.of(context);
-    final entity = product ?? row;
+    final entity = product!;
     return [
       WorkflowHeading(strings.deliverySizeSection, subtitle: deliveryContext),
       WorkflowPanel(
@@ -1129,7 +1126,7 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(strings.deliveryVolumeFor(entity['cartons'] as int? ?? 0)),
+            Text(strings.deliveryVolumeFor(int.tryParse(entity['cartons'].toString()) ?? 0)),
             Text(
               _volume(entity),
               style: const TextStyle(color: JahezColors.deep, fontWeight: FontWeight.bold, fontSize: 18),
@@ -1142,7 +1139,7 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
   }
 
   void _basis(String key, String? value, List<String> clear) => setState(() {
-    final entity = product ?? row;
+    final entity = product!;
     for (final k in clear) {
       entity.remove(k);
     }
@@ -1357,8 +1354,8 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
       _Page.editor => (strings.deliverySaveRow, _saveProduct),
       _Page.measure => (
         strings.deliverySaveMeasure,
-        () => CustomerDelivery.validLine(row)
-            ? _go(editingReview ? _Page.review : _Page.goods)
+        () => CustomerDelivery.validLine(product!)
+            ? _go(_Page.editor)
             : _fail(strings.deliveryMeasureFail),
       ),
       _Page.evidence => (strings.deliveryDone, () => _go(evidenceReturn)),
