@@ -227,6 +227,108 @@ void main() {
     },
   );
   testWidgets(
+    'arrival finds a known customer by mark and preserves a carton correction',
+    (tester) async {
+      final draft = CustomerDelivery.create();
+      final repo = _DeliveryRepository(true);
+      addTearDown(repo.sync.dispose);
+      await _openArrival(tester, draft, repo);
+      final checkGoods = find.widgetWithText(FilledButton, 'Check goods');
+      expect(tester.widget<FilledButton>(checkGoods).onPressed, isNull);
+
+      await tester.tap(find.text('Choose customer'));
+      await tester.pumpAndSettle();
+      final search = find.byKey(const ValueKey('arrival-customer-search'));
+      await tester.enterText(search, 'no match');
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pumpAndSettle();
+      expect(find.text('No customers match this search.'), findsOneWidget);
+      await tester.enterText(search, 'YW-042');
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pumpAndSettle();
+      expect(repo.searches.last, 'YW-042');
+      await tester.tap(find.text('Northline Trading'));
+      await tester.pumpAndSettle();
+      expect(draft.data['customerId'], 'northline');
+      expect(draft.data['shippingMark'], 'YW-042');
+      expect(find.text('YW-042'), findsOneWidget);
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Shipping mark'),
+        'CARTON-01',
+      );
+      await tester.tap(find.text('Northline Trading'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Enter name only'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(CloseButton));
+      await tester.pumpAndSettle();
+      expect(draft.data['customerId'], 'northline');
+
+      await tester.tap(find.text('Northline Trading'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Atlas Export'));
+      await tester.pumpAndSettle();
+      expect(draft.data['customerId'], 'atlas');
+      expect(draft.data['shippingMark'], 'CARTON-01');
+      expect(
+        draft.payload('warehouse').containsKey('_customerShippingMark'),
+        isFalse,
+      );
+
+      await tester.tap(checkGoods);
+      await tester.pumpAndSettle();
+      expect(find.text('Add row'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'arrival accepts a name offline and saves optional transport locally',
+    (tester) async {
+      final draft = CustomerDelivery.create();
+      final repo = _DeliveryRepository(false);
+      addTearDown(repo.sync.dispose);
+      await _openArrival(tester, draft, repo);
+      await tester.tap(find.text('Choose customer'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Customer lookup unavailable. Enter a name only.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Enter name only'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('arrival-customer-name')),
+        '  Example receiver  ',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Use this name'));
+      await tester.pumpAndSettle();
+      expect(draft.data['proposedCustomerName'], 'Example receiver');
+      expect(draft.data['customerId'], isNull);
+      expect(repo.searches, isEmpty);
+
+      final transport = find.text('Transport details');
+      await tester.ensureVisible(transport);
+      await tester.pumpAndSettle();
+      await tester.tap(transport);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Carrier'),
+        'Sample Carrier',
+      );
+      final save = find.widgetWithText(FilledButton, 'Save');
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(draft.data['carrier'], 'Sample Carrier');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'V4 resumes the saved goods and can reopen packing on a narrow phone',
     (tester) async {
       tester.view.physicalSize = const Size(320, 700);
@@ -456,11 +558,49 @@ void main() {
   }
 }
 
+Future<void> _openArrival(
+  WidgetTester tester,
+  CustomerDelivery draft,
+  _DeliveryRepository repo,
+) async {
+  tester.view.physicalSize = const Size(402, 874);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: workerTheme(const Locale('en')),
+      localizationsDelegates: WorkerStrings.localizationsDelegates,
+      supportedLocales: WorkerStrings.supportedLocales,
+      home: CustomerDeliveryScreen(
+        repository: repo,
+        photos: null,
+        draft: draft,
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
 class _DeliveryRepository implements ReceivingRepository {
   _DeliveryRepository(bool online) : sync = _DeliverySync(online);
   @override
   final _DeliverySync sync;
   int submits = 0;
+  final searches = <String>[];
+  @override
+  Future<List<Map<String, Object?>>> customers(String query) async {
+    searches.add(query);
+    return [
+      for (final (id, name, mark) in [
+        ('northline', 'Northline Trading', 'YW-042'),
+        ('atlas', 'Atlas Export', 'AT-109'),
+      ])
+        if ('$name $mark'.contains(query))
+          {'id': id, 'name': name, 'shippingMark': mark},
+    ];
+  }
+
   @override
   bool get active => true;
   @override

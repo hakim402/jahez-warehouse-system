@@ -862,5 +862,19 @@
         "type": "int"
       }
     }
-  }
+  },
+  "deliveryChooseCustomerTitle": "Choose customer",
+  "deliveryEnterNameOnly": "Enter name only",
+  "deliveryNameOnDelivery": "Name on the delivery",
+  "deliveryNoCustomers": "No customers match this search.",
+  "deliveryRequired": "Required",
+  "deliveryTransportDetails": "Transport details",
+  "deliveryOptional": "Optional",
+  "deliveryTransportAdded": "Added",
+  "deliveryArrivalTime": "Arrival time",
+  "deliveryShippingMarkHint": "Mark printed on cartons",
+  "deliveryReceivingAreaHint": "e.g. Bay 02",
+  "deliveryCustomerDeliveryTitle": "Customer delivery",
+  "deliveryGoodsStep": "Goods",
+  "deliveryReviewStep": "Review"
 }

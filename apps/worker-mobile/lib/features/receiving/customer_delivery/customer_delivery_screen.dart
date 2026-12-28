@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'customer_delivery_arrival.dart';
 import 'customer_delivery_status.dart';
 
 import 'package:flutter/material.dart';
@@ -360,9 +361,6 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
   bool adding = false;
   Map<String, Object?>? product;
   String? error;
-  String query = '';
-  bool nameOnly = false;
-  Future<List<Map<String, Object?>>>? lookup;
   String? target;
   List<ReceiptPhoto> pictures = [];
   bool busy = false;
@@ -396,7 +394,6 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
   @override
   void initState() {
     super.initState();
-    nameOnly = data['proposedCustomerName'] != null;
     if (lines.isNotEmpty) {
       // The row editor, measurements and evidence use transient UI state.
       // A saved delivery can resume at review or at its saved goods rows.
@@ -666,217 +663,21 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
         : '${deliveryNumber(v)} CBM';
   }
 
-  List<Widget> _arrival() {
-    final strings = WorkerStrings.of(context);
-    return [
-      WorkflowHeading(
-        strings.deliveryStepArrivalTitle,
-        subtitle: repo.warehouseName,
-      ),
-
-      WorkflowPanel(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            WorkflowSection(strings.deliveryCustomerCard),
-            Row(
-              children: [
-                for (final option in [
-                  (false, strings.deliveryKnown),
-                  (true, strings.deliveryNameOnly),
-                ])
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsetsDirectional.only(end: 6),
-                      child: ChoiceChip(
-                        label: Text(option.$2),
-                        selected: nameOnly == option.$1,
-                        showCheckmark: false,
-                        onSelected: (_) => setState(() {
-                          if (nameOnly == option.$1) return;
-                          nameOnly = option.$1;
-                          if (nameOnly) {
-                            lookup = null;
-                            data.remove('customerId');
-                            data.remove('customerName');
-                          } else {
-                            data.remove('proposedCustomerName');
-                            if (online) lookup = repo.customers(query);
-                          }
-                          unawaited(_save());
-                        }),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            if (data['customerId'] != null && !nameOnly)
-              WorkflowPanel(
-                color: JahezColors.lavender,
-                child: Row(
-                  children: [
-                    const Icon(Icons.person_outline, color: JahezColors.deep),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            draft.customer,
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          Text(
-                            data['customerId'] != null
-                                ? strings.deliveryKnown
-                                : strings.deliveryNameOnlyBadge,
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              )
-            else if (nameOnly)
-              _field(strings.deliveryEnterName, data, 'proposedCustomerName')
-            else if (!online)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(strings.deliveryLookupOffline),
-                    TextButton(
-                      onPressed: () => setState(() => nameOnly = true),
-                      child: Text(strings.deliveryNameOnly),
-                    ),
-                  ],
-                ),
-              )
-            else ...[
-              TextField(
-                decoration: InputDecoration(
-                  labelText: strings.deliverySearchHint,
-                ),
-                onChanged: (v) => setState(() {
-                  query = v;
-                  lookup = repo.customers(v);
-                }),
-              ),
-              FutureBuilder(
-                future: lookup,
-                builder: (context, snapshot) {
-                  if (snapshot.hasError) {
-                    return Text(strings.deliveryLookupOffline);
-                  }
-                  if (lookup == null) return const SizedBox.shrink();
-                  if (!snapshot.hasData) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  return Column(
-                    children: [
-                      for (final c in snapshot.data!)
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: CircleAvatar(
-                            backgroundColor: JahezColors.lavender,
-                            child: Text(
-                              c['name']
-                                  .toString()
-                                  .characters
-                                  .first
-                                  .toUpperCase(),
-                            ),
-                          ),
-                          title: Text(c['name'].toString()),
-                          subtitle: Text(c['shippingMark']?.toString() ?? ''),
-                          onTap: () {
-                            setState(() {
-                              data.remove('proposedCustomerName');
-                              data['customerId'] = c['id'];
-                              data['customerName'] = c['name'];
-                              if (c['shippingMark'] != null) {
-                                data['shippingMark'] = c['shippingMark'];
-                              }
-                            });
-                            unawaited(_save());
-                          },
-                        ),
-                    ],
-                  );
-                },
-              ),
-            ],
-          ],
-        ),
-      ),
-      const SizedBox(height: 10),
-      WorkflowPanel(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            WorkflowSection(strings.deliveryReceivingDetails),
-            _field(strings.deliveryShippingMark, data, 'shippingMark'),
-            _field(strings.deliveryReceivingArea, data, 'receivingArea'),
-            InputDecorator(
-              decoration: InputDecoration(
-                labelText: strings.deliveryReceivedBy,
-              ),
-              child: Text(repo.workerName ?? strings.deliverySignedWorker),
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(strings.deliveryDateTime),
-              subtitle: Text(
-                DateTime.parse(
-                  data['receivedAt'] as String,
-                ).toLocal().toString().split('.').first,
-              ),
-              trailing: const Icon(Icons.calendar_today),
-              onTap: () async {
-                final old = DateTime.parse(
-                  data['receivedAt'] as String,
-                ).toLocal();
-                final date = await showDatePicker(
-                  context: context,
-                  firstDate: DateTime(2000),
-                  lastDate: DateTime.now().add(const Duration(days: 1)),
-                  initialDate: old,
-                );
-                if (date == null || !mounted) return;
-                final time = await showTimePicker(
-                  context: context,
-                  initialTime: TimeOfDay.fromDateTime(old),
-                );
-                if (time != null && mounted) {
-                  _change(
-                    data,
-                    'receivedAt',
-                    DateTime(
-                      date.year,
-                      date.month,
-                      date.day,
-                      time.hour,
-                      time.minute,
-                    ).toUtc().toIso8601String(),
-                  );
-                }
-              },
-            ),
-            ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              title: Text(strings.deliveryTransport),
-              children: [
-                _field(strings.deliverySender, data, 'sender'),
-                _field(strings.deliveryCarrier, data, 'carrier'),
-                _field(strings.deliveryTracking, data, 'trackingReference'),
-                _field(strings.deliveryArrivalNote, data, 'workerNote'),
-              ],
-            ),
-          ],
-        ),
-      ),
-    ];
+  void _updateArrival(Map<String, Object?> changes) {
+    setState(() {
+      for (final entry in changes.entries) {
+        if (entry.value == null || entry.value == '') {
+          data.remove(entry.key);
+        } else {
+          data[entry.key] = entry.value;
+        }
+      }
+    });
+    unawaited(
+      _save().catchError((Object _) {
+        if (mounted) _fail(WorkerStrings.of(context).deliverySaveDraftFail);
+      }),
+    );
   }
 
   Future<void> _rowPhotos(int at) async {
@@ -1624,7 +1425,13 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
       _ => 2,
     };
     final children = switch (page) {
-      _Page.arrival => _arrival(),
+      _Page.arrival => [
+        CustomerDeliveryArrival(
+          draft: draft,
+          repository: repo,
+          onChanged: _updateArrival,
+        ),
+      ],
       _Page.goods => _goods(),
       _Page.editor => _editor(),
       _Page.measure => _measure(),
@@ -1632,12 +1439,7 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
       _Page.review => _review(),
     };
     final (label, VoidCallback action) = switch (page) {
-      _Page.arrival => (
-        strings.deliveryCheckGoods,
-        () => draft.customer.trim().isNotEmpty
-            ? _go(_Page.goods)
-            : _fail(strings.deliveryChooseCustomer),
-      ),
+      _Page.arrival => (strings.deliveryCheckGoods, () => _go(_Page.goods)),
       _Page.goods => (
         strings.deliveryReview,
         () {
@@ -1669,53 +1471,55 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
       },
       child: Scaffold(
         backgroundColor: const Color(0xfffaf9f7),
-        appBar: AppBar(
-          leadingWidth: 145,
-          leading: TextButton.icon(
-            icon: const Icon(Icons.arrow_back_ios_new, size: 16),
-            onPressed: _back,
-            label: Text(switch (page) {
-              _Page.arrival => strings.deliveryBack,
-              _Page.goods => strings.deliveryArrival,
-              _Page.editor => strings.deliveryCheckGoods,
-              _Page.measure => strings.deliveryPackingSection,
-              _Page.evidence => strings.deliveryCheckGoods,
-              _Page.review => strings.deliveryCheckGoods,
-            }, style: const TextStyle(fontSize: 12)),
-          ),
-          centerTitle: false,
-          actions: [
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 16),
-              child: Row(
-                children: [
-                  Text(
-                    strings.deliveryStepOf(step, 3),
-                    style: Theme.of(context).textTheme.labelMedium,
+        appBar: page == _Page.arrival
+            ? customerDeliveryArrivalAppBar(context, _back)
+            : AppBar(
+                leadingWidth: 145,
+                leading: TextButton.icon(
+                  icon: const Icon(Icons.arrow_back_ios_new, size: 16),
+                  onPressed: _back,
+                  label: Text(switch (page) {
+                    _Page.arrival => strings.deliveryBack,
+                    _Page.goods => strings.deliveryArrival,
+                    _Page.editor => strings.deliveryCheckGoods,
+                    _Page.measure => strings.deliveryPackingSection,
+                    _Page.evidence => strings.deliveryCheckGoods,
+                    _Page.review => strings.deliveryCheckGoods,
+                  }, style: const TextStyle(fontSize: 12)),
+                ),
+                centerTitle: false,
+                actions: [
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 16),
+                    child: Row(
+                      children: [
+                        Text(
+                          strings.deliveryStepOf(step, 3),
+                          style: Theme.of(context).textTheme.labelMedium,
+                        ),
+                        const SizedBox(width: 6),
+                        for (int n = 1; n <= 3; n++)
+                          Container(
+                            width: 10,
+                            height: 3,
+                            margin: const EdgeInsetsDirectional.only(end: 2),
+                            decoration: BoxDecoration(
+                              color: n <= step
+                                  ? JahezColors.deep
+                                  : JahezColors.border,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(width: 6),
-                  for (int n = 1; n <= 3; n++)
-                    Container(
-                      width: 10,
-                      height: 3,
-                      margin: const EdgeInsetsDirectional.only(end: 2),
-                      decoration: BoxDecoration(
-                        color: n <= step
-                            ? JahezColors.deep
-                            : JahezColors.border,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
+                  if (!online)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 10),
+                      child: Text(strings.deliveryOffline),
                     ),
                 ],
               ),
-            ),
-            if (!online)
-              Padding(
-                padding: const EdgeInsets.only(right: 10),
-                child: Text(strings.deliveryOffline),
-              ),
-          ],
-        ),
         body: SafeArea(
           child: Column(
             children: [
@@ -1749,6 +1553,8 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
                       onPressed:
                           busy ||
                               !repo.active ||
+                              (page == _Page.arrival &&
+                                  draft.customer.trim().isEmpty) ||
                               (page == _Page.editor &&
                                   !CustomerDelivery.validLine(product!))
                           ? null

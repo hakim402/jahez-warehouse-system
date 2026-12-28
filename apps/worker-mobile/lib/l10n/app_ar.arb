@@ -722,5 +722,19 @@
   "deliveryPhotoItemHint": "المنتج كما تم استلامه",
   "deliveryPhotoPieceHint": "قطعة واحدة",
   "deliveryPhotoDamageHint": "المنطقة المتضررة",
-  "deliveryPhotoMarkHint": "الشعار المميز أو علامة الشحن"
+  "deliveryPhotoMarkHint": "الشعار المميز أو علامة الشحن",
+  "deliveryChooseCustomerTitle": "اختر العميل",
+  "deliveryEnterNameOnly": "أدخل الاسم فقط",
+  "deliveryNameOnDelivery": "الاسم على الشحنة",
+  "deliveryNoCustomers": "لا يوجد عملاء يطابقون البحث.",
+  "deliveryRequired": "مطلوب",
+  "deliveryTransportDetails": "تفاصيل النقل",
+  "deliveryOptional": "اختياري",
+  "deliveryTransportAdded": "تمت الإضافة",
+  "deliveryArrivalTime": "وقت الوصول",
+  "deliveryShippingMarkHint": "العلامة المطبوعة على الكراتين",
+  "deliveryReceivingAreaHint": "مثال: منطقة 02",
+  "deliveryCustomerDeliveryTitle": "شحنة عميل",
+  "deliveryGoodsStep": "البضائع",
+  "deliveryReviewStep": "المراجعة"
 }

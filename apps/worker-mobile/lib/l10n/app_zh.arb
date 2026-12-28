@@ -722,5 +722,19 @@
   "deliveryPhotoItemHint": "收货时的产品",
   "deliveryPhotoPieceHint": "单个物件",
   "deliveryPhotoDamageHint": "受损部位",
-  "deliveryPhotoMarkHint": "识别标志或唛头"
+  "deliveryPhotoMarkHint": "识别标志或唛头",
+  "deliveryChooseCustomerTitle": "选择客户",
+  "deliveryEnterNameOnly": "仅输入名称",
+  "deliveryNameOnDelivery": "到货单上的名称",
+  "deliveryNoCustomers": "未找到匹配的客户。",
+  "deliveryRequired": "必填",
+  "deliveryTransportDetails": "运输详情",
+  "deliveryOptional": "选填",
+  "deliveryTransportAdded": "已添加",
+  "deliveryArrivalTime": "到货时间",
+  "deliveryShippingMarkHint": "纸箱上的唛头",
+  "deliveryReceivingAreaHint": "例如：02 号收货区",
+  "deliveryCustomerDeliveryTitle": "客户到货",
+  "deliveryGoodsStep": "货物",
+  "deliveryReviewStep": "核对"
 }
