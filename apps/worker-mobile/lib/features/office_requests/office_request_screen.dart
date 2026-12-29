@@ -8,6 +8,7 @@ import '../../api/worker_api.dart';
 import '../../api/worker_review.dart';
 import '../../app/worker_theme.dart';
 import '../../l10n/generated/worker_strings.dart';
+import '../../offline/worker_database.dart';
 import '../../shared/widgets/worker_workflow.dart';
 import '../photos/receipt_photo_controller.dart';
 import '../photos/receipt_photo_evidence.dart';
@@ -329,12 +330,23 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
         ? history.take(2)
         : recent;
     final status = issue?['status'] ?? review.status;
-    final purposes =
-        (issue?['requiredEvidence'] as List?)?.whereType<String>().toList() ??
-        [];
+    final requested = officeEvidenceRequests(review, receipt, issue);
+    final returned = status == 'returned';
+    final lastReply = !returned
+        ? history.where((event) => event['action'] == 'replied').firstOrNull
+        : null;
+    final isDelivery = review.customerDelivery;
+    final rowLabels = {
+      for (final (index, line) in receipt.lines.indexed)
+        if (line['id'] case final String id)
+          id: s.deliveryRowOf(index + 1, receipt.lines.length),
+    };
+    final scopedRow = issue?['receiptLineId'];
     return [
       WorkflowHeading(
-        issue == null
+        isDelivery && issue != null
+            ? s.officeUpdate
+            : issue == null
             ? s.workflowReceiptReview
             : issue['kind'] == 'packing'
             ? s.officePacking
@@ -370,81 +382,104 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
         ),
       if (_viewFailed)
         TextButton(onPressed: _load, child: Text(s.officeViewFailed)),
-      if (question != null) ...[
+      if (isDelivery && lastReply != null) ...[
         const SizedBox(height: 12),
         WorkflowNotice(
-          title: s.officeQuestion,
-          message: question['note'] as String?,
-          metadata: reviewEventMetadata(context, review, question),
-          icon: Icons.chat_bubble_outline,
-          tone: WorkerTone.accent,
+          title: s.officeReplySent,
+          metadata: reviewEventMetadata(context, review, lastReply),
+          message: lastReply['note'] as String?,
+          icon: Icons.check_circle_outline,
+          tone: WorkerTone.success,
         ),
-        if (issue != null && widget.photos != null) ...[
-          WorkflowSection(s.workflowRequestedEvidence),
-          FutureBuilder(
-            future: _evidence,
-            builder: (context, snapshot) {
-              final manifest = snapshot.data;
-              final rows =
-                  manifest?.issues
-                      .where((row) => row.issueId == issueId)
-                      .firstOrNull
-                      ?.required ??
-                  const <({String purpose, bool fulfilled})>[];
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 8,
-                children: [
-                  for (final row in rows)
-                    WorkflowPanel(
-                      child: Row(
-                        spacing: 8,
-                        children: [
-                          WorkflowIcon(
-                            row.fulfilled
-                                ? Icons.check_circle_outline
-                                : Icons.image_outlined,
-                            tone: row.fulfilled
-                                ? WorkerTone.success
-                                : WorkerTone.accent,
-                          ),
-                          Expanded(
-                            child: Text(officeEvidenceLabel(s, row.purpose)),
-                          ),
-                          Text(
-                            row.fulfilled
-                                ? s.officePhotoSent
-                                : s.officePhotoQueued,
-                            style: text.bodySmall?.copyWith(
-                              color: JahezColors.muted,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  RemoteEvidenceWrap(
-                    controller: widget.photos!,
-                    manifest: manifest,
-                    receiptLineIds: issue['receiptLineId'] is String
-                        ? {issue['receiptLineId'] as String}
-                        : null,
-                  ),
-                ],
-              );
-            },
-          ),
-        ],
       ],
-      if (purposes.isNotEmpty) ...[
-        WorkflowSection(s.workflowRequestedEvidence),
+      if (question != null) ...[
+        const SizedBox(height: 12),
+        if (isDelivery && lastReply != null)
+          WorkflowPanel(
+            padding: EdgeInsets.zero,
+            child: ExpansionTile(
+              title: Text(s.officeQuestion),
+              shape: const Border(),
+              children: [
+                WorkflowNotice(
+                  title: s.officeQuestion,
+                  message: question['note'] as String?,
+                  metadata: reviewEventMetadata(context, review, question),
+                  icon: Icons.chat_bubble_outline,
+                  tone: WorkerTone.accent,
+                ),
+              ],
+            ),
+          )
+        else
+          WorkflowNotice(
+            title: s.officeQuestion,
+            message: question['note'] as String?,
+            metadata: reviewEventMetadata(context, review, question),
+            icon: Icons.chat_bubble_outline,
+            tone: WorkerTone.accent,
+          ),
+      ],
+      if (requested.isNotEmpty || isDelivery && returned) ...[
+        WorkflowSection(
+          isDelivery && returned
+              ? s.officeWhatToSend
+              : s.workflowRequestedEvidence,
+        ),
         _RequestedEvidence(
-          purposes: purposes,
-          issue: issue!,
+          requested: requested,
+          issueId: issueId!,
+          showCount: isDelivery && returned,
+          row: scopedRow is String ? rowLabels[scopedRow] : null,
           receipt: receipt,
           photos: widget.photos,
+          manifest: _evidence,
         ),
       ],
-      WorkflowSection(s.workflowComparison),
+      if (widget.photos case final photos?)
+        FutureBuilder(
+          future: _evidence,
+          builder: (context, snapshot) {
+            final manifest = snapshot.data;
+            if (manifest == null) return const SizedBox.shrink();
+            final requestedIds = {
+              for (final request in requested)
+                for (final entry in manifest.entriesFor(
+                  request.kind.purpose,
+                  request.receiptLineId,
+                ))
+                  entry.uploadId,
+            };
+            if (manifest.entries.every(
+              (entry) => requestedIds.contains(entry.uploadId),
+            )) {
+              return const SizedBox.shrink();
+            }
+            return Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: WorkflowPanel(
+                padding: EdgeInsets.zero,
+                child: ExpansionTile(
+                  title: Text(s.officeOtherPhotos),
+                  shape: const Border(),
+                  childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                  children: [
+                    RemoteEvidenceWrap(
+                      controller: photos,
+                      manifest: manifest,
+                      receiptLineIds: rowLabels.keys.toSet(),
+                      includeReceiptEvidence: true,
+                      excludeUploadIds: requestedIds,
+                      entryScopeLabels: rowLabels,
+                      showHeading: false,
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      WorkflowSection(isDelivery ? s.officeLatestGoods : s.workflowComparison),
       OfficeComparison(
         review: review,
         issue: issue,
@@ -605,86 +640,123 @@ String _action(WorkerStrings s, ReviewJson event) => switch (event['action']) {
   _ => s.officeUpdate,
 };
 
-String officeEvidenceLabel(WorkerStrings s, String purpose) =>
-    switch (purpose) {
-      'supplier_receipt' => s.supplierReceiptPhoto,
-      'supplier_invoice' => s.supplierInvoicePhoto,
-      'damage_photo' => s.officeDamagePhoto,
-      'piece_photo' => s.officePiecePhoto,
-      'carton_label' => 'Carton label',
-      'customer_mark' => 'Customer logo / mark',
-      _ => s.officeReceiptPhoto,
-    };
-
 class _RequestedEvidence extends StatelessWidget {
   const _RequestedEvidence({
-    required this.purposes,
-    required this.issue,
+    required this.requested,
+    required this.issueId,
+    required this.showCount,
+    required this.row,
     required this.receipt,
-    this.photos,
+    required this.photos,
+    required this.manifest,
   });
 
-  final List<String> purposes;
-  final ReviewJson issue;
+  final List<ReceiptEvidenceRequest> requested;
+  final String issueId;
+  final bool showCount;
+  final String? row;
   final ReceiptAcknowledgment receipt;
   final ReceiptPhotoController? photos;
+  final Future<ReceiptEvidenceManifest?>? manifest;
 
   @override
   Widget build(BuildContext context) {
     final s = WorkerStrings.of(context);
-    final controller = photos;
-    Widget panel(Set<String> uploaded) => WorkflowPanel(
-      padding: EdgeInsets.zero,
-      child: Column(
-        children: [
-          for (final (index, purpose) in purposes.indexed) ...[
-            if (index > 0) const Divider(height: 1, color: JahezColors.border),
-            ListTile(
-              leading: WorkflowIcon(
-                Icons.image_outlined,
-                tone: uploaded.contains(purpose)
-                    ? WorkerTone.success
-                    : WorkerTone.accent,
+    Widget panel(ReceiptEvidenceManifest? remote, List<ReceiptPhoto> local) {
+      return WorkflowPanel(
+        padding: EdgeInsets.zero,
+        child: Column(
+          children: [
+            if (showCount)
+              ListTile(
+                leading: const WorkflowIcon(Icons.numbers),
+                title: Text(s.officeConfirmCount),
+                subtitle: row == null ? null : Text(row!),
               ),
-              title: Text(
-                purpose == 'receipt_photo' && issue['receiptLineId'] != null
-                    ? s.workflowItemPhoto
-                    : officeEvidenceLabel(s, purpose),
+            for (final (index, request) in requested.indexed) ...[
+              if (showCount || index > 0) const Divider(height: 1),
+              Builder(
+                builder: (context) {
+                  final matching = local.where(
+                    (photo) => matchesOfficeEvidence(photo, receipt, request),
+                  );
+                  final uploaded =
+                      matching.any((photo) => photo.fileId != null) ||
+                      (remote?.fulfilled(issueId, request.kind.purpose) ??
+                          false);
+                  final queued = matching.any(
+                    (photo) => photo.failureStatus == null,
+                  );
+                  final confirmed =
+                      remote?.entriesFor(
+                        request.kind.purpose,
+                        request.receiptLineId,
+                      ) ??
+                      const [];
+                  return Column(
+                    children: [
+                      ListTile(
+                        leading: WorkflowIcon(
+                          uploaded
+                              ? Icons.check_circle_outline
+                              : Icons.image_outlined,
+                          tone: uploaded
+                              ? WorkerTone.success
+                              : WorkerTone.accent,
+                        ),
+                        title: Text(officeEvidenceName(s, request)),
+                        subtitle: Text(
+                          officeEvidenceScope(s, receipt, request),
+                        ),
+                        trailing: WorkflowBadge(
+                          uploaded
+                              ? s.officePhotoSent
+                              : queued
+                              ? s.officePhotoQueued
+                              : matching.isEmpty
+                              ? s.officePhotoMissing
+                              : s.officePhotoFailed,
+                          tone: uploaded
+                              ? WorkerTone.success
+                              : WorkerTone.attention,
+                        ),
+                      ),
+                      if (confirmed.isNotEmpty && photos != null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                          child: RemoteEvidenceWrap(
+                            controller: photos!,
+                            manifest: remote,
+                            receiptLineIds: request.receiptLineId == null
+                                ? null
+                                : {request.receiptLineId!},
+                            onlyUploadIds: {
+                              for (final entry in confirmed) entry.uploadId,
+                            },
+                            showHeading: false,
+                          ),
+                        ),
+                    ],
+                  );
+                },
               ),
-              subtitle: uploaded.contains(purpose)
-                  ? Text(s.workflowEvidenceConfirmed)
-                  : issue['status'] == 'returned'
-                  ? Text(s.workflowEvidenceHelp)
-                  : null,
-              trailing: uploaded.contains(purpose)
-                  ? WorkflowBadge(s.officePhotoSent, tone: WorkerTone.success)
-                  : issue['status'] == 'returned'
-                  ? WorkflowBadge(
-                      s.workflowEvidenceRequired,
-                      tone: WorkerTone.attention,
-                    )
-                  : null,
-            ),
+            ],
           ],
-        ],
-      ),
-    );
-    if (controller == null) return panel({});
+        ),
+      );
+    }
+
+    final controller = photos;
+    if (controller == null) return panel(null, const []);
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) => FutureBuilder(
         future: controller.list(),
-        builder: (context, snapshot) => panel({
-          for (final photo in snapshot.data ?? const [])
-            if (photo.fileId != null)
-              for (final kind in ReceiptPhotoKind.values)
-                if (kind.name == photo.kind &&
-                    photo.entityId ==
-                        (kind.receiptLevel
-                            ? receipt.id
-                            : issue['receiptLineId'] ?? receipt.id))
-                  kind.purpose,
-        }),
+        builder: (context, local) => FutureBuilder(
+          future: manifest,
+          builder: (context, remote) =>
+              panel(remote.data, local.data ?? const []),
+        ),
       ),
     );
   }
@@ -713,37 +785,66 @@ class OfficeComparison extends StatelessWidget {
     if (review.customerDelivery) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
         children: [
           for (final pack in packs)
             WorkflowPanel(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 8,
                 children: [
+                  if (pack['modelNo'] case final String model)
+                    Text(
+                      model,
+                      style: text.bodySmall?.copyWith(color: JahezColors.muted),
+                    ),
                   Text(
-                    (pack['observedName'] ?? 'Product').toString(),
+                    (pack['observedName'] ?? s.workflowItemPhoto).toString(),
                     style: text.titleMedium,
                   ),
-                  if (!otherOnly) ...[
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Actual cartons counted'),
-                      trailing: Text('${pack['cartons']}'),
+                  const Divider(height: 1),
+                  for (final (label, value)
+                      in otherOnly
+                          ? [
+                              (s.officePieces, pack['totalUnits']),
+                              (s.officePiecesPerCarton, pack['unitsPerCarton']),
+                              (s.officeLength, pack['lengthCm']),
+                              (s.officeWidth, pack['widthCm']),
+                              (s.officeHeight, pack['heightCm']),
+                              (s.officeWeight, pack['weightKg']),
+                              (
+                                s.officeCondition,
+                                reviewValue(s, pack['condition'], 'condition'),
+                              ),
+                              (s.officeLineNote, pack['observation']),
+                            ]
+                          : [
+                              (s.deliveryCartonsCounted, pack['cartons']),
+                              (
+                                s.officeCarrierLabel,
+                                (pack['deliveryGoods']
+                                    as Map?)?['declaredCartons'],
+                              ),
+                              (
+                                s.officeVolume,
+                                pack['cbm'] == null
+                                    ? null
+                                    : '${pack['cbm']} CBM',
+                              ),
+                            ])
+                    Row(
+                      spacing: 8,
+                      children: [
+                        Expanded(child: Text(label)),
+                        Flexible(
+                          child: Text(
+                            value?.toString() ?? s.deliveryBasisUnknown,
+                            style: text.titleSmall,
+                            textAlign: TextAlign.end,
+                          ),
+                        ),
+                      ],
                     ),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Declared on carrier label'),
-                      trailing: Text(
-                        '${(pack['deliveryGoods'] as Map?)?['declaredCartons'] ?? 'Unknown'}',
-                      ),
-                    ),
-                  ],
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Volume for row'),
-                    trailing: Text(
-                      pack['cbm'] == null ? 'Unknown' : '${pack['cbm']} CBM',
-                    ),
-                  ),
                 ],
               ),
             ),

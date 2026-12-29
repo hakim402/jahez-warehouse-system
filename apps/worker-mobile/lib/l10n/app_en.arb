@@ -876,5 +876,16 @@
   "deliveryReceivingAreaHint": "e.g. Bay 02",
   "deliveryCustomerDeliveryTitle": "Customer delivery",
   "deliveryGoodsStep": "Goods",
-  "deliveryReviewStep": "Review"
+  "deliveryReviewStep": "Review",
+  "officeWhatToSend": "What to send",
+  "officeLatestGoods": "Latest goods record",
+  "officeReplySent": "Reply sent to Office",
+  "officeWholeDelivery": "Whole delivery",
+  "officeOtherPhotos": "Other receipt photos",
+  "officeAttachToSend": "Attach the requested photo to send.",
+  "officeNoteToSend": "Write a short note to send.",
+  "officeNoteRequired": "Note to Office · Required",
+  "officePhotoMissing": "Missing",
+  "officeConfirmCount": "Confirm counted cartons",
+  "officeCarrierLabel": "Carrier label"
 }

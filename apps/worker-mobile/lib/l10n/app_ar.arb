@@ -736,5 +736,16 @@
   "deliveryReceivingAreaHint": "مثال: منطقة 02",
   "deliveryCustomerDeliveryTitle": "شحنة عميل",
   "deliveryGoodsStep": "البضائع",
-  "deliveryReviewStep": "المراجعة"
+  "deliveryReviewStep": "المراجعة",
+  "officeWhatToSend": "المطلوب إرساله",
+  "officeLatestGoods": "أحدث سجل للبضائع",
+  "officeReplySent": "أُرسل الرد إلى المكتب",
+  "officeWholeDelivery": "الشحنة كاملة",
+  "officeOtherPhotos": "صور الاستلام الأخرى",
+  "officeAttachToSend": "أرفق الصورة المطلوبة للإرسال.",
+  "officeNoteToSend": "اكتب ملاحظة قصيرة للإرسال.",
+  "officeNoteRequired": "ملاحظة إلى المكتب · مطلوبة",
+  "officePhotoMissing": "غير مرفقة",
+  "officeConfirmCount": "تأكيد عدد الكراتين الفعلي",
+  "officeCarrierLabel": "ملصق الناقل"
 }

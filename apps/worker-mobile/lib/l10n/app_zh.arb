@@ -736,5 +736,16 @@
   "deliveryReceivingAreaHint": "例如：02 号收货区",
   "deliveryCustomerDeliveryTitle": "客户到货",
   "deliveryGoodsStep": "货物",
-  "deliveryReviewStep": "核对"
+  "deliveryReviewStep": "核对",
+  "officeWhatToSend": "需要提交的内容",
+  "officeLatestGoods": "最新货物记录",
+  "officeReplySent": "回复已发送给办公室",
+  "officeWholeDelivery": "整批到货",
+  "officeOtherPhotos": "其他收货照片",
+  "officeAttachToSend": "请添加所需照片后发送。",
+  "officeNoteToSend": "请填写简短备注后发送。",
+  "officeNoteRequired": "给办公室的备注 · 必填",
+  "officePhotoMissing": "缺少照片",
+  "officeConfirmCount": "确认实点箱数",
+  "officeCarrierLabel": "承运标签"
 }

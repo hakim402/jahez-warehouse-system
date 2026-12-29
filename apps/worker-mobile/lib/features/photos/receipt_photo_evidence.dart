@@ -754,6 +754,10 @@ class RemoteEvidenceWrap extends StatelessWidget {
     this.receiptLineIds,
     this.kinds,
     this.excludeUploadIds = const {},
+    this.includeReceiptEvidence = false,
+    this.entryScopeLabels,
+    this.showHeading = true,
+    this.onlyUploadIds,
   });
 
   final ReceiptPhotoController controller;
@@ -761,6 +765,10 @@ class RemoteEvidenceWrap extends StatelessWidget {
   final Set<String>? receiptLineIds;
   final List<ReceiptPhotoKind>? kinds;
   final Set<String> excludeUploadIds;
+  final bool includeReceiptEvidence;
+  final Map<String, String>? entryScopeLabels;
+  final bool showHeading;
+  final Set<String>? onlyUploadIds;
 
   @override
   Widget build(BuildContext context) {
@@ -770,11 +778,13 @@ class RemoteEvidenceWrap extends StatelessWidget {
         .where(
           (entry) =>
               !excludeUploadIds.contains(entry.uploadId) &&
+              (onlyUploadIds?.contains(entry.uploadId) ?? true) &&
               (kinds == null ||
                   kinds!.any((kind) => kind.purpose == entry.purpose)) &&
               (receiptLineIds == null
                   ? entry.receiptLevel || entry.entityId == null
-                  : receiptLineIds!.contains(entry.entityId)),
+                  : receiptLineIds!.contains(entry.entityId) ||
+                        includeReceiptEvidence && entry.receiptLevel),
         )
         .toList();
     if (entries.isEmpty) return const SizedBox.shrink();
@@ -783,10 +793,11 @@ class RemoteEvidenceWrap extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
       children: [
-        Text(
-          strings.evidenceServerConfirmed,
-          style: Theme.of(context).textTheme.titleSmall,
-        ),
+        if (showHeading)
+          Text(
+            strings.evidenceServerConfirmed,
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -799,17 +810,37 @@ class RemoteEvidenceWrap extends StatelessWidget {
                     SizedBox(
                       width: 105,
                       height: 62,
-                      child: _RemoteTile(controller: controller, entry: entry),
+                      child: _RemoteTile(
+                        key: ValueKey(entry.id),
+                        controller: controller,
+                        entry: entry,
+                      ),
                     ),
                     Text(
-                      photoKindLabel(
-                        strings,
-                        ReceiptPhotoKind.values
-                            .firstWhere((kind) => kind.purpose == entry.purpose)
-                            .name,
-                      ),
+                      entry.purpose == 'receipt_photo'
+                          ? entry.receiptLevel
+                                ? strings.officeReceiptPhoto
+                                : strings.workflowItemPhoto
+                          : photoKindLabel(
+                              strings,
+                              ReceiptPhotoKind.values
+                                  .firstWhere(
+                                    (kind) => kind.purpose == entry.purpose,
+                                    orElse: () => ReceiptPhotoKind.receipt,
+                                  )
+                                  .name,
+                            ),
                       textAlign: TextAlign.center,
                     ),
+                    if (entryScopeLabels != null)
+                      Text(
+                        entry.receiptLevel
+                            ? strings.officeWholeDelivery
+                            : entryScopeLabels![entry.entityId] ??
+                                  strings.workflowItemPhoto,
+                        style: Theme.of(context).textTheme.bodySmall,
+                        textAlign: TextAlign.center,
+                      ),
                   ],
                 ),
               ),
@@ -821,7 +852,7 @@ class RemoteEvidenceWrap extends StatelessWidget {
 }
 
 class _RemoteTile extends StatefulWidget {
-  const _RemoteTile({required this.controller, required this.entry});
+  const _RemoteTile({super.key, required this.controller, required this.entry});
   final ReceiptPhotoController controller;
   final RemoteEvidenceEntry entry;
 
