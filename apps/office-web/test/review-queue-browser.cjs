@@ -235,7 +235,13 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
     assert.match(await contents(page), /Yiwu Warehouse/);
     assert.ok(await page.$eval('main .table-scroll', table => table.scrollWidth <= table.clientWidth));
     assert.deepEqual(await page.$$eval(quickViews + ' button', buttons => buttons.map(button => button.textContent)),
-      ['Open', 'Unassigned', 'Overdue', 'All reviews']);
+      ['All reviews', 'Open', 'Unassigned', 'Overdue']);
+    assert.equal(await page.$eval(quickViews + ' button[aria-pressed=true]', button => button.textContent), 'All reviews');
+    await page.click('[aria-label="Warehouse"]');
+    await click(page, 'Yiwu Warehouse', '[role=option]');
+    await present(page, released.receipt.receiptNo, 'tbody');
+    await click(page, 'Clear filters', 'button.clear-filters');
+    await present(page, lost.receipt.receiptNo, 'tbody');
     assert.equal(await page.$('tbody a[aria-label^="Open RCPT-"]'), null);
     await present(page, 'Next step', 'thead');
     await capture(page, 'review-queue-v1-desktop');
@@ -308,6 +314,8 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
     assert.equal((await page.$$('tbody tr')).length, 4);
     await click(page, 'Previous page');
     await present(page, 'Showing reviews 41–48', '.table-footer');
+    await click(page, 'Clear filters', 'button.clear-filters');
+    assert.equal(await page.$eval(quickViews + ' button[aria-pressed=true]', button => button.textContent), 'All reviews');
 
     stage = 'Catalog routes and keyboard navigation';
     const signedOut = await pageFor(null);

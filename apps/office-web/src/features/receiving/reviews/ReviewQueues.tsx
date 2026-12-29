@@ -13,7 +13,7 @@ import styles from './Reviews.module.css';
 
 const traderViews = ['all', 'new', 'returned'] as const;
 const traderStatuses = ['unread', 'approved'] as const;
-const ownerViews = ['open', 'unassigned', 'overdue', 'all'] as const;
+const ownerViews = ['all', 'open', 'unassigned', 'overdue'] as const;
 const ownerStatuses = ['new', 'unread', 'under_review', 'returned', 'resolved', 'approved'] as const;
 
 function ReviewFilters({ value, views, statuses, onChange, source, onSourceChange, warehouse, onClear }: {
@@ -31,7 +31,7 @@ function ReviewFilters({ value, views, statuses, onChange, source, onSourceChang
       {warehouse}
       <ListFilter className={styles.queueFilter} icon={FilterIcon} label={t('status')} value={statuses.includes(value) ? value : ''}
         options={[{ value: '', label: t('reviewMoreStatuses') }, ...statuses.map(status => ({ value: status, label: t('reviewFilter_' + status) }))]}
-        onChange={next => onChange(statuses.find(status => status === next) ?? views[0])} />
+        onChange={next => onChange(statuses.find(status => status === next) ?? 'all')} />
       <ListFilter className={styles.queueFilter} icon={Package} label={t('reviewDeliveryType')} value={source}
         options={[
           { value: '', label: t('reviewDeliveryAll') },
@@ -75,11 +75,11 @@ function OwnerQueue() {
   const { t } = useTranslation();
   const { assigned, warehouses, options } = useOwnerReviewWarehouses();
   const [warehouse, setWarehouse] = useState('');
-  const [filter, setFilter] = useState<ReviewFilter>('open');
+  const [filter, setFilter] = useState<ReviewFilter>('all');
   const [source, setSource] = useState<ReviewSourceFilter>('');
   const effectiveWarehouse = options.some(item => item.id === warehouse) ? warehouse : '';
   const list = useDashboardReviews(effectiveWarehouse, filter, source);
-  const clear = filter !== 'open' || effectiveWarehouse || source ? () => { setFilter('open'); setWarehouse(''); setSource(''); } : undefined;
+  const clear = filter !== 'all' || effectiveWarehouse || source ? () => { setFilter('all'); setWarehouse(''); setSource(''); } : undefined;
 
   return <>
     <ReviewFilters value={filter} views={ownerViews} statuses={ownerStatuses} source={source} onSourceChange={setSource} onChange={setFilter} onClear={clear}
