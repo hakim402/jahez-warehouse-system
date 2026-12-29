@@ -9,10 +9,11 @@ import '../photos/receipt_photo_controller.dart';
 import '../receiving/receiving_repository.dart';
 import 'delivery_note_card.dart';
 
+const _workflowCardHorizontalPadding = 12.0;
+
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
     super.key,
-    required this.warehouseName,
     required this.receiving,
     required this.onReceiving,
     required this.onSync,
@@ -23,7 +24,6 @@ class HomeScreen extends StatelessWidget {
     this.onCaptureNote,
   });
 
-  final String warehouseName;
   final ReceivingRepository receiving;
   final ReceiptPhotoController? photos;
   final DeliveryNoteController? notes;
@@ -65,27 +65,27 @@ class HomeScreen extends StatelessWidget {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Image.asset(
-                    'assets/brand/jahez-icon-brand.png',
-                    width: 60,
-                    height: 47,
-                    excludeFromSemantics: true,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: _ConnectionBadge(connected: connected),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: _workflowCardHorizontalPadding,
+                ),
+                child: Row(
+                  children: [
+                    Image.asset(
+                      'assets/brand/jahez-icon-brand.png',
+                      width: 60,
+                      height: 47,
+                      excludeFromSemantics: true,
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Text(
-                warehouseName,
-                style: Theme.of(context).textTheme.headlineMedium,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: _ConnectionBadge(connected: connected),
+                      ),
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 16),
               _WorkflowCards(
@@ -235,7 +235,12 @@ class _WorkflowCard extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+          padding: const EdgeInsets.fromLTRB(
+            _workflowCardHorizontalPadding,
+            8,
+            _workflowCardHorizontalPadding,
+            16,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

@@ -354,7 +354,7 @@ void main() {
         await tester.ensureVisible(submit);
         await tap(submit);
         await tester.pumpAndSettle();
-        expect(find.text('Test Warehouse'), findsOneWidget);
+        expect(find.text('Test Warehouse'), findsNothing);
 
         await tap(find.text('الاستلام'));
         await tester.pumpAndSettle();

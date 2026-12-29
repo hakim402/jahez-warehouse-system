@@ -327,7 +327,6 @@ class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
                         if (receiving != null)
                           HomeScreen(
                             key: ValueKey(session.receivingScope),
-                            warehouseName: warehouse.name,
                             officeEntry: _officeEntry(strings),
                             receiving: receiving,
                             photos: widget.photos,
