@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { isUuid } from '../../tenancy/types';
 
 export interface ReportFilters {
+  status?: string;
   from?: string;
   to?: string;
   customerId?: string;
@@ -16,6 +17,12 @@ export function parseFilters(raw: unknown): ReportFilters {
   if (typeof raw !== 'object' || Array.isArray(raw)) throw new BadRequestException('Filters must be an object');
   const input = raw as Record<string, unknown>;
   const filters: ReportFilters = {};
+  if (input.status !== undefined && input.status !== '') {
+    if (typeof input.status !== 'string' || !['new','under_review','returned','resolved','approved'].includes(input.status)) {
+      throw new BadRequestException('Unknown review status');
+    }
+    filters.status = input.status;
+  }
   const from = optionalDate(input.from, 'from');
   const to = optionalDate(input.to, 'to');
   if (from) filters.from = from;

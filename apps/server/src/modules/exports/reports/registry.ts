@@ -1,3 +1,4 @@
+import { bulkDeliveries, type BulkDeliveries } from './bulk-delivery';
 import { PoolClient } from 'pg';
 import { ReportSheet } from './excel';
 import { ReportFilters } from './filters';
@@ -7,6 +8,7 @@ import { approvedReceipt, JahezWorksheet, purchaseOrder } from './jahez-workbook
 import { customerDeliveryExcel, CustomerDeliveryWorksheet } from './customer-delivery-workbook';
 
 export type ReportKind =
+  | 'bulk_customer_deliveries'
   | 'goods_received'
   | 'goods_dispatched'
   | 'inventory'
@@ -20,10 +22,11 @@ export type ReportKind =
 export interface ReportDefinition {
   kind: ReportKind;
   label: string;
-  build(client: PoolClient, warehouseId: string, filters: ReportFilters): Promise<ReportSheet | JahezWorksheet | CustomerDeliveryWorksheet>;
+  build(client: PoolClient, warehouseId: string, filters: ReportFilters): Promise<ReportSheet | JahezWorksheet | CustomerDeliveryWorksheet | BulkDeliveries>;
 }
 
 export const REPORTS: Record<ReportKind, ReportDefinition> = {
+  bulk_customer_deliveries: { kind: 'bulk_customer_deliveries', label: 'Customer deliveries', build: bulkDeliveries },
   goods_received: { kind: 'goods_received', label: 'Goods Received', build: builders.goodsReceived },
   goods_dispatched: { kind: 'goods_dispatched', label: 'Goods Dispatched', build: builders.goodsDispatched },
   inventory: { kind: 'inventory', label: 'Current Inventory', build: builders.inventory },

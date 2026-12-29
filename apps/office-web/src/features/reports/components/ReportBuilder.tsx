@@ -112,6 +112,13 @@ export function ReportBuilder({ scope, initialKind, initialFilters, onGenerated 
             </div>}
           </LabeledField>;
         })}
+        {fields.includes('status') && <LabeledField control="custom" label={t('status')}>
+          {props => <select {...props} value={draft.status ?? ''} onChange={event => change('status', event.target.value)}>
+            <option value="">{t('allStatuses')}</option>
+            {['new', 'under_review', 'returned', 'resolved', 'approved'].map(status =>
+              <option key={status} value={status}>{t('reviewFilter_' + status)}</option>)}
+          </select>}
+        </LabeledField>}
         {fields.includes('orderId') && <LabeledField control="custom" label={t('reportOrder')}>
           {props => <select {...props} required={kind === 'purchase_order'} value={draft.orderId ?? ''}
             onChange={event => change('orderId', event.target.value)}>

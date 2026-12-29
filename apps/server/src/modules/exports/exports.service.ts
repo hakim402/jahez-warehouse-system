@@ -31,6 +31,12 @@ export class ExportsService {
     if (kind !== 'receipt_voucher' && !isReportKind(kind)) throw new BadRequestException('Unknown report kind');
     const warehouseId = requireUuid(input.warehouseId, 'Warehouse id');
     const filters = parseFilters(input.filters);
+    if (kind !== 'bulk_customer_deliveries' && filters.status) {
+      throw new BadRequestException('Review status applies only to bulk customer deliveries');
+    }
+    if (kind === 'bulk_customer_deliveries' && (filters.orderId || filters.supplierId)) {
+      throw new BadRequestException('Customer deliveries support customer, review status and arrival dates');
+    }
     const receiptDocument = kind === 'receipt_voucher' || kind === 'approved_receipt' || kind === 'customer_delivery_excel';
     if (receiptDocument && (!filters.receiptId || Object.keys(filters).length !== 1)) {
       throw new BadRequestException('Receipt documents require filters.receiptId only');

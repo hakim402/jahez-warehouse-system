@@ -1,3 +1,4 @@
+import { renderBulkDeliveries, type BulkDeliveries } from './bulk-delivery';
 import { catalogPhotoPath, readProductPhoto } from '../../catalog/product-photo';
 import { loadCatalogPhoto } from './catalog-photo';
 import type { PoolClient } from 'pg';
@@ -26,11 +27,12 @@ export interface ReportSheet {
  * downloads are byte-identical. Number formats come from the column definitions, keeping the
  * builders free of styling concerns.
  */
-export async function buildWorkbook(sheet: ReportSheet | JahezWorksheet | CustomerDeliveryWorksheet, client?: PoolClient): Promise<Buffer> {
+export async function buildWorkbook(sheet: ReportSheet | JahezWorksheet | CustomerDeliveryWorksheet | BulkDeliveries, client?: PoolClient): Promise<Buffer> {
   if ('type' in sheet) {
     const photo = (source: string, signal: AbortSignal) => client && source.startsWith(catalogPhotoPath)
       ? readProductPhoto(client, source.slice(catalogPhotoPath.length))
       : loadCatalogPhoto(source, signal);
+    if (sheet.type === 'bulk_customer_deliveries') return renderBulkDeliveries(sheet, photo);
     return sheet.type === 'customer_delivery_excel'
       ? renderCustomerDeliveryWorkbook(sheet, photo)
       : renderJahezWorksheet(sheet, photo);

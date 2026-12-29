@@ -1,6 +1,7 @@
-export type ReportFilters = Partial<Record<'from' | 'to' | 'customerId' | 'supplierId' | 'orderId' | 'receiptId', string>>;
+export type ReportFilters = Partial<Record<'status' | 'from' | 'to' | 'customerId' | 'supplierId' | 'orderId' | 'receiptId', string>>;
 
 export const reportDefinitions = {
+  bulk_customer_deliveries: { label: 'reviewDeliveryCustomer', fields: ['from', 'to', 'customerId', 'status'] },
   goods_received: { label: 'reportReceived', fields: ['from', 'to', 'customerId', 'supplierId'] },
   goods_dispatched: { label: 'reportDispatched', fields: ['from', 'to', 'customerId'] },
   inventory: { label: 'reportInventory', fields: ['customerId', 'supplierId'] },

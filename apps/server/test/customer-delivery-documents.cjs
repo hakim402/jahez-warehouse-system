@@ -77,6 +77,33 @@ async function checkCustomerDocuments(api, fixture, result, mail) {
   assert.equal(delivery.getImages().length, 2);
   assert.deepEqual(delivery.getImages().map(image => image.range.tl.nativeRow), [9, 10]);
 
+  async function bulkSheet(filters) {
+    const job = await post('/exports', { warehouseId: warehouse, kind: 'bulk_customer_deliveries', filters }, 201);
+    const book = new Workbook();
+    const bytes = await getFile(job);
+    if (filters.status === 'approved' && process.env.BULK_EXPORT_PILOT_OUTPUT) {
+      await require('node:fs/promises').writeFile(process.env.BULK_EXPORT_PILOT_OUTPUT, bytes);
+    }
+    await book.xlsx.load(bytes);
+    assert.equal(book.worksheets.length, 1);
+    const sheet = book.worksheets[0];
+    assert.match(sheet.getCell('C19').text, /Photo/);
+    return sheet;
+  }
+  const both = await bulkSheet({});
+  assert.equal(both.getCell('J24').value.result, 25);
+  assert.equal(both.getCell('P24').value.result, 4.324);
+  const approvedOnly = await bulkSheet({ status: 'approved', customerId: customer, from: '2026-12-27', to: '2026-12-27' });
+  assert.equal(approvedOnly.getCell('J22').value.result, 22);
+  assert.equal(approvedOnly.getCell('P22').value.result, 4.124);
+  assert.equal(approvedOnly.getCell('M20').value, null);
+  assert.equal(approvedOnly.getImages().length, 2);
+  assert.match(approvedOnly.getCell('B20').text, new RegExp(receipt.receiptNo));
+  const empty = await bulkSheet({ from: '2030-01-01' });
+  assert.match(empty.getCell('G20').text, /No matching/);
+  await post('/exports', { warehouseId: unassigned, kind: 'bulk_customer_deliveries', filters: {} }, 403);
+  await post('/exports', { warehouseId: warehouse, kind: 'bulk_customer_deliveries', filters: {status:'invalid'} }, 400);
+
   const attempt = { recipient: approval.customerEmail };
   assert.equal((await status(email)).status, 'not_requested');
   const before = await status(manual);
