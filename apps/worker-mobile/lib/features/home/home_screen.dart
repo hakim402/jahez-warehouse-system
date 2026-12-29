@@ -4,12 +4,11 @@ import 'package:flutter/material.dart';
 
 import '../../app/worker_theme.dart';
 import '../../l10n/generated/worker_strings.dart';
+import '../../shared/widgets/worker_connection_header.dart';
 import '../delivery_notes/delivery_note_controller.dart';
 import '../photos/receipt_photo_controller.dart';
 import '../receiving/receiving_repository.dart';
 import 'delivery_note_card.dart';
-
-const _workflowCardHorizontalPadding = 12.0;
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
@@ -65,28 +64,7 @@ class HomeScreen extends StatelessWidget {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: _workflowCardHorizontalPadding,
-                ),
-                child: Row(
-                  children: [
-                    Image.asset(
-                      'assets/brand/jahez-icon-brand.png',
-                      width: 60,
-                      height: 47,
-                      excludeFromSemantics: true,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Align(
-                        alignment: AlignmentDirectional.centerEnd,
-                        child: _ConnectionBadge(connected: connected),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              WorkerConnectionHeader(connected: connected),
               const SizedBox(height: 16),
               _WorkflowCards(
                 receivingSubtitle: switch ((orders, connected)) {
@@ -115,41 +93,6 @@ class HomeScreen extends StatelessWidget {
             ],
           );
         },
-      ),
-    );
-  }
-}
-
-class _ConnectionBadge extends StatelessWidget {
-  const _ConnectionBadge({required this.connected});
-
-  final bool? connected;
-
-  @override
-  Widget build(BuildContext context) {
-    final strings = WorkerStrings.of(context);
-    final (label, color) = switch (connected) {
-      true => (strings.homeOnline, const Color(0xff00875a)),
-      false => (strings.homeSyncUnavailable, const Color(0xffa35d00)),
-      null => (strings.homeCheckingConnection, JahezColors.muted),
-    };
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: .09),
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 12, 6),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.circle, size: 10, color: color),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(label, style: Theme.of(context).textTheme.labelLarge),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -236,9 +179,9 @@ class _WorkflowCard extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(
-            _workflowCardHorizontalPadding,
+            WorkerConnectionHeader.horizontalInset,
             8,
-            _workflowCardHorizontalPadding,
+            WorkerConnectionHeader.horizontalInset,
             16,
           ),
           child: Column(

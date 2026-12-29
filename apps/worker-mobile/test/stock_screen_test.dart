@@ -24,7 +24,12 @@ void main() {
         locale: Locale(language),
       );
       final strings = _strings(tester);
-      expect(find.text(strings.stock), findsOneWidget);
+      expect(find.text(strings.stock), findsNothing);
+      expect(
+        find.image(const AssetImage('assets/brand/jahez-icon-brand.png')),
+        findsOneWidget,
+      );
+      expect(find.text(strings.homeOnline), findsOneWidget);
       expect(find.text(strings.stockTotalCartons), findsOneWidget);
       expect(find.text(strings.stockItemsLabel), findsOneWidget);
       expect(find.byTooltip(strings.stockSearchBy), findsOneWidget);
@@ -689,7 +694,7 @@ Future<void> _show(
         child: child!,
       ),
       home: Scaffold(
-        body: StockScreen(repository: repository),
+        body: StockScreen(repository: repository, connected: true),
         // Reserve navigation and bottom inset without constructing authenticated stores.
         bottomNavigationBar: const SizedBox(key: _navigationSpace, height: 90),
       ),

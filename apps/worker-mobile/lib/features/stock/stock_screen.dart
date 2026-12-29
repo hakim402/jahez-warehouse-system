@@ -7,6 +7,7 @@ import '../../api/stock_age.dart';
 import '../../app/worker_theme.dart';
 import '../../l10n/generated/worker_strings.dart';
 import '../../shared/widgets/carton_quantity_dialog.dart';
+import '../../shared/widgets/worker_connection_header.dart';
 import '../dispatch/dispatch_repository.dart';
 import 'stock_age_card.dart';
 import 'stock_balance_card.dart';
@@ -15,12 +16,12 @@ class StockScreen extends StatefulWidget {
   const StockScreen({
     super.key,
     required this.repository,
-    this.warehouseName,
+    required this.connected,
     this.onHome,
   });
 
   final DispatchRepository repository;
-  final String? warehouseName;
+  final bool? connected;
   final VoidCallback? onHome;
 
   @override
@@ -189,8 +190,8 @@ class _StockScreenState extends State<StockScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _StockHeading(warehouseName: widget.warehouseName),
-                          const SizedBox(height: 14),
+                          WorkerConnectionHeader(connected: widget.connected),
+                          const SizedBox(height: 16),
                           _StockSummary(
                             cartons: _rows == null ? null : cartons,
                             items: _rows == null ? null : available.length,
@@ -411,65 +412,6 @@ class _StockScreenState extends State<StockScreen> {
     if (mounted && chosen != null && chosen != _filter) {
       setState(() => _filter = chosen);
     }
-  }
-}
-
-class _StockHeading extends StatelessWidget {
-  const _StockHeading({required this.warehouseName});
-
-  final String? warehouseName;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return Row(
-      spacing: 12,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 5,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  WorkerStrings.of(context).stock,
-                  style: text.headlineLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              if (warehouseName case final name? when name.isNotEmpty)
-                Row(
-                  spacing: 6,
-                  children: [
-                    const Icon(
-                      Icons.warehouse_outlined,
-                      size: 15,
-                      color: JahezColors.muted,
-                    ),
-                    Expanded(
-                      child: Text(
-                        name,
-                        style: text.bodySmall?.copyWith(
-                          color: JahezColors.muted,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-            ],
-          ),
-        ),
-        Image.asset(
-          'assets/brand/jahez-icon-brand.png',
-          width: 44,
-          height: 32,
-          fit: BoxFit.contain,
-          excludeFromSemantics: true,
-        ),
-      ],
-    );
   }
 }
 

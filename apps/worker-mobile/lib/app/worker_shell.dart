@@ -308,10 +308,13 @@ class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
     );
     return Scaffold(
       body: _section == 1 && dispatch != null
-          ? StockScreen(
-              repository: dispatch,
-              warehouseName: warehouse.name,
-              onHome: () => setState(() => _section = 0),
+          ? ListenableBuilder(
+              listenable: widget.sync,
+              builder: (context, _) => StockScreen(
+                repository: dispatch,
+                connected: widget.sync.lastCheckSucceeded,
+                onHome: () => setState(() => _section = 0),
+              ),
             )
           : _section == 2 && activity != null
           ? ActivityScreen(repository: activity, warehouseName: warehouse.name)
