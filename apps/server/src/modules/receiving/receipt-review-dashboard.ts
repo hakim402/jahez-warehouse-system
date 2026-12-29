@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { DatabaseService } from '../../platform/database.service';
 import { AuthenticatedUser } from '../tenancy/types';
-import { reviewUuid } from './receipt-review-input';
+import { reviewSource, reviewUuid } from './receipt-review-input';
 import type { ReviewStatus } from './receipt-review-store';
 
 interface DashboardRow {
@@ -40,6 +40,7 @@ export class ReceiptReviewDashboard {
     const after = query.after === undefined ? null : reviewUuid(query.after, 'after');
     const unassigned = flag(query.unassigned, 'unassigned');
     const overdue = flag(query.overdue, 'overdue');
+    const source = reviewSource(query.source);
     const status = query.status ?? 'open';
     if (typeof status !== 'string' || !['open', 'all', 'new', 'under_review', 'returned', 'resolved', 'approved'].includes(status)) {
       throw new BadRequestException('Invalid dashboard status');
@@ -96,8 +97,9 @@ export class ReceiptReviewDashboard {
            ))
            AND ($3::text = 'all' OR ($3 = 'open' AND r.status <> 'approved') OR r.status = $3)
            AND (NOT $4::boolean OR NOT assignment.active) AND (NOT $5::boolean OR due.overdue)
+           AND ($6::text IS NULL OR receipt.source = $6)
          ORDER BY r.submitted_at, r.id LIMIT 51`,
-        [warehouseId, after, status, unassigned, overdue],
+        [warehouseId, after, status, unassigned, overdue, source],
       );
       const page = result.rows.slice(0, 50);
       return { reviews: page.map(dashboardReview), nextCursor: result.rows.length > 50 ? page[49].id : null };

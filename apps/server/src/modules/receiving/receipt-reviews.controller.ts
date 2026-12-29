@@ -10,8 +10,8 @@ export class ReceiptReviewsController {
   constructor(private readonly reviews: ReceiptReviewsService) {}
 
   @Get()
-  list(@Req() request: AuthenticatedRequest, @Param('warehouseId') warehouseId: string, @Query('after') after?: string) {
-    return this.reviews.list(request.user!, warehouseId, after);
+  list(@Req() request: AuthenticatedRequest, @Param('warehouseId') warehouseId: string, @Query('after') after?: string, @Query('source') source?: string) {
+    return this.reviews.list(request.user!, warehouseId, after, source);
   }
 
   @Get(':reviewId')

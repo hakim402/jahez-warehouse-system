@@ -274,6 +274,31 @@ async function checkCustomerDeliveryBrowser(api, fixture, accounts, browser, hoo
   assert.ok(approved.lines.some(line => line.customerNote === 'Handle upright'));
   assert.deepEqual(orderFetches, []);
   await capture(page, 'direct-approval-desktop');
+  const warehouseQueue = '/warehouses/' + warehouse + '/receipt-reviews';
+  const dashboardQueue = '/receipt-reviews/dashboard?warehouseId=' + warehouse + '&status=approved';
+  for (const [url, accountToken, separator] of [[warehouseQueue, trader.accessToken, '?'], [dashboardQueue, token, '&']]) {
+    const direct = await api(url + separator + 'source=customer_delivery', { token: accountToken });
+    assert.ok(direct.reviews.some(row => row.id === receipt.reviewId && row.status === 'approved'));
+    assert.ok(direct.reviews.every(row => row.source === 'customer_delivery'));
+    const purchase = await api(url + separator + 'source=purchase_order', { token: accountToken });
+    assert.ok(purchase.reviews.every(row => row.source !== 'customer_delivery' && row.orderId));
+    await api(url + separator + 'source=invalid', { token: accountToken, status: 400 });
+  }
+  for (const active of [page, traderPage]) {
+    await path(active, '/review-queue');
+    await active.waitForSelector('main [aria-label="Delivery type"]', { visible: true });
+    await active.click('main [aria-label="Delivery type"]');
+    await click(active, 'Customer deliveries', '[role=option]');
+    await active.click('main [aria-label="Status"]');
+    await click(active, 'Approved', '[role=option]');
+    await present(active, receipt.receiptNo, 'main tbody');
+    assert.equal(await active.$$eval('main tbody tr', rows => rows.length), 1);
+    await capture(active, active === page ? 'approved-customer-filter-owner' : 'approved-customer-filter-trader');
+    await active.click('main [aria-label="Delivery type"]');
+    await click(active, 'Purchase order receipts', '[role=option]');
+    await active.waitForFunction(no => !document.querySelector('main tbody')?.textContent.includes(no), {}, receipt.receiptNo);
+  }
+  await path(page, reviewUrl + '&tab=approval');
   for (const language of ['en', 'ar', 'zh-Hans']) {
     const narrow = await pageFor(owner, language, true);
     await path(narrow, reviewUrl + '&tab=approval');

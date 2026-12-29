@@ -7,6 +7,7 @@ export const reviewStatuses = ['new', 'under_review', 'returned', 'resolved', 'a
 export type ReviewStatus = typeof reviewStatuses[number];
 export type ReviewStockState = 'held' | 'released' | 'posted';
 export type ReviewAction = 'opened' | 'viewed' | 'returned' | 'replied' | 'resolved' | 'reassigned' | 'approved' | 'identity_resolved' | 'customer_confirmed';
+export type ReviewSourceFilter = '' | 'customer_delivery' | 'purchase_order';
 export type ReviewFilter = 'all' | 'open' | 'unread' | 'overdue' | 'unassigned' | ReviewStatus;
 
 type ReviewBase = {
@@ -77,25 +78,26 @@ function nextPage<T>(last: ReviewPage<T>, _pages: ReviewPage<T>[], _cursor: stri
   return last.nextCursor && !cursors.includes(last.nextCursor) ? last.nextCursor : undefined;
 }
 
-export function useWarehouseReviews(warehouseId: string) {
+export function useWarehouseReviews(warehouseId: string, source: ReviewSourceFilter = '') {
   return useInfiniteQuery({
-    queryKey: ['receipt-reviews', ...useReviewIdentity(), warehouseId],
+    queryKey: ['receipt-reviews', ...useReviewIdentity(), warehouseId, source],
     initialPageParam: '', enabled: Boolean(warehouseId), refetchInterval: 30_000,
     queryFn: ({ pageParam, signal }) =>
-      authenticatedJson<ReviewPage<WarehouseReview>>(endpoint(warehouseId) + withCursor(new URLSearchParams(), pageParam), { signal }),
+      authenticatedJson<ReviewPage<WarehouseReview>>(endpoint(warehouseId) + withCursor(new URLSearchParams(source ? { source } : {}), pageParam), { signal }),
     getNextPageParam: nextPage<WarehouseReview>,
   });
 }
 
-export function useDashboardReviews(warehouseId: string, filter: ReviewFilter) {
+export function useDashboardReviews(warehouseId: string, filter: ReviewFilter, source: ReviewSourceFilter = '') {
   const { session } = useSession();
   return useInfiniteQuery({
-    queryKey: ['receipt-review-dashboard', ...useReviewIdentity(), warehouseId, filter],
+    queryKey: ['receipt-review-dashboard', ...useReviewIdentity(), warehouseId, filter, source],
     initialPageParam: '', enabled: session?.user.role === 'owner', refetchInterval: 30_000,
     queryFn: async ({ pageParam, signal }) => {
       const status = filter === 'unread' || filter === 'overdue' || filter === 'unassigned' ? 'open' : filter;
       const params = new URLSearchParams({ status });
       if (warehouseId) params.set('warehouseId', warehouseId);
+      if (source) params.set('source', source);
       if (filter === 'overdue' || filter === 'unassigned') params.set(filter, 'true');
       const page = await authenticatedJson<ReviewPage<DashboardReview>>('/receipt-reviews/dashboard' + withCursor(params, pageParam), { signal });
       if (filter !== 'unread') return page;

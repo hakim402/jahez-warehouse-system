@@ -20,6 +20,10 @@ const terms = {
   reviewAction_identity_resolved: ['Product identity / disposition recorded', 'تم تسجيل هوية المنتج وقرار البضائع', '已记录产品识别及处置'],
 
   reviewQueue: ['Review queue', 'قائمة المراجعة', '待审核收货'],
+  reviewDeliveryType: ['Delivery type', 'نوع الشحنة', '到货类型'],
+  reviewDeliveryAll: ['All delivery types', 'كل أنواع الشحنات', '全部到货类型'],
+  reviewDeliveryCustomer: ['Customer deliveries', 'شحنات العملاء', '客户到货'],
+  reviewDeliveryPurchase: ['Purchase order receipts', 'استلامات أوامر الشراء', '采购单收货'],
   reviewQuickViews: ['Quick views', 'طرق العرض السريعة', '快捷视图'],
   reviewMoreStatuses: ['More statuses', 'حالات أخرى', '更多状态'],
   reviewNextStep: ['Next step', 'الخطوة التالية', '下一步'],

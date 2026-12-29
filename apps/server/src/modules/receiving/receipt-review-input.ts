@@ -178,3 +178,9 @@ function object(value: unknown): Record<string, unknown> {
   }
   return value as Record<string, unknown>;
 }
+
+export function reviewSource(value: unknown): 'customer_delivery' | 'purchase_order' | null {
+  if (value === undefined) return null;
+  if (value === 'customer_delivery' || value === 'purchase_order') return value;
+  throw new BadRequestException('Invalid receipt review source');
+}

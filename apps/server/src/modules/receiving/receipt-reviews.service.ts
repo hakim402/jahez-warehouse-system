@@ -9,7 +9,7 @@ import { ExportsService } from '../exports/exports.service';
 import { StaffNotificationsService } from '../staff-notifications/staff-notifications.service';
 import { TenancyService } from '../tenancy/tenancy.service';
 import { AuthenticatedUser, isOfficeRole } from '../tenancy/types';
-import { ActualLine, openReview, reviewChange, reviewUuid } from './receipt-review-input';
+import { ActualLine, openReview, reviewChange, reviewSource, reviewUuid } from './receipt-review-input';
 import { appendRevisionIssues, compareReceipt, comparisonGaps, receivingTolerance } from './receipt-discrepancies';
 import { calculateCbm, deliveryTotals } from './delivery-measurements';
 import { createReceiptReview, HistoryAction, recordReview, ReviewRow, ReviewStatus } from './receipt-review-store';
@@ -42,7 +42,8 @@ export class ReceiptReviewsService {
     private readonly realtime: RealtimeService,
   ) {}
 
-  list(user: AuthenticatedUser, warehouse: string, after?: string) {
+  list(user: AuthenticatedUser, warehouse: string, after?: string, sourceFilter?: unknown) {
+    const source = reviewSource(sourceFilter);
     const cursor = after === undefined ? null : reviewUuid(after, 'after');
     return this.withAccess(user, warehouse, async (client, actor, warehouseId) => {
       const result = await client.query<ReviewRow>(
@@ -52,8 +53,9 @@ export class ReceiptReviewsService {
          LEFT JOIN receipt_review_views v ON v.review_id = r.id AND v.revision = r.revision AND v.user_id = $4
          WHERE r.warehouse_id = $1 AND ($2::uuid IS NULL OR r.id > $2)
            AND ($3::boolean OR r.worker_id = $4)
+           AND ($5::text IS NULL OR receipt.source = $5)
          ORDER BY r.id LIMIT 51`,
-        [warehouseId, cursor, isOfficeRole(actor.role), actor.id],
+        [warehouseId, cursor, isOfficeRole(actor.role), actor.id, source],
       );
       const rows = result.rows.slice(0, 50);
       return { reviews: rows.map(summary), nextCursor: result.rows.length > 50 ? rows[49].id : null };
