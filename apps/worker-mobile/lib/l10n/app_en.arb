@@ -887,5 +887,10 @@
   "officeNoteRequired": "Note to Office · Required",
   "officePhotoMissing": "Missing",
   "officeConfirmCount": "Confirm counted cartons",
-  "officeCarrierLabel": "Carrier label"
+  "officeCarrierLabel": "Carrier label",
+  "officeRequestedPhoto": "Requested photo",
+  "officeRequestedPhotos": "Requested photos",
+  "officeReplacePhoto": "Replace",
+  "officeYourReply": "Your reply",
+  "officeObservedTotal": "Observed total"
 }

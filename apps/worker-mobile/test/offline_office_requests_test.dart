@@ -42,6 +42,29 @@ void main() {
     await db.close();
   });
 
+  testWidgets('returned customer receipt opens without an issue selected', (
+    tester,
+  ) async {
+    session.customerDelivery = true;
+    await tester.runAsync(requests.load);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: WorkerStrings.localizationsDelegates,
+        supportedLocales: WorkerStrings.supportedLocales,
+        home: OfficeRequestScreen(
+          requests: requests,
+          notification: WorkerInboxItem({...session.notice, 'issueId': null}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final s = WorkerStrings.of(
+      tester.element(find.byType(OfficeRequestScreen)),
+    );
+    expect(find.text(s.workflowReceiptReview), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   test(
     'fresh cache stores only logistics fields and safe photo references',
     () async {
@@ -1022,6 +1045,7 @@ class _Session extends Fake implements SessionController {
   Map<String, WorkerInboxPage>? pages;
   int revision = 2;
   String status = 'returned';
+  bool customerDelivery = false;
   String reviewerName = 'Office reviewer 王明';
   List<ReviewJson>? history;
   Map<String, Object?>? evidenceManifest;
@@ -1140,7 +1164,8 @@ class _Session extends Fake implements SessionController {
       'id': 'review',
       'warehouseId': _warehouse,
       'receiptId': 'receipt',
-      'orderId': 'order',
+      'orderId': customerDelivery ? null : 'order',
+      if (customerDelivery) 'source': 'customer_delivery',
       'workerId': 'worker',
       'revision': revision,
       'status': status,
@@ -1203,7 +1228,8 @@ class _Session extends Fake implements SessionController {
     return ReceiptAcknowledgment.fromJson({
       'id': 'receipt',
       'receiptNo': 'RCPT-001',
-      'orderId': 'order',
+      'orderId': customerDelivery ? null : 'order',
+      if (customerDelivery) 'source': 'customer_delivery',
       'warehouseId': _warehouse,
       'orderStatus': 'received',
       'stockState': 'held',

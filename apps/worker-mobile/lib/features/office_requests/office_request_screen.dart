@@ -13,6 +13,7 @@ import '../../shared/widgets/worker_workflow.dart';
 import '../photos/receipt_photo_controller.dart';
 import '../photos/receipt_photo_evidence.dart';
 import '../../api/receipt_evidence.dart';
+import 'office_detail_link.dart';
 import 'office_reply_screen.dart';
 import 'office_request_labels.dart';
 import 'office_requests.dart';
@@ -342,6 +343,63 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
           id: s.deliveryRowOf(index + 1, receipt.lines.length),
     };
     final scopedRow = issue?['receiptLineId'];
+    Widget detailsLink(IconData icon, String title, Widget body) {
+      if (isDelivery)
+        return OfficeDetailLink(icon: icon, title: title, body: body);
+      return ExpansionTile(
+        dense: true,
+        leading: WorkflowIcon(icon),
+        title: Text(title),
+        childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+        children: [body],
+      );
+    }
+
+    Widget historyEntry(ReviewJson event) => Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: [
+          WorkflowIcon(
+            switch (event['action']) {
+              'approved' ||
+              'resolved' ||
+              'identity_resolved' => Icons.check_circle_outline,
+              'viewed' => Icons.visibility_outlined,
+              'replied' => Icons.reply,
+              _ => Icons.history,
+            },
+            tone: switch (event['action']) {
+              'approved' ||
+              'resolved' ||
+              'identity_resolved' => WorkerTone.success,
+              _ => WorkerTone.accent,
+            },
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _action(s, event),
+                  style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  reviewEventMetadata(context, review, event),
+                  style: text.bodySmall?.copyWith(color: JahezColors.muted),
+                ),
+                if (event['note'] case final String note
+                    when note.isNotEmpty &&
+                        (question == null || event['id'] != question['id']))
+                  Text(note, style: text.bodySmall),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+
     return [
       WorkflowHeading(
         isDelivery && issue != null
@@ -420,7 +478,7 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
             tone: WorkerTone.accent,
           ),
       ],
-      if (requested.isNotEmpty || isDelivery && returned) ...[
+      if (issueId != null && (requested.isNotEmpty || isDelivery && returned)) ...[
         WorkflowSection(
           isDelivery && returned
               ? s.officeWhatToSend
@@ -428,12 +486,13 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
         ),
         _RequestedEvidence(
           requested: requested,
-          issueId: issueId!,
+          issueId: issueId,
           showCount: isDelivery && returned,
           row: scopedRow is String ? rowLabels[scopedRow] : null,
           receipt: receipt,
           photos: widget.photos,
           manifest: _evidence,
+          showPreviews: !isDelivery,
         ),
       ],
       if (widget.photos case final photos?)
@@ -450,6 +509,27 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
                 ))
                   entry.uploadId,
             };
+            if (isDelivery) {
+              if (manifest.entries.isEmpty) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: WorkflowPanel(
+                  padding: EdgeInsets.zero,
+                  child: OfficeDetailLink(
+                    icon: Icons.photo_library_outlined,
+                    title: s.receiptPhotos,
+                    body: RemoteEvidenceWrap(
+                      controller: photos,
+                      manifest: manifest,
+                      receiptLineIds: rowLabels.keys.toSet(),
+                      includeReceiptEvidence: true,
+                      entryScopeLabels: rowLabels,
+                      showHeading: false,
+                    ),
+                  ),
+                ),
+              );
+            }
             if (manifest.entries.every(
               (entry) => requestedIds.contains(entry.uploadId),
             )) {
@@ -525,104 +605,60 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
         padding: EdgeInsets.zero,
         child: Column(
           children: [
-            ExpansionTile(
-              dense: true,
-              leading: const WorkflowIcon(Icons.straighten),
-              title: Text(s.officeOtherFields),
-              childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-              children: [
-                OfficeComparison(
-                  review: review,
-                  issue: issue,
-                  lines: review.latestLines,
-                  otherOnly: true,
+            detailsLink(
+              Icons.straighten,
+              s.officeOtherFields,
+              OfficeComparison(
+                review: review,
+                issue: issue,
+                lines: review.latestLines,
+                otherOnly: true,
+              ),
+            ),
+            for (final (index, revision) in review.revisions.reversed.indexed)
+              if (index != 0) ...[
+                const Divider(height: 1, color: JahezColors.border),
+                detailsLink(
+                  Icons.history,
+                  index == review.revisions.length - 1
+                      ? s.officeOriginal
+                      : s.officeRevision(revision['revision'] as int),
+                  OfficeComparison(
+                    review: review,
+                    issue: issue,
+                    lines: reviewRows(revision['lines']),
+                  ),
                 ),
               ],
-            ),
-            if (review.revisions.length > 1)
+            if (isDelivery && history.isNotEmpty) ...[
               const Divider(height: 1, color: JahezColors.border),
-            for (final (index, revision) in review.revisions.reversed.indexed)
-              if (index != 0)
-                ExpansionTile(
-                  dense: true,
-                  leading: const WorkflowIcon(Icons.history),
-                  title: Text(
-                    index == review.revisions.length - 1
-                        ? s.officeOriginal
-                        : s.officeRevision(revision['revision'] as int),
-                  ),
-                  childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                  children: [
-                    OfficeComparison(
-                      review: review,
-                      issue: issue,
-                      lines: reviewRows(revision['lines']),
-                    ),
-                  ],
-                ),
-          ],
-        ),
-      ),
-      WorkflowSection(
-        s.officeHistory,
-        trailing: history.length <= shown.length && !_fullHistory
-            ? null
-            : TextButton(
-                onPressed: () => setState(() => _fullHistory = !_fullHistory),
-                child: Text(
-                  _fullHistory
-                      ? s.workflowRecentHistory
-                      : s.workflowFullHistory,
-                ),
-              ),
-      ),
-      for (final event in shown)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 8,
-            children: [
-              WorkflowIcon(
-                switch (event['action']) {
-                  'approved' ||
-                  'resolved' ||
-                  'identity_resolved' => Icons.check_circle_outline,
-                  'viewed' => Icons.visibility_outlined,
-                  'replied' => Icons.reply,
-                  _ => Icons.history,
-                },
-                tone: switch (event['action']) {
-                  'approved' ||
-                  'resolved' ||
-                  'identity_resolved' => WorkerTone.success,
-                  _ => WorkerTone.accent,
-                },
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _action(s, event),
-                      style: text.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      reviewEventMetadata(context, review, event),
-                      style: text.bodySmall?.copyWith(color: JahezColors.muted),
-                    ),
-                    if (event['note'] case final String note
-                        when note.isNotEmpty &&
-                            (question == null || event['id'] != question['id']))
-                      Text(note, style: text.bodySmall),
-                  ],
+              OfficeDetailLink(
+                icon: Icons.history,
+                title: s.officeHistory,
+                body: Column(
+                  children: [for (final event in history) historyEntry(event)],
                 ),
               ),
             ],
-          ),
+          ],
         ),
+      ),
+      if (!isDelivery) ...[
+        WorkflowSection(
+          s.officeHistory,
+          trailing: history.length <= shown.length && !_fullHistory
+              ? null
+              : TextButton(
+                  onPressed: () => setState(() => _fullHistory = !_fullHistory),
+                  child: Text(
+                    _fullHistory
+                        ? s.workflowRecentHistory
+                        : s.workflowFullHistory,
+                  ),
+                ),
+        ),
+        for (final event in shown) historyEntry(event),
+      ],
     ];
   }
 }
@@ -649,6 +685,7 @@ class _RequestedEvidence extends StatelessWidget {
     required this.receipt,
     required this.photos,
     required this.manifest,
+    required this.showPreviews,
   });
 
   final List<ReceiptEvidenceRequest> requested;
@@ -658,6 +695,7 @@ class _RequestedEvidence extends StatelessWidget {
   final ReceiptAcknowledgment receipt;
   final ReceiptPhotoController? photos;
   final Future<ReceiptEvidenceManifest?>? manifest;
+  final bool showPreviews;
 
   @override
   Widget build(BuildContext context) {
@@ -721,7 +759,9 @@ class _RequestedEvidence extends StatelessWidget {
                               : WorkerTone.attention,
                         ),
                       ),
-                      if (confirmed.isNotEmpty && photos != null)
+                      if (showPreviews &&
+                          confirmed.isNotEmpty &&
+                          photos != null)
                         Padding(
                           padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                           child: RemoteEvidenceWrap(

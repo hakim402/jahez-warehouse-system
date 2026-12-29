@@ -747,5 +747,10 @@
   "officeNoteRequired": "给办公室的备注 · 必填",
   "officePhotoMissing": "缺少照片",
   "officeConfirmCount": "确认实点箱数",
-  "officeCarrierLabel": "承运标签"
+  "officeCarrierLabel": "承运标签",
+  "officeRequestedPhoto": "所需照片",
+  "officeRequestedPhotos": "所需照片",
+  "officeReplacePhoto": "替换",
+  "officeYourReply": "你的回复",
+  "officeObservedTotal": "实测总件数"
 }

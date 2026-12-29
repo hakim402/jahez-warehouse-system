@@ -1384,6 +1384,7 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
           ],
         ),
       ),
+      const SizedBox(height: 10),
       OutlinedButton.icon(
         onPressed: () {
           target = null;
@@ -1397,11 +1398,13 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
         (r) =>
             r['declaredCartons'] != null &&
             r['declaredCartons'] != r['cartons'],
-      ))
+      )) ...[
+        const SizedBox(height: 10),
         WorkflowPanel(
           color: const Color(0xfffff1df),
           child: Text(strings.deliveryLabelMismatchHelp),
         ),
+      ],
       const SizedBox(height: 10),
       WorkflowPanel(
         color: JahezColors.lavender,
