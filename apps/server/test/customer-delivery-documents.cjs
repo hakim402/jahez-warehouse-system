@@ -56,6 +56,27 @@ async function checkCustomerDocuments(api, fixture, result, mail) {
   assert.equal(sheet.getCell('I10').value, 'Steel');
   assert.deepEqual(['P10','P11','P14'].map(cell => sheet.getCell(cell).value.result), [3.32,0.804,4.124]);
 
+  const workbookRequest = { warehouseId: warehouse, kind: 'customer_delivery_excel', filters: { receiptId: receipt.id } };
+  await post('/exports', workbookRequest, 403, worker);
+  await post('/exports', { ...workbookRequest, warehouseId: unassigned }, 403);
+  await post('/exports', { ...workbookRequest, filters: { receiptId: measured.id } }, 404);
+  const [deliveryJob, retry] = await Promise.all([1, 2].map(() => post('/exports', workbookRequest, 201)));
+  assert.equal(deliveryJob.id, retry.id);
+  const assignedTrader = (await api('/auth/login', { json: { phone: '0002', password: fixture.password }, status: 201 })).accessToken;
+  assert.equal((await post('/exports', workbookRequest, 201, assignedTrader)).id, deliveryJob.id);
+  const deliveryBook = new Workbook();
+  await deliveryBook.xlsx.load(await getFile(deliveryJob, assignedTrader));
+  const delivery = deliveryBook.getWorksheet('Customer Delivery');
+  assert.equal(delivery.getCell('D4').value, receipt.receiptNo);
+  assert.equal(delivery.getCell('D6').value.result, 22);
+  assert.equal(delivery.getCell('J6').value.result, 4.124);
+  assert.equal(delivery.getCell('G11').value, 'Spare parts\nHandle upright');
+  assert.equal(delivery.getCell('M10').value, null);
+  assert.equal(delivery.getCell('N10').value, null);
+  assert.equal(delivery.getCell('R10').value, null);
+  assert.equal(delivery.getImages().length, 2);
+  assert.deepEqual(delivery.getImages().map(image => image.range.tl.nativeRow), [9, 10]);
+
   const attempt = { recipient: approval.customerEmail };
   assert.equal((await status(email)).status, 'not_requested');
   const before = await status(manual);
@@ -103,6 +124,16 @@ async function checkCustomerDocuments(api, fixture, result, mail) {
   const blank = await status(path + '/approval');
   assert.equal(blank.totals.cbm, null);
   assert.deepEqual(blank.pricing, { decision: 'unpriced', currency: null, ratePerCbm: null, totalCost: null });
+  const partialJob = await post('/exports', { ...workbookRequest, filters: { receiptId: measured.id } }, 201);
+  const partialBook = new Workbook();
+  await partialBook.xlsx.load(await getFile(partialJob));
+  const partial = partialBook.getWorksheet('Customer Delivery');
+  assert.equal(partial.getCell('D6').value.result, 3);
+  assert.equal(partial.getCell('J6').value.result, 0.2);
+  assert.equal(partial.getCell('P6').value.result, 7);
+  assert.equal(partial.getCell('P11').value, null);
+  assert.equal(partial.getCell('R11').value, null);
+  assert.match(partial.getCell('A7').text, /Rows without CBM: 1. Rows without weight: 1/);
   const blankText = await pdfText(await getFile(await voucher(measured.id)));
   assert.ok(blankText.includes('CBM Cost') && blankText.includes('Total Cost') && !blankText.includes('USD'));
   await post(root + measured.id + '/email/send', attempt, 409);
@@ -113,6 +144,7 @@ async function checkCustomerDocuments(api, fixture, result, mail) {
     assert.ok((await pdfText(await getFile(previous.job, previous.token))).includes('Historical appliances'));
     console.log('PASS populated 0050 saved operation replay, immutable snapshot equality and historical PDF generation');
   }
+  console.log('PASS Customer Delivery Excel job reuse, warehouse and role scope, catalog photos, row notes, 22-carton totals and partial measurements');
   console.log('PASS approved PDF and XLSX contents, optional pricing, reviewed recipients, explicit email and staff-confirmed WhatsApp');
 }
 module.exports = { checkCustomerDocuments };

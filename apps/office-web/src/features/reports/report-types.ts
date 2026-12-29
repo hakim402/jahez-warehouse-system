@@ -9,12 +9,13 @@ export const reportDefinitions = {
   expenses: { label: 'expenses', fields: ['from', 'to', 'customerId', 'orderId'] },
   purchase_order: { label: 'reportOrderExcel', fields: ['orderId'] },
   approved_receipt: { label: 'reportApprovedExcel', fields: ['receiptId'] },
+  customer_delivery_excel: { label: 'reportCustomerDeliveryExcel', fields: ['receiptId'] },
   receipt_voucher: { label: 'approvalVoucher', fields: ['receiptId'] },
 } as const satisfies Record<string, { label: string; fields: readonly (keyof ReportFilters)[] }>;
 
 export type ReportKind = keyof typeof reportDefinitions;
 export const reportKinds = Object.keys(reportDefinitions) as ReportKind[];
-export const builderReportKinds = reportKinds.filter(kind => kind !== 'receipt_voucher');
+export const builderReportKinds = reportKinds.filter(kind => kind !== 'receipt_voucher' && kind !== 'customer_delivery_excel');
 export const exportStatuses = ['queued', 'processing', 'completed', 'failed'] as const;
 export type ExportStatus = typeof exportStatuses[number];
 

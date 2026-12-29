@@ -4,6 +4,8 @@ import { ReportFilters } from './filters';
 import * as builders from './builders';
 import { approvedReceipt, JahezWorksheet, purchaseOrder } from './jahez-workbook';
 
+import { customerDeliveryExcel, CustomerDeliveryWorksheet } from './customer-delivery-workbook';
+
 export type ReportKind =
   | 'goods_received'
   | 'goods_dispatched'
@@ -12,12 +14,13 @@ export type ReportKind =
   | 'order_vs_received'
   | 'expenses'
   | 'purchase_order'
-  | 'approved_receipt';
+  | 'approved_receipt'
+  | 'customer_delivery_excel';
 
 export interface ReportDefinition {
   kind: ReportKind;
   label: string;
-  build(client: PoolClient, warehouseId: string, filters: ReportFilters): Promise<ReportSheet | JahezWorksheet>;
+  build(client: PoolClient, warehouseId: string, filters: ReportFilters): Promise<ReportSheet | JahezWorksheet | CustomerDeliveryWorksheet>;
 }
 
 export const REPORTS: Record<ReportKind, ReportDefinition> = {
@@ -27,6 +30,7 @@ export const REPORTS: Record<ReportKind, ReportDefinition> = {
   stock_movements: { kind: 'stock_movements', label: 'Stock Movements', build: builders.stockMovements },
   order_vs_received: { kind: 'order_vs_received', label: 'Order vs Received', build: builders.orderVsReceived },
   expenses: { kind: 'expenses', label: 'Expenses', build: builders.expenses },
+  customer_delivery_excel: { kind: 'customer_delivery_excel', label: 'Customer Delivery', build: customerDeliveryExcel },
   approved_receipt: { kind: 'approved_receipt', label: 'Approved Receipt', build: approvedReceipt },
   purchase_order: { kind: 'purchase_order', label: 'Purchase Order', build: purchaseOrder },
 };

@@ -57,12 +57,16 @@ export function VoucherFileDialog({ scope, job, reference, close }: {
 type ExportDocumentLayout = (parts: { details?: ReactNode; actions?: ReactNode; feedback?: ReactNode; job?: ExportJob }) => ReactNode;
 
 export function ExportDocument({ scope, kind, recordId, title, reference, job, loading, unavailable, reload, layout, primaryDownload }: {
-  scope: WarehouseScope; kind: Extract<ReportKind, 'approved_receipt' | 'purchase_order' | 'receipt_voucher'>;
+  scope: WarehouseScope; kind: Extract<ReportKind, 'approved_receipt' | 'purchase_order' | 'receipt_voucher' | 'customer_delivery_excel'>;
   recordId: string; title: string; reference?: string; job?: ExportJob; loading?: boolean;
   unavailable?: boolean; reload?: () => void; layout?: ExportDocumentLayout; primaryDownload?: boolean;
 }) {
   const { t } = useTranslation();
   const pdf = kind === 'receipt_voucher';
+  const customerExcel = kind === 'customer_delivery_excel';
+  const downloadLabel = pdf ? 'documentDownloadPdf' : customerExcel ? 'documentDownloadCustomerExcel' : 'documentDownloadExcel';
+  const generateLabel = pdf ? 'documentGenerateVoucher' : customerExcel ? 'documentGenerateCustomerExcel'
+    : layout && kind === 'purchase_order' ? 'reportOrderExcel' : 'reportGenerate';
   const writer = useEnqueueExport(scope);
   const download = useDownloadExport();
   const [preview, setPreview] = useState(false);
@@ -86,13 +90,13 @@ export function ExportDocument({ scope, kind, recordId, title, reference, job, l
         {pdf && <button type="button" className="button" onClick={() => setPreview(true)}><Eye size={16} aria-hidden="true" />{t('documentPreviewPdf')}</button>}
         <button type="button" className={primaryDownload ? 'button button-primary' : 'button'} disabled={Boolean(download.downloading)}
           onClick={() => void download.download(job)}>
-          <Download size={16} aria-hidden="true" />{t(download.downloading ? 'reportDownloading' : pdf ? 'documentDownloadPdf' : 'documentDownloadExcel')}
+          <Download size={16} aria-hidden="true" />{t(download.downloading ? 'reportDownloading' : downloadLabel)}
         </button>
       </>}
       {reload && <button type="button" className="button" onClick={reload}>{t('reportRefresh')}</button>}
       {!unavailable && (status === 'failed' || !job && !loading) && <button type="button" className="button" onClick={enqueue} disabled={writer.isPending}>
         <RefreshCw size={16} aria-hidden="true" />{t(writer.isPending ? 'reportSubmitting' : status === 'failed'
-          ? pdf ? 'documentRetryVoucher' : 'documentRetryExport' : pdf ? 'documentGenerateVoucher' : layout && kind === 'purchase_order' ? 'reportOrderExcel' : 'reportGenerate')}
+          ? pdf ? 'documentRetryVoucher' : 'documentRetryExport' : generateLabel)}
       </button>}
     </div> : undefined;
   const feedback = <>

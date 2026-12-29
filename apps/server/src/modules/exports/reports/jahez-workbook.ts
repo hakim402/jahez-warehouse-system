@@ -1,10 +1,10 @@
 import { resolve } from 'node:path';
 import { PoolClient } from 'pg';
-import { Workbook, type ImageRange } from 'exceljs';
-import { imageSize } from 'image-size';
+import { Workbook } from 'exceljs';
 import { NotFoundException } from '@nestjs/common';
 import { loadReceiptSnapshot } from '../../receiving/receipt-approval-store';
 import { CatalogPhoto, loadCatalogPhoto } from './catalog-photo';
+import { prepareWorkbookPhotos } from './workbook-photos';
 import { ReportFilters } from './filters';
 
 interface DocumentLine {
@@ -133,21 +133,7 @@ export async function renderJahezWorksheet(
     horizontalDpi: 300, verticalDpi: 300, printArea: `A1:R${totalsRow}`, printTitlesRow: '9:9' };
   sheet.getCell('B10').value = form.supplier;
 
-  const imageIds = new Map<string, number>();
-  const photos = new Map<string, CatalogPhoto>();
-  const sources = [...new Set(form.lines.flatMap(line => line.photoUrl ? [line.photoUrl] : []))];
-  let imageBytes = 0;
-  const signal = AbortSignal.timeout(8000);
-  for (let start = 0; start < sources.length && !signal.aborted && imageBytes < 20 * 1024 * 1024; start += 6) {
-    const batch = sources.slice(start, start + 6);
-    const loaded = await Promise.all(batch.map(source => photo(source, signal)));
-    loaded.forEach((asset, index) => {
-      if (asset && imageBytes + asset.buffer.length <= 20 * 1024 * 1024) {
-        imageBytes += asset.buffer.length;
-        photos.set(batch[index], asset);
-      }
-    });
-  }
+  const images = await prepareWorkbookPhotos(book, sheet, form.lines.map(line => line.photoUrl), photo);
 
   for (let row = first; row <= last; row++) {
     const line = form.lines[row - first];
@@ -179,20 +165,7 @@ export async function renderJahezWorksheet(
       cell.style = { ...cell.style, numFmt: format };
     }
 
-    const image = line.photoUrl ? photos.get(line.photoUrl) : undefined;
-    if (line.photoUrl && image) {
-      let id = imageIds.get(line.photoUrl);
-      if (id === undefined) {
-        id = book.addImage({ base64: image.buffer.toString('base64'), extension: image.extension });
-        imageIds.set(line.photoUrl, id);
-      }
-      const { width, height } = imageSize(image.buffer);
-      const scale = Math.min(1, 320 / width, 215 / height);
-      const top = { nativeCol: 2, nativeRow: row - 1, nativeColOff: emu(5), nativeRowOff: emu(5) };
-      // Two markers keep the aspect ratio and produce a valid DrawingML anchor with editAs.
-      const bottom = { ...top, nativeColOff: emu(5 + width * scale), nativeRowOff: emu(5 + height * scale) };
-      sheet.addImage(id, { tl: top as ImageRange['tl'], br: bottom as ImageRange['br'] });
-    }
+    images.add(line.photoUrl, row, 320, 215);
   }
   sheet.getCell(`A${totalsRow}`).value = '合计 / Total / الإجمالي';
   const totals = { J: 'cartons', L: 'units', N: 'amount', P: 'cbm', R: 'weight' } as const;
@@ -221,8 +194,4 @@ function number(value: number | string | null): number | null {
 
 function round(value: number, scale: number): number {
   return Number(value.toFixed(scale));
-}
-
-function emu(pixels: number) {
-  return Math.round(pixels * 9525);
 }

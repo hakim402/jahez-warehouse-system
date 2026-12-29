@@ -107,6 +107,7 @@ async function checkReceiptDocuments(api, fixture, Workbook, hooks) {
   await save('priced.pdf', pdf);
 
   const ordered = await workbook(await createExport('purchase_order', { orderId: order.id }), 'ordered.xlsx');
+  await createExport('customer_delivery_excel', receiptFilter, trader, 400);
   const actualJob = await createExport('approved_receipt', receiptFilter);
   assert.equal((await createExport('approved_receipt', receiptFilter)).id, actualJob.id);
   const actual = await workbook(actualJob, 'actual.xlsx');

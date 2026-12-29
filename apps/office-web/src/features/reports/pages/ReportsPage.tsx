@@ -123,7 +123,7 @@ function ExportHistory({ scope, status, setStatus }: { scope: WarehouseScope; st
       disabled: Boolean(download.downloading), run: () => void download.download(job),
     };
     if (job.status !== 'failed') return;
-    if (job.kind === 'receipt_voucher' || job.kind === 'approved_receipt') return {
+    if (job.kind === 'receipt_voucher' || job.kind === 'approved_receipt' || job.kind === 'customer_delivery_excel') return {
       Icon: RefreshCw, label: t(job.kind === 'receipt_voucher' ? 'documentRetryVoucher' : 'documentRetryExport'),
       disabled: retry.isPending, run: () => retry.mutate({ kind: job.kind, filters: job.filters }),
     };

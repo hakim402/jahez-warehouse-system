@@ -6,6 +6,7 @@ import type { WarehouseScope } from '../../../app/use-warehouse-scope';
 import { useRecordFormat } from '../../../shared/format-record';
 import { RecordState } from '../../../shared/ui/RecordState';
 import { useApprovalDocuments, useApprovalSnapshot } from './approval-api';
+import { reportDefinitions } from '../../reports/report-types';
 import { useExportHistory } from '../../reports/exports-api';
 import { ExportDocument } from '../../reports/components/ExportDocuments';
 import { DocumentSharing } from '../../reports/components/DocumentSharing';
@@ -28,8 +29,7 @@ export function ApprovedDelivery({ review, scope, remaining, active }: {
   const approved = snapshot.data;
   const direct = review.source === 'customer_delivery';
   const approver = review.history.filter(row => row.action === 'approved' && row.actorId === approved.approvedBy).at(-1);
-  const workbook = exports.isError ? undefined : exports.data?.exports.find(job =>
-    job.kind === 'approved_receipt' && job.filters.receiptId === review.receiptId);
+  const excelKinds = direct ? ['approved_receipt', 'customer_delivery_excel'] as const : ['approved_receipt'] as const;
   const denied = (error: unknown) => error instanceof ApiError && [401, 403].includes(error.status);
   const voucherMissing = voucher.error instanceof ApiError && voucher.error.status === 404;
   const amount = approved.pricing;
@@ -70,9 +70,11 @@ export function ApprovedDelivery({ review, scope, remaining, active }: {
                 job={job} number={approved.whatsAppNumber} email={approved.customerEmail} customerDelivery={direct} documentActions={actions} /> : actions}
               {feedback}
             </div>} />
-          <ExportDocument scope={scope} kind="approved_receipt" recordId={review.receiptId} title={t('reportApprovedExcel')}
-            job={workbook} loading={exports.isPending} unavailable={exports.isError}
-            reload={exports.isError && !denied(exports.error) ? () => { void exports.refetch(); } : undefined} />
+          {excelKinds.map(kind => <ExportDocument key={kind} scope={scope} kind={kind} recordId={review.receiptId}
+            title={t(reportDefinitions[kind].label)}
+            job={exports.isError ? undefined : exports.data?.exports.find(job => job.kind === kind && job.filters.receiptId === review.receiptId)}
+            loading={exports.isPending} unavailable={exports.isError}
+            reload={exports.isError && !denied(exports.error) ? () => { void exports.refetch(); } : undefined} />)}
         </section>
         {active && !direct && approved.whatsAppNumber && <WhatsAppDelivery review={review} customer={approved.customerName} number={approved.whatsAppNumber}
           receiptNo={approved.receiptNo} query={delivery}

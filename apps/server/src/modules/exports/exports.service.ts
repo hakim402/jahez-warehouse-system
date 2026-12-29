@@ -8,11 +8,12 @@ import { JobsService } from '../jobs/jobs.service';
 import { TenancyService } from '../tenancy/tenancy.service';
 import { AuthenticatedUser, isOfficeRole, isUuid } from '../tenancy/types';
 import { loadReceiptSnapshot } from '../receiving/receipt-approval-store';
+import { requireCustomerDeliverySnapshot } from './reports/customer-delivery-workbook';
 import { parseFilters } from './reports/filters';
 import { isReportKind } from './reports/registry';
 
 export const EXPORT_QUEUE = 'export.excel';
-type ReceiptDocumentKind = 'receipt_voucher' | 'approved_receipt';
+type ReceiptDocumentKind = 'receipt_voucher' | 'approved_receipt' | 'customer_delivery_excel';
 const XLSX_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 @Injectable()
@@ -30,7 +31,7 @@ export class ExportsService {
     if (kind !== 'receipt_voucher' && !isReportKind(kind)) throw new BadRequestException('Unknown report kind');
     const warehouseId = requireUuid(input.warehouseId, 'Warehouse id');
     const filters = parseFilters(input.filters);
-    const receiptDocument = kind === 'receipt_voucher' || kind === 'approved_receipt';
+    const receiptDocument = kind === 'receipt_voucher' || kind === 'approved_receipt' || kind === 'customer_delivery_excel';
     if (receiptDocument && (!filters.receiptId || Object.keys(filters).length !== 1)) {
       throw new BadRequestException('Receipt documents require filters.receiptId only');
     }
@@ -41,7 +42,8 @@ export class ExportsService {
 
     if (receiptDocument) {
       return this.database.withTenant(user.tenantId, user.id, async client => {
-        await loadReceiptSnapshot(client, warehouseId, filters.receiptId!);
+        const snapshot = await loadReceiptSnapshot(client, warehouseId, filters.receiptId!);
+        if (kind === 'customer_delivery_excel') requireCustomerDeliverySnapshot(snapshot);
         return this.queueReceiptDocument(client, user, warehouseId, filters.receiptId!, kind);
       });
     }

@@ -4,6 +4,8 @@ import type { PoolClient } from 'pg';
 import { Row, Workbook } from 'exceljs';
 import { JahezWorksheet, renderJahezWorksheet } from './jahez-workbook';
 
+import { CustomerDeliveryWorksheet, renderCustomerDeliveryWorkbook } from './customer-delivery-workbook';
+
 export interface ReportColumn {
   header: string;
   key: string;
@@ -24,11 +26,15 @@ export interface ReportSheet {
  * downloads are byte-identical. Number formats come from the column definitions, keeping the
  * builders free of styling concerns.
  */
-export async function buildWorkbook(sheet: ReportSheet | JahezWorksheet, client?: PoolClient): Promise<Buffer> {
-  if ('type' in sheet) return renderJahezWorksheet(sheet, (source, signal) =>
-    client && source.startsWith(catalogPhotoPath)
+export async function buildWorkbook(sheet: ReportSheet | JahezWorksheet | CustomerDeliveryWorksheet, client?: PoolClient): Promise<Buffer> {
+  if ('type' in sheet) {
+    const photo = (source: string, signal: AbortSignal) => client && source.startsWith(catalogPhotoPath)
       ? readProductPhoto(client, source.slice(catalogPhotoPath.length))
-      : loadCatalogPhoto(source, signal));
+      : loadCatalogPhoto(source, signal);
+    return sheet.type === 'customer_delivery_excel'
+      ? renderCustomerDeliveryWorkbook(sheet, photo)
+      : renderJahezWorksheet(sheet, photo);
+  }
   const workbook = new Workbook();
   const worksheet = workbook.addWorksheet('Report', { views: [{ state: 'frozen', ySplit: 1 }] });
 

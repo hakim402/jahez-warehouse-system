@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { createRequire } = require('node:module');
 const { randomUUID } = require('node:crypto');
+const { writeFile } = require('node:fs/promises');
 const { resolve } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 
@@ -39,7 +40,10 @@ async function checkDirectDocuments(api, fixture, browser, token, workerToken, r
   await click(page, 'Download PDF', 'main button');
   await click(page, 'Generate Excel');
   await click(page, 'Download Excel');
-  await page.waitForFunction(() => window.pilotDownloads.length >= 2);
+  await click(page, 'Generate Customer Delivery Excel');
+  await click(page, 'Download Customer Delivery Excel');
+  await page.waitForFunction(() => window.pilotDownloads.length >= 3);
+  await capture(page, 'customer-delivery-workbook-desktop');
   const downloads = await page.evaluate(() => window.pilotDownloads);
   const pdf = Buffer.from(downloads.find(file => file.name.endsWith('.pdf')).bytes);
   const job = await voucher();
@@ -57,10 +61,29 @@ async function checkDirectDocuments(api, fixture, browser, token, workerToken, r
   } finally { await rendered.destroy(); }
   assert.deepEqual(pdf, await api('/exports/' + job.id + '/file', { token, binary: true }));
   const book = new Workbook();
-  await book.xlsx.load(Buffer.from(downloads.find(file => file.name.endsWith('.xlsx')).bytes));
+  await book.xlsx.load(Buffer.from(downloads.find(file => file.name.startsWith('approved-receipt-')).bytes));
   const sheet = book.getWorksheet(1);
   assert.deepEqual(['G10','J10','G11','J11'].map(cell => sheet.getCell(cell).value), ['Pilot appliances',20,'Pilot spare parts',2]);
   assert.equal(sheet.getCell('P14').value.result, 4.124);
+
+  const customerBook = new Workbook();
+  const workbookBytes = Buffer.from(downloads.find(file => file.name.startsWith('customer-delivery-')).bytes);
+  await customerBook.xlsx.load(workbookBytes);
+  const deliverySheet = customerBook.getWorksheet('Customer Delivery');
+  assert.equal(deliverySheet.getCell('D6').value.result, 22);
+  assert.equal(deliverySheet.getCell('J6').value.result, 4.124);
+  assert.equal(deliverySheet.getCell('G11').text, 'Pilot spare parts\nHandle upright');
+  assert.equal(deliverySheet.getCell('N11').value, null);
+  assert.equal(deliverySheet.getImages().length, 2);
+  if (process.env.OFFICE_BROWSER_ARTIFACTS) {
+    await writeFile(resolve(process.env.OFFICE_BROWSER_ARTIFACTS, 'verified-customer-delivery.xlsx'), workbookBytes);
+  }
+  const viewport = page.viewport();
+  await page.setViewport({ ...viewport, width: 390 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+  await page.$eval('[data-kind="customer_delivery_excel"]', icon => icon.scrollIntoView({ block: 'center' }));
+  await capture(page, 'customer-delivery-workbook-narrow');
+  await page.setViewport(viewport);
 
   await click(page, 'Email voucher');
   assert.equal(await page.$eval('[role=dialog] input[type=email]', input => input.readOnly && input.value), 'reviewed@example.test');
