@@ -45,29 +45,7 @@ class SettingsScreen extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Semantics(
-                header: true,
-                child: Text(
-                  strings.settings,
-                  style: textTheme.headlineLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Image.asset(
-              'assets/brand/jahez-icon-brand.png',
-              width: 42,
-              height: 34,
-              excludeFromSemantics: true,
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
         _WarehouseCard(name: warehouseName),
         const SizedBox(height: 22),
         Semantics(
@@ -189,19 +167,19 @@ class _WarehouseCard extends StatelessWidget {
       children: [
         Text(
           WorkerStrings.of(context).settingsAssignedWarehouse,
-          style: theme.bodyMedium?.copyWith(color: JahezColors.muted),
+          style: theme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 8),
         Text(
           name,
-          style: theme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+          style: theme.bodyMedium?.copyWith(color: JahezColors.muted),
         ),
       ],
     );
     final illustration = Image.asset(
       'assets/brand/settings-warehouse.png',
-      width: 144,
-      height: 116,
+      width: 80,
+      height: 72,
       fit: BoxFit.contain,
       excludeFromSemantics: true,
     );

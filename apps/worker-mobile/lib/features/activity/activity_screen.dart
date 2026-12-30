@@ -9,14 +9,9 @@ import '../../shared/widgets/carton_quantity_dialog.dart';
 import 'activity_repository.dart';
 
 class ActivityScreen extends StatefulWidget {
-  const ActivityScreen({
-    super.key,
-    required this.repository,
-    this.warehouseName,
-  });
+  const ActivityScreen({super.key, required this.repository});
 
   final ActivityRepository repository;
-  final String? warehouseName;
 
   @override
   State<ActivityScreen> createState() => _ActivityScreenState();
@@ -160,11 +155,9 @@ class _ActivityScreenState extends State<ActivityScreen> {
                 itemBuilder: (context, index) {
                   if (index == 0) {
                     return _ActivityHeader(
-                      warehouseName: widget.warehouseName,
                       failed: _failed,
                       loaded: movements != null,
                       empty: movements != null && movements.isEmpty && !_failed,
-                      refreshing: _refreshing,
                       onRefresh: _refresh,
                     );
                   }
@@ -186,14 +179,36 @@ class _ActivityScreenState extends State<ActivityScreen> {
                   if (movement == null) {
                     return Padding(
                       padding: const EdgeInsets.fromLTRB(2, 14, 2, 8),
-                      child: Semantics(
-                        header: true,
-                        child: Text(
-                          entry.label!,
-                          style: theme.textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Semantics(
+                              header: true,
+                              child: Text(
+                                entry.label!,
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
+                          if (index == 1)
+                            IconButton.outlined(
+                              onPressed: _refreshing ? null : _refresh,
+                              tooltip: strings.activityRefresh,
+                              style: IconButton.styleFrom(
+                                foregroundColor: JahezColors.deep,
+                                backgroundColor: Colors.white,
+                                side: const BorderSide(
+                                  color: JahezColors.border,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                              icon: const Icon(Icons.refresh_rounded, size: 22),
+                            ),
+                        ],
                       ),
                     );
                   }
@@ -216,19 +231,15 @@ class _ActivityScreenState extends State<ActivityScreen> {
 
 class _ActivityHeader extends StatelessWidget {
   const _ActivityHeader({
-    required this.warehouseName,
     required this.failed,
     required this.loaded,
     required this.empty,
-    required this.refreshing,
     required this.onRefresh,
   });
 
-  final String? warehouseName;
   final bool failed;
   final bool loaded;
   final bool empty;
-  final bool refreshing;
   final Future<void> Function() onRefresh;
 
   @override
@@ -238,21 +249,61 @@ class _ActivityHeader extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        WorkflowBrandBar(
-          name: strings.workerBrandName,
-          action: IconButton(
-            onPressed: refreshing ? null : onRefresh,
-            tooltip: strings.activityRefresh,
-            icon: const Icon(Icons.refresh),
+        const SizedBox(height: 16),
+        WorkflowPanel(
+          color: JahezColors.lavender,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final headingStyle = theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              );
+              final label = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(strings.activity, style: headingStyle),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    strings.workflowActivitySubtitle,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: JahezColors.muted,
+                    ),
+                  ),
+                ],
+              );
+              final illustration = Image.asset(
+                'assets/brand/activity-history.png',
+                width: 80,
+                height: 72,
+                fit: BoxFit.contain,
+                excludeFromSemantics: true,
+              );
+              if (constraints.maxWidth < 290 ||
+                  MediaQuery.textScalerOf(context).scale(24) > 36) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    label,
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: illustration,
+                    ),
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: label),
+                  const SizedBox(width: 8),
+                  illustration,
+                ],
+              );
+            },
           ),
-        ),
-        WorkflowHeading(
-          strings.activity,
-          subtitle: [
-            strings.workflowActivitySubtitle,
-            ?warehouseName,
-          ].join(' · '),
-          art: 'activity-history',
         ),
         if (!loaded && !failed)
           const Padding(

@@ -308,16 +308,12 @@ class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
     );
     return Scaffold(
       body: _section == 1 && dispatch != null
-          ? ListenableBuilder(
-              listenable: widget.sync,
-              builder: (context, _) => StockScreen(
-                repository: dispatch,
-                connected: widget.sync.lastCheckSucceeded,
-                onHome: () => setState(() => _section = 0),
-              ),
+          ? StockScreen(
+              repository: dispatch,
+              onHome: () => setState(() => _section = 0),
             )
           : _section == 2 && activity != null
-          ? ActivityScreen(repository: activity, warehouseName: warehouse.name)
+          ? ActivityScreen(repository: activity)
           : SafeArea(
               child: Center(
                 child: ConstrainedBox(

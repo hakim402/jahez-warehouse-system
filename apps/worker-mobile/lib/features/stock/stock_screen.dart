@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../../shared/widgets/worker_workflow.dart';
 import '../../api/dispatch.dart';
@@ -7,21 +6,14 @@ import '../../api/stock_age.dart';
 import '../../app/worker_theme.dart';
 import '../../l10n/generated/worker_strings.dart';
 import '../../shared/widgets/carton_quantity_dialog.dart';
-import '../../shared/widgets/worker_connection_header.dart';
 import '../dispatch/dispatch_repository.dart';
 import 'stock_age_card.dart';
 import 'stock_balance_card.dart';
 
 class StockScreen extends StatefulWidget {
-  const StockScreen({
-    super.key,
-    required this.repository,
-    required this.connected,
-    this.onHome,
-  });
+  const StockScreen({super.key, required this.repository, this.onHome});
 
   final DispatchRepository repository;
-  final bool? connected;
   final VoidCallback? onHome;
 
   @override
@@ -37,7 +29,6 @@ class _StockScreenState extends State<StockScreen> {
 
   List<WorkerStock>? _rows;
   List<StockAgeLot>? _ageRows;
-  DateTime? _ageSynced;
   _StockFilter _filter = _StockFilter.customer;
   _StockView _view = _StockView.balance;
   int _minAge = 0;
@@ -73,10 +64,7 @@ class _StockScreenState extends State<StockScreen> {
     try {
       final cached = await widget.repository.cachedAge();
       if (mounted && cached != null) {
-        setState(() {
-          _ageRows = cached.$1;
-          _ageSynced = cached.$2;
-        });
+        setState(() => _ageRows = cached.$1);
       }
     } catch (_) {
       // A fresh age request can recover an unreadable local snapshot.
@@ -104,11 +92,10 @@ class _StockScreenState extends State<StockScreen> {
 
   Future<void> _refreshAge() async {
     try {
-      final (rows, synced) = await widget.repository.refreshAge();
+      final (rows, _) = await widget.repository.refreshAge();
       if (mounted) {
         setState(() {
           _ageRows = rows;
-          _ageSynced = synced;
           _ageFailed = false;
         });
       }
@@ -122,7 +109,6 @@ class _StockScreenState extends State<StockScreen> {
     final strings = WorkerStrings.of(context);
     final theme = Theme.of(context);
     final language = Localizations.localeOf(context).languageCode;
-    final locale = Localizations.localeOf(context).toString();
     final ageView = _view == _StockView.age;
     final filters = {
       _StockFilter.customer: strings.customerMark,
@@ -190,7 +176,6 @@ class _StockScreenState extends State<StockScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          WorkerConnectionHeader(connected: widget.connected),
                           const SizedBox(height: 16),
                           _StockSummary(
                             cartons: _rows == null ? null : cartons,
@@ -257,6 +242,7 @@ class _StockScreenState extends State<StockScreen> {
                             Semantics(
                               label: strings.stockAgeMinimumLabel,
                               child: Wrap(
+                                alignment: WrapAlignment.center,
                                 spacing: 6,
                                 runSpacing: 4,
                                 children: [
@@ -320,16 +306,14 @@ class _StockScreenState extends State<StockScreen> {
                           ],
                           if (loaded) ...[
                             const SizedBox(height: 12),
-                            _StockResultsHeading(
-                              ageView: ageView,
-                              syncedLabel: ageView && _ageSynced != null
-                                  ? strings.receiptLastSync(
-                                      DateFormat.yMMMd(
-                                        locale,
-                                      ).add_jm().format(_ageSynced!.toLocal()),
-                                    )
-                                  : null,
-                            ),
+                            if (!ageView)
+                              Semantics(
+                                header: true,
+                                child: Text(
+                                  strings.dispatchAvailableStock,
+                                  style: theme.textTheme.titleMedium,
+                                ),
+                              ),
                             if (empty && (!failed || hasData)) ...[
                               const SizedBox(height: 10),
                               _StockEmpty(
@@ -469,64 +453,6 @@ class _ViewToggle extends StatelessWidget {
                   ),
                 );
               },
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _StockResultsHeading extends StatelessWidget {
-  const _StockResultsHeading({required this.ageView, this.syncedLabel});
-
-  final bool ageView;
-  final String? syncedLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    final strings = WorkerStrings.of(context);
-    final text = Theme.of(context).textTheme;
-    final secondaryStyle = text.bodySmall?.copyWith(color: JahezColors.muted);
-    final title = Semantics(
-      header: true,
-      child: Text(
-        ageView ? strings.stockReceiptLots : strings.dispatchAvailableStock,
-        style: text.titleMedium,
-      ),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 4,
-      children: [
-        if (ageView)
-          Row(
-            spacing: 8,
-            children: [
-              Expanded(child: title),
-              Flexible(
-                child: Text(
-                  strings.stockAgeOldestFirst,
-                  style: secondaryStyle,
-                  textAlign: TextAlign.end,
-                ),
-              ),
-            ],
-          )
-        else
-          title,
-        if (syncedLabel case final synced?)
-          Semantics(
-            liveRegion: true,
-            child: Row(
-              spacing: 5,
-              children: [
-                const Icon(
-                  Icons.sync_rounded,
-                  size: 15,
-                  color: JahezColors.muted,
-                ),
-                Expanded(child: Text(synced, style: secondaryStyle)),
-              ],
             ),
           ),
       ],

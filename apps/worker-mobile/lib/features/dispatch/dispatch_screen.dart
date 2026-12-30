@@ -361,13 +361,65 @@ class _DispatchScreenState extends State<DispatchScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        WorkflowHeading(
-          reviewing ? _strings.confirmDispatch : _strings.dispatch,
-          subtitle: reviewing
-              ? _strings.dispatchReviewHint
-              : _strings.dispatchFromStock,
-          art: 'home-dispatch',
+        WorkflowPanel(
+          color: JahezColors.lavender,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final text = Theme.of(context).textTheme;
+              final label = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      reviewing ? _strings.confirmDispatch : _strings.dispatch,
+                      style: text.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    reviewing
+                        ? _strings.dispatchReviewHint
+                        : _strings.dispatchFromStock,
+                    style: text.bodyMedium?.copyWith(color: JahezColors.muted),
+                  ),
+                ],
+              );
+              final illustration = Image.asset(
+                'assets/brand/home-dispatch.png',
+                width: 80,
+                height: 72,
+                fit: BoxFit.contain,
+                excludeFromSemantics: true,
+              );
+              if (constraints.maxWidth < 290 ||
+                  MediaQuery.textScalerOf(context).scale(24) > 36) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    label,
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: illustration,
+                    ),
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: label),
+                  const SizedBox(width: 8),
+                  illustration,
+                ],
+              );
+            },
+          ),
         ),
+        const SizedBox(height: 14),
         Row(
           children: [
             for (final step in [1, 2])

@@ -27,9 +27,9 @@ void main() {
       expect(find.text(strings.stock), findsNothing);
       expect(
         find.image(const AssetImage('assets/brand/jahez-icon-brand.png')),
-        findsOneWidget,
+        findsNothing,
       );
-      expect(find.text(strings.homeOnline), findsOneWidget);
+      expect(find.text(strings.homeOnline), findsNothing);
       expect(find.text(strings.stockTotalCartons), findsOneWidget);
       expect(find.text(strings.stockItemsLabel), findsOneWidget);
       expect(find.byTooltip(strings.stockSearchBy), findsOneWidget);
@@ -559,7 +559,24 @@ void main() {
           .map((card) => card.lot.receiptNo),
       orderedEquals(['RCPT-OLD', 'RCPT-NEW']),
     );
-    expect(find.text(strings.stockAgeOldestFirst), findsOneWidget);
+    expect(find.text(strings.stockReceiptLots), findsNothing);
+    expect(find.text(strings.stockAgeOldestFirst), findsNothing);
+    expect(
+      find.textContaining(strings.receiptLastSync('').trim()),
+      findsNothing,
+    );
+    final dayFilters = find.byType(ChoiceChip);
+    final filterRows = <double, Rect>{};
+    expect(dayFilters, findsNWidgets(4));
+    for (var index = 0; index < 4; index++) {
+      final chip = tester.getRect(dayFilters.at(index));
+      filterRows[chip.top] =
+          filterRows[chip.top]?.expandToInclude(chip) ?? chip;
+    }
+    final screenCenter = tester.getCenter(find.byType(StockScreen)).dx;
+    for (final row in filterRows.values) {
+      expect(row.center.dx, closeTo(screenCenter, 1));
+    }
     expect(find.text(strings.stockAgeBadge(75)), findsOneWidget);
     expect(find.textContaining('RCPT-OLD'), findsOneWidget);
     await _choose(tester, strings.stockAgeThreshold(30));
@@ -694,7 +711,7 @@ Future<void> _show(
         child: child!,
       ),
       home: Scaffold(
-        body: StockScreen(repository: repository, connected: true),
+        body: StockScreen(repository: repository),
         // Reserve navigation and bottom inset without constructing authenticated stores.
         bottomNavigationBar: const SizedBox(key: _navigationSpace, height: 90),
       ),

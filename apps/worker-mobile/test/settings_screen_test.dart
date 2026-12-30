@@ -34,7 +34,6 @@ void main() {
         final callbacks = await _show(tester, locale: Locale(language));
         final strings = _strings(tester);
         for (final label in [
-          strings.settings,
           strings.language,
           strings.sharedDevice,
           strings.settingsAssignedWarehouse,
@@ -46,13 +45,7 @@ void main() {
         ]) {
           expect(find.text(label), findsOneWidget);
         }
-        expect(
-          tester
-              .getSemantics(find.text(strings.settings))
-              .flagsCollection
-              .isHeader,
-          isTrue,
-        );
+        expect(find.text(strings.settings), findsNothing);
         expect(
           Directionality.of(tester.element(find.byType(SettingsScreen))),
           language == 'ar' ? TextDirection.rtl : TextDirection.ltr,
@@ -69,11 +62,8 @@ void main() {
         ];
         expect(rows[0].bottom, lessThan(rows[1].top));
         expect(rows[1].bottom, lessThan(rows[2].top));
-        final brand = _image('jahez-icon-brand.png');
-        expect(brand, findsOneWidget);
-        expect(tester.getSize(brand).width, lessThanOrEqualTo(64));
-        expect(tester.getSize(brand).height, lessThanOrEqualTo(64));
-        _expectDecorativeImage(tester, 'jahez-icon-brand.png');
+        expect(_image('jahez-icon-brand.png'), findsNothing);
+        expect(find.text(strings.homeOnline), findsNothing);
         _expectDecorativeImage(tester, 'settings-warehouse.png');
         _expectDecorativeImage(tester, 'settings-protection.png');
         expect(_image('settings-sign-out.png'), findsNothing);
@@ -99,7 +89,7 @@ void main() {
         final viewport = tester.getRect(_scrollable);
         expect(viewport.top, _safe.top);
         expect(viewport.bottom, size.height - 66 - _safe.bottom);
-        _expectVisible(tester, find.text(_strings(tester).settings));
+        _expectVisible(tester, _image('settings-warehouse.png'));
         _expectVisible(tester, find.byType(LanguageSelector));
         if (language != 'en') await _reveal(tester, _signOut(tester));
         _expectVisible(tester, _signOut(tester));
@@ -263,7 +253,7 @@ void main() {
       await _tap(tester, find.text(_languages[language]!));
       expect(callbacks.locales.last, Locale(language));
       expect(_strings(tester).localeName, language);
-      expect(find.text(_strings(tester).settings), findsOneWidget);
+      expect(find.text(_strings(tester).language), findsOneWidget);
       _expectLanguageSelection(tester, language);
       expect(
         Directionality.of(tester.element(find.byType(SettingsScreen))),
