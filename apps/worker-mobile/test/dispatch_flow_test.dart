@@ -531,8 +531,8 @@ void main() {
     expect(find.text(strings.dispatchReviewHint), findsOneWidget);
     expect(find.text(stock.first.customerLabel!), findsOneWidget);
     expect(find.text(strings.shipmentSummary), findsOneWidget);
-    expect(find.text(strings.dispatchItemCount(2)), findsOneWidget);
-    expect(find.text(strings.dispatchItemCount(3)), findsNothing);
+    expect(find.text(strings.dispatchProductsCount(2)), findsOneWidget);
+    expect(find.text(strings.dispatchProductsCount(3)), findsNothing);
     _expectReadOnlyReview(strings);
     final scrollable = find.byType(Scrollable).first;
     for (final line in draft.lines) {
@@ -816,12 +816,12 @@ void main() {
           expect(tester.getRect(footer[index]), rects[index]);
         }
         await tester.scrollUntilVisible(
-          find.text(strings.dispatchItemCount(stock.length)),
+          find.text(strings.dispatchProductsCount(stock.length)),
           100,
           scrollable: scrollable,
         );
         expect(
-          find.text(strings.dispatchItemCount(stock.length)),
+          find.text(strings.dispatchProductsCount(stock.length)),
           findsOneWidget,
         );
         for (final row in [stock.first, stock.last]) {

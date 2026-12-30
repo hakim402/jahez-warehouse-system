@@ -609,7 +609,7 @@ class _DispatchScreenState extends State<DispatchScreen> {
                   reviewing
                       ? strings.dispatchTotalToDispatch
                       : strings.dispatchSelected(_total),
-                  style: reviewing ? text.bodyMedium : text.titleMedium,
+                  style: text.titleMedium,
                 ),
               ),
               const SizedBox(width: 12),
@@ -650,7 +650,7 @@ class _DispatchScreenState extends State<DispatchScreen> {
                 ? _confirm
                 : () => _save(review: true),
             style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 46),
+              minimumSize: Size(0, reviewing ? 52 : 46),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
@@ -697,29 +697,56 @@ class _DispatchScreenState extends State<DispatchScreen> {
     final strings = _strings;
     final text = Theme.of(context).textTheme;
     final lines = _selected.values.toList();
+    final customerName = lines
+        .map((line) => line.stock.customerName)
+        .nonNulls
+        .where((name) => name.trim().isNotEmpty)
+        .firstOrNull;
     return [
       if (_customers[_customer] case final label?) ...[
-        Text(strings.customerMark, style: text.bodyMedium),
-        const SizedBox(height: 6),
         Container(
-          padding: const EdgeInsets.all(8),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
-            color: JahezColors.lavender,
-            border: Border.all(color: JahezColors.border),
-            borderRadius: BorderRadius.circular(10),
+            color: const Color(0xfffff0eb),
+            borderRadius: BorderRadius.circular(16),
           ),
           child: Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      strings.dispatchCustomer,
+                      style: text.bodySmall?.copyWith(color: JahezColors.muted),
+                    ),
+                    if (customerName != null && customerName != label) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        customerName,
+                        style: text.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 4),
+                    Text(
+                      label,
+                      style: text.titleMedium?.copyWith(
+                        color: JahezColors.deep,
+                      ),
+                    ),
+                  ],
                 ),
-                child: const Icon(Icons.sell_outlined, color: JahezColors.deep),
               ),
               const SizedBox(width: 12),
-              Expanded(child: Text(label, style: text.titleMedium)),
+              Image.asset(
+                'assets/brand/dispatch-customer.png',
+                width: 80,
+                height: 72,
+                fit: BoxFit.contain,
+                excludeFromSemantics: true,
+              ),
             ],
           ),
         ),
@@ -733,7 +760,7 @@ class _DispatchScreenState extends State<DispatchScreen> {
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              strings.dispatchItemCount(lines.length),
+              strings.dispatchProductsCount(lines.length),
               textAlign: TextAlign.end,
               style: text.bodyMedium?.copyWith(color: JahezColors.muted),
             ),
@@ -818,11 +845,11 @@ class _DispatchScreenState extends State<DispatchScreen> {
             children: [
               ProductThumbnail(
                 reference: line.stock.photoUrl,
-                size: 48,
+                size: 64,
                 fallback: Image.asset(
                   'assets/brand/queue-cartons-icon.png',
-                  width: 48,
-                  height: 60,
+                  width: 64,
+                  height: 64,
                   fit: BoxFit.contain,
                   excludeFromSemantics: true,
                 ),
@@ -834,7 +861,9 @@ class _DispatchScreenState extends State<DispatchScreen> {
                   children: [
                     Text(
                       line.stock.nameFor(language) ?? _strings.stockItem,
-                      style: text.titleMedium,
+                      style: text.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     if (line.stock.supplierAndBrand case final details?) ...[
                       const SizedBox(height: 4),
