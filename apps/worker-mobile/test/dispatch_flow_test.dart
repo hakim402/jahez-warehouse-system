@@ -14,6 +14,56 @@ import 'package:worker_mobile/shared/widgets/carton_quantity_dialog.dart';
 
 void main() {
   testWidgets(
+    'customer drawer searches stock and applies only confirmed selection',
+    (tester) async {
+      final stock = [
+        WorkerStock.fromJson({
+          ..._selectionStock().toJson(),
+          'customerName': 'Sample Trading',
+        }),
+        WorkerStock.fromJson({
+          ..._selectionStock(
+            customerId: 'customer-b',
+            customerMark: 'TEST-B',
+            productId: 'phone',
+          ).toJson(),
+          'customerName': 'Second Customer',
+        }),
+      ];
+      final repository = _SelectionFixture(stock: stock);
+      await _showScreen(tester, repository);
+      final strings = _strings(tester);
+      final selector = find.byKey(const ValueKey('dispatch-customer-selector'));
+      await _tapVisible(tester, selector);
+      final confirm = find.widgetWithText(
+        FilledButton,
+        strings.dispatchSelectCustomer,
+      );
+      expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+      for (final query in ['second customer', 'test-b', 'phone']) {
+        await tester.enterText(find.byType(TextField), query);
+        await tester.pumpAndSettle();
+        expect(find.text('TEST-B'), findsOneWidget);
+        expect(find.text('TEST-A'), findsNothing);
+      }
+      await tester.tap(find.text('TEST-B'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byTooltip(
+          MaterialLocalizations.of(tester.element(confirm)).closeButtonTooltip,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(strings.selectCustomerMark), findsOneWidget);
+      await _selectCustomer(tester, 'TEST-B');
+      expect(find.text('TEST-B'), findsOneWidget);
+      expect(find.byType(DropdownButton<String>), findsNothing);
+      expect(repository.saved, isNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'saves offline, edits a shortage and opens the official packing list',
     (tester) async {
       final repository = _DispatchFixture();
@@ -209,7 +259,10 @@ void main() {
     expect(repository.saved?.cartons, 2);
     expect(repository.confirmations, 0);
     expect(find.text(strings.savedDraft), findsOneWidget);
-    expect(find.byType(DropdownButton<String>), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('dispatch-customer-selector')),
+      findsOneWidget,
+    );
     expect(find.text(strings.dispatchStage(1)), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
     await tester.pumpAndSettle();
@@ -224,7 +277,10 @@ void main() {
       find.widgetWithText(FilledButton, strings.confirmDispatch),
       findsOneWidget,
     );
-    expect(find.byType(DropdownButton<String>), findsNothing);
+    expect(
+      find.byKey(const ValueKey('dispatch-customer-selector')),
+      findsNothing,
+    );
   });
 
   for (final review in [false, true]) {
@@ -252,10 +308,10 @@ void main() {
         expect(repository.confirmations, 0);
         expect(
           tester
-              .widget<DropdownButton<String>>(
-                find.byType(DropdownButton<String>),
+              .widget<InkWell>(
+                find.byKey(const ValueKey('dispatch-customer-selector')),
               )
-              .onChanged,
+              .onTap,
           isNull,
         );
         for (final tooltip in [
@@ -305,10 +361,10 @@ void main() {
           );
           expect(
             tester
-                .widget<DropdownButton<String>>(
-                  find.byType(DropdownButton<String>),
+                .widget<InkWell>(
+                  find.byKey(const ValueKey('dispatch-customer-selector')),
                 )
-                .onChanged,
+                .onTap,
             isNotNull,
           );
           await _tapVisible(tester, _quantityEditor(strings));
@@ -328,7 +384,10 @@ void main() {
     final strings = _strings(tester);
     expect(find.text(strings.workflowDispatchEmpty), findsOneWidget);
     expect(find.text(strings.serviceUnavailable), findsNothing);
-    expect(find.byType(DropdownButton<String>), findsNothing);
+    expect(
+      find.byKey(const ValueKey('dispatch-customer-selector')),
+      findsNothing,
+    );
     expect(find.byTooltip(strings.increaseCartons), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsNothing);
     _expectNoEnabledSelectionActions(tester, strings);
@@ -346,7 +405,10 @@ void main() {
     expect(find.text(strings.serviceUnavailable), findsOneWidget);
     expect(find.text(strings.cachedStock), findsNothing);
     expect(find.text(strings.workflowDispatchEmpty), findsNothing);
-    expect(find.byType(DropdownButton<String>), findsNothing);
+    expect(
+      find.byKey(const ValueKey('dispatch-customer-selector')),
+      findsNothing,
+    );
     expect(find.byType(CircularProgressIndicator), findsNothing);
     _expectNoEnabledSelectionActions(tester, strings);
     expect(repository.saves, isEmpty);
@@ -373,7 +435,10 @@ void main() {
         final strings = _strings(tester);
         expect(find.text(strings.unexpectedResponse), findsOneWidget);
         expect(find.byType(CircularProgressIndicator), findsNothing);
-        expect(find.byType(DropdownButton<String>), findsNothing);
+        expect(
+          find.byKey(const ValueKey('dispatch-customer-selector')),
+          findsNothing,
+        );
         _expectNoEnabledSelectionActions(tester, strings);
         expect(repository.saves, isEmpty);
         expect(repository.confirmations, 0);
@@ -429,7 +494,10 @@ void main() {
     expect(find.text(strings.shipmentSummary), findsOneWidget);
     expect(find.text(strings.dispatchRetryHelp), findsOneWidget);
     expect(find.widgetWithText(FilledButton, strings.retry), findsOneWidget);
-    expect(find.byType(DropdownButton<String>), findsNothing);
+    expect(
+      find.byKey(const ValueKey('dispatch-customer-selector')),
+      findsNothing,
+    );
     expect(find.byTooltip(strings.increaseCartons), findsNothing);
     expect(_quantityEditor(strings), findsNothing);
     expect(find.text(strings.editSelection), findsNothing);
@@ -500,7 +568,10 @@ void main() {
 
     await _tapVisible(tester, edit);
     expect(find.text(strings.dispatchStage(1)), findsOneWidget);
-    expect(find.byType(DropdownButton<String>), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('dispatch-customer-selector')),
+      findsOneWidget,
+    );
     for (final line in draft.lines) {
       final editor = find.descendant(
         of: find.byKey(ValueKey(line.stock.group)),
@@ -805,7 +876,9 @@ void main() {
         expect(find.text(strings.dispatchStage(1)), findsOneWidget);
         expect(tester.takeException(), isNull);
         await _selectCustomer(tester, 'TEST-A');
-        final dropdown = find.byType(DropdownButton<String>);
+        final dropdown = find.byKey(
+          const ValueKey('dispatch-customer-selector'),
+        );
         expect(
           Directionality.of(tester.element(dropdown)),
           language == 'ar' ? TextDirection.rtl : TextDirection.ltr,
@@ -912,7 +985,7 @@ void main() {
       await _showScreen(tester, repository, size: const Size(1024, 1366));
       final strings = _strings(tester);
       await _selectCustomer(tester, 'TEST-A');
-      final dropdown = find.byType(DropdownButton<String>);
+      final dropdown = find.byKey(const ValueKey('dispatch-customer-selector'));
       final content = find
           .ancestor(
             of: dropdown,
@@ -991,8 +1064,15 @@ Future<void> _tapVisible(
 }
 
 Future<void> _selectCustomer(WidgetTester tester, String mark) async {
-  await _tapVisible(tester, find.byType(DropdownButton<String>));
+  await _tapVisible(
+    tester,
+    find.byKey(const ValueKey('dispatch-customer-selector')),
+  );
   await _tapVisible(tester, find.text(mark).last);
+  await _tapVisible(
+    tester,
+    find.widgetWithText(FilledButton, _strings(tester).dispatchSelectCustomer),
+  );
 }
 
 // TextButton.icon uses a private subtype, so use an is-check, not byType.
@@ -1016,7 +1096,10 @@ Finder _reviewHeading(WorkerStrings strings) => find.descendant(
 );
 
 void _expectReadOnlyReview(WorkerStrings strings) {
-  expect(find.byType(DropdownButton<String>), findsNothing);
+  expect(
+    find.byKey(const ValueKey('dispatch-customer-selector')),
+    findsNothing,
+  );
   expect(find.byTooltip(strings.increaseCartons), findsNothing);
   expect(find.byTooltip(strings.decreaseCartons), findsNothing);
   expect(_quantityEditor(strings), findsNothing);
@@ -1093,7 +1176,6 @@ WorkerStock _selectionStock({
 });
 
 class _SelectionFixture implements DispatchRepository {
-
   @override
   Future<(List<StockAgeLot>, DateTime)?> cachedAge() async => null;
 
@@ -1206,7 +1288,6 @@ class _ReviewFixture extends _SelectionFixture {
 }
 
 class _DispatchFixture implements DispatchRepository {
-
   @override
   Future<(List<StockAgeLot>, DateTime)?> cachedAge() async => null;
 

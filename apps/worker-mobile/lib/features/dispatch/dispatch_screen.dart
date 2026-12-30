@@ -10,6 +10,7 @@ import '../../app/worker_theme.dart';
 import '../../l10n/generated/worker_strings.dart';
 import '../../shared/widgets/carton_quantity_dialog.dart';
 import 'dispatch_quantity_card.dart';
+import 'dispatch_customer_sheet.dart';
 import 'dispatch_repository.dart';
 
 class DispatchScreen extends StatefulWidget {
@@ -458,33 +459,13 @@ class _DispatchScreenState extends State<DispatchScreen> {
           color: const Color(0xfffff0eb),
           borderRadius: BorderRadius.circular(16),
           clipBehavior: Clip.antiAlias,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Semantics(
-              label: strings.customerMark,
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  value: _customer,
-                  isExpanded: true,
-                  itemHeight: null,
-                  icon: const SizedBox.shrink(),
-                  hint: _customerCardContent(strings.selectCustomerMark),
-                  selectedItemBuilder: (context) => [
-                    for (final customer in customers.entries)
-                      _customerCardContent(customer.value),
-                  ],
-                  items: [
-                    for (final customer in customers.entries)
-                      DropdownMenuItem(
-                        value: customer.key,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          child: Text(customer.value),
-                        ),
-                      ),
-                  ],
-                  onChanged: _submitting ? null : _selectCustomer,
-                ),
+          child: InkWell(
+            key: const ValueKey('dispatch-customer-selector'),
+            onTap: _submitting ? null : _chooseCustomer,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: _customerCardContent(
+                customers[_customer] ?? strings.selectCustomerMark,
               ),
             ),
           ),
@@ -513,6 +494,22 @@ class _DispatchScreenState extends State<DispatchScreen> {
         for (final row in groups.values) _quantityCard(row),
       ],
     ];
+  }
+
+  Future<void> _chooseCustomer() async {
+    final customer = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      constraints: const BoxConstraints(maxWidth: 620),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (_) => DispatchCustomerSheet(stock: _stock, selected: _customer),
+    );
+    if (mounted && !_submitting && customer != null) _selectCustomer(customer);
   }
 
   Widget _customerCardContent(String action) {
