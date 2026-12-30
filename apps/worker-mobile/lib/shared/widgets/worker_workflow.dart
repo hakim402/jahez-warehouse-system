@@ -102,6 +102,78 @@ class WorkflowBadge extends StatelessWidget {
   );
 }
 
+class WorkflowHero extends StatelessWidget {
+  const WorkflowHero({
+    super.key,
+    required this.title,
+    required this.illustration,
+    this.subtitle,
+  });
+
+  final String title;
+  final String illustration;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return WorkflowPanel(
+      color: JahezColors.lavender,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final label = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  title,
+                  style: text.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              if (subtitle case final value? when value.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  value,
+                  style: text.bodyMedium?.copyWith(color: JahezColors.muted),
+                ),
+              ],
+            ],
+          );
+          final art = Image.asset(
+            illustration,
+            width: 80,
+            height: 72,
+            fit: BoxFit.contain,
+            excludeFromSemantics: true,
+          );
+          if (constraints.maxWidth < 290 ||
+              MediaQuery.textScalerOf(context).scale(24) > 36) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                label,
+                const SizedBox(height: 8),
+                Align(alignment: AlignmentDirectional.centerEnd, child: art),
+              ],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: label),
+              const SizedBox(width: 8),
+              art,
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
 class WorkflowHeading extends StatelessWidget {
   const WorkflowHeading(this.title, {super.key, this.subtitle, this.art});
 

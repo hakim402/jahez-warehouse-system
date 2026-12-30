@@ -8,8 +8,6 @@ import '../../../app/worker_theme.dart';
 import '../../../l10n/generated/worker_strings.dart';
 import '../../../offline/receiving_store.dart';
 import '../../delivery_notes/delivery_note_controller.dart';
-import '../../delivery_notes/delivery_note_screen.dart';
-import '../../home/delivery_note_card.dart';
 import '../receiving_repository.dart';
 import '../../photos/receipt_photo_controller.dart';
 import 'receipt/receipt_order_editor.dart';
@@ -212,11 +210,13 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
           : null,
       padding: const EdgeInsets.fromLTRB(18, 4, 18, 24),
       children: [
-        WorkflowHeading(
-          strings.receivingQueue,
+        const SizedBox(height: 16),
+        WorkflowHero(
+          title: strings.receivingQueue,
           subtitle: widget.warehouseName,
-          art: 'home-receiving',
+          illustration: 'assets/brand/activity-received.png',
         ),
+        const SizedBox(height: 16),
         TextField(
           textInputAction: TextInputAction.search,
           onChanged: (value) => setState(() => _search = value),
@@ -304,28 +304,6 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
                 null when _data.drafts.containsKey(order.id) =>
                   strings.savedDraft,
                 _ => null,
-              },
-            ),
-          ),
-        if (widget.notes case final notes?)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: DeliveryNoteCard(
-              onTap: () {
-                if (!_active) return;
-                if (widget.onDeliveryChoice != null) {
-                  widget.onDeliveryChoice!();
-                  return;
-                }
-                Navigator.of(context).push<void>(
-                  MaterialPageRoute(
-                    builder: (_) => DeliveryNoteScreen(
-                      controller: notes,
-                      receiving: widget.repository,
-                      photos: widget.photos,
-                    ),
-                  ),
-                );
               },
             ),
           ),
