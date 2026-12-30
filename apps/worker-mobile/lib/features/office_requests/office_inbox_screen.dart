@@ -144,6 +144,18 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen> {
     await requests.load();
   }
 
+  Widget _refreshAction(WorkerStrings strings) => IconButton.outlined(
+    tooltip: strings.activityRefresh,
+    onPressed: requests.busy || !requests.active ? null : () => requests.load(),
+    style: IconButton.styleFrom(
+      foregroundColor: JahezColors.deep,
+      backgroundColor: Colors.white,
+      side: const BorderSide(color: JahezColors.border),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+    ),
+    icon: const Icon(Icons.refresh_rounded, size: 22),
+  );
+
   @override
   Widget build(BuildContext context) {
     final s = WorkerStrings.of(context);
@@ -180,11 +192,6 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen> {
                 );
               },
             ),
-          IconButton(
-            tooltip: s.retry,
-            onPressed: () => requests.load(),
-            icon: const Icon(Icons.refresh),
-          ),
         ],
       ),
       body: SafeArea(
@@ -210,11 +217,11 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen> {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        WorkflowHeading(
-                          s.officeRequests,
-                          subtitle: requests.session.warehouse?.name,
-                          art: 'activity-history',
+                        const SizedBox(height: 16),
+                        _OfficeInboxHero(
+                          warehouse: requests.session.warehouse?.name,
                         ),
+                        const SizedBox(height: 16),
                         OfficeSyncStatus(requests: requests),
                         WorkflowPanel(
                           color: JahezColors.lavender,
@@ -248,6 +255,11 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen> {
                           ),
                         ),
                         const SizedBox(height: 12),
+                        if (items.isEmpty)
+                          Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: _refreshAction(s),
+                          ),
                       ],
                     );
                   }
@@ -317,9 +329,21 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen> {
                       if (date != previous)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 10),
-                          child: Text(
-                            _dayLabel(context, date),
-                            style: Theme.of(context).textTheme.titleMedium,
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Semantics(
+                                  header: true,
+                                  child: Text(
+                                    _dayLabel(context, date),
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.titleMedium,
+                                  ),
+                                ),
+                              ),
+                              if (index == 1) _refreshAction(s),
+                            ],
                           ),
                         ),
                       Card.outlined(
@@ -429,4 +453,72 @@ String _dayLabel(BuildContext context, DateTime date) {
   if (date == today) return s.activityToday;
   if (date == DateUtils.addDaysToDate(today, -1)) return s.activityYesterday;
   return MaterialLocalizations.of(context).formatMediumDate(date);
+}
+
+class _OfficeInboxHero extends StatelessWidget {
+  const _OfficeInboxHero({required this.warehouse});
+
+  final String? warehouse;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return WorkflowPanel(
+      color: JahezColors.lavender,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final label = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  WorkerStrings.of(context).officeRequests,
+                  style: text.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              if (warehouse case final name? when name.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  name,
+                  style: text.bodyMedium?.copyWith(color: JahezColors.muted),
+                ),
+              ],
+            ],
+          );
+          final illustration = Image.asset(
+            'assets/brand/activity-history.png',
+            width: 80,
+            height: 72,
+            fit: BoxFit.contain,
+            excludeFromSemantics: true,
+          );
+          if (constraints.maxWidth < 290 ||
+              MediaQuery.textScalerOf(context).scale(24) > 36) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                label,
+                const SizedBox(height: 8),
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: illustration,
+                ),
+              ],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: label),
+              const SizedBox(width: 8),
+              illustration,
+            ],
+          );
+        },
+      ),
+    );
+  }
 }

@@ -72,6 +72,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Warehouse message'), findsNothing);
     expect(find.text(strings.workflowInboxCaughtUp), findsOneWidget);
+    await tester.ensureVisible(find.text(strings.workflowInboxShowAll));
+    await tester.pumpAndSettle();
     await tester.tap(find.text(strings.workflowInboxShowAll));
     await tester.pumpAndSettle();
     expect(find.text('Warehouse message'), findsOneWidget);
