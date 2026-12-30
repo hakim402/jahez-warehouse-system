@@ -6,6 +6,7 @@ import 'customer_delivery_status.dart';
 import 'package:flutter/material.dart';
 
 import '../../../api/receipt_evidence.dart';
+import '../../../api/receipt_sync.dart';
 import '../../../app/worker_theme.dart';
 import '../../../l10n/generated/worker_strings.dart';
 import '../../../offline/customer_delivery.dart';
@@ -73,23 +74,94 @@ class CustomerDeliveryHome extends StatefulWidget {
   State<CustomerDeliveryHome> createState() => _CustomerDeliveryHomeState();
 }
 
-class _CustomerDeliveryHomeState extends State<CustomerDeliveryHome> {
+class _CustomerDeliveryHomeState extends State<CustomerDeliveryHome>
+    with WidgetsBindingObserver {
   late List<CustomerDelivery> drafts = widget.drafts;
   List<LocalReceipt> submitted = const [];
+  final _current = <String, ReceiptAcknowledgment>{};
+  bool _loading = false, _reloadAgain = false;
 
   @override
   void initState() {
     super.initState();
-    _reload();
+    WidgetsBinding.instance.addObserver(this);
+    widget.repository.sync.addListener(_changed);
+    _changed();
   }
 
-  Future<void> _reload() async {
-    final history = await widget.repository.sync.history();
-    if (!mounted) return;
-    setState(
-      () => submitted = history.where((r) => r.customerDelivery).toList(),
-    );
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.repository.sync.removeListener(_changed);
+    super.dispose();
   }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _changed();
+  }
+
+  void _changed() => unawaited(_reload());
+
+  Future<void> _reload() async {
+    if (!mounted) return;
+    if (!widget.repository.active) {
+      setState(() {
+        submitted = [];
+        _current.clear();
+      });
+      return;
+    }
+    if (_loading) {
+      _reloadAgain = true;
+      return;
+    }
+    _loading = true;
+    try {
+      final history = await widget.repository.sync.history();
+      if (!mounted || !widget.repository.active) return;
+      final deliveries = history.where((r) => r.customerDelivery).toList();
+      setState(() {
+        submitted = deliveries;
+        _current.removeWhere(
+          (id, _) => !deliveries.any((r) => r.operationId == id),
+        );
+      });
+      // The submission acknowledgment is immutable. Resolve current stock state
+      // separately, with bounded parallel requests and a saved-status fallback.
+      for (var i = 0; i < deliveries.length; i += 4) {
+        await Future.wait(
+          deliveries.skip(i).take(4).map((receipt) async {
+            final original = receipt.acknowledgment;
+            if (original == null) return;
+            try {
+              final latest = await widget.repository.sync.currentReceipt(
+                original,
+              );
+              if (!mounted || !widget.repository.active || latest == null) {
+                return;
+              }
+              setState(() => _current[receipt.operationId] = latest);
+            } catch (_) {
+              // Offline or unavailable: retain the last verified state on this page.
+            }
+          }),
+        );
+        if (!mounted || !widget.repository.active) return;
+      }
+    } catch (_) {
+      // Keep locally available delivery history when a refresh cannot complete.
+    } finally {
+      _loading = false;
+      if (_reloadAgain && mounted) {
+        _reloadAgain = false;
+        _changed();
+      }
+    }
+  }
+
+  ReceiptAcknowledgment? _status(LocalReceipt receipt) =>
+      _current[receipt.operationId] ?? receipt.acknowledgment;
 
   Future<void> _openDraft(CustomerDelivery draft) async {
     await Navigator.of(context).push<void>(
@@ -125,49 +197,64 @@ class _CustomerDeliveryHomeState extends State<CustomerDeliveryHome> {
 
   @override
   Widget build(BuildContext context) {
-    final strings = WorkerStrings.of(context);
+    final s = WorkerStrings.of(context);
     final held = submitted
-        .where((r) => r.acknowledgment?.stockState != 'released')
+        .where((r) => _status(r)?.stockState == 'held')
         .length;
-    final approved = submitted.length - held;
+    final approved = submitted
+        .where((r) => _status(r)?.stockState == 'released')
+        .length;
     return Scaffold(
       backgroundColor: workerWorkflowBackground,
-      appBar: AppBar(),
+      appBar: AppBar(backgroundColor: workerWorkflowBackground),
       body: ListView(
-        padding: workerWorkflowPadding,
+        padding: const EdgeInsets.fromLTRB(18, 6, 18, 20),
         children: [
-          WorkflowHeading(
-            strings.deliveryHomeTitle,
+          WorkflowHero(
+            title: s.deliveryHomeTitle,
             subtitle: widget.repository.warehouseName,
+            illustration: 'assets/brand/dispatch-customer.png',
+            illustrationSize: const Size(76, 68),
           ),
+          const SizedBox(height: 14),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              for (final tile in [
-                (drafts.length, strings.deliveryDraftsLabel, Icons.edit_note),
-                (held, strings.deliveryHeldLabel, Icons.schedule),
-                (approved, strings.deliveryApprovedLabel, Icons.task_alt),
-              ])
+              for (final (index, tile) in [
+                (
+                  drafts.length,
+                  s.deliveryDraftsLabel,
+                  Icons.edit_note,
+                  WorkerTone.accent,
+                ),
+                (
+                  held,
+                  s.deliveryHeldLabel,
+                  Icons.schedule,
+                  WorkerTone.attention,
+                ),
+                (
+                  approved,
+                  s.deliveryApprovedLabel,
+                  Icons.task_alt,
+                  WorkerTone.success,
+                ),
+              ].indexed) ...[
+                if (index > 0) const SizedBox(width: 8),
                 Expanded(
-                  child: Container(
-                    margin: const EdgeInsetsDirectional.only(end: 8),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      border: Border.all(color: JahezColors.border),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
+                  child: WorkflowPanel(
                     child: Column(
                       children: [
-                        Icon(tile.$3, color: JahezColors.deep, size: 22),
+                        Icon(tile.$3, color: tile.$4.foreground, size: 21),
                         const SizedBox(height: 6),
                         Text(
-                          tile.$1.toString(),
-                          style: const TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.bold,
-                            color: JahezColors.deep,
-                          ),
+                          MaterialLocalizations.of(
+                            context,
+                          ).formatDecimal(tile.$1),
+                          style: Theme.of(context).textTheme.titleLarge
+                              ?.copyWith(color: JahezColors.deep),
                         ),
+                        const SizedBox(height: 2),
                         Text(
                           tile.$2,
                           textAlign: TextAlign.center,
@@ -177,62 +264,122 @@ class _CustomerDeliveryHomeState extends State<CustomerDeliveryHome> {
                     ),
                   ),
                 ),
+              ],
             ],
           ),
           if (drafts.isNotEmpty) ...[
-            WorkflowSection(strings.deliveryOnDevice),
+            _DeliverySection(
+              s.deliveryOnDevice,
+              s.deliveryDraftCount(drafts.length),
+            ),
             for (final draft in drafts)
               _DeliveryCard(
                 title: draft.customer.isEmpty
-                    ? strings.deliveryDraftTitle
+                    ? s.deliveryDraftTitle
                     : draft.customer,
                 detail:
-                    '${strings.deliveryCartonsValue(draft.cartons)} · ${draft.lines.length} ${strings.deliveryProductsLabel}',
-                badge: strings.deliveryDraftsLabel,
-                tone: WorkerTone.attention,
+                    '${s.deliveryCartonsValue(draft.cartons)} · ${s.deliveryProductItems(draft.lines.length)}',
+                badge: s.deliveryDraftBadge,
+                isDraft: true,
+                tone: WorkerTone.neutral,
                 onTap: () => _openDraft(draft),
               ),
           ],
           if (submitted.isNotEmpty) ...[
-            WorkflowSection(strings.deliveryWithOffice),
+            _DeliverySection(
+              s.deliveryWithOffice,
+              s.deliveryCount(submitted.length),
+            ),
             for (final receipt in submitted)
               Builder(
                 builder: (context) {
                   final draft = CustomerDelivery(receipt.payload);
-                  final released =
-                      receipt.acknowledgment?.stockState == 'released';
+                  final released = _status(receipt)?.stockState == 'released';
                   final queued = receipt.acknowledgment == null;
                   return _DeliveryCard(
-                    title: draft.customer,
-                    detail:
-                        '${receipt.reference} · ${strings.deliveryCartonsValue(draft.cartons)}',
+                    title: draft.customer.isEmpty
+                        ? s.deliveryRouteCustomer
+                        : draft.customer,
+                    detail: receipt.reference,
+                    cartons: s.deliveryCartonsValue(draft.cartons),
                     badge: queued
-                        ? strings.deliveryQueued
+                        ? s.deliveryQueued
                         : released
-                        ? strings.deliveryApprovedLabel
-                        : strings.deliveryHeldLabel,
+                        ? s.deliveryApprovedLabel
+                        : s.deliveryHeldLabel,
                     tone: released ? WorkerTone.success : WorkerTone.attention,
                     onTap: () => _openReceipt(receipt),
                   );
                 },
               ),
+            if (held > 0) ...[
+              const SizedBox(height: 6),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.info_outline,
+                    size: 18,
+                    color: WorkerTone.attention.foreground,
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      s.deliveryHeldNote,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: WorkerTone.attention.foreground,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ],
         ],
       ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: FilledButton(
-            onPressed: () => _openDraft(CustomerDelivery.create()),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(52),
-            ),
-            child: Text(strings.deliveryNew),
-          ),
+      bottomNavigationBar: WorkflowFooter(
+        child: FilledButton.icon(
+          onPressed: () => _openDraft(CustomerDelivery.create()),
+          icon: const Icon(Icons.add),
+          label: Text(s.deliveryNew),
         ),
       ),
     );
   }
+}
+
+class _DeliverySection extends StatelessWidget {
+  const _DeliverySection(this.title, this.count);
+  final String title, count;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 20, bottom: 12),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(fontSize: 17),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: Text(
+              count,
+              textAlign: TextAlign.end,
+              style: const TextStyle(fontSize: 12, color: JahezColors.muted),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _DeliveryCard extends StatelessWidget {
@@ -242,10 +389,12 @@ class _DeliveryCard extends StatelessWidget {
     required this.badge,
     required this.tone,
     required this.onTap,
+    this.cartons,
+    this.isDraft = false,
   });
-  final String title;
-  final String detail;
-  final String badge;
+  final String title, detail, badge;
+  final String? cartons;
+  final bool isDraft;
   final WorkerTone tone;
   final VoidCallback onTap;
 
@@ -254,12 +403,91 @@ class _DeliveryCard extends StatelessWidget {
     padding: const EdgeInsets.only(bottom: 10),
     child: WorkflowPanel(
       padding: EdgeInsets.zero,
-      child: ListTile(
-        leading: Image.asset('assets/brand/queue-carton.png', width: 40),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: Text(detail),
-        trailing: WorkflowBadge(badge, tone: tone),
+      child: InkWell(
         onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              if (isDraft)
+                const WorkflowIcon(Icons.edit_note, big: true)
+              else
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: JahezColors.lavender,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Image.asset(
+                    'assets/brand/dispatch-customer.png',
+                    excludeFromSemantics: true,
+                  ),
+                ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    final compact =
+                        box.maxWidth < 280 ||
+                        MediaQuery.textScalerOf(context).scale(14) > 20;
+                    final label = Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          detail,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: JahezColors.muted,
+                          ),
+                        ),
+                      ],
+                    );
+                    final badges = Wrap(
+                      spacing: 7,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (cartons != null) WorkflowBadge(cartons!),
+                        WorkflowBadge(badge, tone: tone),
+                      ],
+                    );
+                    return compact
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              label,
+                              const SizedBox(height: 7),
+                              badges,
+                            ],
+                          )
+                        : Row(
+                            children: [
+                              Expanded(child: label),
+                              const SizedBox(width: 8),
+                              badges,
+                            ],
+                          );
+                  },
+                ),
+              ),
+              const SizedBox(width: 6),
+              const Icon(
+                Icons.chevron_right,
+                size: 21,
+                color: JahezColors.muted,
+              ),
+            ],
+          ),
+        ),
       ),
     ),
   );
