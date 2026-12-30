@@ -31,13 +31,13 @@ class DispatchQuantityCard extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final language = Localizations.localeOf(context).languageCode;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 12),
       child: WorkflowPanel(
-        padding: const EdgeInsets.all(10),
+        padding: const EdgeInsets.all(12),
         child: LayoutBuilder(
           builder: (context, constraints) {
             final stacked =
-                constraints.maxWidth < 320 ||
+                constraints.maxWidth < 330 ||
                 MediaQuery.textScalerOf(context).scale(14) > 18 ||
                 workerNumber(context, cartons).length > 4;
             Widget stepper(
@@ -59,7 +59,7 @@ class DispatchQuantityCard extends StatelessWidget {
               icon: Icon(icon, size: 19),
             );
             final counter = Row(
-              spacing: 4,
+              spacing: 8,
               children: [
                 stepper(Icons.remove, strings.decreaseCartons, onDecrease),
                 Expanded(
@@ -68,7 +68,10 @@ class DispatchQuantityCard extends StatelessWidget {
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(horizontal: 3),
                       minimumSize: const Size(0, 44),
-                      side: BorderSide.none,
+                      side: const BorderSide(color: JahezColors.border),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
                     child: Semantics(
                       label: strings.editCartons,
@@ -77,7 +80,7 @@ class DispatchQuantityCard extends StatelessWidget {
                         child: Text(
                           workerNumber(context, cartons),
                           style: text.titleMedium?.copyWith(
-                            color: JahezColors.deep,
+                            color: JahezColors.ink,
                           ),
                         ),
                       ),
@@ -88,12 +91,12 @@ class DispatchQuantityCard extends StatelessWidget {
               ],
             );
             final information = Row(
-              spacing: 8,
+              spacing: 12,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 ProductThumbnail(
                   reference: stock.photoUrl,
-                  size: 34,
+                  size: 72,
                   fallback: const WorkflowIcon(Icons.inventory_2_outlined),
                 ),
                 Expanded(
@@ -102,7 +105,7 @@ class DispatchQuantityCard extends StatelessWidget {
                     children: [
                       Text(
                         stock.nameFor(language) ?? strings.stockItem,
-                        style: text.titleSmall?.copyWith(
+                        style: text.titleMedium?.copyWith(
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -114,8 +117,9 @@ class DispatchQuantityCard extends StatelessWidget {
                           ),
                         ),
                       Text(
-                        strings.dispatchAvailable(available),
-                        style: text.bodySmall?.copyWith(
+                        strings.dispatchCartonsAvailable(available),
+                        style: text.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
                           color: available > 0
                               ? WorkerTone.success.foreground
                               : JahezColors.muted,
@@ -126,28 +130,28 @@ class DispatchQuantityCard extends StatelessWidget {
                 ),
               ],
             );
-            if (stacked) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  information,
-                  const SizedBox(height: 5),
-                  Text(strings.dispatchCartonsToShip, style: text.bodySmall),
-                  counter,
-                ],
-              );
-            }
-            return Row(
-              spacing: 4,
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(child: information),
-                SizedBox(
-                  width: 132,
-                  child: Semantics(
-                    label: strings.dispatchCartonsToShip,
-                    child: counter,
+                information,
+                const Divider(height: 24, color: JahezColors.border),
+                if (stacked) ...[
+                  Text(strings.dispatchCartonsToShip, style: text.bodyMedium),
+                  const SizedBox(height: 8),
+                  counter,
+                ] else
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          strings.dispatchCartonsToShip,
+                          style: text.bodyMedium,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      SizedBox(width: 168, child: counter),
+                    ],
                   ),
-                ),
               ],
             );
           },

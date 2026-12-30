@@ -483,7 +483,7 @@ class _DispatchScreenState extends State<DispatchScreen> {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                strings.dispatchItemCount(groups.length),
+                strings.dispatchProductsCount(groups.length),
                 textAlign: TextAlign.end,
                 style: text.bodyMedium?.copyWith(color: JahezColors.muted),
               ),
@@ -514,6 +514,12 @@ class _DispatchScreenState extends State<DispatchScreen> {
 
   Widget _customerCardContent(String action) {
     final text = Theme.of(context).textTheme;
+    final customerStock = _stock.where((row) => row.customerId == _customer);
+    final customerName = customerStock
+        .map((row) => row.customerName)
+        .nonNulls
+        .where((name) => name.trim().isNotEmpty)
+        .firstOrNull;
     return Row(
       children: [
         Expanded(
@@ -521,13 +527,20 @@ class _DispatchScreenState extends State<DispatchScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(_strings.dispatchForCustomer, style: text.titleMedium),
+              Text(
+                _customer == null
+                    ? _strings.dispatchForCustomer
+                    : customerName ?? action,
+                style: text.titleMedium,
+              ),
               const SizedBox(height: 10),
               Row(
                 children: [
                   Flexible(
                     child: Text(
-                      action,
+                      _customer == null
+                          ? action
+                          : '$action · ${_strings.dispatchChangeCustomer}',
                       style: text.titleSmall?.copyWith(
                         color: JahezColors.deep,
                         fontWeight: FontWeight.w700,
@@ -595,16 +608,20 @@ class _DispatchScreenState extends State<DispatchScreen> {
                 child: Text(
                   reviewing
                       ? strings.dispatchTotalToDispatch
-                      : strings.dispatchTotalSelected,
-                  style: text.bodyMedium,
+                      : strings.dispatchSelected(_total),
+                  style: reviewing ? text.bodyMedium : text.titleMedium,
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  strings.dispatchCartons(_total),
+                  reviewing
+                      ? strings.dispatchCartons(_total)
+                      : strings.dispatchProductsCount(_selected.length),
                   textAlign: TextAlign.end,
-                  style: text.titleMedium?.copyWith(color: JahezColors.deep),
+                  style: reviewing
+                      ? text.titleMedium?.copyWith(color: JahezColors.deep)
+                      : text.bodyMedium?.copyWith(color: JahezColors.muted),
                 ),
               ),
             ],

@@ -56,7 +56,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(strings.selectCustomerMark), findsOneWidget);
       await _selectCustomer(tester, 'TEST-B');
-      expect(find.text('TEST-B'), findsOneWidget);
+      expect(find.textContaining('TEST-B'), findsOneWidget);
       expect(find.byType(DropdownButton<String>), findsNothing);
       expect(repository.saved, isNull);
       expect(tester.takeException(), isNull);
@@ -88,7 +88,7 @@ void main() {
       expect(find.text('Stock changed'), findsOneWidget);
       expect(find.textContaining('1 carton short'), findsOneWidget);
       await _tapVisible(tester, find.text('Edit selection'));
-      expect(find.text('1 available'), findsOneWidget);
+      expect(find.text('1 carton available'), findsOneWidget);
       await _tapVisible(tester, find.byTooltip('Remove one carton'));
       await _tapVisible(tester, find.text('Review dispatch'));
       await _tapVisible(
@@ -116,12 +116,12 @@ void main() {
     await _selectCustomer(tester, 'TEST-A');
     await _tapVisible(tester, find.byTooltip(strings.increaseCartons));
     await _tapVisible(tester, find.byTooltip(strings.increaseCartons));
-    expect(find.text(strings.dispatchCartons(2)), findsOneWidget);
+    expect(find.text(strings.dispatchSelected(2)), findsOneWidget);
 
     for (final mark in ['TEST-B', 'TEST-A', 'TEST-B']) {
       await _selectCustomer(tester, mark);
       _expectQuantity(tester, strings, 0);
-      expect(find.text(strings.dispatchCartons(0)), findsOneWidget);
+      expect(find.text(strings.dispatchSelected(0)), findsOneWidget);
       expect(
         tester.widget<IconButton>(_stepper(strings.decreaseCartons)).onPressed,
         isNull,
@@ -238,8 +238,8 @@ void main() {
     await _selectCustomer(tester, 'TEST-A');
     expect(find.text(strings.dispatchAvailableStock), findsOneWidget);
     expect(find.byTooltip(strings.increaseCartons), findsOneWidget);
-    expect(find.text(strings.dispatchTotalSelected), findsOneWidget);
-    expect(find.text(strings.dispatchItemCount(1)), findsOneWidget);
+    expect(find.text(strings.dispatchSelected(0)), findsOneWidget);
+    expect(find.text(strings.dispatchProductsCount(1)), findsOneWidget);
     expect(
       tester.widget<FilledButton>(_reviewButton(strings)).onPressed,
       isNull,
@@ -251,8 +251,7 @@ void main() {
 
     await _tapVisible(tester, find.byTooltip(strings.increaseCartons));
     await _tapVisible(tester, find.byTooltip(strings.increaseCartons));
-    expect(find.text('2 cartons'), findsOneWidget);
-    expect(find.text(strings.dispatchSelected(2)), findsNothing);
+    expect(find.text(strings.dispatchSelected(2)), findsOneWidget);
     await _tapVisible(tester, _draftButton(strings));
     expect(repository.saves, hasLength(1));
     expect(repository.saved?.customerId, 'customer-a');
@@ -886,13 +885,13 @@ void main() {
         expect(MediaQuery.textScalerOf(tester.element(dropdown)).scale(10), 15);
         final scrollable = find.byType(Scrollable).first;
         await tester.scrollUntilVisible(
-          find.text(strings.dispatchItemCount(stock.length)),
+          find.text(strings.dispatchProductsCount(stock.length)),
           100,
           scrollable: scrollable,
         );
         await tester.pumpAndSettle();
         expect(
-          find.text(strings.dispatchItemCount(stock.length)),
+          find.text(strings.dispatchProductsCount(stock.length)),
           findsOneWidget,
         );
         final increase = find.descendant(
@@ -902,8 +901,7 @@ void main() {
         await tester.scrollUntilVisible(increase, 100, scrollable: scrollable);
         await _tapVisible(tester, increase);
         await _tapVisible(tester, increase);
-        expect(find.text(strings.dispatchCartons(2)), findsOneWidget);
-        expect(find.text(strings.dispatchSelected(2)), findsNothing);
+        expect(find.text(strings.dispatchSelected(2)), findsOneWidget);
 
         final reviewRect = tester.getRect(_reviewButton(strings));
         final draftRect = tester.getRect(_draftButton(strings));
