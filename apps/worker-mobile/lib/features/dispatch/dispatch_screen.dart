@@ -389,7 +389,7 @@ class _DispatchScreenState extends State<DispatchScreen> {
                 ],
               );
               final illustration = Image.asset(
-                'assets/brand/home-dispatch.png',
+                'assets/brand/dispatch-truck-transparent.png',
                 width: 80,
                 height: 72,
                 fit: BoxFit.contain,
@@ -453,56 +453,42 @@ class _DispatchScreenState extends State<DispatchScreen> {
           message: strings.workflowDispatchHelp,
           icon: Icons.inventory_2_outlined,
         ),
-      if (customers.isNotEmpty) ...[
-        Text(strings.customerMark, style: text.bodyMedium),
-        const SizedBox(height: 6),
-        Semantics(
-          label: strings.customerMark,
-          child: InputDecorator(
-            decoration: InputDecoration(
-              fillColor: JahezColors.lavender,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-              prefixIcon: Padding(
-                padding: const EdgeInsets.all(8),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Icon(
-                    Icons.sell_outlined,
-                    color: JahezColors.deep,
-                  ),
-                ),
-              ),
-            ),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<String>(
-                value: _customer,
-                isExpanded: true,
-                itemHeight: null,
-                style: text.titleMedium,
-                icon: const Icon(
-                  Icons.keyboard_arrow_down,
-                  color: JahezColors.deep,
-                ),
-                hint: Text(strings.selectCustomerMark),
-                items: [
-                  for (final customer in customers.entries)
-                    DropdownMenuItem(
-                      value: customer.key,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Text(customer.value),
+      if (customers.isNotEmpty)
+        Material(
+          color: const Color(0xfffff0eb),
+          borderRadius: BorderRadius.circular(16),
+          clipBehavior: Clip.antiAlias,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Semantics(
+              label: strings.customerMark,
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  value: _customer,
+                  isExpanded: true,
+                  itemHeight: null,
+                  icon: const SizedBox.shrink(),
+                  hint: _customerCardContent(strings.selectCustomerMark),
+                  selectedItemBuilder: (context) => [
+                    for (final customer in customers.entries)
+                      _customerCardContent(customer.value),
+                  ],
+                  items: [
+                    for (final customer in customers.entries)
+                      DropdownMenuItem(
+                        value: customer.key,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Text(customer.value),
+                        ),
                       ),
-                    ),
-                ],
-                onChanged: _submitting ? null : _selectCustomer,
+                  ],
+                  onChanged: _submitting ? null : _selectCustomer,
+                ),
               ),
             ),
           ),
         ),
-      ],
       if (_customer != null) ...[
         const SizedBox(height: 24),
         Row(
@@ -527,6 +513,51 @@ class _DispatchScreenState extends State<DispatchScreen> {
         for (final row in groups.values) _quantityCard(row),
       ],
     ];
+  }
+
+  Widget _customerCardContent(String action) {
+    final text = Theme.of(context).textTheme;
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(_strings.dispatchForCustomer, style: text.titleMedium),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      action,
+                      style: text.titleSmall?.copyWith(
+                        color: JahezColors.deep,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 3),
+                  const Icon(
+                    Icons.chevron_right,
+                    color: JahezColors.deep,
+                    size: 19,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Image.asset(
+          'assets/brand/dispatch-customer.png',
+          width: 85,
+          height: 85,
+          fit: BoxFit.contain,
+          excludeFromSemantics: true,
+        ),
+      ],
+    );
   }
 
   Widget _quantityCard(WorkerStock row) {

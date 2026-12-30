@@ -252,6 +252,7 @@
   "photoPreview": "Photo preview",
   "dispatchFromStock": "Select cartons to ship",
   "customerMark": "Customer mark",
+  "dispatchForCustomer": "Dispatch for a customer",
   "selectCustomerMark": "Select a customer mark",
   "selectDispatch": "Select dispatch",
   "confirmDispatch": "Confirm dispatch",
