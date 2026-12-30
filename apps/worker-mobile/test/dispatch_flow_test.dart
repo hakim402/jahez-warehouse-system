@@ -13,6 +13,38 @@ import 'package:worker_mobile/offline/dispatch_store.dart';
 import 'package:worker_mobile/shared/widgets/carton_quantity_dialog.dart';
 
 void main() {
+  for (final language in ['en', 'ar', 'zh']) {
+    testWidgets('$language packing list keeps Home action fixed at 320px', (
+      tester,
+    ) async {
+      final stock = _selectionStock(longNames: true);
+      final draft = DispatchDraft(
+        customerId: stock.customerId!,
+        lines: [DispatchSelection(stock, 1)],
+      );
+      final repository = _ReviewFixture(stock: [stock], saved: draft);
+      await _showScreen(
+        tester,
+        repository,
+        locale: Locale(language),
+        size: const Size(320, 740),
+        textScale: 1.5,
+      );
+      final strings = _strings(tester);
+      await _tapVisible(tester, _reviewButton(strings));
+      await _tapVisible(tester, _confirmButton(strings));
+      final home = find.widgetWithText(FilledButton, strings.backToHome);
+      _expectOnScreen(tester, home, const Size(320, 740));
+      final before = tester.getRect(home);
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -200));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(home), before);
+      expect(find.byTooltip(strings.increaseCartons), findsNothing);
+      expect(repository.confirmations, 1);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets(
     'customer drawer searches stock and applies only confirmed selection',
     (tester) async {

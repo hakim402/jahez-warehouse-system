@@ -342,6 +342,14 @@ class _DispatchScreenState extends State<DispatchScreen> {
                 ),
                 if (reviewing || (selecting && _customer != null))
                   _dispatchActions(reviewing: reviewing)
+                else if (_stage == _Stage.packing)
+                  WorkflowFooter(
+                    child: FilledButton.icon(
+                      onPressed: _submitting ? null : _backToHome,
+                      icon: const Icon(Icons.home_outlined),
+                      label: Text(strings.backToHome),
+                    ),
+                  )
                 else if (empty)
                   WorkflowFooter(
                     child: OutlinedButton.icon(
@@ -704,52 +712,7 @@ class _DispatchScreenState extends State<DispatchScreen> {
         .firstOrNull;
     return [
       if (_customers[_customer] case final label?) ...[
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          decoration: BoxDecoration(
-            color: const Color(0xfffff0eb),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      strings.dispatchCustomer,
-                      style: text.bodySmall?.copyWith(color: JahezColors.muted),
-                    ),
-                    if (customerName != null && customerName != label) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        customerName,
-                        style: text.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 4),
-                    Text(
-                      label,
-                      style: text.titleMedium?.copyWith(
-                        color: JahezColors.deep,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Image.asset(
-                'assets/brand/dispatch-customer.png',
-                width: 80,
-                height: 72,
-                fit: BoxFit.contain,
-                excludeFromSemantics: true,
-              ),
-            ],
-          ),
-        ),
+        _customerSummary(label, customerName),
         const SizedBox(height: 24),
       ],
       Row(
@@ -815,6 +778,55 @@ class _DispatchScreenState extends State<DispatchScreen> {
         ),
       ),
     ];
+  }
+
+  Widget _customerSummary(String label, String? customerName) {
+    final strings = _strings;
+    final text = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xfffff0eb),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  strings.dispatchCustomer,
+                  style: text.bodySmall?.copyWith(color: JahezColors.muted),
+                ),
+                if (customerName != null && customerName != label) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    customerName,
+                    style: text.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 4),
+                Text(
+                  label,
+                  style: text.titleMedium?.copyWith(color: JahezColors.deep),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Image.asset(
+            'assets/brand/dispatch-customer.png',
+            width: 80,
+            height: 72,
+            fit: BoxFit.contain,
+            excludeFromSemantics: true,
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _reviewLine(DispatchSelection line, String language) {
@@ -927,74 +939,145 @@ class _DispatchScreenState extends State<DispatchScreen> {
 
   List<Widget> _packingList(String language) {
     final packing = _packing!;
+    final customerName =
+        packing.customerName ??
+        _selected.values
+            .where((line) => line.stock.customerId == packing.customerId)
+            .map((line) => line.stock.customerName)
+            .nonNulls
+            .where((name) => name.trim().isNotEmpty)
+            .firstOrNull;
+    final strings = _strings;
+    final text = Theme.of(context).textTheme;
     return [
-      Text(packing.number, style: Theme.of(context).textTheme.headlineMedium),
-      if (packing.customerLabel case final label?) Text(label),
+      const SizedBox(height: 12),
+      WorkflowPanel(
+        color: WorkerTone.success.background,
+        child: Row(
+          children: [
+            Icon(
+              Icons.check_circle,
+              color: WorkerTone.success.foreground,
+              size: 32,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      strings.dispatchConfirmed,
+                      style: text.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    packing.number,
+                    style: text.bodyMedium?.copyWith(color: JahezColors.muted),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Image.asset(
+              'assets/brand/dispatch-truck-transparent.png',
+              width: 64,
+              height: 64,
+              fit: BoxFit.contain,
+              excludeFromSemantics: true,
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 16),
+      if (packing.customerLabel case final label?) ...[
+        _customerSummary(label, customerName),
+        const SizedBox(height: 24),
+      ],
       if (packing.destination case final destination?)
         ListTile(
-          title: Text(_strings.dispatchDestination),
+          title: Text(strings.dispatchDestination),
           trailing: Text(destination),
         ),
-      _summary(
-        _strings.packedGoods,
-        packing.lines.map((line) => (stock: line, cartons: line.cartons)),
-        packing.cartons,
-        language,
+      Row(
+        children: [
+          Expanded(child: Text(strings.packedGoods, style: text.titleMedium)),
+          const SizedBox(width: 12),
+          Flexible(
+            fit: FlexFit.tight,
+            child: Text(
+              strings.dispatchProductsCount(packing.lines.length),
+              textAlign: TextAlign.end,
+              style: text.bodyMedium?.copyWith(color: JahezColors.muted),
+            ),
+          ),
+        ],
       ),
-      FilledButton(
-        onPressed: _submitting
-            ? null
-            : () async {
-                setState(() => _submitting = true);
-                try {
-                  await _repository.dismiss(packing);
-                  if (mounted) Navigator.pop(context);
-                } catch (_) {
-                  if (mounted) {
-                    setState(() {
-                      _error = true;
-                      _submitting = false;
-                    });
-                  }
-                }
-              },
-        child: Text(_strings.backToHome),
+      const SizedBox(height: 12),
+      WorkflowPanel(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var index = 0; index < packing.lines.length; index++) ...[
+              if (index > 0)
+                const Divider(height: 1, color: JahezColors.border),
+              _reviewLine(
+                DispatchSelection(
+                  packing.lines[index],
+                  packing.lines[index].cartons,
+                ),
+                language,
+              ),
+            ],
+            const Divider(height: 1, color: JahezColors.border),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      strings.dispatchTotalDispatched,
+                      style: text.titleMedium,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Flexible(
+                    fit: FlexFit.tight,
+                    child: Text(
+                      strings.dispatchCartons(packing.cartons),
+                      textAlign: TextAlign.end,
+                      style: text.titleMedium?.copyWith(
+                        color: JahezColors.deep,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     ];
   }
 
-  Widget _summary(
-    String title,
-    Iterable<({WorkerStock stock, int cartons})> lines,
-    int total,
-    String language,
-  ) => Card(
-    color: JahezColors.lavender,
-    child: Column(
-      children: [
-        ListTile(
-          title: Text(title, style: Theme.of(context).textTheme.titleMedium),
-        ),
-        for (final line in lines)
-          ListTile(
-            leading: line.stock.photoUrl == null
-                ? null
-                : ProductThumbnail(
-                    reference: line.stock.photoUrl,
-                    size: 40,
-                    fallback: const WorkflowIcon(Icons.inventory_2_outlined),
-                  ),
-            title: Text(line.stock.nameFor(language) ?? _strings.stockItem),
-            subtitle: line.stock.supplierAndBrand == null
-                ? null
-                : Text(line.stock.supplierAndBrand!),
-            trailing: Text(_strings.dispatchCartons(line.cartons)),
-          ),
-        ListTile(
-          title: Text(_strings.dispatchTotal),
-          trailing: Text(_strings.dispatchCartons(total)),
-        ),
-      ],
-    ),
-  );
+  Future<void> _backToHome() async {
+    if (_submitting) return;
+    setState(() => _submitting = true);
+    try {
+      await _repository.dismiss(_packing!);
+      if (mounted) Navigator.pop(context);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _error = true;
+          _submitting = false;
+        });
+      }
+    }
+  }
 }

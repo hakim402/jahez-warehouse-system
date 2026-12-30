@@ -175,6 +175,7 @@ class DispatchPacking {
       warehouseId = json['warehouseId'] as String,
       customerId = json['customerId'] as String,
       customerLabel = _firstText([json['customerMark'], json['customerName']]),
+      customerName = _firstText([json['customerName']]),
       destination = json['destination'] as String?,
       status = json['status'] as String,
       lines = List.unmodifiable(
@@ -188,6 +189,7 @@ class DispatchPacking {
   final String warehouseId;
   final String customerId;
   final String? customerLabel;
+  final String? customerName;
   final String? destination;
   final String status;
   final List<WorkerStock> lines;
@@ -219,6 +221,7 @@ class DispatchPacking {
     'warehouseId': warehouseId,
     'customerId': customerId,
     'customerMark': customerLabel,
+    if (customerName != null) 'customerName': customerName,
     'destination': destination,
     'status': status,
     'lines': lines.map((line) => line.toJson()).toList(),

@@ -231,6 +231,8 @@
   "photoPreview": "معاينة الصورة",
   "dispatchFromStock": "اختر الكراتين للشحن",
   "customerMark": "علامة العميل",
+  "dispatchConfirmed": "تم تأكيد الإرسال",
+  "dispatchTotalDispatched": "إجمالي الكراتين المرسلة",
   "dispatchCustomer": "العميل",
   "dispatchSelectCustomer": "اختر العميل",
   "dispatchCustomerSearch": "ابحث بالاسم أو العلامة أو المنتج",

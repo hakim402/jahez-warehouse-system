@@ -75,7 +75,10 @@ void main() {
       await store.save('worker-a', _draft(1), () => true);
       final corrected = await store.reserve('worker-a', 'yiwu', () => true);
       expect(corrected.operation, isNot(first.operation));
-      final packing = DispatchPacking.fromJson(_packing(1));
+      final packing = DispatchPacking.fromJson({
+        ..._packing(1),
+        'customerName': 'Synthetic customer',
+      });
       expect(packing.matches('yiwu', corrected.draft), isTrue);
       expect(
         DispatchPacking.fromJson(_packing(4)).matches('yiwu', corrected.draft),
@@ -83,6 +86,10 @@ void main() {
       );
       await store.complete('worker-a', corrected.operation!, packing);
       expect((await store.read('worker-a'))?.packing?.number, 'DSP-000001');
+      expect(
+        (await store.read('worker-a'))?.packing?.customerName,
+        'Synthetic customer',
+      );
       await store.dismissPacking('worker-a', packing.id, () => true);
       expect(await store.read('worker-a'), isNull);
     },

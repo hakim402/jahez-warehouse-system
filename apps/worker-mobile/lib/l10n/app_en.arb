@@ -252,6 +252,8 @@
   "photoPreview": "Photo preview",
   "dispatchFromStock": "Select cartons to ship",
   "customerMark": "Customer mark",
+  "dispatchConfirmed": "Dispatch confirmed",
+  "dispatchTotalDispatched": "Total dispatched",
   "dispatchCustomer": "Customer",
   "dispatchSelectCustomer": "Select customer",
   "dispatchCustomerSearch": "Search name, mark or product",
