@@ -180,15 +180,10 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen>
     await requests.load();
   }
 
-  Widget _refreshAction(WorkerStrings strings) => IconButton.outlined(
+  Widget _refreshAction(WorkerStrings strings) => IconButton(
     tooltip: strings.activityRefresh,
     onPressed: requests.busy || !requests.active ? null : () => requests.load(),
-    style: IconButton.styleFrom(
-      foregroundColor: JahezColors.deep,
-      backgroundColor: Colors.white,
-      side: const BorderSide(color: JahezColors.border),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-    ),
+    style: IconButton.styleFrom(foregroundColor: JahezColors.deep),
     icon: const Icon(Icons.refresh_rounded, size: 22),
   );
 
@@ -228,6 +223,10 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen>
                 );
               },
             ),
+          ListenableBuilder(
+            listenable: requests,
+            builder: (context, _) => _refreshAction(s),
+          ),
         ],
       ),
       body: SafeArea(
@@ -283,11 +282,6 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen>
                   ),
                 ),
                 const SizedBox(height: 12),
-                if (items.isEmpty)
-                  Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: _refreshAction(s),
-                  ),
               ],
             );
             final showEmpty =
@@ -375,7 +369,6 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen>
                                   ),
                                 ),
                               ),
-                              if (index == 1) _refreshAction(s),
                             ],
                           ),
                         ),
