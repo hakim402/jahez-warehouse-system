@@ -244,6 +244,72 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen>
                     final time = b.createdAt.compareTo(a.createdAt);
                     return time != 0 ? time : b.id.compareTo(a.id);
                   });
+            final header = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 16),
+                _OfficeInboxHero(warehouse: requests.session.warehouse?.name),
+                const SizedBox(height: 16),
+                OfficeSyncStatus(requests: requests),
+                WorkflowPanel(
+                  color: JahezColors.lavender,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Row(
+                    spacing: 4,
+                    children: [
+                      for (final entry in [
+                        (true, s.officeNew),
+                        (false, s.officeAll),
+                      ])
+                        Expanded(
+                          child: ChoiceChip(
+                            label: SizedBox(
+                              width: double.infinity,
+                              child: Text(
+                                entry.$2,
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                            selected: _newOnly == entry.$1,
+                            selectedColor: Colors.white,
+                            backgroundColor: JahezColors.lavender,
+                            side: BorderSide.none,
+                            showCheckmark: false,
+                            onSelected: (_) =>
+                                setState(() => _newOnly = entry.$1),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (items.isEmpty)
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: _refreshAction(s),
+                  ),
+              ],
+            );
+            final showEmpty =
+                items.isEmpty &&
+                !requests.offline &&
+                !requests.busy &&
+                !requests.failed &&
+                requests.cursor == null;
+            if (showEmpty) {
+              return RefreshIndicator(
+                onRefresh: () => requests.load(),
+                child: WorkerEmptyScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                  emptyState: OfficeInboxEmpty(
+                    newOnly: _newOnly,
+                    onShowAll: () => setState(() => _newOnly = false),
+                  ),
+                  children: [header],
+                ),
+              );
+            }
             return RefreshIndicator(
               onRefresh: () => requests.load(),
               child: ListView.builder(
@@ -251,56 +317,7 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen>
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
                 itemCount: items.length + 2,
                 itemBuilder: (context, index) {
-                  if (index == 0) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const SizedBox(height: 16),
-                        _OfficeInboxHero(
-                          warehouse: requests.session.warehouse?.name,
-                        ),
-                        const SizedBox(height: 16),
-                        OfficeSyncStatus(requests: requests),
-                        WorkflowPanel(
-                          color: JahezColors.lavender,
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: Row(
-                            spacing: 4,
-                            children: [
-                              for (final entry in [
-                                (true, s.officeNew),
-                                (false, s.officeAll),
-                              ])
-                                Expanded(
-                                  child: ChoiceChip(
-                                    label: SizedBox(
-                                      width: double.infinity,
-                                      child: Text(
-                                        entry.$2,
-                                        textAlign: TextAlign.center,
-                                      ),
-                                    ),
-                                    selected: _newOnly == entry.$1,
-                                    selectedColor: Colors.white,
-                                    backgroundColor: JahezColors.lavender,
-                                    side: BorderSide.none,
-                                    showCheckmark: false,
-                                    onSelected: (_) =>
-                                        setState(() => _newOnly = entry.$1),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        if (items.isEmpty)
-                          Align(
-                            alignment: AlignmentDirectional.centerEnd,
-                            child: _refreshAction(s),
-                          ),
-                      ],
-                    );
-                  }
+                  if (index == 0) return header;
                   if (index == items.length + 1) {
                     return Column(
                       children: [
@@ -318,15 +335,6 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen>
                           Padding(
                             padding: const EdgeInsets.all(12),
                             child: Text(s.officeNoCached),
-                          ),
-                        if (items.isEmpty &&
-                            !requests.offline &&
-                            !requests.busy &&
-                            !requests.failed &&
-                            requests.cursor == null)
-                          OfficeInboxEmpty(
-                            newOnly: _newOnly,
-                            onShowAll: () => setState(() => _newOnly = false),
                           ),
                         if (requests.cursor != null && !requests.busy)
                           TextButton(

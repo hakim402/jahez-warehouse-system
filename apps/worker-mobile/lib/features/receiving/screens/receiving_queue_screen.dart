@@ -199,7 +199,17 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
           );
     }).toList();
 
-    return ListView(
+    return WorkerEmptyScrollView(
+      emptyState:
+          !_refreshing && !_storageFailed && !_refreshFailed && shown.isEmpty
+          ? WorkflowEmpty(
+              title: byId.isEmpty ? strings.noOrders : strings.noMatchingOrders,
+              message: byId.isEmpty
+                  ? strings.workflowReceivingHelp
+                  : strings.workflowReceivingSearchHelp,
+              illustration: WorkerEmptyIllustration.receiving,
+            )
+          : null,
       padding: const EdgeInsets.fromLTRB(18, 4, 18, 24),
       children: [
         WorkflowHeading(
@@ -281,13 +291,6 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
             !_refreshFailed &&
             shown.isEmpty) ...[
           WorkflowSection(strings.workflowAwaitingReceipt),
-          WorkflowEmpty(
-            title: byId.isEmpty ? strings.noOrders : strings.noMatchingOrders,
-            message: byId.isEmpty
-                ? strings.workflowReceivingHelp
-                : strings.workflowReceivingSearchHelp,
-            illustration: WorkerEmptyIllustration.receiving,
-          ),
         ],
         for (final order in shown)
           Padding(

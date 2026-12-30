@@ -147,80 +147,101 @@ class _ActivityScreenState extends State<ActivityScreen> {
             constraints: const BoxConstraints(maxWidth: 620),
             child: RefreshIndicator(
               onRefresh: _refresh,
-              child: ListView.builder(
-                controller: _scroll,
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(18, 8, 18, 16),
-                itemCount: entries.length + 2,
-                itemBuilder: (context, index) {
-                  if (index == 0) {
-                    return _ActivityHeader(
-                      failed: _failed,
-                      loaded: movements != null,
-                      empty: movements != null && movements.isEmpty && !_failed,
-                      onRefresh: _refresh,
-                    );
-                  }
-                  if (index == entries.length + 1) {
-                    return Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: _loadingMore
-                          ? const LinearProgressIndicator()
-                          : _cursor == null
-                          ? const SizedBox.shrink()
-                          : TextButton(
-                              onPressed: _refreshing ? null : _loadMore,
-                              child: Text(strings.officeMore),
-                            ),
-                    );
-                  }
-                  final entry = entries[index - 1];
-                  final movement = entry.movement;
-                  if (movement == null) {
-                    return Padding(
-                      padding: const EdgeInsets.fromLTRB(2, 14, 2, 8),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Semantics(
-                              header: true,
-                              child: Text(
-                                entry.label!,
-                                style: theme.textTheme.titleLarge?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ),
-                          if (index == 1)
-                            IconButton.outlined(
-                              onPressed: _refreshing ? null : _refresh,
-                              tooltip: strings.activityRefresh,
-                              style: IconButton.styleFrom(
-                                foregroundColor: JahezColors.deep,
-                                backgroundColor: Colors.white,
-                                side: const BorderSide(
-                                  color: JahezColors.border,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
-                              icon: const Icon(Icons.refresh_rounded, size: 22),
-                            ),
-                        ],
+              child: movements != null && movements.isEmpty && !_failed
+                  ? WorkerEmptyScrollView(
+                      controller: _scroll,
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(18, 8, 18, 16),
+                      emptyState: WorkflowEmpty(
+                        title: strings.activityNoMovements,
+                        message: strings.workflowActivityHelp,
+                        illustration: WorkerEmptyIllustration.activity,
                       ),
-                    );
-                  }
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: _MovementCard(
-                      movement: movement,
-                      onTap: () => _openDetails(movement),
+                      children: [
+                        _ActivityHeader(
+                          failed: false,
+                          loaded: true,
+                          onRefresh: _refresh,
+                        ),
+                      ],
+                    )
+                  : ListView.builder(
+                      controller: _scroll,
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(18, 8, 18, 16),
+                      itemCount: entries.length + 2,
+                      itemBuilder: (context, index) {
+                        if (index == 0) {
+                          return _ActivityHeader(
+                            failed: _failed,
+                            loaded: movements != null,
+                            onRefresh: _refresh,
+                          );
+                        }
+                        if (index == entries.length + 1) {
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: _loadingMore
+                                ? const LinearProgressIndicator()
+                                : _cursor == null
+                                ? const SizedBox.shrink()
+                                : TextButton(
+                                    onPressed: _refreshing ? null : _loadMore,
+                                    child: Text(strings.officeMore),
+                                  ),
+                          );
+                        }
+                        final entry = entries[index - 1];
+                        final movement = entry.movement;
+                        if (movement == null) {
+                          return Padding(
+                            padding: const EdgeInsets.fromLTRB(2, 14, 2, 8),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Semantics(
+                                    header: true,
+                                    child: Text(
+                                      entry.label!,
+                                      style: theme.textTheme.titleLarge
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                                  ),
+                                ),
+                                if (index == 1)
+                                  IconButton.outlined(
+                                    onPressed: _refreshing ? null : _refresh,
+                                    tooltip: strings.activityRefresh,
+                                    style: IconButton.styleFrom(
+                                      foregroundColor: JahezColors.deep,
+                                      backgroundColor: Colors.white,
+                                      side: const BorderSide(
+                                        color: JahezColors.border,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.refresh_rounded,
+                                      size: 22,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          );
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: _MovementCard(
+                            movement: movement,
+                            onTap: () => _openDetails(movement),
+                          ),
+                        );
+                      },
                     ),
-                  );
-                },
-              ),
             ),
           ),
         ),
@@ -233,13 +254,11 @@ class _ActivityHeader extends StatelessWidget {
   const _ActivityHeader({
     required this.failed,
     required this.loaded,
-    required this.empty,
     required this.onRefresh,
   });
 
   final bool failed;
   final bool loaded;
-  final bool empty;
   final Future<void> Function() onRefresh;
 
   @override
@@ -332,12 +351,6 @@ class _ActivityHeader extends StatelessWidget {
                 ),
               ],
             ),
-          ),
-        if (empty)
-          WorkflowEmpty(
-            title: strings.activityNoMovements,
-            message: strings.workflowActivityHelp,
-            illustration: WorkerEmptyIllustration.activity,
           ),
       ],
     );

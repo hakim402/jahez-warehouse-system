@@ -314,53 +314,58 @@ class _StockScreenState extends State<StockScreen> {
                                   style: theme.textTheme.titleMedium,
                                 ),
                               ),
-                            if (empty && (!failed || hasData)) ...[
-                              const SizedBox(height: 10),
-                              WorkflowEmpty(
-                                title: hasData
-                                    ? strings.noMatchingStock
-                                    : ageView
-                                    ? strings.stockAgeEmpty
-                                    : strings.workflowStockEmpty,
-                                message: hasData
-                                    ? strings.stockNoMatchesHelp
-                                    : ageView
-                                    ? strings.stockAgeHelp
-                                    : strings.workflowStockHelp,
-                                illustration: ageView
-                                    ? WorkerEmptyIllustration.stockAge
-                                    : WorkerEmptyIllustration.stock,
-                                actionLabel: hasData
-                                    ? strings.stockClearFilters
-                                    : ageView
-                                    ? strings.stockViewBalances
-                                    : strings.workflowBackHome,
-                                onAction: hasData
-                                    ? _resetFilters
-                                    : ageView
-                                    ? () => setState(
-                                        () => _view = _StockView.balance,
-                                      )
-                                    : widget.onHome,
-                              ),
-                            ],
                           ],
                         ],
                       ),
                     ),
                   ),
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
-                    sliver: SliverList.builder(
-                      itemCount: ageView ? lots.length : rows.length,
-                      itemBuilder: (context, index) => Padding(
-                        padding: const EdgeInsets.only(bottom: 9),
-                        child: ageView
-                            ? StockAgeCard(lot: lots[index])
-                            : StockBalanceCard(stock: rows[index]),
+                  if (loaded && empty && (!failed || hasData))
+                    WorkerEmptySliver(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        child: Center(
+                          child: WorkflowEmpty(
+                            title: hasData
+                                ? strings.noMatchingStock
+                                : ageView
+                                ? strings.stockAgeEmpty
+                                : strings.workflowStockEmpty,
+                            message: hasData
+                                ? strings.stockNoMatchesHelp
+                                : ageView
+                                ? strings.stockAgeHelp
+                                : strings.workflowStockHelp,
+                            illustration: ageView
+                                ? WorkerEmptyIllustration.stockAge
+                                : WorkerEmptyIllustration.stock,
+                            actionLabel: hasData
+                                ? strings.stockClearFilters
+                                : ageView
+                                ? strings.stockViewBalances
+                                : strings.workflowBackHome,
+                            onAction: hasData
+                                ? _resetFilters
+                                : ageView
+                                ? () =>
+                                      setState(() => _view = _StockView.balance)
+                                : widget.onHome,
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+                      sliver: SliverList.builder(
+                        itemCount: ageView ? lots.length : rows.length,
+                        itemBuilder: (context, index) => Padding(
+                          padding: const EdgeInsets.only(bottom: 9),
+                          child: ageView
+                              ? StockAgeCard(lot: lots[index])
+                              : StockBalanceCard(stock: rows[index]),
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),

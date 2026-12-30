@@ -106,7 +106,15 @@ class ReceiptSyncScreen extends StatelessWidget {
                     return Column(
                       children: [
                         Expanded(
-                          child: ListView(
+                          child: WorkerEmptyScrollView(
+                            emptyState: empty
+                                ? WorkflowEmpty(
+                                    title: strings.workflowSyncEmpty,
+                                    message: strings.workflowSyncHelp,
+                                    illustration: WorkerEmptyIllustration.sync,
+                                    completed: true,
+                                  )
+                                : null,
                             padding: workerWorkflowPadding,
                             children: [
                               WorkflowHeading(
@@ -138,13 +146,7 @@ class ReceiptSyncScreen extends StatelessWidget {
                                   icon: Icons.cloud_off_outlined,
                                 ),
                               ],
-                              if (empty)
-                                WorkflowEmpty(
-                                  title: strings.workflowSyncEmpty,
-                                  message: strings.workflowSyncHelp,
-                                  illustration: WorkerEmptyIllustration.sync,
-                                  completed: true,
-                                ),
+
                               if (pending.isNotEmpty ||
                                   pendingReplies.isNotEmpty)
                                 SyncUploadSection(

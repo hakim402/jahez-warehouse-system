@@ -6,6 +6,7 @@ import '../../../../api/worker_review.dart';
 import '../../../../l10n/generated/worker_strings.dart';
 import '../../../../shared/widgets/product_thumbnail.dart';
 import '../../../../shared/widgets/worker_empty_state.dart';
+import '../../../../shared/widgets/worker_empty_scroll_view.dart';
 import '../../../../offline/receiving_receipt.dart';
 import '../receiving_header.dart';
 import 'receipt_measurements_screen.dart';
@@ -333,14 +334,15 @@ class _CatalogSearch extends SearchDelegate<Map<String, Object?>?> {
         if (!snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
         }
-        return ListView(
+        return WorkerEmptyScrollView(
+          emptyState: snapshot.data!.isEmpty
+              ? WorkerEmptyState(
+                  title: strings.emptyCatalogTitle,
+                  message: strings.emptyCatalogHelp,
+                  illustration: WorkerEmptyIllustration.catalog,
+                )
+              : null,
           children: [
-            if (snapshot.data!.isEmpty)
-              WorkerEmptyState(
-                title: strings.emptyCatalogTitle,
-                message: strings.emptyCatalogHelp,
-                illustration: WorkerEmptyIllustration.catalog,
-              ),
             for (final row in snapshot.data!)
               ListTile(
                 leading: ProductThumbnail(

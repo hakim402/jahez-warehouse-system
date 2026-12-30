@@ -4,6 +4,7 @@ import '../../app/worker_theme.dart';
 import 'worker_empty_state.dart';
 
 export 'worker_empty_state.dart' show WorkerEmptyIllustration;
+export 'worker_empty_scroll_view.dart';
 
 const workerWorkflowBackground = Color(0xfffaf9fd);
 const workerWorkflowPadding = EdgeInsets.fromLTRB(20, 6, 20, 20);

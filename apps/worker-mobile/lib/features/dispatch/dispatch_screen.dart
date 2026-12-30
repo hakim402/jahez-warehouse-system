@@ -305,7 +305,14 @@ class _DispatchScreenState extends State<DispatchScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(
-                  child: ListView(
+                  child: WorkerEmptyScrollView(
+                    emptyState: empty
+                        ? WorkflowEmpty(
+                            title: strings.workflowDispatchEmpty,
+                            message: strings.workflowDispatchHelp,
+                            illustration: WorkerEmptyIllustration.dispatch,
+                          )
+                        : null,
                     key: ValueKey(_stage),
                     padding: const EdgeInsets.fromLTRB(18, 4, 18, 12),
                     children: [
@@ -456,12 +463,6 @@ class _DispatchScreenState extends State<DispatchScreen> {
     final text = Theme.of(context).textTheme;
     final groups = _groups;
     return [
-      if (customers.isEmpty && _hasCache && !_offline && !_error)
-        WorkflowEmpty(
-          title: strings.workflowDispatchEmpty,
-          message: strings.workflowDispatchHelp,
-          illustration: WorkerEmptyIllustration.dispatch,
-        ),
       if (customers.isNotEmpty)
         Material(
           color: const Color(0xfffff0eb),
