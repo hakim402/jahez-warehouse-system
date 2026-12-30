@@ -23,6 +23,7 @@ class ReceiptPhotoEvidence extends StatefulWidget {
     this.damageNeeded = false,
     this.compact = false,
     this.tileActions = false,
+    this.reviewRows = false,
     this.damageReport = false,
     this.acknowledgment,
   });
@@ -35,6 +36,7 @@ class ReceiptPhotoEvidence extends StatefulWidget {
   final bool damageNeeded;
   final bool compact;
   final bool tileActions;
+  final bool reviewRows;
   final bool damageReport;
   final ReceiptAcknowledgment? acknowledgment;
 
@@ -193,10 +195,13 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 8,
               children: [
-                Text(
-                  strings.receiptPhotos,
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
+                if (widget.reviewRows)
+                  _compactActions(context, strings, photos)
+                else
+                  Text(
+                    strings.receiptPhotos,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
                 if (snapshot.hasError) Text(strings.photoUnavailable),
                 if (photos.any(
                   (photo) => photo.kind == ReceiptPhotoKind.receipt.name,
@@ -210,16 +215,17 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
                         .toList(),
                   ),
                 if (_busy) const LinearProgressIndicator(),
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    backgroundColor: JahezColors.lavender,
+                if (!widget.reviewRows)
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: JahezColors.lavender,
+                    ),
+                    onPressed: _busy
+                        ? null
+                        : () => _capture(ReceiptPhotoKind.receipt),
+                    icon: const Icon(Icons.photo_camera_outlined),
+                    label: Text(strings.addReceiptPhoto),
                   ),
-                  onPressed: _busy
-                      ? null
-                      : () => _capture(ReceiptPhotoKind.receipt),
-                  icon: const Icon(Icons.photo_camera_outlined),
-                  label: Text(strings.addReceiptPhoto),
-                ),
                 if (_requests case final requests?)
                   FutureBuilder(
                     future: requests,
@@ -260,6 +266,7 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
                     kind,
                     photos.where((photo) => photo.kind == kind.name).toList(),
                     snapshot.hasData,
+                    showAction: !widget.reviewRows,
                   ),
               ],
             );
@@ -418,8 +425,9 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
     WorkerStrings strings,
     ReceiptPhotoKind kind,
     List<ReceiptPhoto> photos,
-    bool loaded,
-  ) {
+    bool loaded, {
+    bool showAction = true,
+  }) {
     final damage = kind == ReceiptPhotoKind.damage;
     final icon = switch (kind) {
       ReceiptPhotoKind.line ||
@@ -434,43 +442,44 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          minTileHeight: 48,
-          leading: Container(
-            width: 32,
-            height: 32,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: damage ? const Color(0xffffeddf) : JahezColors.lavender,
-              borderRadius: BorderRadius.circular(8),
+        if (showAction)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            minTileHeight: 48,
+            leading: Container(
+              width: 32,
+              height: 32,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: damage ? const Color(0xffffeddf) : JahezColors.lavender,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Icon(
+                icon,
+                size: 19,
+                color: damage ? const Color(0xff995400) : JahezColors.deep,
+              ),
             ),
-            child: Icon(
-              icon,
-              size: 19,
-              color: damage ? const Color(0xff995400) : JahezColors.deep,
+            title: Text(
+              photoKindLabel(strings, kind.name),
+              style: Theme.of(context).textTheme.titleSmall,
             ),
-          ),
-          title: Text(
-            photoKindLabel(strings, kind.name),
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
-          subtitle: kind.isPaperwork && photos.isNotEmpty
-              ? Text(_status(strings, photos.last))
-              : damage && widget.damageNeeded && loaded && photos.isEmpty
-              ? Text(strings.damagePhotoMissing)
-              : null,
-          trailing: Tooltip(
-            message: _addLabel(strings, kind),
-            child: const Icon(
-              Icons.add_a_photo_outlined,
-              size: 21,
-              color: JahezColors.deep,
+            subtitle: kind.isPaperwork && photos.isNotEmpty
+                ? Text(_status(strings, photos.last))
+                : damage && widget.damageNeeded && loaded && photos.isEmpty
+                ? Text(strings.damagePhotoMissing)
+                : null,
+            trailing: Tooltip(
+              message: _addLabel(strings, kind),
+              child: const Icon(
+                Icons.add_a_photo_outlined,
+                size: 21,
+                color: JahezColors.deep,
+              ),
             ),
+            enabled: !_busy,
+            onTap: _busy ? null : () => _capture(kind),
           ),
-          enabled: !_busy,
-          onTap: _busy ? null : () => _capture(kind),
-        ),
         if (kind.isPaperwork &&
             photos.any(
               (photo) => photo.retryable && photo.failureStatus != null,
@@ -627,8 +636,10 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
       spacing: 8,
       children: [
         Text(
-          strings.receivingPhotos,
-          style: Theme.of(context).textTheme.titleMedium,
+          widget.reviewRows ? strings.receiptPhotos : strings.receivingPhotos,
+          style: widget.reviewRows
+              ? Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: 17)
+              : Theme.of(context).textTheme.titleMedium,
         ),
         Material(
           color: Colors.white,
@@ -650,12 +661,52 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
                       color: JahezColors.lavender,
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: const Icon(
-                      Icons.image_outlined,
+                    child: Icon(
+                      widget.reviewRows
+                          ? kind == ReceiptPhotoKind.receipt
+                                ? Icons.photo_camera_outlined
+                                : kind == ReceiptPhotoKind.supplierInvoice
+                                ? Icons.description_outlined
+                                : Icons.receipt_long_outlined
+                          : Icons.image_outlined,
+                      size: widget.reviewRows ? 20 : null,
                       color: JahezColors.deep,
                     ),
                   ),
-                  title: Text(photoKindLabel(strings, kind.name)),
+                  title: Text(
+                    widget.reviewRows && kind == ReceiptPhotoKind.receipt
+                        ? strings.reviewReceiptPhoto
+                        : photoKindLabel(strings, kind.name),
+                    style: widget.reviewRows
+                        ? Theme.of(
+                            context,
+                          ).textTheme.titleSmall?.copyWith(fontSize: 14)
+                        : null,
+                  ),
+                  subtitle: widget.reviewRows
+                      ? Text(
+                          kind.isPaperwork &&
+                                  photos.any((photo) => photo.kind == kind.name)
+                              ? _status(
+                                  strings,
+                                  photos.lastWhere(
+                                    (photo) => photo.kind == kind.name,
+                                  ),
+                                )
+                              : photos.any((photo) => photo.kind == kind.name)
+                              ? strings.checkPhotoCount(
+                                  photos
+                                      .where((photo) => photo.kind == kind.name)
+                                      .length,
+                                )
+                              : strings.reviewNotAdded,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                fontSize: 11,
+                                color: JahezColors.muted,
+                              ),
+                        )
+                      : null,
                   trailing: const Icon(
                     Icons.photo_camera_outlined,
                     color: JahezColors.deep,

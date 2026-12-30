@@ -1,4 +1,10 @@
 {
+  "reviewReceiptPhoto": "Receipt photo",
+  "reviewQuantitiesMatch": "Quantities match",
+  "reviewNotAdded": "Not added",
+  "reviewNoteHint": "Add a note for the office",
+  "reviewNoteHelp": "This note will be saved with the receipt.",
+  "reviewSaveNote": "Save note",
   "catalogSearchHint": "Search product name or model",
   "catalogClearSearch": "Clear search",
   "catalogTapToSelect": "Tap a product to select",

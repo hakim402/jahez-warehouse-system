@@ -1,4 +1,10 @@
 {
+  "reviewReceiptPhoto": "صورة الاستلام",
+  "reviewQuantitiesMatch": "الكميات متطابقة",
+  "reviewNotAdded": "لم تتم الإضافة",
+  "reviewNoteHint": "أضف ملاحظة للمكتب",
+  "reviewNoteHelp": "ستُحفظ هذه الملاحظة مع الاستلام.",
+  "reviewSaveNote": "حفظ الملاحظة",
   "catalogSearchHint": "ابحث باسم المنتج أو الموديل",
   "catalogClearSearch": "مسح البحث",
   "catalogTapToSelect": "اضغط على المنتج لاختياره",

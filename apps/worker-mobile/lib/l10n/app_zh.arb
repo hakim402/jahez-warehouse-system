@@ -1,4 +1,10 @@
 {
+  "reviewReceiptPhoto": "收货照片",
+  "reviewQuantitiesMatch": "数量一致",
+  "reviewNotAdded": "尚未添加",
+  "reviewNoteHint": "添加给办公室的备注",
+  "reviewNoteHelp": "此备注将随收货记录保存。",
+  "reviewSaveNote": "保存备注",
   "catalogSearchHint": "搜索商品名称或型号",
   "catalogClearSearch": "清除搜索",
   "catalogTapToSelect": "点击商品进行选择",

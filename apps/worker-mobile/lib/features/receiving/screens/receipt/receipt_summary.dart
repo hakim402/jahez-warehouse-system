@@ -4,6 +4,7 @@ import '../../../../app/worker_theme.dart';
 import '../../../../l10n/generated/worker_strings.dart';
 import '../../../../offline/receiving_receipt.dart';
 import '../../../../shared/widgets/carton_quantity_dialog.dart';
+import '../../../../shared/widgets/worker_workflow.dart';
 
 class ReceiptSummary extends StatelessWidget {
   const ReceiptSummary({
@@ -12,9 +13,11 @@ class ReceiptSummary extends StatelessWidget {
     this.afterTotals,
     this.itemPhoto,
     this.itemEvidence,
+    this.reviewStyle = false,
   });
 
   final List<ReceiptDeliveryLine> lines;
+  final bool reviewStyle;
   final Widget? afterTotals;
   final Widget Function(ReceiptDeliveryLine)? itemEvidence;
   final Widget Function(ReceiptDeliveryLine)? itemPhoto;
@@ -45,6 +48,103 @@ class ReceiptSummary extends StatelessWidget {
       if (extra > 0)
         (label: strings.extraCartons, value: extra, difference: true),
     ];
+
+    if (reviewStyle) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          WorkflowPanel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  strings.cartonSummary,
+                  style: text.titleMedium?.copyWith(fontSize: 17),
+                ),
+                const SizedBox(height: 8),
+                LayoutBuilder(
+                  builder: (context, box) {
+                    final single =
+                        box.maxWidth < 220 ||
+                        MediaQuery.textScalerOf(context).scale(16) > 30;
+                    return Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        for (final total in totals)
+                          SizedBox(
+                            width: single
+                                ? box.maxWidth
+                                : (box.maxWidth - 8) / 2,
+                            child: _CartonTotal(
+                              label: total.label,
+                              value: total.value,
+                              difference: total.difference,
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+                if (missing == 0 &&
+                    extra == 0 &&
+                    _sum((line) => line.due) > 0) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 6,
+                    children: [
+                      const Icon(
+                        Icons.check_circle,
+                        size: 17,
+                        color: Color(0xff178058),
+                      ),
+                      Text(
+                        strings.reviewQuantitiesMatch,
+                        style: text.bodySmall?.copyWith(
+                          color: JahezColors.muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  strings.receiptItems,
+                  style: text.titleMedium?.copyWith(fontSize: 17),
+                ),
+              ),
+              Flexible(
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: Text(
+                    strings.dispatchProductsCount(lines.length),
+                    textAlign: TextAlign.end,
+                    style: text.bodySmall?.copyWith(color: JahezColors.muted),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (final (index, line) in lines.indexed) ...[
+            _itemRow(context, line, index),
+            const SizedBox(height: 10),
+          ],
+          if (afterTotals case final details?) ...[
+            const SizedBox(height: 4),
+            details,
+          ],
+        ],
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -114,6 +214,80 @@ class ReceiptSummary extends StatelessWidget {
     final strings = WorkerStrings.of(context);
     final text = Theme.of(context).textTheme;
     final locale = Localizations.localeOf(context).languageCode;
+    if (reviewStyle) {
+      return WorkflowPanel(
+        padding: EdgeInsets.zero,
+        child: ExpansionTile(
+          key: PageStorageKey('review-${line.orderLine.id}'),
+          tilePadding: const EdgeInsetsDirectional.only(start: 12, end: 8),
+          childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          shape: const Border(),
+          collapsedShape: const Border(),
+          title: Row(
+            children: [
+              SizedBox(
+                width: 58,
+                height: 48,
+                child: Stack(
+                  alignment: AlignmentDirectional.topStart,
+                  children: [
+                    Image.asset(
+                      'assets/brand/queue-cartons-icon.png',
+                      width: 48,
+                      height: 48,
+                      excludeFromSemantics: true,
+                    ),
+                    ?itemPhoto?.call(line),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      line.orderLine.nameFor(locale) ??
+                          strings.itemProgress(index + 1, lines.length),
+                      style: text.titleSmall?.copyWith(fontSize: 15),
+                    ),
+                    if (line.orderLine.modelNumber case final model?)
+                      Text(
+                        strings.receivingModel(model),
+                        style: text.bodySmall?.copyWith(
+                          fontSize: 11,
+                          color: JahezColors.muted,
+                        ),
+                      ),
+                    const SizedBox(height: 5),
+                    WorkflowBadge(
+                      strings.receivingCartonProgress(line.cartons, line.due),
+                    ),
+                    if (line.packs.any((pack) => pack.actual.damaged))
+                      Text(
+                        strings.damagedGoods,
+                        style: text.bodySmall?.copyWith(
+                          color: WorkerTone.attention.foreground,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 5,
+              children: [
+                ..._details(context, line),
+                if (itemEvidence case final evidence? when line.cartons > 0)
+                  evidence(line),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 3,
@@ -143,22 +317,7 @@ class ReceiptSummary extends StatelessWidget {
             ),
           ],
         ),
-        if (line.cartons > 0) ...[
-          for (final pack in line.packs) ...[
-            if (pack.pieces != null)
-              Text(
-                '${strings.packCount(pack.cartons, pack.pieces!)} · ${strings.piecesCount(pack.units!)}',
-              )
-            else if (pack.units != null)
-              Text(strings.piecesCount(pack.units!)),
-            if (pack.actual.damaged) Text(strings.damagedGoods),
-            if (pack.actual.modelNo.isNotEmpty)
-              Text('${strings.observedModel} · ${pack.actual.modelNo}'),
-            if (pack.actual.observation.isNotEmpty)
-              Text(pack.actual.observation),
-            ..._measurements(context, pack),
-          ],
-        ],
+        ..._details(context, line),
       ],
     );
     if (itemEvidence case final evidence? when line.cartons > 0) {
@@ -175,6 +334,27 @@ class ReceiptSummary extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
       child: content,
     );
+  }
+
+  List<Widget> _details(BuildContext context, ReceiptDeliveryLine line) {
+    final strings = WorkerStrings.of(context);
+    return [
+      if (line.cartons > 0) ...[
+        for (final pack in line.packs) ...[
+          if (pack.pieces != null)
+            Text(
+              '${strings.packCount(pack.cartons, pack.pieces!)} · ${strings.piecesCount(pack.units!)}',
+            )
+          else if (pack.units != null)
+            Text(strings.piecesCount(pack.units!)),
+          if (pack.actual.damaged) Text(strings.damagedGoods),
+          if (pack.actual.modelNo.isNotEmpty)
+            Text('${strings.observedModel} · ${pack.actual.modelNo}'),
+          if (pack.actual.observation.isNotEmpty) Text(pack.actual.observation),
+          ..._measurements(context, pack),
+        ],
+      ],
+    ];
   }
 
   int _sum(int Function(ReceiptDeliveryLine) value) =>

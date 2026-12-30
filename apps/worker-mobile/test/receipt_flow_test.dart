@@ -98,7 +98,8 @@ void main() {
         await tapVisible(find.byType(CloseButton).last);
         await tapVisible(find.widgetWithText(FilledButton, s.reviewReceipt));
         expect(find.text(s.orderedGoods), findsOneWidget);
-        expect(find.text('Recounted chargers'), findsOneWidget);
+        expect(find.text(s.unexpectedProducts), findsNothing);
+        expect(find.textContaining('Recounted chargers'), findsNothing);
         expect(tester.takeException(), isNull);
       },
     );
@@ -168,7 +169,8 @@ void main() {
     await tapVisible(find.widgetWithText(FilledButton, 'Save problem'));
     await tapVisible(find.widgetWithText(FilledButton, 'Review and confirm'));
     expect(find.text('Missing'), findsOneWidget);
-    expect(find.text('Damaged goods'), findsOneWidget);
+    await tapVisible(find.byType(ExpansionTile).first);
+    expect(find.text('Damaged goods'), findsWidgets);
     expect(find.text('12.5 kg'), findsOneWidget);
     await tapVisible(find.widgetWithText(FilledButton, 'Confirm receipt'));
     expect(find.text('Receipt saved on device'), findsOneWidget);
