@@ -29,6 +29,28 @@ import 'package:worker_mobile/offline/worker_database.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('New lasts until exactly 24 hours after the first view', () {
+    final viewed = DateTime.utc(2026, 12, 30, 10);
+    final item = WorkerInboxItem({
+      'id': 'new-window',
+      'warehouseId': 'warehouse',
+      'kind': 'message',
+      'createdAt': '2026-01-01T00:00:00Z',
+      'openedAt': viewed.toIso8601String(),
+    });
+    expect(
+      item.isNewAt(viewed.add(const Duration(hours: 23, minutes: 59))),
+      isTrue,
+    );
+    expect(item.isNewAt(viewed.add(const Duration(hours: 24))), isFalse);
+    expect(item.isNewAt(viewed.add(const Duration(days: 2))), isFalse);
+    final restored = WorkerInboxItem(item.toJson());
+    expect(restored.newUntil, item.newUntil);
+    expect(restored.isNewAt(viewed.add(const Duration(hours: 24))), isFalse);
+    final unopened = WorkerInboxItem({...item.toJson(), 'openedAt': null});
+    expect(unopened.isNewAt(viewed.add(const Duration(days: 365))), isTrue);
+  });
+
   testWidgets('opens and marks a direct message read in the narrow inbox', (
     tester,
   ) async {
@@ -42,6 +64,10 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child!,
+        ),
         locale: const Locale('ar'),
         localizationsDelegates: WorkerStrings.localizationsDelegates,
         supportedLocales: WorkerStrings.supportedLocales,
@@ -68,7 +94,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text(strings.officeUnread));
+    await tester.tap(find.text(strings.officeNew));
     await tester.pumpAndSettle();
     expect(find.text('Warehouse message'), findsNothing);
     expect(find.text(strings.workflowInboxCaughtUp), findsOneWidget);
@@ -94,6 +120,8 @@ void main() {
         home: OfficeInboxScreen(requests: requests),
       ),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('All'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Confirm carton packing'));
     await tester.pumpAndSettle();

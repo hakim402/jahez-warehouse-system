@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../api/worker_review.dart';
@@ -10,6 +12,7 @@ import 'office_request_screen.dart';
 import 'office_requests.dart';
 import 'worker_alerts.dart';
 import 'office_sync_status.dart';
+import 'office_inbox_empty.dart';
 
 class OfficeInboxScreen extends StatefulWidget {
   const OfficeInboxScreen({
@@ -30,8 +33,40 @@ class OfficeInboxScreen extends StatefulWidget {
   State<OfficeInboxScreen> createState() => _OfficeInboxScreenState();
 }
 
-class _OfficeInboxScreenState extends State<OfficeInboxScreen> {
-  bool _unread = false;
+class _OfficeInboxScreenState extends State<OfficeInboxScreen>
+    with WidgetsBindingObserver {
+  bool _newOnly = true;
+  Timer? _expiryTimer;
+
+  void _scheduleExpiry() {
+    _expiryTimer?.cancel();
+    final now = DateTime.now();
+    final expiries =
+        requests.items.values
+            .map((item) => item.newUntil)
+            .whereType<DateTime>()
+            .where((time) => time.isAfter(now))
+            .toList()
+          ..sort();
+    if (expiries.isNotEmpty) {
+      _expiryTimer = Timer(expiries.first.difference(now), () {
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _expiryTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
   final _previews = <String, Future<(WorkerReview, String)>>{};
 
   OfficeRequests get requests => widget.requests;
@@ -39,6 +74,7 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       requests.load();
@@ -198,9 +234,11 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen> {
         child: ListenableBuilder(
           listenable: requests,
           builder: (context, _) {
+            _scheduleExpiry();
+            final now = DateTime.now();
             final items =
                 requests.items.values
-                    .where((i) => !_unread || !i.opened)
+                    .where((i) => !_newOnly || i.isNewAt(now))
                     .toList()
                   ..sort((a, b) {
                     final time = b.createdAt.compareTo(a.createdAt);
@@ -230,8 +268,8 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen> {
                             spacing: 4,
                             children: [
                               for (final entry in [
+                                (true, s.officeNew),
                                 (false, s.officeAll),
-                                (true, s.officeUnread),
                               ])
                                 Expanded(
                                   child: ChoiceChip(
@@ -242,13 +280,13 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen> {
                                         textAlign: TextAlign.center,
                                       ),
                                     ),
-                                    selected: _unread == entry.$1,
+                                    selected: _newOnly == entry.$1,
                                     selectedColor: Colors.white,
                                     backgroundColor: JahezColors.lavender,
                                     side: BorderSide.none,
                                     showCheckmark: false,
                                     onSelected: (_) =>
-                                        setState(() => _unread = entry.$1),
+                                        setState(() => _newOnly = entry.$1),
                                   ),
                                 ),
                             ],
@@ -286,22 +324,9 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen> {
                             !requests.busy &&
                             !requests.failed &&
                             requests.cursor == null)
-                          WorkflowEmpty(
-                            title: _unread
-                                ? s.workflowInboxCaughtUp
-                                : s.officeNoRequests,
-                            message: _unread
-                                ? s.workflowInboxUnreadHelp
-                                : s.workflowInboxHelp,
-                            icon: _unread
-                                ? Icons.mark_email_read_outlined
-                                : Icons.inbox_outlined,
-                            actionLabel: _unread
-                                ? s.workflowInboxShowAll
-                                : null,
-                            onAction: _unread
-                                ? () => setState(() => _unread = false)
-                                : null,
+                          OfficeInboxEmpty(
+                            newOnly: _newOnly,
+                            onShowAll: () => setState(() => _newOnly = false),
                           ),
                         if (requests.cursor != null && !requests.busy)
                           TextButton(

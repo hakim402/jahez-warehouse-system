@@ -84,6 +84,13 @@ class WorkerInboxItem {
   final DateTime createdAt;
   final String? openedAt;
   bool get opened => openedAt != null;
+
+  /// Unopened requests stay new; opening starts one fixed 24-hour window.
+  DateTime? get newUntil => openedAt == null
+      ? null
+      : DateTime.parse(openedAt!).add(const Duration(hours: 24));
+
+  bool isNewAt(DateTime now) => newUntil?.isAfter(now) ?? true;
   final String? subject;
   final String? message;
   final String? senderName;
