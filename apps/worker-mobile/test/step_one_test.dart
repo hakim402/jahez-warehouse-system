@@ -317,6 +317,8 @@ void main() {
     testWidgets(
       'localizes the shell, signs out and remembers the language at ${size.width}px',
       (tester) async {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures();
         await tester.binding.setSurfaceSize(size);
         addTearDown(() => tester.binding.setSurfaceSize(null));
         final receivingStore = _WidgetReceivingStore();

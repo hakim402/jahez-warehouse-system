@@ -1,4 +1,6 @@
 {
+  "emptyCatalogTitle": "没有匹配的商品",
+  "emptyCatalogHelp": "请尝试其他名称，或记录为未识别商品。",
   "@@locale": "zh",
   "unexpectedProducts": "非预期货物",
   "addUnexpectedProduct": "添加非预期产品",

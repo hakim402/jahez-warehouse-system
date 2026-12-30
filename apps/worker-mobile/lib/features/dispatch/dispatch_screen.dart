@@ -460,7 +460,7 @@ class _DispatchScreenState extends State<DispatchScreen> {
         WorkflowEmpty(
           title: strings.workflowDispatchEmpty,
           message: strings.workflowDispatchHelp,
-          icon: Icons.inventory_2_outlined,
+          illustration: WorkerEmptyIllustration.dispatch,
         ),
       if (customers.isNotEmpty)
         Material(

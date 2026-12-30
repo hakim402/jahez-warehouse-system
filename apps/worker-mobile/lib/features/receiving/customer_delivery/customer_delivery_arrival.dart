@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../app/worker_theme.dart';
+import '../../../shared/widgets/worker_empty_state.dart';
 import '../../../l10n/generated/worker_strings.dart';
 import '../../../offline/customer_delivery.dart';
 import '../../../shared/widgets/worker_workflow.dart';
@@ -493,9 +494,9 @@ class _ArrivalCustomerPickerState extends State<_ArrivalCustomerPicker> {
                     }
                     final results = snapshot.data ?? const [];
                     if (results.isEmpty) {
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Text(strings.deliveryNoCustomers),
+                      return WorkerEmptyState(
+                        title: strings.deliveryNoCustomers,
+                        illustration: WorkerEmptyIllustration.customers,
                       );
                     }
                     return Column(

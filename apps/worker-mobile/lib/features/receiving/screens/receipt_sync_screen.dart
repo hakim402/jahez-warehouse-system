@@ -142,7 +142,8 @@ class ReceiptSyncScreen extends StatelessWidget {
                                 WorkflowEmpty(
                                   title: strings.workflowSyncEmpty,
                                   message: strings.workflowSyncHelp,
-                                  icon: Icons.cloud_done_outlined,
+                                  illustration: WorkerEmptyIllustration.sync,
+                                  completed: true,
                                 ),
                               if (pending.isNotEmpty ||
                                   pendingReplies.isNotEmpty)

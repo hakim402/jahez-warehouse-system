@@ -457,6 +457,8 @@ void main() {
     testWidgets('entrance reducedMotion=$reduced runs once and never replays', (
       tester,
     ) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures();
       final session = await _show(
         tester,
         reducedMotion: reduced,

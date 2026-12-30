@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../app/worker_theme.dart';
+import 'worker_empty_state.dart';
+
+export 'worker_empty_state.dart' show WorkerEmptyIllustration;
 
 const workerWorkflowBackground = Color(0xfffaf9fd);
 const workerWorkflowPadding = EdgeInsets.fromLTRB(20, 6, 20, 20);
@@ -189,52 +192,28 @@ class WorkflowEmpty extends StatelessWidget {
     super.key,
     required this.title,
     required this.message,
-    required this.icon,
+    required this.illustration,
     this.actionLabel,
     this.onAction,
+    this.completed = false,
   });
 
   final String title;
   final String message;
-  final IconData icon;
+  final WorkerEmptyIllustration illustration;
   final String? actionLabel;
   final VoidCallback? onAction;
+  final bool completed;
 
   @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return WorkflowPanel(
-      padding: const EdgeInsets.fromLTRB(18, 22, 18, 18),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          WorkflowIcon(icon, big: true),
-          const SizedBox(height: 10),
-          Semantics(
-            header: true,
-            child: Text(
-              title,
-              textAlign: TextAlign.center,
-              style: text.titleMedium,
-            ),
-          ),
-          const SizedBox(height: 5),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: text.bodyMedium?.copyWith(color: JahezColors.muted),
-          ),
-          if (onAction != null && actionLabel != null) ...[
-            const SizedBox(height: 12),
-            OutlinedButton(
-              onPressed: onAction,
-              child: Text(actionLabel!, textAlign: TextAlign.center),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => WorkerEmptyState(
+    title: title,
+    message: message,
+    illustration: illustration,
+    actionLabel: actionLabel,
+    onAction: onAction,
+    completed: completed,
+  );
 }
 
 class WorkflowNotice extends StatelessWidget {

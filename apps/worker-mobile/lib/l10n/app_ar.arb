@@ -1,4 +1,6 @@
 {
+  "emptyCatalogTitle": "لا توجد منتجات مطابقة",
+  "emptyCatalogHelp": "جرّب اسمًا آخر أو سجّل منتجًا غير معروف.",
   "@@locale": "ar",
   "unexpectedProducts": "بضائع غير متوقعة",
   "addUnexpectedProduct": "إضافة منتج غير متوقع",

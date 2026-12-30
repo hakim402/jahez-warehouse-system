@@ -1,4 +1,6 @@
 {
+  "emptyCatalogTitle": "No matching products",
+  "emptyCatalogHelp": "Try another name or capture an unidentified product.",
   "@@locale": "en",
   "unexpectedProducts": "Unexpected goods",
   "addUnexpectedProduct": "Add unexpected product",

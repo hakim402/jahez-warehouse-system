@@ -337,7 +337,7 @@ class _ActivityHeader extends StatelessWidget {
           WorkflowEmpty(
             title: strings.activityNoMovements,
             message: strings.workflowActivityHelp,
-            icon: Icons.fact_check_outlined,
+            illustration: WorkerEmptyIllustration.activity,
           ),
       ],
     );

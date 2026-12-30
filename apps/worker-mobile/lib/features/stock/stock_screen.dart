@@ -316,7 +316,7 @@ class _StockScreenState extends State<StockScreen> {
                               ),
                             if (empty && (!failed || hasData)) ...[
                               const SizedBox(height: 10),
-                              _StockEmpty(
+                              WorkflowEmpty(
                                 title: hasData
                                     ? strings.noMatchingStock
                                     : ageView
@@ -327,9 +327,9 @@ class _StockScreenState extends State<StockScreen> {
                                     : ageView
                                     ? strings.stockAgeHelp
                                     : strings.workflowStockHelp,
-                                icon: hasData
-                                    ? Icons.search_off
-                                    : Icons.inventory_2_outlined,
+                                illustration: ageView
+                                    ? WorkerEmptyIllustration.stockAge
+                                    : WorkerEmptyIllustration.stock,
                                 actionLabel: hasData
                                     ? strings.stockClearFilters
                                     : ageView
@@ -456,44 +456,6 @@ class _ViewToggle extends StatelessWidget {
             ),
           ),
       ],
-    );
-  }
-}
-
-class _StockEmpty extends StatelessWidget {
-  const _StockEmpty({
-    required this.title,
-    required this.message,
-    required this.icon,
-    required this.actionLabel,
-    this.onAction,
-  });
-
-  final String title;
-  final String message;
-  final IconData icon;
-  final String actionLabel;
-  final VoidCallback? onAction;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return WorkflowPanel(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
-      child: Column(
-        spacing: 7,
-        children: [
-          WorkflowIcon(icon),
-          Text(title, textAlign: TextAlign.center, style: text.titleMedium),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: text.bodySmall?.copyWith(color: JahezColors.muted),
-          ),
-          if (onAction != null)
-            TextButton(onPressed: onAction, child: Text(actionLabel)),
-        ],
-      ),
     );
   }
 }

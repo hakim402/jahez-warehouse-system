@@ -286,7 +286,7 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
             message: byId.isEmpty
                 ? strings.workflowReceivingHelp
                 : strings.workflowReceivingSearchHelp,
-            icon: byId.isEmpty ? Icons.inventory_2_outlined : Icons.search_off,
+            illustration: WorkerEmptyIllustration.receiving,
           ),
         ],
         for (final order in shown)

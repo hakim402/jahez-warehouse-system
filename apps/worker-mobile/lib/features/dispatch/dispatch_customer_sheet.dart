@@ -95,7 +95,13 @@ class _DispatchCustomerSheetState extends State<DispatchCustomerSheet> {
               const SizedBox(height: 16),
               Expanded(
                 child: filtered.isEmpty
-                    ? Center(child: Text(strings.noMatchingStock))
+                    ? SingleChildScrollView(
+                        child: WorkflowEmpty(
+                          title: strings.noMatchingStock,
+                          message: strings.stockNoMatchesHelp,
+                          illustration: WorkerEmptyIllustration.customers,
+                        ),
+                      )
                     : ListView.separated(
                         keyboardDismissBehavior:
                             ScrollViewKeyboardDismissBehavior.onDrag,

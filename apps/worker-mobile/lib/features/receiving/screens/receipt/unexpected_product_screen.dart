@@ -5,6 +5,7 @@ import '../../../../api/worker_order.dart';
 import '../../../../api/worker_review.dart';
 import '../../../../l10n/generated/worker_strings.dart';
 import '../../../../shared/widgets/product_thumbnail.dart';
+import '../../../../shared/widgets/worker_empty_state.dart';
 import '../../../../offline/receiving_receipt.dart';
 import '../receiving_header.dart';
 import 'receipt_measurements_screen.dart';
@@ -334,6 +335,12 @@ class _CatalogSearch extends SearchDelegate<Map<String, Object?>?> {
         }
         return ListView(
           children: [
+            if (snapshot.data!.isEmpty)
+              WorkerEmptyState(
+                title: strings.emptyCatalogTitle,
+                message: strings.emptyCatalogHelp,
+                illustration: WorkerEmptyIllustration.catalog,
+              ),
             for (final row in snapshot.data!)
               ListTile(
                 leading: ProductThumbnail(
