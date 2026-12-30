@@ -1,4 +1,8 @@
 {
+  "catalogSearchHint": "Search product name or model",
+  "catalogClearSearch": "Clear search",
+  "catalogTapToSelect": "Tap a product to select",
+  "catalogSelectionHint": "Select the product that matches the goods received.",
   "unexpectedKeepSeparate": "Keep these goods separate",
   "unexpectedAddedProducts": "Added products",
   "unexpectedNoneAdded": "No unexpected products added yet.",

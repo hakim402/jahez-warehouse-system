@@ -5,7 +5,6 @@ import '../../../../api/worker_order.dart';
 import '../../../../api/worker_review.dart';
 import '../../../../l10n/generated/worker_strings.dart';
 import '../../../../shared/widgets/product_thumbnail.dart';
-import '../../../../shared/widgets/worker_empty_state.dart';
 import '../../../../offline/receiving_receipt.dart';
 import '../receiving_header.dart';
 import '../../../../app/worker_theme.dart';
@@ -13,6 +12,7 @@ import '../../../../shared/widgets/worker_workflow.dart';
 import 'check_goods_widgets.dart';
 import 'receipt_item_strip.dart';
 import 'unexpected_goods_widgets.dart';
+import 'known_product_search_screen.dart';
 import 'receipt_measurements_screen.dart';
 import 'receipt_packing_screen.dart';
 
@@ -77,7 +77,6 @@ class _UnexpectedProductScreenState extends State<UnexpectedProductScreen> {
   );
 
   Future<void> selectProduct() async {
-    final s = WorkerStrings.of(context);
     setState(() {
       busy = true;
       failed = false;
@@ -85,9 +84,11 @@ class _UnexpectedProductScreenState extends State<UnexpectedProductScreen> {
     try {
       final rows = await widget.catalog!('');
       if (!mounted) return;
-      final selected = await showSearch<Map<String, Object?>?>(
-        context: context,
-        delegate: _CatalogSearch(rows, s, widget.catalog!),
+      final selected = await Navigator.of(context).push<Map<String, Object?>>(
+        MaterialPageRoute(
+          builder: (_) =>
+              KnownProductSearchScreen(rows: rows, search: widget.catalog!),
+        ),
       );
       if (mounted && selected != null) {
         setState(() {
@@ -531,71 +532,6 @@ class _UnexpectedProductScreenState extends State<UnexpectedProductScreen> {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _CatalogSearch extends SearchDelegate<Map<String, Object?>?> {
-  _CatalogSearch(this.rows, this.strings, this.search)
-    : super(searchFieldLabel: strings.findKnownProduct);
-  final List<Map<String, Object?>> rows;
-  final WorkerStrings strings;
-  final Future<List<Map<String, Object?>>> Function(String) search;
-  String? _searched;
-  Future<List<Map<String, Object?>>>? _results;
-  @override
-  List<Widget> buildActions(BuildContext context) => [
-    IconButton(onPressed: () => query = '', icon: const Icon(Icons.clear)),
-  ];
-  @override
-  Widget buildLeading(BuildContext context) =>
-      BackButton(onPressed: () => close(context, null));
-  @override
-  Widget buildResults(BuildContext context) => buildSuggestions(context);
-  @override
-  Widget buildSuggestions(BuildContext context) {
-    if (_searched != query) {
-      _searched = query;
-      _results = query.isEmpty ? Future.value(rows) : search(query);
-    }
-    return FutureBuilder<List<Map<String, Object?>>>(
-      future: _results,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return Center(child: Text(strings.catalogUnavailable));
-        }
-        if (!snapshot.hasData) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        return WorkerEmptyScrollView(
-          emptyState: snapshot.data!.isEmpty
-              ? WorkerEmptyState(
-                  title: strings.emptyCatalogTitle,
-                  message: strings.emptyCatalogHelp,
-                  illustration: WorkerEmptyIllustration.catalog,
-                )
-              : null,
-          children: [
-            for (final row in snapshot.data!)
-              ListTile(
-                leading: ProductThumbnail(
-                  reference: row['photoUrl'] as String?,
-                  size: 48,
-                  catalog: true,
-                  fallback: const Icon(Icons.inventory_2_outlined),
-                ),
-                title: Text(
-                  ReviewProduct(
-                        row,
-                      ).nameFor(Localizations.localeOf(context).languageCode) ??
-                      '',
-                ),
-                subtitle: Text(row['modelNo'] as String? ?? ''),
-                onTap: () => close(context, row),
-              ),
-          ],
-        );
-      },
     );
   }
 }

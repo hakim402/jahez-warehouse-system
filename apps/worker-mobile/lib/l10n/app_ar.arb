@@ -1,4 +1,8 @@
 {
+  "catalogSearchHint": "ابحث باسم المنتج أو الموديل",
+  "catalogClearSearch": "مسح البحث",
+  "catalogTapToSelect": "اضغط على المنتج لاختياره",
+  "catalogSelectionHint": "اختر المنتج المطابق للبضاعة المستلمة.",
   "unexpectedKeepSeparate": "احتفظ بهذه البضائع منفصلة",
   "unexpectedAddedProducts": "المنتجات المضافة",
   "unexpectedNoneAdded": "لم تتم إضافة منتجات غير متوقعة بعد.",

@@ -1,4 +1,8 @@
 {
+  "catalogSearchHint": "搜索商品名称或型号",
+  "catalogClearSearch": "清除搜索",
+  "catalogTapToSelect": "点击商品进行选择",
+  "catalogSelectionHint": "请选择与实收货物相符的商品。",
   "unexpectedKeepSeparate": "请将这些货物分开放置",
   "unexpectedAddedProducts": "已添加商品",
   "unexpectedNoneAdded": "尚未添加计划外商品。",
