@@ -493,7 +493,7 @@ class _DeliveryCard extends StatelessWidget {
   );
 }
 
-enum _Page { arrival, goods, editor, measure, evidence, review }
+enum _Page { arrival, goods, measure, evidence, review }
 
 class CustomerDeliveryScreen extends StatefulWidget {
   const CustomerDeliveryScreen({
@@ -533,16 +533,17 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
   Map<String, Object?> get data => draft.data;
   List<Map<String, Object?>> get lines => draft.lines;
   int index = 0;
-  _EditorTab tab = _EditorTab.count;
   _Page page = _Page.arrival;
   _Page evidenceReturn = _Page.review;
   bool editingReview = false;
-  bool adding = false;
+  bool attempted = false;
   Map<String, Object?>? product;
   String? error;
   String? target;
   List<ReceiptPhoto> pictures = [];
   bool busy = false;
+  final _goodsScroll = ScrollController();
+  final _productKeys = <String, GlobalKey>{};
   bool get online => repo.sync.lastCheckSucceeded == true;
   String get deliveryContext => [
     draft.customer,
@@ -557,17 +558,11 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
       entity[key] = value;
     }
     if (mounted) setState(() {});
-    if (entity != product) {
-      unawaited(
-        _save().catchError((Object e) {
-          if (mounted) {
-            setState(
-              () => error = WorkerStrings.of(context).deliverySaveDraftFail,
-            );
-          }
-        }),
-      );
-    }
+    unawaited(
+      _save().catchError((Object _) {
+        if (mounted) _fail(WorkerStrings.of(context).deliverySaveDraftFail);
+      }),
+    );
   }
 
   @override
@@ -589,6 +584,7 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
 
   @override
   void dispose() {
+    _goodsScroll.dispose();
     widget.photos?.removeListener(_refreshPhotos);
     super.dispose();
   }
@@ -618,37 +614,50 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
 
   void _fail(String message) => setState(() => error = message);
 
+  Future<void> _toGoods() async {
+    if (lines.isEmpty) lines.add(CustomerDelivery.newLine());
+    await _go(_Page.goods);
+  }
+
   void _add() {
+    final s = WorkerStrings.of(context);
     if (lines.length >= 250) {
-      _fail(WorkerStrings.of(context).deliveryMaxRows);
+      _fail(s.deliveryMaxRows);
       return;
     }
-    tab = _EditorTab.count;
-    adding = true;
-    product = CustomerDelivery.newLine();
-    _go(_Page.editor);
-  }
-
-  void _edit(int at) {
-    tab = _EditorTab.count;
-    adding = false;
-    index = at;
-    product = Map.of(lines[at]);
-    _go(_Page.editor);
-  }
-
-  void _saveProduct() {
-    if (!CustomerDelivery.validLine(product!)) {
-      _fail(WorkerStrings.of(context).deliveryValidFail);
-      return;
-    }
-    if (adding) {
-      lines.add(product!);
+    setState(() {
+      lines.add(CustomerDelivery.newLine());
       index = lines.length - 1;
-    } else {
-      lines[index] = product!;
+      error = null;
+    });
+    unawaited(
+      _save().catchError((Object _) {
+        if (mounted) _fail(s.deliverySaveDraftFail);
+      }),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final rowContext =
+          _productKeys[lines.last['receiptLineId']]?.currentContext;
+      if (rowContext != null) {
+        Scrollable.ensureVisible(
+          rowContext,
+          alignment: 0,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
+  void _reviewDelivery() {
+    if (!draft.valid) {
+      setState(() => attempted = true);
+      _fail(WorkerStrings.of(context).deliveryCheckRowFail);
+      return;
     }
-    _go(_Page.goods);
+    editingReview = false;
+    _go(_Page.review);
   }
 
   int _count(String? lineId, ReceiptPhotoKind kind) => pictures
@@ -722,10 +731,8 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
         if (mounted) Navigator.pop(context);
       case _Page.goods:
         await _go(editingReview ? _Page.review : _Page.arrival);
-      case _Page.editor:
-        await _go(_Page.goods);
       case _Page.measure:
-        await _go(_Page.editor);
+        await _go(_Page.goods);
       case _Page.evidence:
         await _go(evidenceReturn);
       case _Page.review:
@@ -780,19 +787,6 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
           .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
           .toList(),
       onChanged: changed,
-    ),
-  );
-
-  Widget _chip(String label, {bool attention = false}) => Container(
-    margin: const EdgeInsetsDirectional.only(end: 6),
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-    decoration: BoxDecoration(
-      color: attention ? const Color(0xfffff1df) : JahezColors.lavender,
-      borderRadius: BorderRadius.circular(8),
-    ),
-    child: Text(
-      label,
-      style: const TextStyle(fontSize: 12, color: JahezColors.ink),
     ),
   );
 
@@ -987,289 +981,314 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
     onChanged: (v) => _change(item, 'cartons', v),
   );
 
+  Widget _optionalRow(
+    IconData icon,
+    String title,
+    String subtitle,
+    VoidCallback action,
+  ) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    minTileHeight: 48,
+    leading: WorkflowIcon(icon),
+    title: Text(
+      title,
+      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+    ),
+    subtitle: Text(subtitle, style: const TextStyle(fontSize: 11)),
+    trailing: const Icon(Icons.chevron_right, size: 20),
+    onTap: action,
+  );
+
+  Future<void> _rowDetails(int at, {required bool packing}) async {
+    final s = WorkerStrings.of(context);
+    final original = lines[at];
+    final values = Map<String, Object?>.of(original);
+    final fields = packing
+        ? {
+            'unitsPerCarton': s.piecesPerCarton,
+            'declaredCartons': s.deliveryCarrierDeclaresLabel,
+            'carrierLabel': s.deliveryLabelText,
+          }
+        : {
+            'modelNo': s.deliveryModel,
+            'brand': s.deliveryBrand,
+            'material': s.deliveryMaterial,
+            'shippingMark': s.deliveryRowMark,
+            'observation': s.deliveryObservation,
+          };
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            18,
+            0,
+            18,
+            MediaQuery.viewInsetsOf(ctx).bottom + 14,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      packing ? s.simplePacking : s.simpleMoreDetails,
+                      style: Theme.of(ctx).textTheme.titleLarge,
+                    ),
+                  ),
+                  const CloseButton(),
+                ],
+              ),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final entry in fields.entries)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: TextFormField(
+                          initialValue: values[entry.key]?.toString(),
+                          keyboardType:
+                              [
+                                'unitsPerCarton',
+                                'declaredCartons',
+                              ].contains(entry.key)
+                              ? TextInputType.number
+                              : TextInputType.text,
+                          decoration: InputDecoration(labelText: entry.value),
+                          onChanged: (v) {
+                            if (v.trim().isEmpty) {
+                              values.remove(entry.key);
+                            } else {
+                              values[entry.key] =
+                                  [
+                                    'unitsPerCarton',
+                                    'declaredCartons',
+                                  ].contains(entry.key)
+                                  ? int.tryParse(v) ?? v
+                                  : v;
+                            }
+                          },
+                        ),
+                      ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: Text(s.save),
+                    ),
+                    if (packing)
+                      TextButton.icon(
+                        onPressed: () => Navigator.pop(ctx, false),
+                        icon: const Icon(Icons.straighten),
+                        label: Text(s.deliverySizeSection),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (saved == null || !mounted || !repo.active) return;
+    // Optional sheet edits are committed together; dismissing leaves the row intact.
+    setState(() {
+      original.clear();
+      original.addAll(values);
+      index = at;
+      product = original;
+    });
+    try {
+      await _save();
+      if (saved == false && mounted) await _go(_Page.measure);
+    } catch (_) {
+      if (mounted) _fail(s.deliverySaveDraftFail);
+    }
+  }
+
   List<Widget> _goods() {
     final s = WorkerStrings.of(context);
     return [
-      WorkflowHeading(s.deliveryCheckGoods, subtitle: deliveryContext),
-      WorkflowPanel(
-        color: const Color(0xff302443),
-        child: Row(
-          children: [
-            for (final stat in [
-              (draft.cartons.toString(), s.deliveryCountedCartons),
-              (
-                deliveryNumber(draft.cbm),
-                draft.incomplete ? s.deliveryKnownSubtotal : s.deliveryTotalCbm,
-              ),
-              (lines.length.toString(), s.deliveryGoodsRows),
-            ])
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      stat.$1,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    Text(
-                      stat.$2,
-                      style: const TextStyle(color: Colors.white, fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-      ),
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                s.deliveryGoodsRows,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-            ),
-            FilledButton.tonalIcon(
-              onPressed: _add,
-              icon: const Icon(Icons.add),
-              label: Text(s.deliveryAddShort),
-            ),
-          ],
-        ),
-      ),
-      for (final (at, item) in lines.indexed) _goodsCard(at, item),
-    ];
-  }
-
-  Widget _goodsCard(int at, Map<String, Object?> item) {
-    final s = WorkerStrings.of(context);
-    final count = pictures
-        .where((p) => p.orderLineId == item['receiptLineId'])
-        .length;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: WorkflowPanel(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                _thumbnail(item),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item['description'].toString(),
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      Text(
-                        [
-                          s.deliveryRowShort(at + 1),
-                          if (item['modelNo'] != null) item['modelNo'],
-                        ].join(' · '),
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: s.deliveryEditRow,
-                  onPressed: () => _edit(at),
-                  icon: const Icon(Icons.edit_outlined),
-                ),
-              ],
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(s.deliveryCountedCartons),
-                      Text(
-                        '${_volume(item)} · ${_weight(item)}',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-                _counter(item),
-              ],
-            ),
-            if (item['condition'] == 'damaged')
-              _chip(s.deliveryDamaged, attention: true),
-            if (item['declaredCartons'] is int &&
-                item['declaredCartons'] != item['cartons'])
-              _chip(
-                '${s.deliveryCarrierDeclares(item['declaredCartons'] as int)} · ${s.deliveryCountedCartons}: ${item['cartons']}',
-                attention: true,
-              ),
-            const Divider(height: 8),
-            InkWell(
-              onTap: () => _rowPhotos(at),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 44),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.photo_camera_outlined,
-                      color: JahezColors.deep,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text(s.deliveryRowPhotos)),
-                    Text(
-                      count == 0
-                          ? s.deliveryAddPhoto
-                          : s.deliverySavedCount(count),
-                    ),
-                    const Icon(Icons.chevron_right),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  List<Widget> _editor() {
-    final s = WorkerStrings.of(context), entity = product!;
-    Widget panel(String title, List<Widget> children) => WorkflowPanel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(title, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 12),
-          ...children,
-        ],
-      ),
-    );
-    return [
-      WorkflowHeading(
-        adding ? s.deliveryAddRow : s.deliveryEditGoodsRow,
+      WorkflowHero(
+        title: s.simpleGoodsTitle,
         subtitle: deliveryContext,
-      ),
-      SegmentedButton<_EditorTab>(
-        style: SegmentedButton.styleFrom(
-          minimumSize: const Size(0, 46),
-          backgroundColor: const Color(0xffeae7ed),
-          selectedBackgroundColor: Colors.white,
-          selectedForegroundColor: JahezColors.deep,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-        ),
-        showSelectedIcon: false,
-        segments: [
-          ButtonSegment(
-            value: _EditorTab.count,
-            label: Text(s.deliveryCountTab),
-          ),
-          ButtonSegment(
-            value: _EditorTab.details,
-            label: Text(s.deliveryDetailsSection),
-          ),
-          ButtonSegment(
-            value: _EditorTab.packing,
-            label: Text(s.deliveryPackingSection),
-          ),
-        ],
-        selected: {tab},
-        onSelectionChanged: (v) {
-          FocusManager.instance.primaryFocus?.unfocus();
-          setState(() => tab = v.single);
-        },
+        illustration: 'assets/brand/stock-cartons.png',
+        illustrationSize: const Size(72, 64),
       ),
       const SizedBox(height: 12),
-      if (tab == _EditorTab.count) ...[
-        panel(s.deliveryProductCount, [
-          _field(s.deliveryDescription, entity, 'description'),
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(s.deliveryCountedCartons),
-                    Text(
-                      s.deliveryActualReceived,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-              _counter(entity),
-            ],
-          ),
-        ]),
-        const SizedBox(height: 10),
-        panel(s.deliveryCondition, [
-          SegmentedButton<String>(
-            style: SegmentedButton.styleFrom(
-              minimumSize: const Size(0, 44),
-              selectedBackgroundColor: entity['condition'] == 'damaged'
-                  ? const Color(0xfffff0dc)
-                  : const Color(0xffeaf4ef),
-              selectedForegroundColor: entity['condition'] == 'damaged'
-                  ? const Color(0xff894519)
-                  : const Color(0xff23614c),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-            segments: [
-              ButtonSegment(value: 'ok', label: Text(s.deliveryConditionOk)),
-              ButtonSegment(value: 'damaged', label: Text(s.deliveryDamaged)),
-            ],
-            selected: {entity['condition'] as String? ?? 'ok'},
-            onSelectionChanged: (v) => _change(entity, 'condition', v.single),
-          ),
-          const SizedBox(height: 12),
-          _field(s.deliveryObservation, entity, 'observation'),
-        ]),
-      ] else if (tab == _EditorTab.details)
-        panel(s.deliveryDetailsSection, [
-          _field(s.deliveryModel, entity, 'modelNo'),
-          _field(s.deliveryBrand, entity, 'brand'),
-          _field(s.deliveryMaterial, entity, 'material'),
-          _field(s.deliveryRowMark, entity, 'shippingMark'),
-        ])
-      else ...[
-        panel(s.deliveryPackingSection, [
-          _field(s.piecesPerCarton, entity, 'unitsPerCarton', integer: true),
-          _field(
-            s.deliveryCarrierDeclaresLabel,
-            entity,
-            'declaredCartons',
-            integer: true,
-          ),
-          _field(s.deliveryLabelText, entity, 'carrierLabel'),
-          if (entity['declaredCartons'] != null &&
-              entity['declaredCartons'] != entity['cartons'])
-            _chip(s.deliveryLabelMismatchHelp, attention: true),
-        ]),
-        const SizedBox(height: 10),
+      for (final (at, item) in lines.indexed) ...[
         WorkflowPanel(
-          padding: EdgeInsets.zero,
-          child: ListTile(
-            leading: const WorkflowIcon(Icons.straighten),
-            title: Text(s.deliverySizeSection),
-            subtitle: Text('${_volume(entity)} · ${_weight(entity)}'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => _go(_Page.measure),
+          key: _productKeys.putIfAbsent(
+            item['receiptLineId'] as String,
+            () => GlobalKey(),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      s.simpleProduct(at + 1),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  if (lines.length > 1 &&
+                      (item['description'] as String? ?? '').trim().isEmpty &&
+                      !pictures.any(
+                        (p) => p.orderLineId == item['receiptLineId'],
+                      ))
+                    IconButton(
+                      tooltip: s.simpleRemoveProduct,
+                      onPressed: () async {
+                        final remove = await showDialog<bool>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: Text(s.simpleRemoveProduct),
+                            content: Text(s.simpleRemoveHelp),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(ctx, false),
+                                child: Text(
+                                  MaterialLocalizations.of(
+                                    ctx,
+                                  ).cancelButtonLabel,
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () => Navigator.pop(ctx, true),
+                                child: Text(s.simpleRemoveProduct),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (remove == true && mounted && repo.active) {
+                          setState(() {
+                            lines.removeAt(at);
+                            index = index.clamp(0, lines.length - 1);
+                          });
+                          try {
+                            await _save();
+                          } catch (_) {
+                            if (mounted) _fail(s.deliverySaveDraftFail);
+                          }
+                        }
+                      },
+                      icon: const Icon(Icons.delete_outline, size: 19),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              _field(s.deliveryDescription, item, 'description'),
+              Text(
+                s.deliveryCountedCartons,
+                style: const TextStyle(fontSize: 13),
+              ),
+              const SizedBox(height: 7),
+              Align(
+                alignment: AlignmentDirectional.center,
+                child: _counter(item),
+              ),
+              const SizedBox(height: 12),
+              Text(s.deliveryCondition, style: const TextStyle(fontSize: 13)),
+              const SizedBox(height: 6),
+              SegmentedButton<String>(
+                style: SegmentedButton.styleFrom(
+                  minimumSize: const Size(0, 44),
+                  selectedBackgroundColor: item['condition'] == 'damaged'
+                      ? WorkerTone.attention.background
+                      : WorkerTone.success.background,
+                ),
+                segments: [
+                  ButtonSegment(
+                    value: 'ok',
+                    label: Text(s.deliveryConditionOk),
+                  ),
+                  ButtonSegment(
+                    value: 'damaged',
+                    label: Text(s.deliveryDamaged),
+                  ),
+                ],
+                selected: {item['condition'] as String? ?? 'ok'},
+                onSelectionChanged: (v) => _change(item, 'condition', v.single),
+              ),
+              if (item['condition'] == 'damaged') ...[
+                const SizedBox(height: 10),
+                _field(s.deliveryObservation, item, 'observation'),
+              ],
+              const SizedBox(height: 6),
+              const Divider(height: 1),
+              _optionalRow(
+                Icons.photo_camera_outlined,
+                s.deliveryAddPhoto,
+                pictures.any((p) => p.orderLineId == item['receiptLineId'])
+                    ? s.deliverySavedCount(
+                        pictures
+                            .where(
+                              (p) => p.orderLineId == item['receiptLineId'],
+                            )
+                            .length,
+                      )
+                    : s.deliveryOptional,
+                () => _rowPhotos(at),
+              ),
+              const Divider(height: 1),
+              _optionalRow(
+                Icons.straighten,
+                s.simplePacking,
+                _packingSummary(item),
+                () => _rowDetails(at, packing: true),
+              ),
+              const Divider(height: 1),
+              _optionalRow(
+                Icons.more_horiz,
+                s.simpleMoreDetails,
+                s.simpleMoreDetailsHelp,
+                () => _rowDetails(at, packing: false),
+              ),
+              if (item['declaredCartons'] != null &&
+                  item['declaredCartons'] != item['cartons'])
+                Text(
+                  s.deliveryLabelMismatchHelp,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: WorkerTone.attention.foreground,
+                  ),
+                ),
+              if (attempted && !CustomerDelivery.validLine(item))
+                Text(
+                  s.deliveryCheckRowFail,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.error,
+                    fontSize: 12,
+                  ),
+                ),
+            ],
           ),
         ),
+        const SizedBox(height: 12),
       ],
+      OutlinedButton.icon(
+        onPressed: busy ? null : _add,
+        icon: const Icon(Icons.add),
+        label: Text(s.simpleAddProduct),
+      ),
     ];
+  }
+
+  String _packingSummary(Map<String, Object?> item) {
+    final s = WorkerStrings.of(context);
+    final details = [
+      if (item['unitsPerCarton'] != null)
+        '${item['unitsPerCarton']} ${s.piecesPerCarton}',
+      if (CustomerDelivery.volume(item) != null) _volume(item),
+      if (item['weightBasis'] != null) _weight(item),
+    ];
+    return details.isEmpty ? s.reviewNotAdded : details.join(' · ');
   }
 
   List<Widget> _measure() {
@@ -1389,13 +1408,13 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
     ];
   }
 
-  void _basis(String key, String? value, List<String> clear) => setState(() {
+  void _basis(String key, String? value, List<String> clear) {
     final entity = product!;
     for (final k in clear) {
       entity.remove(k);
     }
     _change(entity, key, value);
-  });
+  }
 
   List<Widget> _evidence() {
     final strings = WorkerStrings.of(context);
@@ -1474,96 +1493,173 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
   }
 
   List<Widget> _review() {
-    final strings = WorkerStrings.of(context);
+    final s = WorkerStrings.of(context);
+    final received = DateTime.parse(data['receivedAt'] as String).toLocal();
+    final local = MaterialLocalizations.of(context);
     return [
-      WorkflowHeading(strings.deliveryReview, subtitle: deliveryContext),
-
-      WorkflowPanel(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Wrap(
-              spacing: 8,
-              alignment: WrapAlignment.spaceBetween,
-              children: [
-                Text(
-                  draft.customer,
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-                if (data['customerId'] == null)
-                  WorkflowBadge(
-                    strings.deliveryNameOnlyBadge,
-                    tone: WorkerTone.attention,
-                  ),
-              ],
-            ),
-            if (data['shippingMark'] != null)
-              Text(
-                strings.deliveryShippingMarkValue(
-                  data['shippingMark'].toString(),
-                ),
-              ),
-            if (data['receivingArea'] != null)
-              Text(data['receivingArea'].toString()),
-            Text(
-              DateTime.parse(
-                data['receivedAt'] as String,
-              ).toLocal().toString().split('.').first,
-            ),
-          ],
-        ),
+      WorkflowHero(
+        title: s.simpleReviewTitle,
+        subtitle: s.simpleReviewHelp,
+        illustration: 'assets/brand/receiving-review.png',
+        illustrationSize: const Size(68, 64),
       ),
-      WorkflowSection(strings.deliverySummaryGoods),
+      const SizedBox(height: 12),
       WorkflowPanel(
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final (at, r) in lines.indexed)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: _thumbnail(r),
-                title: Text(r['description'].toString()),
-                subtitle: Text('${r['cartons']} · ${_volume(r)}'),
-                trailing: const Icon(
-                  Icons.chevron_right,
-                  color: JahezColors.deep,
-                ),
-                onTap: () {
-                  editingReview = true;
-                  _edit(at);
-                },
-              ),
-            const Divider(height: 18),
             Row(
               children: [
-                Expanded(child: Text(strings.deliveryCountedCartons)),
-                Text(
-                  '${draft.cartons} · ${deliveryNumber(draft.cbm)} CBM',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: JahezColors.deep,
+                const WorkflowIcon(Icons.person_outline),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        draft.customer,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      if (data['shippingMark'] != null)
+                        Text(
+                          s.deliveryShippingMarkValue(
+                            data['shippingMark'].toString(),
+                          ),
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                    ],
                   ),
                 ),
+                TextButton(
+                  onPressed: () {
+                    editingReview = true;
+                    _go(_Page.arrival);
+                  },
+                  child: Text(s.simpleEdit),
+                ),
               ],
+            ),
+            if (data['customerId'] == null)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: WorkflowBadge(
+                  s.deliveryNameOnlyBadge,
+                  tone: WorkerTone.attention,
+                ),
+              ),
+            const Divider(height: 14),
+            Text(
+              '${local.formatShortDate(received)} · ${local.formatTimeOfDay(TimeOfDay.fromDateTime(received), alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context))}',
+              style: const TextStyle(fontSize: 12, color: JahezColors.muted),
+            ),
+            if (data['receivingArea'] != null)
+              Text(
+                '${s.deliveryReceivingArea}: ${data['receivingArea']}',
+                style: const TextStyle(fontSize: 12),
+              ),
+          ],
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                s.deliverySummaryGoods,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            Text(
+              s.deliveryProductItems(lines.length),
+              style: const TextStyle(fontSize: 12, color: JahezColors.muted),
             ),
           ],
         ),
       ),
-      WorkflowSection(strings.deliveryEvidence),
-      WorkflowPanel(
-        child: Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (final kind in [..._rowKinds, ..._deliveryKinds])
-              if (pictures.any((p) => p.kind == kind.name))
-                _chip(
-                  '${pictures.where((p) => p.kind == kind.name).length} ${photoKindLabel(strings, kind.name)}',
+      for (final (at, item) in lines.indexed)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: WorkflowPanel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        item['description'].toString(),
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: s.simpleEdit,
+                      icon: const Icon(Icons.edit_outlined, size: 19),
+                      onPressed: () {
+                        index = at;
+                        _go(_Page.goods);
+                      },
+                    ),
+                  ],
                 ),
-            if (pictures.isEmpty) Text(strings.deliveryAddEvidence),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 6,
+                  children: [
+                    Text(s.deliveryCartonsValue(item['cartons'] as int)),
+                    WorkflowBadge(
+                      item['condition'] == 'damaged'
+                          ? s.deliveryDamaged
+                          : s.deliveryConditionOk,
+                      tone: item['condition'] == 'damaged'
+                          ? WorkerTone.attention
+                          : WorkerTone.success,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '${s.simplePacking} · ${_packingSummary(item)}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: JahezColors.muted,
+                  ),
+                ),
+                if (item['declaredCartons'] != null &&
+                    item['declaredCartons'] != item['cartons'])
+                  Text(
+                    s.deliveryLabelMismatchHelp,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: WorkerTone.attention.foreground,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      WorkflowPanel(
+        color: JahezColors.lavender,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: 16,
+          runSpacing: 8,
+          children: [
+            Text(
+              s.deliveryProductItems(lines.length),
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            Text(
+              s.deliveryCartonsValue(draft.cartons),
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
           ],
         ),
       ),
-      const SizedBox(height: 10),
+      const SizedBox(height: 12),
       OutlinedButton.icon(
         onPressed: () {
           target = null;
@@ -1571,41 +1667,62 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
           _go(_Page.evidence);
         },
         icon: const Icon(Icons.camera_alt_outlined),
-        label: Text(strings.deliveryAddEvidence),
-      ),
-      if (lines.any(
-        (r) =>
-            r['declaredCartons'] != null &&
-            r['declaredCartons'] != r['cartons'],
-      )) ...[
-        const SizedBox(height: 10),
-        WorkflowPanel(
-          color: const Color(0xfffff1df),
-          child: Text(strings.deliveryLabelMismatchHelp),
+        label: Text(
+          pictures.isEmpty
+              ? s.simpleDeliveryEvidence
+              : s.deliverySavedCount(pictures.length),
         ),
-      ],
-      const SizedBox(height: 10),
+      ),
+      const SizedBox(height: 12),
       WorkflowPanel(
-        color: JahezColors.lavender,
+        color: WorkerTone.attention.background,
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const WorkflowIcon(Icons.cloud_upload_outlined),
-            const SizedBox(width: 10),
-            Expanded(child: Text(strings.deliverySavedDeviceNote)),
+            Icon(
+              Icons.info_outline,
+              color: WorkerTone.attention.foreground,
+              size: 18,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                s.simpleOfficeReview,
+                style: const TextStyle(fontSize: 12),
+              ),
+            ),
           ],
         ),
       ),
+      if (!online)
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Text(
+            s.deliverySavedDeviceNote,
+            style: const TextStyle(fontSize: 12),
+          ),
+        ),
     ];
+  }
+
+  Future<void> _saveAndClose() async {
+    try {
+      await _save();
+      if (mounted) Navigator.pop(context);
+    } catch (_) {
+      if (mounted) _fail(WorkerStrings.of(context).deliverySaveDraftFail);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final strings = WorkerStrings.of(context);
-    final step = switch (page) {
-      _Page.arrival => 1,
-      _Page.review || _Page.evidence => 3,
-      _ => 2,
-    };
+    final s = WorkerStrings.of(context);
+    final step = page == _Page.arrival
+        ? 1
+        : page == _Page.review ||
+              page == _Page.evidence && evidenceReturn == _Page.review
+        ? 3
+        : 2;
     final children = switch (page) {
       _Page.arrival => [
         CustomerDeliveryArrival(
@@ -1615,34 +1732,36 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
         ),
       ],
       _Page.goods => _goods(),
-      _Page.editor => _editor(),
       _Page.measure => _measure(),
       _Page.evidence => _evidence(),
       _Page.review => _review(),
     };
     final (label, VoidCallback action) = switch (page) {
-      _Page.arrival => (strings.deliveryCheckGoods, () => _go(_Page.goods)),
-      _Page.goods => (
-        strings.deliveryReview,
+      _Page.arrival => (
+        editingReview ? s.simpleReviewTitle : s.simpleNextGoods,
         () {
-          if (lines.isEmpty || !lines.every(CustomerDelivery.validLine)) {
-            _fail(strings.deliveryCheckRowFail);
-            return;
+          if (editingReview) {
+            editingReview = false;
+            _go(_Page.review);
+          } else {
+            _toGoods();
           }
-          editingReview = false;
-          _go(_Page.review);
         },
       ),
-      _Page.editor => (strings.deliverySaveRow, _saveProduct),
+      _Page.goods => (s.simpleReviewTitle, _reviewDelivery),
       _Page.measure => (
-        strings.deliverySaveMeasure,
-        () => CustomerDelivery.validLine(product!)
-            ? _go(_Page.editor)
-            : _fail(strings.deliveryMeasureFail),
+        s.deliverySaveMeasure,
+        () =>
+            CustomerDelivery.validLine({
+              ...product!,
+              'description': 'measurement',
+            })
+            ? _go(_Page.goods)
+            : _fail(s.deliveryMeasureFail),
       ),
-      _Page.evidence => (strings.deliveryDone, () => _go(evidenceReturn)),
+      _Page.evidence => (s.deliveryDone, () => _go(evidenceReturn)),
       _Page.review => (
-        online ? strings.deliverySubmitOffice : strings.deliverySaveDevice,
+        online ? s.simpleSendOffice : s.deliverySaveDevice,
         _submit,
       ),
     };
@@ -1652,62 +1771,15 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
         if (!didPop) _back();
       },
       child: Scaffold(
-        backgroundColor: const Color(0xfffaf9f7),
-        appBar: page == _Page.arrival
-            ? customerDeliveryArrivalAppBar(context, _back)
-            : AppBar(
-                leadingWidth: 145,
-                leading: TextButton.icon(
-                  icon: const Icon(Icons.arrow_back_ios_new, size: 16),
-                  onPressed: _back,
-                  label: Text(switch (page) {
-                    _Page.arrival => strings.deliveryBack,
-                    _Page.goods => strings.deliveryArrival,
-                    _Page.editor => strings.deliveryCheckGoods,
-                    _Page.measure => strings.deliveryPackingSection,
-                    _Page.evidence => strings.deliveryCheckGoods,
-                    _Page.review => strings.deliveryCheckGoods,
-                  }, style: const TextStyle(fontSize: 12)),
-                ),
-                centerTitle: false,
-                actions: [
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(end: 16),
-                    child: Row(
-                      children: [
-                        Text(
-                          strings.deliveryStepOf(step, 3),
-                          style: Theme.of(context).textTheme.labelMedium,
-                        ),
-                        const SizedBox(width: 6),
-                        for (int n = 1; n <= 3; n++)
-                          Container(
-                            width: 10,
-                            height: 3,
-                            margin: const EdgeInsetsDirectional.only(end: 2),
-                            decoration: BoxDecoration(
-                              color: n <= step
-                                  ? JahezColors.deep
-                                  : JahezColors.border,
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  if (!online)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 10),
-                      child: Text(strings.deliveryOffline),
-                    ),
-                ],
-              ),
+        backgroundColor: workerWorkflowBackground,
+        appBar: simpleDeliveryAppBar(context, _back, step),
         body: SafeArea(
           child: Column(
             children: [
               Expanded(
                 child: ListView(
                   key: ValueKey(page),
+                  controller: page == _Page.goods ? _goodsScroll : null,
                   padding: const EdgeInsets.fromLTRB(18, 4, 18, 16),
                   children: [
                     ...children,
@@ -1716,48 +1788,33 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
                         padding: const EdgeInsets.all(8),
                         child: Text(
                           error!,
-                          style: const TextStyle(color: Colors.red),
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
                         ),
                       ),
                   ],
                 ),
               ),
-              Container(
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  border: Border(top: BorderSide(color: JahezColors.border)),
-                ),
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+              WorkflowFooter(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     FilledButton(
                       onPressed:
                           busy ||
                               !repo.active ||
-                              (page == _Page.arrival &&
-                                  draft.customer.trim().isEmpty) ||
-                              (page == _Page.editor &&
-                                  !CustomerDelivery.validLine(product!))
+                              page == _Page.arrival &&
+                                  draft.customer.trim().isEmpty
                           ? null
                           : action,
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(52),
-                      ),
                       child: Text(label),
                     ),
-                    if (page == _Page.goods)
+                    if (page == _Page.goods || page == _Page.review)
                       TextButton(
-                        onPressed: () async {
-                          await _save();
-                          if (context.mounted) Navigator.pop(context);
-                        },
-                        child: Text(strings.deliverySaveDraft),
-                      ),
-                    if (page == _Page.review)
-                      TextButton(
-                        onPressed: () => _go(_Page.goods),
-                        child: Text(strings.deliveryEditItems),
+                        onPressed: busy ? null : _saveAndClose,
+                        child: Text(s.simpleSaveDraft),
                       ),
                   ],
                 ),
@@ -1860,8 +1917,6 @@ class _EvidenceTile extends StatelessWidget {
     );
   }
 }
-
-enum _EditorTab { count, details, packing }
 
 class _CartonStepper extends StatefulWidget {
   const _CartonStepper({

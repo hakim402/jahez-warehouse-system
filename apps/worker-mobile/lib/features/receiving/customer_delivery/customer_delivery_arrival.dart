@@ -10,60 +10,28 @@ import '../../../offline/customer_delivery.dart';
 import '../../../shared/widgets/worker_workflow.dart';
 import '../receiving_repository.dart';
 
-AppBar customerDeliveryArrivalAppBar(BuildContext context, VoidCallback back) {
-  final strings = WorkerStrings.of(context);
+AppBar simpleDeliveryAppBar(BuildContext context, VoidCallback back, int step) {
+  final s = WorkerStrings.of(context);
   return AppBar(
-    backgroundColor: Colors.white,
+    backgroundColor: workerWorkflowBackground,
     leading: BackButton(onPressed: back, color: JahezColors.deep),
-    titleSpacing: 0,
-    title: Text(
-      strings.deliveryCustomerDeliveryTitle,
-      style: Theme.of(context).textTheme.titleMedium,
-    ),
-    actions: [
-      Padding(
-        padding: const EdgeInsetsDirectional.only(end: 16),
-        child: Text(
-          strings.deliveryStepOf(1, 3),
-          style: Theme.of(context).textTheme.labelMedium,
-        ),
-      ),
-    ],
+    centerTitle: true,
+    title: WorkflowBadge(s.deliveryStepOf(step, 3)),
     bottom: PreferredSize(
-      preferredSize: const Size.fromHeight(36),
+      preferredSize: const Size.fromHeight(18),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
+        padding: const EdgeInsets.only(bottom: 8),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            for (final (index, label) in [
-              strings.deliveryArrival,
-              strings.deliveryGoodsStep,
-              strings.deliveryReviewStep,
-            ].indexed)
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 3),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Divider(
-                        height: 5,
-                        thickness: 3,
-                        color: index == 0
-                            ? JahezColors.deep
-                            : JahezColors.border,
-                      ),
-                      Text(
-                        label,
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: index == 0
-                              ? JahezColors.deep
-                              : JahezColors.muted,
-                        ),
-                      ),
-                    ],
-                  ),
+            for (var n = 1; n <= 3; n++)
+              Container(
+                width: 7,
+                height: 7,
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: n == step ? JahezColors.deep : JahezColors.border,
                 ),
               ),
           ],
@@ -103,6 +71,7 @@ class CustomerDeliveryArrival extends StatelessWidget {
     final replaceMark =
         mark == null || mark.trim().isEmpty || mark == _data[_automaticMarkKey];
     onChanged({
+      '_selectedCustomerMark': customer.shippingMark,
       'customerId': customer.id,
       'customerName': customer.id == null ? null : customer.name,
       'proposedCustomerName': customer.id == null ? customer.name : null,
@@ -155,7 +124,7 @@ class CustomerDeliveryArrival extends StatelessWidget {
       builder: (sheetContext) {
         final strings = WorkerStrings.of(sheetContext);
         return _ArrivalSheet(
-          title: strings.deliveryTransportDetails,
+          title: strings.simpleMoreArrival,
           children: [
             for (final field in fields.entries)
               Padding(
@@ -200,155 +169,124 @@ class CustomerDeliveryArrival extends StatelessWidget {
       (key) => (_data[key] as String?)?.trim().isNotEmpty == true,
     );
 
+    final extra = {
+      'receivingArea': strings.deliveryReceivingArea,
+      ...transport,
+    };
+    final hasExtra =
+        hasTransport ||
+        (_data['receivingArea'] as String?)?.trim().isNotEmpty == true;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 12),
-        WorkflowPanel(
-          color: const Color(0xff302443),
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        strings.deliveryStepArrivalTitle,
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    if (repository.warehouseName case final warehouse?)
-                      Text(
-                        warehouse,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: const Color(0xffe9def7),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              const Icon(
-                Icons.warehouse_outlined,
-                size: 42,
-                color: Color(0xffc9b6e1),
-              ),
-            ],
-          ),
+        WorkflowHero(
+          title: strings.simpleCustomerTitle,
+          subtitle: strings.deliveryCustomerDeliveryTitle,
+          illustration: 'assets/brand/home-customer-delivery.png',
+          illustrationSize: const Size(72, 68),
         ),
-        const SizedBox(height: 16),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                strings.deliveryCustomerCard,
-                style: theme.textTheme.titleLarge,
-              ),
-            ),
-            Text(strings.deliveryRequired, style: theme.textTheme.bodySmall),
-          ],
-        ),
-        const SizedBox(height: 8),
-        WorkflowPanel(
-          padding: EdgeInsets.zero,
-          child: ListTile(
-            leading: WorkflowIcon(
-              customer.isEmpty ? Icons.search : Icons.person_outline,
-            ),
-            title: Text(
-              customer.isEmpty ? strings.deliveryChooseCustomerTitle : customer,
-            ),
-            subtitle: Text(
-              customer.isEmpty
-                  ? strings.deliverySearchHint
-                  : _data['customerId'] != null
-                  ? strings.deliveryKnown
-                  : strings.deliveryNameOnlyBadge,
-            ),
-            trailing: Icon(
-              customer.isEmpty ? Icons.chevron_right : Icons.edit_outlined,
-              color: JahezColors.deep,
-            ),
-            onTap: () => _chooseCustomer(context),
-          ),
-        ),
-        const SizedBox(height: 16),
-        Text(
-          strings.deliveryReceivingDetails,
-          style: theme.textTheme.titleLarge,
-        ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 14),
         WorkflowPanel(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextFormField(
-                key: ValueKey(_data[_automaticMarkKey]),
-                initialValue: _data['shippingMark'] as String?,
-                decoration: InputDecoration(
-                  labelText: strings.deliveryShippingMark,
-                  hintText: strings.deliveryShippingMarkHint,
-                ),
-                onChanged: (value) => onChanged({'shippingMark': value}),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: WorkflowBadge(strings.deliveryRequired),
               ),
-              const SizedBox(height: 10),
-              TextFormField(
-                initialValue: _data['receivingArea'] as String?,
-                decoration: InputDecoration(
-                  labelText: strings.deliveryReceivingArea,
-                  hintText: strings.deliveryReceivingAreaHint,
+              const SizedBox(height: 6),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const WorkflowIcon(Icons.person_outline),
+                title: Text(
+                  customer.isEmpty
+                      ? strings.deliveryChooseCustomerTitle
+                      : customer,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-                onChanged: (value) => onChanged({'receivingArea': value}),
+                subtitle: Text(
+                  customer.isEmpty
+                      ? strings.deliverySearchHint
+                      : _data['customerId'] == null
+                      ? strings.deliveryNameOnlyBadge
+                      : (_data[_automaticMarkKey] as String?)?.isNotEmpty ==
+                            true
+                      ? strings.simpleCustomerMark(
+                          _data[_automaticMarkKey] as String,
+                        )
+                      : strings.deliveryKnown,
+                  style: const TextStyle(fontSize: 12),
+                ),
+                trailing: const Icon(
+                  Icons.edit_outlined,
+                  color: JahezColors.deep,
+                  size: 20,
+                ),
+                onTap: () => _chooseCustomer(context),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 8),
-        WorkflowPanel(
-          padding: EdgeInsets.zero,
-          child: Column(
-            children: [
-              ListTile(
-                dense: true,
-                leading: const Icon(Icons.person_outline),
-                title: Text(strings.deliveryReceivedBy),
-                subtitle: Text(
-                  repository.workerName ?? strings.deliverySignedWorker,
-                ),
-              ),
-              const Divider(height: 1),
-              ListTile(
-                dense: true,
-                leading: const Icon(Icons.schedule),
-                title: Text(strings.deliveryArrivalTime),
-                subtitle: Text(
-                  '${localizations.formatShortDate(received)} · $time',
-                ),
-                trailing: const Icon(Icons.edit_outlined),
-                onTap: () => _editTime(context, received),
-              ),
-            ],
+        const SizedBox(height: 14),
+        TextFormField(
+          key: ValueKey(_data[_automaticMarkKey]),
+          initialValue: _data['shippingMark'] as String?,
+          decoration: InputDecoration(
+            labelText: strings.deliveryShippingMark,
+            helperText: strings.simpleShippingMarkHelp,
+            helperMaxLines: 2,
           ),
+          onChanged: (value) => onChanged({'shippingMark': value}),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 14),
         WorkflowPanel(
           padding: EdgeInsets.zero,
           child: ListTile(
-            leading: const Icon(Icons.local_shipping_outlined),
-            title: Text(strings.deliveryTransportDetails),
+            leading: const WorkflowIcon(Icons.schedule),
+            title: Text(
+              strings.deliveryArrivalTime,
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+            ),
             subtitle: Text(
-              hasTransport
+              '${localizations.formatShortDate(received)} · $time',
+              style: const TextStyle(fontSize: 12),
+            ),
+            trailing: const Icon(
+              Icons.edit_outlined,
+              color: JahezColors.deep,
+              size: 20,
+            ),
+            onTap: () => _editTime(context, received),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+          child: Text(
+            '${strings.deliveryReceivedBy} ${repository.workerName ?? strings.deliverySignedWorker}',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: JahezColors.muted,
+            ),
+          ),
+        ),
+        WorkflowPanel(
+          padding: EdgeInsets.zero,
+          child: ListTile(
+            leading: const WorkflowIcon(Icons.add),
+            title: Text(
+              strings.simpleMoreArrival,
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+            ),
+            subtitle: Text(
+              hasExtra
                   ? strings.deliveryTransportAdded
-                  : strings.deliveryOptional,
+                  : strings.simpleMoreArrivalHelp,
+              style: const TextStyle(fontSize: 12),
             ),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () => _editTransport(context, transport),
+            onTap: () => _editTransport(context, extra),
           ),
         ),
       ],

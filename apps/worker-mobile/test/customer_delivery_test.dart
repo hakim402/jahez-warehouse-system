@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -233,7 +234,7 @@ void main() {
       final repo = _DeliveryRepository(true);
       addTearDown(repo.sync.dispose);
       await _openArrival(tester, draft, repo);
-      final checkGoods = find.widgetWithText(FilledButton, 'Check goods');
+      final checkGoods = find.widgetWithText(FilledButton, 'Next: add goods');
       expect(tester.widget<FilledButton>(checkGoods).onPressed, isNull);
 
       await tester.tap(find.text('Choose customer'));
@@ -278,7 +279,7 @@ void main() {
 
       await tester.tap(checkGoods);
       await tester.pumpAndSettle();
-      expect(find.text('Add row'), findsOneWidget);
+      expect(find.text('What arrived?'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -309,7 +310,7 @@ void main() {
       expect(draft.data['customerId'], isNull);
       expect(repo.searches, isEmpty);
 
-      final transport = find.text('Transport details');
+      final transport = find.text('Add more details');
       await tester.ensureVisible(transport);
       await tester.pumpAndSettle();
       await tester.tap(transport);
@@ -329,130 +330,75 @@ void main() {
   );
 
   testWidgets(
-    'V4 resumes the saved goods and can reopen packing on a narrow phone',
+    'legacy editor draft resumes inline goods and keeps optional packing',
     (tester) async {
-      tester.view.physicalSize = const Size(320, 700);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
       final draft = sample()..data['_draftPage'] = 'editor';
       final repo = _DeliveryRepository(true);
       addTearDown(repo.sync.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: workerTheme(const Locale('en')),
-          localizationsDelegates: WorkerStrings.localizationsDelegates,
-          supportedLocales: WorkerStrings.supportedLocales,
-          home: CustomerDeliveryScreen(
-            repository: repo,
-            photos: null,
-            draft: draft,
-          ),
-        ),
+      await _openArrival(tester, draft, repo);
+      expect(find.text('What arrived?'), findsOneWidget);
+      expect(find.text('Count'), findsNothing);
+      final packing = find.text('Packing & measurements').first;
+      await tester.ensureVisible(packing);
+      await tester.pumpAndSettle();
+      await tester.tap(packing);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Pieces per carton'),
+        '2',
       );
-      await tester.pumpAndSettle();
-      expect(find.text('Check goods'), findsOneWidget);
-      final rowPhotos = find.widgetWithText(InkWell, 'Row photos').first;
-      await tester.scrollUntilVisible(
-        rowPhotos.hitTestable(),
-        100,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(rowPhotos);
-      await tester.pumpAndSettle();
-      for (final label in [
-        'Carton label',
-        'Item photo',
-        'Piece photo',
-        'Damage photo',
-        'Customer logo / mark',
-      ]) {
-        expect(find.text(label), findsOneWidget);
-      }
-      expect(find.text('USB wall chargers'), findsWidgets);
       await tester.tap(find.byType(CloseButton));
       await tester.pumpAndSettle();
-      final edit = find.byTooltip('Edit product').first;
-      await tester.ensureVisible(edit);
+      expect(draft.lines.first['unitsPerCarton'], isNull);
+      await tester.tap(packing);
       await tester.pumpAndSettle();
-      await tester.tap(edit);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Packing'));
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('Pieces per carton'),
-        100,
-        scrollable: find
-            .descendant(
-              of: find.byType(ListView),
-              matching: find.byType(Scrollable),
-            )
-            .first,
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Pieces per carton'),
+        '2',
       );
+      await tester.tap(find.text('Size and weight'));
       await tester.pumpAndSettle();
-      expect(find.text('Pieces per carton'), findsOneWidget);
-      expect(find.text('Actual cartons counted'), findsNothing);
-      expect(tester.takeException(), isNull);
-      await tester.tap(find.text('Save row'));
+      expect(find.text('Save measurements'), findsOneWidget);
+      await tester.tap(find.text('Save measurements'));
       await tester.pumpAndSettle();
-      expect(find.text('Check goods'), findsOneWidget);
+      expect(find.text('What arrived?'), findsOneWidget);
+      expect(draft.lines.first['unitsPerCarton'], 2);
       expect(tester.takeException(), isNull);
     },
   );
-  testWidgets('V4 saves measurements from the first new row', (tester) async {
-    final draft = CustomerDelivery.create()
-      ..data['proposedCustomerName'] = 'Atlas Export';
-    final repo = _DeliveryRepository(true);
-    addTearDown(repo.sync.dispose);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: workerTheme(const Locale('en')),
-        localizationsDelegates: WorkerStrings.localizationsDelegates,
-        supportedLocales: WorkerStrings.supportedLocales,
-        home: CustomerDeliveryScreen(
-          repository: repo,
-          photos: null,
-          draft: draft,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Check goods'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Add row'));
-    await tester.pumpAndSettle();
-    final description = find.widgetWithText(
-      TextFormField,
-      'Product description',
-    );
-    await tester.enterText(description, 'First delivery product');
-    FocusManager.instance.primaryFocus?.unfocus();
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Packing'));
-    await tester.pumpAndSettle();
-    final size = find.text('Size and weight');
-    await tester.scrollUntilVisible(
-      size,
-      150,
-      scrollable: find
-          .descendant(
-            of: find.byType(ListView),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    await tester.tap(size);
-    await tester.pumpAndSettle();
-    expect(find.text('Save measurements'), findsOneWidget);
-    await tester.tap(find.text('Save measurements'));
-    await tester.pumpAndSettle();
-    expect(find.text('Save row'), findsOneWidget);
-    await tester.tap(find.text('Save row'));
-    await tester.pumpAndSettle();
-    expect(draft.lines.single['description'], 'First delivery product');
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'first inline product survives optional measurement and review without Save row',
+    (tester) async {
+      final draft = CustomerDelivery.create()
+        ..data['proposedCustomerName'] = 'Atlas Export';
+      final repo = _DeliveryRepository(true);
+      addTearDown(repo.sync.dispose);
+      await _openArrival(tester, draft, repo);
+      await tester.tap(find.text('Next: add goods'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Product description'),
+        'First delivery product',
+      );
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      final packing = find.text('Packing & measurements');
+      await tester.ensureVisible(packing);
+      await tester.pumpAndSettle();
+      await tester.tap(packing);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Size and weight'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save measurements'));
+      await tester.pumpAndSettle();
+      expect(find.text('Save row'), findsNothing);
+      await tester.tap(find.widgetWithText(FilledButton, 'Review delivery'));
+      await tester.pumpAndSettle();
+      expect(draft.lines.single['description'], 'First delivery product');
+      expect(find.text('Packing & measurements · Not added'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
   testWidgets('photo picker and saved gallery stay on the selected goods row', (
     tester,
   ) async {
@@ -478,7 +424,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final row = find.widgetWithText(InkWell, 'Row photos').last;
+    final row = find.widgetWithText(ListTile, 'Add photo').last;
     await tester.scrollUntilVisible(
       row.hitTestable(),
       100,
@@ -503,6 +449,101 @@ void main() {
     expect(photos.previewed, ['mark']);
     expect(tester.takeException(), isNull);
   });
+  for (final language in ['en', 'ar', 'zh']) {
+    for (final scale in [1.0, 2.0]) {
+      testWidgets(
+        '$language ${scale}x simple three steps retain multiple products and optional details',
+        (tester) async {
+          await tester.binding.setSurfaceSize(const Size(320, 740));
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+          final draft = CustomerDelivery.create()
+            ..data['proposedCustomerName'] = 'Fixture Customer';
+          final repo = _DeliveryRepository(true);
+          addTearDown(repo.sync.dispose);
+          await tester.pumpWidget(
+            MaterialApp(
+              locale: Locale(language),
+              theme: workerTheme(Locale(language)),
+              supportedLocales: WorkerStrings.supportedLocales,
+              localizationsDelegates: WorkerStrings.localizationsDelegates,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: TextScaler.linear(scale)),
+                child: child!,
+              ),
+              home: CustomerDeliveryScreen(
+                repository: repo,
+                photos: null,
+                draft: draft,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final s = WorkerStrings.of(
+            tester.element(find.byType(CustomerDeliveryScreen)),
+          );
+          await tester.tap(find.text(s.simpleNextGoods));
+          await tester.pumpAndSettle();
+          expect(find.text(s.deliveryCountTab), findsNothing);
+          await _reveal(
+            tester,
+            find.widgetWithText(TextFormField, s.deliveryDescription),
+          );
+          await tester.enterText(
+            find.widgetWithText(TextFormField, s.deliveryDescription),
+            'First product',
+          );
+          FocusManager.instance.primaryFocus?.unfocus();
+          await tester.pumpAndSettle();
+          final firstId = draft.lines.single['receiptLineId'];
+          await _reveal(tester, find.text(s.simpleMoreDetails));
+          await tester.tap(find.text(s.simpleMoreDetails));
+          await tester.pumpAndSettle();
+          await tester.enterText(
+            find.widgetWithText(TextFormField, s.deliveryBrand),
+            'Fixture Brand',
+          );
+          FocusManager.instance.primaryFocus?.unfocus();
+          await tester.pumpAndSettle();
+          final save = find.widgetWithText(FilledButton, s.save);
+          await tester.ensureVisible(save);
+          await tester.tap(save);
+          await tester.pumpAndSettle();
+          await _reveal(tester, find.text(s.simpleAddProduct));
+          await tester.tap(find.text(s.simpleAddProduct));
+          await tester.pumpAndSettle();
+          final descriptions = find.widgetWithText(
+            TextFormField,
+            s.deliveryDescription,
+          );
+          // The newly added product is scrolled into view; earlier rows may be offscreen.
+          await tester.ensureVisible(descriptions.last);
+          await tester.enterText(descriptions.last, 'Second product');
+          FocusManager.instance.primaryFocus?.unfocus();
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.widgetWithText(FilledButton, s.simpleReviewTitle),
+          );
+          await tester.pumpAndSettle();
+          expect(draft.lines.length, 2);
+          expect(draft.lines.first['description'], 'First product');
+          expect(draft.lines.first['brand'], 'Fixture Brand');
+          expect(draft.lines.first['receiptLineId'], firstId);
+          expect(draft.lines.last['description'], 'Second product');
+          expect(draft.lines.map((r) => r['receiptLineId']).toSet().length, 2);
+          expect(draft.incomplete, isTrue);
+          expect(repo.saved!['lines'], draft.data['lines']);
+          expect(repo.submits, 0);
+          expect(
+            find.widgetWithText(FilledButton, s.simpleSendOffice),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
   for (final online in [true, false]) {
     testWidgets('V3 review on narrow phone queues once, online=$online', (
       tester,
@@ -528,7 +569,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.text('22 · 4.124 CBM'),
+        find.text('22 cartons'),
         100,
         scrollable: find
             .descendant(
@@ -538,9 +579,9 @@ void main() {
             .first,
       );
       await tester.pumpAndSettle();
-      expect(find.text('22 · 4.124 CBM'), findsOneWidget);
+      expect(find.text('22 cartons'), findsOneWidget);
       await tester.tap(
-        find.text(online ? 'Submit to office' : 'Save on this device'),
+        find.text(online ? 'Send to office' : 'Save on this device'),
       );
       await tester.pumpAndSettle();
       expect(repo.submits, 1);
@@ -556,6 +597,19 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+}
+
+Future<void> _reveal(WidgetTester tester, Finder finder) async {
+  final scroll = find.byType(Scrollable).first;
+  tester.state<ScrollableState>(scroll).position.jumpTo(0);
+  await tester.pumpAndSettle();
+  for (var n = 0; finder.evaluate().isEmpty && n < 60; n++) {
+    await tester.drag(scroll, const Offset(0, -140));
+    await tester.pumpAndSettle();
+  }
+  expect(finder, findsWidgets);
+  await tester.ensureVisible(finder.first);
+  await tester.pumpAndSettle();
 }
 
 Future<void> _openArrival(
@@ -607,8 +661,12 @@ class _DeliveryRepository implements ReceivingRepository {
   String? get warehouseName => 'Yiwu Warehouse';
   @override
   String? get workerName => 'Lin Wei';
+  Map<String, Object?>? saved;
   @override
-  Future<void> saveCustomerDraft(CustomerDelivery draft) async {}
+  Future<void> saveCustomerDraft(CustomerDelivery draft) async {
+    saved = (jsonDecode(jsonEncode(draft.data)) as Map).cast<String, Object?>();
+  }
+
   @override
   Future<LocalReceipt?> confirmCustomer(CustomerDelivery d) async {
     submits++;
