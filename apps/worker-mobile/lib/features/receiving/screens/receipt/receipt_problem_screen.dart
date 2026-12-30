@@ -10,6 +10,7 @@ import '../../../photos/receipt_photo_evidence.dart';
 import '../receiving_header.dart';
 import 'receipt_item_photo.dart';
 import 'receipt_item_strip.dart';
+import '../../../../shared/widgets/worker_workflow.dart';
 
 class ReceiptProblemScreen extends StatefulWidget {
   const ReceiptProblemScreen({
@@ -38,7 +39,12 @@ class _ReceiptProblemScreenState extends State<ReceiptProblemScreen> {
     final text = Theme.of(context).textTheme;
     final line = widget.delivery.orderLine;
     return Scaffold(
-      appBar: const ReceivingAppBar(step: 2, centerTitle: true),
+      backgroundColor: workerWorkflowBackground,
+      appBar: const ReceivingAppBar(
+        step: 2,
+        centerTitle: true,
+        backgroundColor: workerWorkflowBackground,
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -48,16 +54,26 @@ class _ReceiptProblemScreenState extends State<ReceiptProblemScreen> {
               children: [
                 Expanded(
                   child: ListView(
-                    padding: const EdgeInsets.fromLTRB(18, 4, 18, 16),
+                    padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
                     children: [
-                      Text(strings.reportProblem, style: text.headlineMedium),
-                      const SizedBox(height: 14),
+                      WorkflowHero(
+                        title: strings.reportProblem,
+                        subtitle: strings.detailProblemHint,
+                        illustration: 'assets/brand/receiving-problem.png',
+                        illustrationSize: const Size(65, 58),
+                      ),
+                      const SizedBox(height: 12),
                       ReceiptItemStrip(
                         itemName:
                             line.nameFor(
                               Localizations.localeOf(context).languageCode,
                             ) ??
                             strings.checkGoods,
+                        model: line.modelNumber == null
+                            ? null
+                            : strings.receivingModel(line.modelNumber!),
                         cartonCount: strings.dispatchCartons(
                           widget.delivery.cartons,
                         ),
@@ -68,62 +84,96 @@ class _ReceiptProblemScreenState extends State<ReceiptProblemScreen> {
                         ),
                       ),
                       const SizedBox(height: 12),
-                      SwitchListTile.adaptive(
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          side: const BorderSide(color: JahezColors.border),
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 4,
-                        ),
-                        secondary: Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: const Color(0xffffeddf),
-                            borderRadius: BorderRadius.circular(10),
+                      WorkflowPanel(
+                        padding: EdgeInsets.zero,
+                        child: SwitchListTile.adaptive(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 4,
                           ),
-                          child: const Icon(
+                          secondary: const WorkflowIcon(
                             Icons.warning_amber_rounded,
-                            color: Color(0xffac5000),
+                            tone: WorkerTone.attention,
                           ),
+                          title: Text(
+                            strings.damagedGoods,
+                            style: text.titleSmall?.copyWith(fontSize: 15),
+                          ),
+                          subtitle: Text(
+                            strings.detailDamageHint,
+                            style: text.bodySmall?.copyWith(
+                              fontSize: 11,
+                              color: JahezColors.muted,
+                            ),
+                          ),
+                          activeTrackColor: JahezColors.deep,
+                          value: _damaged,
+                          onChanged: (value) =>
+                              setState(() => _damaged = value),
                         ),
-                        title: Text(
-                          strings.damagedGoods,
-                          style: text.titleMedium,
-                        ),
-                        activeTrackColor: JahezColors.deep,
-                        value: _damaged,
-                        onChanged: (value) => setState(() => _damaged = value),
                       ),
                       const SizedBox(height: 12),
-                      TextFormField(
-                        initialValue: model,
-                        maxLength: 2000,
-                        onChanged: (v) => model = v,
-                        decoration: InputDecoration(
-                          labelText: strings.observedModel,
-                          helperText:
-                              '${strings.orderModel} · ${line.modelNumber ?? strings.expectedMissing}',
-                          helperMaxLines: 3,
-                          counterText: '',
+                      WorkflowPanel(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              strings.detailFindings,
+                              style: text.titleMedium?.copyWith(fontSize: 17),
+                            ),
+                            const SizedBox(height: 14),
+                            Text(
+                              strings.observedModel,
+                              style: text.labelMedium,
+                            ),
+                            const SizedBox(height: 6),
+                            TextFormField(
+                              initialValue: model,
+                              maxLength: 2000,
+                              onChanged: (v) => model = v,
+                              style: text.bodyMedium,
+                              decoration: InputDecoration(
+                                hintText: strings.observedModel,
+                                semanticCounterText: strings.observedModel,
+                                helperText:
+                                    '${strings.orderModel} · ${line.modelNumber ?? strings.expectedMissing}',
+                                helperMaxLines: 3,
+                                helperStyle: text.bodySmall?.copyWith(
+                                  fontSize: 11,
+                                  color: JahezColors.muted,
+                                ),
+                                contentPadding: const EdgeInsets.all(12),
+                                counterText: '',
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            Text(strings.detailNotes, style: text.labelMedium),
+                            const SizedBox(height: 6),
+                            TextFormField(
+                              initialValue: note,
+                              maxLength: 2000,
+                              onChanged: (v) => note = v,
+                              minLines: 3,
+                              maxLines: 5,
+                              style: text.bodyMedium,
+                              decoration: InputDecoration(
+                                hintText: strings.detailNotesHint,
+                                semanticCounterText: strings.observedNote,
+                                contentPadding: const EdgeInsets.all(12),
+                                counterText: '',
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 10),
-                      TextFormField(
-                        initialValue: note,
-                        maxLength: 2000,
-                        onChanged: (v) => note = v,
-                        minLines: 1,
-                        maxLines: 3,
-                        decoration: InputDecoration(
-                          labelText: strings.observedNote,
-                          counterText: '',
-                        ),
+                      const SizedBox(height: 12),
+                      WorkflowNotice(
+                        title: strings.detailSeparateGoods,
+                        icon: Icons.warning_amber_rounded,
+                        tone: WorkerTone.attention,
                       ),
                       if (widget.photos case final photos? when _damaged) ...[
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 12),
                         ReceiptPhotoEvidence(
                           controller: photos,
                           order: widget.order,
@@ -135,19 +185,16 @@ class _ReceiptProblemScreenState extends State<ReceiptProblemScreen> {
                     ],
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
-                  child: FilledButton(
-                    onPressed: () => Navigator.pop(
-                      context,
-                      ReceiptLineDetails(
-                        measurements: widget.delivery.details.measurements,
-                        damaged: _damaged,
-                        modelNo: model.trim(),
-                        observation: note.trim(),
-                      ),
+                ReceiptDetailFooter(
+                  label: strings.saveProblem,
+                  onSave: () => Navigator.pop(
+                    context,
+                    ReceiptLineDetails(
+                      measurements: widget.delivery.details.measurements,
+                      damaged: _damaged,
+                      modelNo: model.trim(),
+                      observation: note.trim(),
                     ),
-                    child: Text(strings.saveProblem),
                   ),
                 ),
               ],

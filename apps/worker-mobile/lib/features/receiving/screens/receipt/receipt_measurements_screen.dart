@@ -8,6 +8,7 @@ import '../../../../offline/receiving_receipt.dart';
 import '../receiving_header.dart';
 import '../../../../api/worker_order.dart';
 import 'receipt_item_strip.dart';
+import '../../../../shared/widgets/worker_workflow.dart';
 
 class ReceiptMeasurementsScreen extends StatefulWidget {
   const ReceiptMeasurementsScreen({
@@ -93,7 +94,7 @@ class _ReceiptMeasurementsScreenState extends State<ReceiptMeasurementsScreen> {
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(label, style: theme.textTheme.labelLarge),
+            Text(label, style: theme.textTheme.labelMedium),
             const SizedBox(height: 5),
             _field(
               strings,
@@ -107,7 +108,12 @@ class _ReceiptMeasurementsScreenState extends State<ReceiptMeasurementsScreen> {
         ),
     ];
     return Scaffold(
-      appBar: const ReceivingAppBar(step: 2, centerTitle: true),
+      backgroundColor: workerWorkflowBackground,
+      appBar: const ReceivingAppBar(
+        step: 2,
+        centerTitle: true,
+        backgroundColor: workerWorkflowBackground,
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -121,197 +127,224 @@ class _ReceiptMeasurementsScreenState extends State<ReceiptMeasurementsScreen> {
                     child: SingleChildScrollView(
                       keyboardDismissBehavior:
                           ScrollViewKeyboardDismissBehavior.onDrag,
-                      padding: const EdgeInsets.fromLTRB(18, 4, 18, 16),
+                      padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Text(
-                            strings.sizeAndWeight,
-                            style: theme.textTheme.headlineMedium,
+                          WorkflowHero(
+                            title: strings.sizeAndWeight,
+                            subtitle: strings.detailMeasureHint,
+                            illustration:
+                                'assets/brand/receiving-dimensions.png',
+                            illustrationSize: const Size(70, 62),
                           ),
-                          const SizedBox(height: 14),
+                          const SizedBox(height: 12),
                           ReceiptItemStrip(
                             itemName: widget.itemName,
                             cartonCount: cartonCount,
                             itemPhoto: widget.itemPhoto,
+                            model: widget.orderLine?.modelNumber == null
+                                ? null
+                                : strings.receivingModel(
+                                    widget.orderLine!.modelNumber!,
+                                  ),
                           ),
                           const SizedBox(height: 12),
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: const Color(0xfff1e7fc),
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.all(14),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                spacing: 4,
-                                children: [
-                                  Text(
-                                    strings.cartonSize,
-                                    style: theme.textTheme.titleLarge,
-                                  ),
-                                  Text(strings.oneCarton),
-                                  Image.asset(
-                                    'assets/brand/carton-dimensions.png',
-                                    height: 120,
-                                    fit: BoxFit.contain,
-                                    excludeFromSemantics: true,
-                                  ),
-                                  const SizedBox(height: 4),
-                                  LayoutBuilder(
-                                    builder: (context, box) =>
-                                        box.maxWidth < 230 ||
-                                            MediaQuery.textScalerOf(
-                                                  context,
-                                                ).scale(14) >
-                                                20
-                                        ? Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.stretch,
-                                            spacing: 10,
-                                            children: dimensions,
-                                          )
-                                        : Row(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            spacing: 8,
-                                            children: [
-                                              for (final dimension
-                                                  in dimensions)
-                                                Expanded(child: dimension),
-                                            ],
-                                          ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          if (widget.orderLine case final line?)
-                            ExpansionTile(
-                              tilePadding: EdgeInsets.zero,
-                              title: Text(strings.orderMeasures),
+                          WorkflowPanel(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                for (final (label, value, unit) in [
-                                  (
-                                    strings.cartonLength,
-                                    line.expectedLength,
-                                    strings.centimeterUnit,
-                                  ),
-                                  (
-                                    strings.cartonWidth,
-                                    line.expectedWidth,
-                                    strings.centimeterUnit,
-                                  ),
-                                  (
-                                    strings.cartonHeight,
-                                    line.expectedHeight,
-                                    strings.centimeterUnit,
-                                  ),
-                                  (
-                                    strings.totalWeight,
-                                    line.expectedWeight,
-                                    strings.kilogramUnit,
-                                  ),
-                                  (
-                                    strings.calculatedVolume,
-                                    line.expectedCbm,
-                                    'm³',
-                                  ),
-                                ])
-                                  Align(
-                                    alignment: AlignmentDirectional.centerStart,
-                                    child: Text(
-                                      '$label · ${value == null ? strings.expectedMissing : '${workerNumber(context, value)} $unit'}',
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        strings.cartonSize,
+                                        style: theme.textTheme.titleMedium
+                                            ?.copyWith(fontSize: 17),
+                                      ),
                                     ),
-                                  ),
+                                    Flexible(
+                                      child: WorkflowBadge(strings.oneCarton),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Image.asset(
+                                  'assets/brand/receiving-dimensions.png',
+                                  height: 98,
+                                  fit: BoxFit.contain,
+                                  excludeFromSemantics: true,
+                                ),
+                                const SizedBox(height: 10),
+                                LayoutBuilder(
+                                  builder: (context, box) =>
+                                      box.maxWidth < 230 ||
+                                          MediaQuery.textScalerOf(
+                                                context,
+                                              ).scale(14) >
+                                              20
+                                      ? Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          spacing: 10,
+                                          children: dimensions,
+                                        )
+                                      : Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          spacing: 8,
+                                          children: [
+                                            for (final dimension in dimensions)
+                                              Expanded(child: dimension),
+                                          ],
+                                        ),
+                                ),
                               ],
                             ),
-                          Text(
-                            strings.totalWeight,
-                            style: theme.textTheme.titleLarge,
                           ),
-                          Text(strings.weightForAllCartons(cartonCount)),
-                          const SizedBox(height: 8),
-                          _field(
-                            strings,
-                            strings.totalWeight,
-                            strings.kilogramUnit,
-                            _weight,
-                            3,
-                            TextInputAction.done,
-                          ),
-                          const SizedBox(height: 14),
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: JahezColors.lavender,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.all(14),
-                              child: Row(
-                                spacing: 10,
+                          if (widget.orderLine != null) ...[
+                            const SizedBox(height: 10),
+                            WorkflowPanel(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
+                              child: ExpansionTile(
+                                tilePadding: EdgeInsets.zero,
+                                shape: const Border(),
+                                collapsedShape: const Border(),
+                                title: Text(
+                                  strings.orderMeasures,
+                                  style: theme.textTheme.titleSmall,
+                                ),
                                 children: [
-                                  const Icon(
-                                    Icons.inventory_2_outlined,
-                                    color: JahezColors.deep,
-                                    size: 22,
-                                  ),
-                                  Expanded(
-                                    flex: 2,
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          strings.calculatedVolume,
-                                          style: theme.textTheme.titleMedium,
-                                        ),
-                                        Text(
-                                          strings.volumeForCartons(cartonCount),
-                                          style: theme.textTheme.bodySmall,
-                                        ),
-                                      ],
+                                  for (final (label, value, unit) in [
+                                    (
+                                      strings.cartonLength,
+                                      widget.orderLine!.expectedLength,
+                                      strings.centimeterUnit,
                                     ),
-                                  ),
-                                  Expanded(
-                                    child: Text(
-                                      cbm == null
-                                          ? '–'
-                                          : strings.cbmValue(
-                                              workerNumber(context, cbm),
-                                            ),
-                                      textAlign: TextAlign.end,
-                                      style: theme.textTheme.titleLarge
-                                          ?.copyWith(color: JahezColors.deep),
+                                    (
+                                      strings.cartonWidth,
+                                      widget.orderLine!.expectedWidth,
+                                      strings.centimeterUnit,
                                     ),
-                                  ),
+                                    (
+                                      strings.cartonHeight,
+                                      widget.orderLine!.expectedHeight,
+                                      strings.centimeterUnit,
+                                    ),
+                                    (
+                                      strings.totalWeight,
+                                      widget.orderLine!.expectedWeight,
+                                      strings.kilogramUnit,
+                                    ),
+                                    (
+                                      strings.calculatedVolume,
+                                      widget.orderLine!.expectedCbm,
+                                      'm³',
+                                    ),
+                                  ])
+                                    Align(
+                                      alignment:
+                                          AlignmentDirectional.centerStart,
+                                      child: Text(
+                                        '$label · ${value == null ? strings.expectedMissing : '${workerNumber(context, value)} $unit'}',
+                                      ),
+                                    ),
                                 ],
                               ),
+                            ),
+                          ],
+                          const SizedBox(height: 12),
+                          WorkflowPanel(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  strings.totalWeight,
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    fontSize: 17,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  strings.weightForAllCartons(cartonCount),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: JahezColors.muted,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                _field(
+                                  strings,
+                                  strings.totalWeight,
+                                  strings.kilogramUnit,
+                                  _weight,
+                                  3,
+                                  TextInputAction.done,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          WorkflowPanel(
+                            color: JahezColors.lavender,
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.inventory_2_outlined,
+                                  size: 28,
+                                  color: JahezColors.deep,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        strings.calculatedVolume,
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              color: JahezColors.muted,
+                                            ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        cbm == null
+                                            ? '–'
+                                            : strings.cbmValue(
+                                                workerNumber(context, cbm),
+                                              ),
+                                        style: theme.textTheme.titleLarge
+                                            ?.copyWith(fontSize: 22),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        strings.volumeForCartons(cartonCount),
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              color: JahezColors.muted,
+                                            ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
                       ),
                     ),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 6,
-                      children: [
-                        if (_error case final error?)
-                          Text(
-                            error,
+                  ReceiptDetailFooter(
+                    label: strings.saveMeasurements,
+                    onSave: () => _save(strings),
+                    error: _error == null
+                        ? null
+                        : Text(
+                            _error!,
                             style: TextStyle(color: theme.colorScheme.error),
                           ),
-                        FilledButton(
-                          onPressed: () => _save(strings),
-                          child: Text(strings.saveMeasurements),
-                        ),
-                      ],
-                    ),
                   ),
                 ],
               ),
@@ -336,7 +369,7 @@ class _ReceiptMeasurementsScreenState extends State<ReceiptMeasurementsScreen> {
       textDirection: TextDirection.ltr,
       style: Theme.of(
         context,
-      ).textTheme.titleLarge?.copyWith(color: JahezColors.deep),
+      ).textTheme.titleLarge?.copyWith(color: JahezColors.ink, fontSize: 20),
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       textInputAction: action,
       decoration: InputDecoration(
@@ -348,7 +381,7 @@ class _ReceiptMeasurementsScreenState extends State<ReceiptMeasurementsScreen> {
         hintText: "–",
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 12,
-          vertical: 15,
+          vertical: 12,
         ),
         errorMaxLines: 3,
       ),

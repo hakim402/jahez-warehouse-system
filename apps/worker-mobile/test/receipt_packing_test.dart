@@ -204,9 +204,17 @@ void main() {
         await tester.enterText(fields.at(0), '16');
         await tester.enterText(fields.at(1), '25');
         await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text(s.piecesMatch(400)),
+          120,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
         expect(find.text(s.piecesMatch(400)), findsOneWidget);
         expect(find.textContaining(s.extraCartonCount(6)), findsOneWidget);
         expect(find.textContaining(s.fewerPackPieces(15)), findsOneWidget);
+        await tester.ensureVisible(find.text(s.addPack));
+        await tester.pumpAndSettle();
         await tester.tap(find.text(s.addPack));
         await tester.pumpAndSettle();
         expect(

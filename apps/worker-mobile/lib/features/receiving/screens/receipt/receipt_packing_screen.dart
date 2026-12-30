@@ -6,6 +6,8 @@ import '../../../../l10n/generated/worker_strings.dart';
 import '../../../../offline/receiving_receipt.dart';
 import '../../../../shared/widgets/carton_quantity_dialog.dart';
 import '../receiving_header.dart';
+import '../../../../shared/widgets/worker_workflow.dart';
+import 'receipt_item_strip.dart';
 
 class ReceiptPackingScreen extends StatefulWidget {
   const ReceiptPackingScreen({
@@ -86,7 +88,12 @@ class _ReceiptPackingScreenState extends State<ReceiptPackingScreen> {
             : s.sizeDiffers,
     ];
     return Scaffold(
-      appBar: const ReceivingAppBar(step: 2, centerTitle: true),
+      backgroundColor: workerWorkflowBackground,
+      appBar: const ReceivingAppBar(
+        step: 2,
+        centerTitle: true,
+        backgroundColor: workerWorkflowBackground,
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -96,103 +103,86 @@ class _ReceiptPackingScreenState extends State<ReceiptPackingScreen> {
               children: [
                 Expanded(
                   child: ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 6, 20, 16),
+                    padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
                     children: [
-                      ReceivingHeading(
+                      WorkflowHero(
                         title: s.packingDetails,
-                        detail: widget.orderLabel,
+                        subtitle: widget.orderLabel,
+                        illustration: 'assets/brand/stock-cartons.png',
+                        illustrationSize: const Size(70, 62),
                       ),
-                      const SizedBox(height: 18),
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: const Color(0xfff8f6fa),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Column(
+                      const SizedBox(height: 12),
+                      ReceiptItemStrip(
+                        itemName:
+                            line.nameFor(
+                              Localizations.localeOf(context).languageCode,
+                            ) ??
+                            s.checkGoods,
+                        model: line.modelNumber == null
+                            ? null
+                            : s.receivingModel(line.modelNumber!),
+                        cartonCount: s.dispatchCartons(widget.delivery.cartons),
+                        itemPhoto: widget.itemPhoto,
+                        child: Row(
                           children: [
-                            Row(
-                              children: [
-                                widget.itemPhoto,
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        line.nameFor(
-                                              Localizations.localeOf(
-                                                context,
-                                              ).languageCode,
-                                            ) ??
-                                            s.checkGoods,
-                                        style: theme.textTheme.titleMedium,
-                                      ),
-                                      Text(
-                                        line.modelNumber ??
-                                            '${s.orderModel} · ${s.expectedMissing}',
-                                        style: theme.textTheme.bodySmall,
-                                      ),
-                                    ],
-                                  ),
+                            Expanded(
+                              child: Text(
+                                s.detailOrderedPacking,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: JahezColors.muted,
                                 ),
-                              ],
+                              ),
                             ),
-                            const Divider(height: 22),
-                            Row(
-                              children: [
-                                Text(s.orderedLabel),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    line.orderedCartons != null &&
-                                            line.piecesPerCarton != null
-                                        ? s.packCount(
-                                            line.orderedCartons!,
-                                            line.piecesPerCarton!,
-                                          )
-                                        : s.expectedMissing,
-                                    textAlign: TextAlign.end,
-                                    style: theme.textTheme.titleSmall,
-                                  ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                line.orderedCartons != null &&
+                                        line.piecesPerCarton != null
+                                    ? s.packCount(
+                                        line.orderedCartons!,
+                                        line.piecesPerCarton!,
+                                      )
+                                    : s.expectedMissing,
+                                textAlign: TextAlign.end,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontSize: 13,
                                 ),
-                              ],
+                              ),
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 22),
-                      Text(
-                        s.receivedPacking,
-                        style: theme.textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 8),
-                      Container(
-                        decoration: BoxDecoration(
-                          border: Border.all(color: JahezColors.border),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
+                      const SizedBox(height: 12),
+                      WorkflowPanel(
                         child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
+                            Text(
+                              s.receivedPacking,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontSize: 17,
+                              ),
+                            ),
                             for (final (i, entry) in entries.indexed)
                               Padding(
                                 key: ObjectKey(entry),
-                                padding: const EdgeInsets.fromLTRB(
-                                  12,
-                                  8,
-                                  12,
-                                  4,
-                                ),
+                                padding: const EdgeInsets.only(top: 10),
                                 child: Column(
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
                                   children: [
-                                    if (entries.length > 1)
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            child: Text(s.packSize(i + 1)),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Align(
+                                            alignment: AlignmentDirectional
+                                                .centerStart,
+                                            child: WorkflowBadge(
+                                              s.packSize(i + 1),
+                                            ),
                                           ),
+                                        ),
+                                        if (entries.length > 1)
                                           TextButton(
                                             onPressed: () {
                                               setState(
@@ -205,51 +195,94 @@ class _ReceiptPackingScreenState extends State<ReceiptPackingScreen> {
                                             },
                                             child: Text(s.packRemove),
                                           ),
-                                        ],
-                                      ),
-                                    Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.end,
-                                      children: [
-                                        Expanded(
-                                          child: _field(
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    LayoutBuilder(
+                                      builder: (context, box) {
+                                        final fields = [
+                                          _field(
                                             s.activityCartons,
                                             entry.cartons,
                                           ),
-                                        ),
-                                        const Padding(
-                                          padding: EdgeInsets.fromLTRB(
-                                            6,
-                                            0,
-                                            6,
-                                            12,
-                                          ),
-                                          child: Text('×'),
-                                        ),
-                                        Expanded(
-                                          child: _field(
+                                          _field(
                                             entry.totalOnly
                                                 ? s.receivedTotal
                                                 : s.packPieces,
                                             entry.count,
                                           ),
-                                        ),
-                                      ],
+                                        ];
+                                        if (box.maxWidth < 250 ||
+                                            MediaQuery.textScalerOf(
+                                                  context,
+                                                ).scale(14) >
+                                                20) {
+                                          return Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.stretch,
+                                            spacing: 10,
+                                            children: fields,
+                                          );
+                                        }
+                                        return Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.end,
+                                          children: [
+                                            Expanded(child: fields[0]),
+                                            const Padding(
+                                              padding: EdgeInsets.fromLTRB(
+                                                8,
+                                                0,
+                                                8,
+                                                16,
+                                              ),
+                                              child: Text('×'),
+                                            ),
+                                            Expanded(child: fields[1]),
+                                          ],
+                                        );
+                                      },
                                     ),
-                                    if (entries.length > 1 && entry.value.valid)
-                                      Align(
-                                        alignment:
-                                            AlignmentDirectional.centerEnd,
-                                        child: Text(
-                                          s.piecesCount(entry.value.units!),
-                                          style: theme.textTheme.bodySmall,
+                                    if (entry.value.valid) ...[
+                                      const SizedBox(height: 10),
+                                      Container(
+                                        padding: const EdgeInsets.all(10),
+                                        decoration: BoxDecoration(
+                                          color: JahezColors.lavender,
+                                          borderRadius: BorderRadius.circular(
+                                            9,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                s.detailThisPack,
+                                                style:
+                                                    theme.textTheme.bodySmall,
+                                              ),
+                                            ),
+                                            Flexible(
+                                              child: Text(
+                                                s.piecesCount(
+                                                  entry.value.units!,
+                                                ),
+                                                textAlign: TextAlign.end,
+                                                style:
+                                                    theme.textTheme.titleSmall,
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ),
+                                    ],
+                                    if (i < entries.length - 1)
+                                      const Divider(height: 20),
                                   ],
                                 ),
                               ),
-                            const Divider(height: 12),
-                            if (widget.allowSplit)
+                            if (widget.allowSplit) ...[
+                              const Divider(height: 22),
                               TextButton.icon(
                                 onPressed: () => setState(
                                   () => entries.add(
@@ -262,72 +295,100 @@ class _ReceiptPackingScreenState extends State<ReceiptPackingScreen> {
                                     ),
                                   ),
                                 ),
-                                icon: const Icon(Icons.add, size: 18),
+                                icon: const Icon(Icons.add, size: 20),
                                 label: Text(s.addPack),
                               ),
+                            ],
                           ],
                         ),
                       ),
                       const SizedBox(height: 12),
-                      if (valid)
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: differences.isEmpty && open == units
-                                ? const Color(0xffedf7f1)
-                                : const Color(0xfffff6e5),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Icon(Icons.info_outline, size: 18),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      open == null
-                                          ? s.expectedMissing
-                                          : open == units
-                                          ? s.piecesMatch(units)
-                                          : s.piecesDiffer(open),
-                                      style: theme.textTheme.titleSmall,
-                                    ),
-                                    if (differences.isNotEmpty)
-                                      Text(differences.join(' · ')),
-                                  ],
-                                ),
+                      WorkflowPanel(
+                        color: JahezColors.lavender,
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _total(
+                                workerNumber(context, cartons),
+                                s.stockTotalCartons,
                               ),
-                            ],
-                          ),
+                            ),
+                            Container(
+                              width: 1,
+                              height: 38,
+                              color: JahezColors.border,
+                            ),
+                            Expanded(
+                              child: _total(
+                                valid ? workerNumber(context, units) : '—',
+                                s.detailTotalPieces,
+                              ),
+                            ),
+                          ],
                         ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
+                      ),
+                      const SizedBox(height: 10),
                       Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(child: Text(s.receivedTotal)),
-                          Flexible(
+                          const Icon(
+                            Icons.info_outline,
+                            size: 17,
+                            color: JahezColors.muted,
+                          ),
+                          const SizedBox(width: 7),
+                          Expanded(
                             child: Text(
-                              valid ? s.piecesCount(units) : '—',
-                              style: theme.textTheme.titleMedium,
+                              s.detailPackHint,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: JahezColors.muted,
+                              ),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 10),
-                      FilledButton(
-                        onPressed: valid
-                            ? () => Navigator.pop(context, packs)
-                            : null,
-                        child: Text(s.savePacking),
+                      if (valid) ...[
+                        const SizedBox(height: 12),
+                        WorkflowNotice(
+                          icon: Icons.info_outline,
+                          tone: differences.isEmpty && open == units
+                              ? WorkerTone.success
+                              : WorkerTone.attention,
+                          title: open == null
+                              ? s.expectedMissing
+                              : open == units
+                              ? s.piecesMatch(units)
+                              : s.piecesDiffer(open),
+                          message: differences.isEmpty
+                              ? null
+                              : differences.join(' · '),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                ReceiptDetailFooter(
+                  label: s.savePacking,
+                  onSave: valid ? () => Navigator.pop(context, packs) : null,
+                  summary: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          s.receivedTotal,
+                          style: theme.textTheme.bodyMedium,
+                        ),
+                      ),
+                      Flexible(
+                        child: Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: Text(
+                            valid ? s.piecesCount(units) : '—',
+                            textAlign: TextAlign.end,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              color: JahezColors.deep,
+                            ),
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -339,6 +400,23 @@ class _ReceiptPackingScreenState extends State<ReceiptPackingScreen> {
       ),
     );
   }
+
+  Widget _total(String value, String label) => Column(
+    children: [
+      Text(
+        value,
+        style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 24),
+      ),
+      const SizedBox(height: 3),
+      Text(
+        label,
+        textAlign: TextAlign.center,
+        style: Theme.of(
+          context,
+        ).textTheme.bodySmall?.copyWith(color: JahezColors.muted),
+      ),
+    ],
+  );
 
   String cartonDifference(WorkerStrings s, int difference) => difference > 0
       ? s.extraCartonCount(difference)
@@ -360,11 +438,15 @@ class _ReceiptPackingScreenState extends State<ReceiptPackingScreen> {
           controller: controller,
           keyboardType: TextInputType.number,
           textDirection: TextDirection.ltr,
-          style: Theme.of(context).textTheme.titleLarge,
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 22),
           inputFormatters: [LengthLimitingTextInputFormatter(10)],
           onChanged: (_) => setState(() {}),
           decoration: InputDecoration(
             hintText: '—',
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 12,
+            ),
             semanticCounterText: label,
             suffixIcon: controller == entry.count
                 ? PopupMenuButton<bool>(
