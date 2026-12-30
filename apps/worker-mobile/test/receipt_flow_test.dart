@@ -84,10 +84,12 @@ void main() {
         final observedName = find.byWidgetPredicate(
           (widget) =>
               widget is TextField &&
-              widget.decoration?.labelText == s.observedProductName,
+              widget.decoration?.hintText == s.observedProductName,
         );
         await tester.enterText(observedName, 'Recounted chargers');
-        await tapVisible(find.widgetWithText(FilledButton, s.save));
+        await tapVisible(
+          find.widgetWithText(FilledButton, s.saveUnexpectedProduct),
+        );
         expect(draft.unexpected.first.id, 'wrong');
         expect(draft.unexpected.first.name, 'Recounted chargers');
         expect(draft.cartons['line-one'], 3);

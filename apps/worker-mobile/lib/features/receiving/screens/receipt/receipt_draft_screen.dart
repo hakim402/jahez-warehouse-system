@@ -16,6 +16,7 @@ import 'receipt_problem_screen.dart';
 import 'receipt_summary.dart';
 import 'receipt_status_panel.dart';
 import 'unexpected_product_screen.dart';
+import 'unexpected_goods_widgets.dart';
 import '../receiving_header.dart';
 import '../../../photos/receipt_photo_controller.dart';
 import '../../../photos/receipt_photo_evidence.dart';
@@ -259,41 +260,21 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
     useSafeArea: true,
     showDragHandle: true,
     backgroundColor: Colors.white,
-    builder: (sheetContext) => SafeArea(
-      top: false,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(sheetContext).height * .8,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsetsDirectional.only(start: 18, end: 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      WorkerStrings.of(sheetContext).unexpectedProducts,
-                      style: Theme.of(sheetContext).textTheme.titleLarge,
-                    ),
-                  ),
-                  const CloseButton(),
-                ],
-              ),
-            ),
-            Flexible(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
-                child: ValueListenableBuilder(
-                  valueListenable: _sheetRevision,
-                  builder: (context, _, child) =>
-                      _unexpectedGoods(showHeading: false),
-                ),
-              ),
-            ),
-          ],
-        ),
+    builder: (sheetContext) => ValueListenableBuilder(
+      valueListenable: _sheetRevision,
+      builder: (context, _, child) => UnexpectedGoodsSheet(
+        items: _draft?.unexpected ?? [],
+        order: widget.order,
+        busy: _saving,
+        photos: widget.photos,
+        onAdd: _unexpected,
+        onEdit: _unexpected,
+        onRemove: (item) => _persist(() async {
+          final saved = await widget.onSaveUnexpected!(
+            (_draft?.unexpected ?? []).where((v) => v.id != item.id).toList(),
+          );
+          if (mounted && saved != null) setState(() => _draft = saved);
+        }),
       ),
     ),
   );
