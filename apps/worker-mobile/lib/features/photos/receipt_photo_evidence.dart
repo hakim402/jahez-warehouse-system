@@ -24,6 +24,7 @@ class ReceiptPhotoEvidence extends StatefulWidget {
     this.compact = false,
     this.tileActions = false,
     this.reviewRows = false,
+    this.syncedRows = false,
     this.damageReport = false,
     this.acknowledgment,
   });
@@ -37,6 +38,7 @@ class ReceiptPhotoEvidence extends StatefulWidget {
   final bool compact;
   final bool tileActions;
   final bool reviewRows;
+  final bool syncedRows;
   final bool damageReport;
   final ReceiptAcknowledgment? acknowledgment;
 
@@ -206,7 +208,7 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
                 if (photos.any(
                   (photo) => photo.kind == ReceiptPhotoKind.receipt.name,
                 ))
-                  _gallery(
+                  (widget.syncedRows ? _syncedThumbnails : _gallery)(
                     photos
                         .where(
                           (photo) =>
@@ -244,15 +246,16 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
                               snapshotPhotos,
                               manifest,
                             ),
-                          TextButton.icon(
-                            onPressed:
-                                snapshot.connectionState ==
-                                    ConnectionState.waiting
-                                ? null
-                                : () => setState(_loadRequests),
-                            icon: const Icon(Icons.refresh),
-                            label: Text(strings.refreshEvidenceRequests),
-                          ),
+                          if (!widget.syncedRows)
+                            TextButton.icon(
+                              onPressed:
+                                  snapshot.connectionState ==
+                                      ConnectionState.waiting
+                                  ? null
+                                  : () => setState(_loadRequests),
+                              icon: const Icon(Icons.refresh),
+                              label: Text(strings.refreshEvidenceRequests),
+                            ),
                         ],
                       );
                     },
@@ -494,7 +497,11 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
               label: Text(strings.retry),
             ),
           ),
-        if (photos.any((photo) => !kind.isPaperwork || photo.fileId == null))
+        if (widget.syncedRows)
+          _syncedThumbnails(photos)
+        else if (photos.any(
+          (photo) => !kind.isPaperwork || photo.fileId == null,
+        ))
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: _gallery(
@@ -505,6 +512,41 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
           ),
       ],
     );
+  }
+
+  Widget _syncedThumbnails(List<ReceiptPhoto> photos) => Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    children: [
+      for (final photo in photos.skip(1))
+        SizedBox(
+          width: 56,
+          height: 56,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: _photoImage(photo),
+          ),
+        ),
+    ],
+  );
+
+  String _compactStatus(
+    WorkerStrings strings,
+    ReceiptPhotoKind kind,
+    List<ReceiptPhoto> photos,
+  ) {
+    final matching = photos.where((photo) => photo.kind == kind.name).toList();
+    if (matching.isEmpty) return strings.reviewNotAdded;
+    if (widget.syncedRows || kind.isPaperwork) {
+      final pending = widget.syncedRows
+          ? matching.where((photo) => photo.fileId == null).firstOrNull
+          : null;
+      final status = _status(strings, pending ?? matching.last);
+      return widget.syncedRows && kind == ReceiptPhotoKind.receipt
+          ? '${strings.checkPhotoCount(matching.length)} · $status'
+          : status;
+    }
+    return strings.checkPhotoCount(matching.length);
   }
 
   String _status(WorkerStrings strings, ReceiptPhoto photo) {
@@ -635,11 +677,36 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
       children: [
-        Text(
-          widget.reviewRows ? strings.receiptPhotos : strings.receivingPhotos,
-          style: widget.reviewRows
-              ? Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: 17)
-              : Theme.of(context).textTheme.titleMedium,
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                widget.reviewRows
+                    ? strings.receiptPhotos
+                    : strings.receivingPhotos,
+                style: widget.reviewRows
+                    ? Theme.of(
+                        context,
+                      ).textTheme.titleMedium?.copyWith(fontSize: 17)
+                    : Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            if (widget.syncedRows && _requests != null)
+              FutureBuilder(
+                future: _requests,
+                builder: (context, snapshot) => IconButton(
+                  tooltip: strings.refreshEvidenceRequests,
+                  onPressed: snapshot.connectionState == ConnectionState.waiting
+                      ? null
+                      : () => setState(_loadRequests),
+                  icon: const Icon(
+                    Icons.refresh_rounded,
+                    color: JahezColors.deep,
+                    size: 21,
+                  ),
+                ),
+              ),
+          ],
         ),
         Material(
           color: Colors.white,
@@ -685,21 +752,7 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
                   ),
                   subtitle: widget.reviewRows
                       ? Text(
-                          kind.isPaperwork &&
-                                  photos.any((photo) => photo.kind == kind.name)
-                              ? _status(
-                                  strings,
-                                  photos.lastWhere(
-                                    (photo) => photo.kind == kind.name,
-                                  ),
-                                )
-                              : photos.any((photo) => photo.kind == kind.name)
-                              ? strings.checkPhotoCount(
-                                  photos
-                                      .where((photo) => photo.kind == kind.name)
-                                      .length,
-                                )
-                              : strings.reviewNotAdded,
+                          _compactStatus(strings, kind, photos),
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(
                                 fontSize: 11,
@@ -707,9 +760,33 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
                               ),
                         )
                       : null,
-                  trailing: const Icon(
-                    Icons.photo_camera_outlined,
-                    color: JahezColors.deep,
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (widget.syncedRows &&
+                          photos.any((photo) => photo.kind == kind.name)) ...[
+                        SizedBox(
+                          width: 38,
+                          height: 38,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(7),
+                            child: _photoImage(
+                              photos.firstWhere(
+                                (photo) => photo.kind == kind.name,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      Icon(
+                        widget.syncedRows
+                            ? Icons.add_a_photo_outlined
+                            : Icons.photo_camera_outlined,
+                        color: JahezColors.deep,
+                        size: widget.syncedRows ? 21 : null,
+                      ),
+                    ],
                   ),
                   onTap: _busy ? null : () => _capture(kind),
                   enabled: !_busy,

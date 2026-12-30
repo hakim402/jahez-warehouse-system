@@ -11,6 +11,7 @@ import '../../../../shared/widgets/worker_workflow.dart';
 import '../../../photos/receipt_photo_controller.dart';
 import '../../../photos/receipt_photo_evidence.dart';
 import 'receipt_summary.dart';
+import 'receipt_synced_view.dart';
 import 'receipt_item_photo.dart';
 
 String receiptStatus(WorkerStrings strings, LocalReceipt receipt) {
@@ -84,6 +85,13 @@ class ReceiptStatusPanel extends StatelessWidget {
     final released = current?.stockState == 'released';
     final failed = receipt.failureStatus != null;
     final synced = acknowledgment != null;
+    if (synced && !heldSubmission) {
+      return ReceiptSyncedView(
+        receipt: receipt,
+        onDone: onDone,
+        photos: photos,
+      );
+    }
     final title = released
         ? strings.releasedStock
         : synced || failed

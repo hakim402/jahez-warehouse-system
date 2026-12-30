@@ -11,6 +11,7 @@ class ReceiptSummary extends StatelessWidget {
     super.key,
     required this.lines,
     this.afterTotals,
+    this.beforeItems,
     this.itemPhoto,
     this.itemEvidence,
     this.reviewStyle = false,
@@ -19,6 +20,7 @@ class ReceiptSummary extends StatelessWidget {
   final List<ReceiptDeliveryLine> lines;
   final bool reviewStyle;
   final Widget? afterTotals;
+  final Widget? beforeItems;
   final Widget Function(ReceiptDeliveryLine)? itemEvidence;
   final Widget Function(ReceiptDeliveryLine)? itemPhoto;
 
@@ -112,6 +114,10 @@ class ReceiptSummary extends StatelessWidget {
               ],
             ),
           ),
+          if (beforeItems case final notice?) ...[
+            const SizedBox(height: 12),
+            notice,
+          ],
           const SizedBox(height: 16),
           Row(
             children: [

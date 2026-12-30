@@ -330,12 +330,15 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
   Widget build(BuildContext context) {
     final content = _content(context);
     if (widget.embedded) return content;
+    final syncedView =
+        _confirmed?.acknowledgment != null &&
+        _confirmed?.acknowledgment?.stockState != 'held';
     return Scaffold(
-      backgroundColor: _confirmed != null
+      backgroundColor: _confirmed != null && !syncedView
           ? Colors.white
           : workerWorkflowBackground,
       appBar: ReceivingAppBar(
-        backgroundColor: _confirmed != null
+        backgroundColor: _confirmed != null && !syncedView
             ? Colors.white
             : workerWorkflowBackground,
         step: _reviewing || _confirmed != null ? 3 : 2,

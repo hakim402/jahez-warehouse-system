@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:worker_mobile/api/receipt_sync.dart';
@@ -414,6 +416,9 @@ class _Photos extends ChangeNotifier implements ReceiptPhotoController {
       retryable: true,
     ),
   ];
+
+  @override
+  Future<Uint8List?> preview(ReceiptPhoto photo) async => null;
 
   void refresh() => notifyListeners();
 
