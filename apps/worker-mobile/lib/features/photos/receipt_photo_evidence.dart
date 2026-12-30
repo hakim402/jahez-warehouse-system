@@ -22,6 +22,7 @@ class ReceiptPhotoEvidence extends StatefulWidget {
     this.operationId,
     this.damageNeeded = false,
     this.compact = false,
+    this.tileActions = false,
     this.damageReport = false,
     this.acknowledgment,
   });
@@ -33,6 +34,7 @@ class ReceiptPhotoEvidence extends StatefulWidget {
   final String? operationId;
   final bool damageNeeded;
   final bool compact;
+  final bool tileActions;
   final bool damageReport;
   final ReceiptAcknowledgment? acknowledgment;
 
@@ -287,7 +289,7 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (widget.compact)
-                _compactActions(context, strings)
+                _compactActions(context, strings, photos)
               else ...[
                 if (widget.kinds.contains(ReceiptPhotoKind.receipt))
                   Text(
@@ -524,7 +526,102 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
     },
   );
 
-  Widget _compactActions(BuildContext context, WorkerStrings strings) {
+  Widget _compactActions(
+    BuildContext context,
+    WorkerStrings strings,
+    List<ReceiptPhoto> photos,
+  ) {
+    if (widget.tileActions) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final stacked =
+              constraints.maxWidth < 280 ||
+              MediaQuery.textScalerOf(context).scale(12) > 18;
+          final width = stacked
+              ? constraints.maxWidth
+              : (constraints.maxWidth - 10) / 2;
+          final text = Theme.of(context).textTheme;
+          return Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final kind in widget.kinds)
+                SizedBox(
+                  width: width,
+                  child: Material(
+                    color: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(13),
+                      side: const BorderSide(color: JahezColors.border),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Semantics(
+                      button: true,
+                      enabled: !_busy,
+                      child: InkWell(
+                        onTap: _busy ? null : () => _capture(kind),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 75),
+                          child: Padding(
+                            padding: const EdgeInsets.all(11),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.photo_camera_outlined,
+                                  size: 24,
+                                  color: JahezColors.deep,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        photoKindLabel(strings, kind.name),
+                                        style: text.titleSmall?.copyWith(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        photos.any(
+                                              (photo) =>
+                                                  photo.kind == kind.name,
+                                            )
+                                            ? strings.checkPhotoCount(
+                                                photos
+                                                    .where(
+                                                      (photo) =>
+                                                          photo.kind ==
+                                                          kind.name,
+                                                    )
+                                                    .length,
+                                              )
+                                            : strings.checkAddPhoto,
+                                        style: text.bodySmall?.copyWith(
+                                          fontSize: 11,
+                                          color: JahezColors.deep,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,

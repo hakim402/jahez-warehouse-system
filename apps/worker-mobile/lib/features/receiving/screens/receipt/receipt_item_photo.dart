@@ -15,12 +15,18 @@ class ReceiptItemPhoto extends StatefulWidget {
     required this.orderId,
     this.photos,
     this.operationId,
+    this.size = 56,
+    this.padding = const EdgeInsetsDirectional.only(end: 10),
+    this.fallback,
   });
 
   final WorkerOrderLine line;
   final String orderId;
   final String? operationId;
   final ReceiptPhotoController? photos;
+  final double size;
+  final EdgeInsetsGeometry padding;
+  final Widget? fallback;
 
   @override
   State<ReceiptItemPhoto> createState() => _ReceiptItemPhotoState();
@@ -108,15 +114,15 @@ class _ReceiptItemPhotoState extends State<ReceiptItemPhoto> {
       builder: (context, snapshot) {
         final bytes = snapshot.data;
         return bytes == null
-            ? const SizedBox.shrink()
+            ? widget.fallback ?? const SizedBox.shrink()
             : _thumbnail(MemoryImage(bytes), label);
       },
     );
     final url = widget.line.photoUrl;
     return ProductThumbnail(
       reference: url,
-      size: 56,
-      padding: const EdgeInsetsDirectional.only(end: 10),
+      size: widget.size,
+      padding: widget.padding,
       fallback: local,
     );
   }
@@ -126,16 +132,16 @@ class _ReceiptItemPhotoState extends State<ReceiptItemPhoto> {
     String label, {
     Widget? fallback,
   }) => Image(
-    image: ResizeImage.resizeIfNeeded(112, null, image),
-    width: 56,
-    height: 56,
+    image: ResizeImage.resizeIfNeeded((widget.size * 2).round(), null, image),
+    width: widget.size,
+    height: widget.size,
     fit: BoxFit.cover,
     semanticLabel: label,
     frameBuilder: (context, child, frame, synchronous) =>
         frame == null && !synchronous
         ? fallback ?? const SizedBox.shrink()
         : Padding(
-            padding: const EdgeInsetsDirectional.only(end: 10),
+            padding: widget.padding,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(10),
               child: child,

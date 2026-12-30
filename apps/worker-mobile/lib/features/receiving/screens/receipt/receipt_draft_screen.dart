@@ -7,6 +7,8 @@ import '../../../../l10n/generated/worker_strings.dart';
 import '../../../../offline/receiving_receipt.dart';
 import '../../../../offline/receipt_sync_controller.dart';
 import '../../../../shared/widgets/carton_quantity_dialog.dart';
+import '../../../../shared/widgets/worker_workflow.dart';
+import 'check_goods_widgets.dart';
 import 'receipt_measurements_screen.dart';
 import 'receipt_packing_screen.dart';
 import 'receipt_item_photo.dart';
@@ -65,6 +67,20 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
   var _index = 0;
   var _saving = false;
   var _failed = false;
+  final _sheetRevision = ValueNotifier(0);
+  final _checkScroll = ScrollController(keepScrollOffset: false);
+
+  @override
+  void dispose() {
+    _sheetRevision.dispose();
+    _checkScroll.dispose();
+    super.dispose();
+  }
+
+  void _showItem(int index) {
+    if (_checkScroll.hasClients) _checkScroll.jumpTo(0);
+    setState(() => _index = index);
+  }
 
   Future<void> _persist(Future<void> Function() operation) async {
     if (_saving) return;
@@ -72,12 +88,16 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
       _saving = true;
       _failed = false;
     });
+    _sheetRevision.value++;
     try {
       await operation();
     } catch (_) {
       if (mounted) setState(() => _failed = true);
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) {
+        setState(() => _saving = false);
+        _sheetRevision.value++;
+      }
     }
   }
 
@@ -233,7 +253,69 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
     });
   }
 
-  Widget _unexpectedGoods() {
+  Future<void> _showUnexpectedGoods() => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    backgroundColor: Colors.white,
+    builder: (sheetContext) => SafeArea(
+      top: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(sheetContext).height * .8,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 18, end: 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      WorkerStrings.of(sheetContext).unexpectedProducts,
+                      style: Theme.of(sheetContext).textTheme.titleLarge,
+                    ),
+                  ),
+                  const CloseButton(),
+                ],
+              ),
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+                child: ValueListenableBuilder(
+                  valueListenable: _sheetRevision,
+                  builder: (context, _, child) =>
+                      _unexpectedGoods(showHeading: false),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _checkPanel(List<Widget> rows) => Material(
+    color: Colors.white,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(14),
+      side: const BorderSide(color: JahezColors.border),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: Column(
+      children: [
+        for (final (index, row) in rows.indexed) ...[
+          if (index > 0) const Divider(height: 1, indent: 12, endIndent: 12),
+          row,
+        ],
+      ],
+    ),
+  );
+
+  Widget _unexpectedGoods({bool showHeading = true}) {
     final s = WorkerStrings.of(context);
     final items = _draft?.unexpected ?? [];
     return Card(
@@ -242,10 +324,11 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              s.unexpectedProducts,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
+            if (showHeading)
+              Text(
+                s.unexpectedProducts,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
             Text(s.unexpectedSeparateHelp),
             for (final item in items) ...[
               ListTile(
@@ -340,7 +423,13 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
     final content = _content(context);
     if (widget.embedded) return content;
     return Scaffold(
+      backgroundColor: _reviewing || _confirmed != null
+          ? Colors.white
+          : workerWorkflowBackground,
       appBar: ReceivingAppBar(
+        backgroundColor: _reviewing || _confirmed != null
+            ? Colors.white
+            : workerWorkflowBackground,
         step: _reviewing || _confirmed != null ? 3 : 2,
         centerTitle: true,
       ),
@@ -383,11 +472,12 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
     }
     if (_reviewing) return _review(context, lines, orderLabel);
     final itemProgress = strings.itemProgress(_index + 1, lines.length);
-    final itemName = line.nameFor(locale);
     final canEditDetails = !_saving && cartons > 0;
     return _withActions(
+      compact: true,
       body: ListView(
         key: ValueKey(_index),
+        controller: _checkScroll,
         padding: const EdgeInsets.fromLTRB(18, 4, 18, 12),
         children: [
           if (widget.embedded) ...[
@@ -397,50 +487,22 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
             ),
             const SizedBox(height: 8),
           ],
-          ReceivingHeading(title: strings.checkGoods, detail: orderLabel),
-          const SizedBox(height: 18),
-          Container(
-            constraints: const BoxConstraints(minHeight: 62),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: const Color(0xfff8f5ff),
-              border: Border.all(color: JahezColors.border),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Row(
-              children: [
-                ReceiptItemPhoto(
-                  line: line,
-                  orderId: order.id,
-                  photos: widget.photos,
-                ),
-                Expanded(
-                  flex: 2,
-                  child: Text(
-                    itemName ?? itemProgress,
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ),
-                if (itemName != null) ...[
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: Text(
-                        itemProgress,
-                        textAlign: TextAlign.end,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: JahezColors.muted,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
+          const SizedBox(height: 8),
+          WorkflowHero(
+            title: strings.checkGoods,
+            subtitle: orderLabel,
+            illustration: 'assets/brand/activity-received.png',
+            illustrationSize: const Size(65, 58),
           ),
-          const SizedBox(height: 10),
-          _CartonCounter(
+          const SizedBox(height: 12),
+          CheckGoodsProductCard(
+            line: line,
+            orderId: order.id,
+            photos: widget.photos,
+            progress: itemProgress,
+          ),
+          const SizedBox(height: 12),
+          CheckGoodsCounter(
             cartons: cartons,
             due: line.remainingCartons,
             onDecrease: _saving || cartons <= 0
@@ -460,80 +522,35 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
                       : _save(line, cartons + 1),
           ),
           const SizedBox(height: 12),
-          Material(
-            color: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: const BorderSide(color: JahezColors.border),
+          _checkPanel([
+            CheckGoodsDetailRow(
+              title: strings.packingDetails,
+              icon: Icons.inventory_2_outlined,
+              subtitle: delivery.details.packs.isEmpty
+                  ? strings.officeMissing
+                  : delivery.packs.length > 1
+                  ? strings.packSizes(delivery.packs.length)
+                  : delivery.packs.first.pieces != null
+                  ? strings.packCount(cartons, delivery.packs.first.pieces!)
+                  : strings.piecesCount(delivery.packs.first.units!),
+              onTap: _saving ? null : () => _packing(delivery, orderLabel),
             ),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const _DetailIcon(Icons.inventory_2_outlined),
-                  title: Text(strings.packingDetails),
-                  subtitle: Text(
-                    delivery.details.packs.isEmpty
-                        ? strings.packingUnknown
-                        : delivery.packs.length > 1
-                        ? strings.packSizes(delivery.packs.length)
-                        : delivery.packs.first.pieces != null
-                        ? strings.packCount(
-                            cartons,
-                            delivery.packs.first.pieces!,
-                          )
-                        : strings.piecesCount(delivery.packs.first.units!),
-                  ),
-                  trailing: const Icon(
-                    Icons.chevron_right,
-                    color: JahezColors.deep,
-                  ),
-                  onTap: _saving ? null : () => _packing(delivery, orderLabel),
-                ),
-                const Divider(height: 1, indent: 12, endIndent: 12),
-                ListTile(
-                  leading: const _DetailIcon(Icons.straighten_outlined),
-                  title: Text(strings.sizeAndWeight),
-                  trailing: const Icon(
-                    Icons.chevron_right,
-                    color: JahezColors.deep,
-                  ),
-                  onTap: canEditDetails
-                      ? () => _editActual(delivery, measure: true)
-                      : null,
-                  enabled: canEditDetails,
-                  minTileHeight: 48,
-                ),
-                const Divider(height: 1, indent: 12, endIndent: 12),
-                ListTile(
-                  leading: const _DetailIcon(
-                    Icons.warning_amber_rounded,
-                    warning: true,
-                  ),
-                  title: Text(strings.reportProblem),
-                  subtitle:
-                      delivery.packs.any((p) => p.actual.damaged) && cartons > 0
-                      ? Text(strings.damagedGoods)
-                      : null,
-                  trailing: const Icon(
-                    Icons.chevron_right,
-                    color: JahezColors.deep,
-                  ),
-                  onTap: canEditDetails
-                      ? () => _editActual(delivery, measure: false)
-                      : null,
-                  enabled: canEditDetails,
-                  minTileHeight: 48,
-                ),
-              ],
+            CheckGoodsDetailRow(
+              title: strings.sizeAndWeight,
+              icon: Icons.straighten_outlined,
+              subtitle:
+                  delivery.packs.any(
+                    (pack) => pack.actual.measurements.toJson().isNotEmpty,
+                  )
+                  ? strings.checkMeasurementsRecorded
+                  : strings.officeMissing,
+              onTap: canEditDetails
+                  ? () => _editActual(delivery, measure: true)
+                  : null,
             ),
-          ),
-          if (widget.onSaveUnexpected != null) ...[
-            const SizedBox(height: 14),
-            _unexpectedGoods(),
-          ],
+          ]),
           if (widget.photos case final photos? when cartons > 0) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             ReceiptPhotoEvidence(
               key: ValueKey(line.id),
               controller: photos,
@@ -541,8 +558,36 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
               orderLineId: line.id,
               kinds: const [ReceiptPhotoKind.line, ReceiptPhotoKind.piece],
               compact: true,
+              tileActions: true,
             ),
           ],
+          const SizedBox(height: 12),
+          _checkPanel([
+            CheckGoodsDetailRow(
+              title: strings.reportProblem,
+              icon: Icons.warning_amber_rounded,
+              warning: true,
+              subtitle:
+                  delivery.packs.any((pack) => pack.actual.damaged) &&
+                      cartons > 0
+                  ? strings.damagedGoods
+                  : null,
+              onTap: canEditDetails
+                  ? () => _editActual(delivery, measure: false)
+                  : null,
+            ),
+            if (widget.onSaveUnexpected != null)
+              CheckGoodsDetailRow(
+                title: strings.unexpectedProducts,
+                icon: Icons.add_box_outlined,
+                warning: true,
+                add: true,
+                subtitle: (_draft?.unexpected.isNotEmpty ?? false)
+                    ? strings.dispatchProductsCount(_draft!.unexpected.length)
+                    : strings.checkAddSeparateProduct,
+                onTap: _saving ? null : _showUnexpectedGoods,
+              ),
+          ]),
         ],
       ),
       actions: [
@@ -552,7 +597,8 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
             child: Text(
               strings.savedDraft,
               textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontSize: 11,
                 color: JahezColors.muted,
               ),
             ),
@@ -562,7 +608,7 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
         FilledButton(
           style: FilledButton.styleFrom(
             backgroundColor: JahezColors.deep,
-            minimumSize: const Size.fromHeight(52),
+            minimumSize: const Size.fromHeight(48),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
             ),
@@ -570,19 +616,31 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
           onPressed: _saving || _failed
               ? null
               : hasNext
-              ? () => setState(() => _index++)
+              ? () => _showItem(_index + 1)
               : () => setState(() => _reviewing = true),
-          child: Text(
-            hasNext
-                ? strings.nextItem
-                : widget.photos == null
-                ? strings.reviewReceipt
-                : strings.photosAndConfirm,
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  hasNext
+                      ? strings.nextItem
+                      : widget.photos == null
+                      ? strings.reviewReceipt
+                      : strings.photosAndConfirm,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Icon(Icons.arrow_forward_rounded, size: 20),
+            ],
           ),
         ),
         if (_index > 0)
           TextButton(
-            onPressed: _saving ? null : () => setState(() => _index--),
+            onPressed: _saving ? null : () => _showItem(_index - 1),
             child: Text(MaterialLocalizations.of(context).backButtonTooltip),
           ),
       ],
@@ -726,133 +784,30 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
     );
   }
 
-  Widget _withActions({required Widget body, required List<Widget> actions}) =>
-      Column(
-        children: [
-          Expanded(child: body),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 4,
-              children: actions,
-            ),
+  Widget _withActions({
+    required Widget body,
+    required List<Widget> actions,
+    bool compact = false,
+  }) => Column(
+    children: [
+      Expanded(child: body),
+      DecoratedBox(
+        decoration: BoxDecoration(
+          color: compact ? Colors.white : null,
+          border: compact
+              ? const Border(top: BorderSide(color: JahezColors.border))
+              : null,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 4,
+            children: actions,
           ),
-        ],
-      );
-}
-
-class _DetailIcon extends StatelessWidget {
-  const _DetailIcon(this.icon, {this.warning = false});
-  final IconData icon;
-  final bool warning;
-  @override
-  Widget build(BuildContext context) => Container(
-    width: 38,
-    height: 34,
-    decoration: BoxDecoration(
-      color: warning ? const Color(0xffffebd9) : JahezColors.lavender,
-      borderRadius: BorderRadius.circular(8),
-    ),
-    child: Icon(
-      icon,
-      color: warning ? const Color(0xff9d500b) : JahezColors.deep,
-    ),
-  );
-}
-
-class _CartonCounter extends StatelessWidget {
-  const _CartonCounter({
-    required this.cartons,
-    required this.due,
-    required this.onDecrease,
-    required this.onEdit,
-    required this.onIncrease,
-  });
-
-  final int cartons;
-  final int due;
-  final VoidCallback? onDecrease;
-  final VoidCallback? onEdit;
-  final VoidCallback? onIncrease;
-
-  @override
-  Widget build(BuildContext context) {
-    final strings = WorkerStrings.of(context);
-    final text = Theme.of(context).textTheme;
-    final stepStyle = IconButton.styleFrom(
-      backgroundColor: Colors.white,
-      foregroundColor: JahezColors.deep,
-      minimumSize: const Size(56, 52),
-      side: BorderSide.none,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-    );
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: const Color(0xffefe8ff),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          spacing: 8,
-          children: [
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Text(strings.cartonsArrived, style: text.titleLarge),
-            ),
-            Row(
-              spacing: 10,
-              children: [
-                IconButton.outlined(
-                  tooltip: strings.decreaseCartons,
-                  style: stepStyle,
-                  onPressed: onDecrease,
-                  icon: const Icon(Icons.remove),
-                ),
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: onEdit,
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: JahezColors.ink,
-                      minimumSize: const Size(0, 54),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 5,
-                      ),
-                      side: BorderSide.none,
-                    ),
-                    child: Semantics(
-                      label: strings.editCartons,
-                      child: Text(
-                        workerNumber(context, cartons),
-                        textAlign: TextAlign.center,
-                        style: text.headlineMedium?.copyWith(
-                          color: JahezColors.deep,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                IconButton.outlined(
-                  tooltip: strings.increaseCartons,
-                  style: stepStyle,
-                  onPressed: onIncrease,
-                  icon: const Icon(Icons.add),
-                ),
-              ],
-            ),
-            Text(
-              strings.receivingCartonsDue(due),
-              textAlign: TextAlign.center,
-              style: text.bodySmall?.copyWith(color: JahezColors.muted),
-            ),
-          ],
         ),
       ),
-    );
-  }
+    ],
+  );
 }

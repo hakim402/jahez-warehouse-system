@@ -108,11 +108,13 @@ class WorkflowHero extends StatelessWidget {
     required this.title,
     required this.illustration,
     this.subtitle,
+    this.illustrationSize = const Size(80, 72),
   });
 
   final String title;
   final String illustration;
   final String? subtitle;
+  final Size illustrationSize;
 
   @override
   Widget build(BuildContext context) {
@@ -145,8 +147,8 @@ class WorkflowHero extends StatelessWidget {
           );
           final art = Image.asset(
             illustration,
-            width: 80,
-            height: 72,
+            width: illustrationSize.width,
+            height: illustrationSize.height,
             fit: BoxFit.contain,
             excludeFromSemantics: true,
           );

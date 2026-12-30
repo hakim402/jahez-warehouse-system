@@ -9,18 +9,20 @@ class ReceivingAppBar extends StatelessWidget implements PreferredSizeWidget {
     required this.step,
     this.centerTitle = false,
     this.action,
+    this.backgroundColor = Colors.white,
   });
 
   final int step;
   final Widget? action;
   final bool centerTitle;
+  final Color backgroundColor;
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
 
   @override
   Widget build(BuildContext context) => AppBar(
-    backgroundColor: Colors.white,
+    backgroundColor: backgroundColor,
     scrolledUnderElevation: 0,
     centerTitle: centerTitle,
     foregroundColor: JahezColors.deep,

@@ -75,6 +75,9 @@ void main() {
           await tester.pumpAndSettle();
         }
 
+        await tapVisible(find.text(s.unexpectedProducts));
+        expect(find.byType(BottomSheet), findsOneWidget);
+        expect(find.text(s.unexpectedSeparateHelp), findsOneWidget);
         await tapVisible(find.text('Observed chargers'));
         await tapVisible(find.text(s.findKnownProduct));
         expect(find.text(s.catalogUnavailable), findsOneWidget);
@@ -90,6 +93,7 @@ void main() {
         expect(draft.cartons['line-one'], 3);
         await tapVisible(find.byTooltip(s.removeUnexpectedProduct).last);
         expect(draft.unexpected.length, 1);
+        await tapVisible(find.byType(CloseButton).last);
         await tapVisible(find.widgetWithText(FilledButton, s.reviewReceipt));
         expect(find.text(s.orderedGoods), findsOneWidget);
         expect(find.text('Recounted chargers'), findsOneWidget);
