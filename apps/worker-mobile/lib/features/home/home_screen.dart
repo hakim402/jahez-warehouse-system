@@ -80,16 +80,16 @@ class HomeScreen extends StatelessWidget {
                 const SizedBox(height: 14),
                 officeEntry!,
               ],
-              const SizedBox(height: 24),
+              if (captureCard != null) ...[
+                const SizedBox(height: 14),
+                captureCard,
+              ],
+              const SizedBox(height: 16),
               _SyncSummary(
                 receipts: counts?.receipts,
                 photos: counts?.photos,
                 onTap: onSync,
               ),
-              if (captureCard != null) ...[
-                const SizedBox(height: 16),
-                captureCard,
-              ],
             ],
           );
         },
@@ -190,20 +190,34 @@ class _WorkflowCard extends StatelessWidget {
               Center(
                 child: Image.asset(
                   artwork,
-                  height: 115,
+                  height: 88,
                   fit: BoxFit.contain,
                   excludeFromSemantics: true,
                 ),
               ),
               const SizedBox(height: 4),
-              Text(
-                title,
-                style: theme.textTheme.titleLarge?.copyWith(color: foreground),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontSize: 18,
+                        color: foreground,
+                      ),
+                    ),
+                  ),
+                  if (onTap != null)
+                    Icon(Icons.chevron_right, color: foreground, size: 20),
+                ],
               ),
               const SizedBox(height: 4),
               Text(
                 subtitle,
-                style: theme.textTheme.bodyMedium?.copyWith(color: foreground),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontSize: 12,
+                  color: foreground,
+                ),
               ),
             ],
           ),
@@ -237,7 +251,7 @@ class _SyncSummary extends StatelessWidget {
               flex: 3,
               child: Text(
                 strings.syncAndUploads,
-                style: theme.textTheme.titleLarge,
+                style: theme.textTheme.titleMedium?.copyWith(fontSize: 18),
               ),
             ),
             Flexible(
@@ -249,7 +263,12 @@ class _SyncSummary extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Flexible(child: Text(strings.homeViewDetails)),
+                      Flexible(
+                        child: Text(
+                          strings.homeViewDetails,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
                       const Icon(Icons.chevron_right, size: 18),
                     ],
                   ),
@@ -309,8 +328,8 @@ class _SyncCount extends StatelessWidget {
       child: Row(
         children: [
           Container(
-            width: 38,
-            height: 38,
+            width: 34,
+            height: 34,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: photo ? const Color(0xffffeadb) : JahezColors.lavender,
@@ -322,13 +341,21 @@ class _SyncCount extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          Expanded(child: Text(label, style: theme.textTheme.bodyLarge)),
+          Expanded(
+            child: Text(
+              label,
+              style: theme.textTheme.bodyMedium?.copyWith(fontSize: 14),
+            ),
+          ),
           const SizedBox(width: 12),
           Text(
             count == null
                 ? '—'
                 : MaterialLocalizations.of(context).formatDecimal(count),
-            style: theme.textTheme.titleLarge?.copyWith(color: JahezColors.ink),
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontSize: 18,
+              color: JahezColors.ink,
+            ),
           ),
         ],
       ),

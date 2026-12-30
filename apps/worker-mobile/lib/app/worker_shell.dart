@@ -23,6 +23,7 @@ import '../offline/dispatch_store.dart';
 import '../offline/office_reply_store.dart';
 import '../offline/receiving_store.dart';
 import '../offline/receipt_sync_controller.dart';
+import '../shared/widgets/worker_workflow.dart';
 import 'session/session_controller.dart';
 import 'worker_config.dart';
 import 'worker_theme.dart';
@@ -152,13 +153,21 @@ class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
           margin: EdgeInsets.zero,
           child: ListTile(
             onTap: _openOfficeInbox,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 1,
+            ),
+            minTileHeight: 50,
             leading: const Icon(
               Icons.chat_bubble_outline,
               color: JahezColors.deep,
             ),
             title: Text(
               strings.officeRequests,
-              style: Theme.of(context).textTheme.titleMedium,
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
             ),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
@@ -307,6 +316,7 @@ class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
       ],
     );
     return Scaffold(
+      backgroundColor: isHome ? workerWorkflowBackground : null,
       body: _section == 1 && dispatch != null
           ? StockScreen(
               repository: dispatch,

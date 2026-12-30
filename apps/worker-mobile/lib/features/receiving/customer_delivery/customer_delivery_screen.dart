@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'customer_delivery_arrival.dart';
+import 'delivery_choice_sheet.dart';
 import 'customer_delivery_status.dart';
 
 import 'package:flutter/material.dart';
@@ -25,63 +26,13 @@ Future<void> openDeliveryChoice(
   VoidCallback? onOffice,
   OfficeRequests? requests,
 }) async {
-  final strings = WorkerStrings.of(context);
   final choice = await showModalBottomSheet<bool>(
     context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
     showDragHandle: true,
-    builder: (context) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              strings.homeDeliveryWithoutOrder,
-              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-            ),
-            Text(strings.deliveryChoiceQuestion),
-            const SizedBox(height: 12),
-            for (final route in [
-              (
-                true,
-                strings.deliveryRouteCustomer,
-                strings.deliveryRouteCustomerHelp,
-                'home-receiving',
-              ),
-              (
-                false,
-                strings.deliveryRouteSupplier,
-                strings.deliveryRouteSupplierHelp,
-                'home-delivery-note',
-              ),
-            ])
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: WorkflowPanel(
-                  color: route.$1
-                      ? JahezColors.lavender
-                      : const Color(0xfffff0eb),
-                  padding: EdgeInsets.zero,
-                  child: ListTile(
-                    leading: Image.asset(
-                      'assets/brand/${route.$4}.png',
-                      width: 52,
-                    ),
-                    title: Text(
-                      route.$2,
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    subtitle: Text(route.$3),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.pop(context, route.$1),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    ),
+    backgroundColor: Colors.white,
+    builder: (_) => const DeliveryChoiceSheet(),
   );
   if (!context.mounted || choice == null || !repository.active) return;
   if (!choice) {
