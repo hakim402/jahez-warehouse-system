@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
+import 'package:image/image.dart' as image;
+import 'package:worker_mobile/shared/widgets/worker_photo_preview.dart';
 import 'package:worker_mobile/app/worker_theme.dart';
 import 'package:worker_mobile/l10n/generated/worker_strings.dart';
 import 'package:worker_mobile/features/receiving/customer_delivery/customer_delivery_screen.dart';
@@ -477,6 +479,85 @@ void main() {
     expect(tester.takeException(), isNull);
   });
   for (final language in ['en', 'ar', 'zh']) {
+    testWidgets(
+      '$language Review saved photos include every product and delivery document',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(402, 874));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final draft = sample()..data['_draftPage'] = 'review';
+        final repo = _DeliveryRepository(true);
+        final photos = _RowPhotos(draft, includeDelivery: true)
+          ..previewBytes = image.encodeJpg(image.Image(width: 3, height: 4));
+        addTearDown(repo.sync.dispose);
+        addTearDown(photos.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: Locale(language),
+            theme: workerTheme(Locale(language)),
+            localizationsDelegates: WorkerStrings.localizationsDelegates,
+            supportedLocales: WorkerStrings.supportedLocales,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: CustomerDeliveryScreen(
+              repository: repo,
+              photos: photos,
+              draft: draft,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final s = WorkerStrings.of(
+          tester.element(find.byType(CustomerDeliveryScreen)),
+        );
+        final saved = find.widgetWithText(
+          OutlinedButton,
+          s.deliverySavedCount(3),
+        );
+        await _reveal(tester, saved);
+        expect(find.byType(WorkerPhotoPreview), findsWidgets);
+        expect(
+          photos.previewed.toSet(),
+          containsAll(['damage', 'mark', 'document']),
+        );
+        await tester.tap(saved);
+        await tester.pumpAndSettle();
+        for (final id in ['damage', 'mark', 'document']) {
+          final preview = find.byKey(
+            ValueKey<(String, String?, bool)>((id, null, false)),
+          );
+          await _reveal(tester, preview);
+          await tester.tap(preview);
+          await tester.pumpAndSettle();
+          expect(find.byType(InteractiveViewer), findsOneWidget);
+          await tester.tap(
+            find.byTooltip(
+              MaterialLocalizations.of(
+                tester.element(find.byType(Dialog)),
+              ).closeButtonTooltip,
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
+        await _reveal(tester, find.text(s.deliveryAddPhoto));
+        expect(find.text(s.deliveryAddPhoto), findsOneWidget);
+        expect(repo.submits, 0);
+        await tester.tap(find.widgetWithText(FilledButton, s.deliveryDone));
+        await tester.pumpAndSettle();
+        expect(
+          find.widgetWithText(FilledButton, s.simpleSendOffice),
+          findsOneWidget,
+        );
+        expect(draft.lines.first['description'], 'USB wall chargers');
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final language in ['en', 'ar', 'zh']) {
     for (final scale in [1.0, 2.0]) {
       testWidgets(
         '$language ${scale}x simple three steps retain multiple products and optional details',
@@ -758,7 +839,9 @@ class _DeliverySync extends ChangeNotifier implements ReceiptSyncController {
 }
 
 class _RowPhotos extends ChangeNotifier implements ReceiptPhotoController {
-  _RowPhotos(this.draft);
+  _RowPhotos(this.draft, {this.includeDelivery = false});
+  final bool includeDelivery;
+  Uint8List? previewBytes;
   final CustomerDelivery draft;
   final previewed = <String>[];
   @override
@@ -779,11 +862,20 @@ class _RowPhotos extends ChangeNotifier implements ReceiptPhotoController {
         capturedAt: DateTime(2026),
         retryable: false,
       ),
+    if (includeDelivery)
+      ReceiptPhoto(
+        id: 'document',
+        ownerScope: 'owner',
+        operationId: draft.id,
+        kind: ReceiptPhotoKind.supplierReceipt.name,
+        capturedAt: DateTime(2026),
+        retryable: true,
+      ),
   ];
   @override
   Future<Uint8List?> preview(ReceiptPhoto photo) async {
     previewed.add(photo.id);
-    return null;
+    return previewBytes;
   }
 
   @override

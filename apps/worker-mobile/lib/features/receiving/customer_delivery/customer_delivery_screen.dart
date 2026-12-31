@@ -13,6 +13,7 @@ import '../../../l10n/generated/worker_strings.dart';
 import '../../../offline/customer_delivery.dart';
 import '../../../offline/receiving_receipt.dart';
 import '../../../shared/widgets/worker_workflow.dart';
+import '../../../shared/widgets/worker_photo_preview.dart';
 import '../../photos/photo_capture.dart';
 import '../../photos/receipt_photo_controller.dart';
 import '../../office_requests/office_requests.dart';
@@ -1486,10 +1487,31 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
     _change(entity, key, value);
   }
 
+  String _photoProduct(ReceiptPhoto photo) {
+    final s = WorkerStrings.of(context);
+    if (photo.orderLineId == null) return s.deliveryWholeDelivery;
+    final at = lines.indexWhere(
+      (line) => line['receiptLineId'] == photo.orderLineId,
+    );
+    if (at < 0) return s.deliveryWholeDelivery;
+    final name = lines[at]['description'] as String? ?? '';
+    return name.trim().isEmpty ? s.simpleProduct(at + 1) : name;
+  }
+
+  Widget _savedPhotoPreview(ReceiptPhoto photo, {bool compact = false}) =>
+      WorkerPhotoPreview(
+        key: ValueKey((photo.id, photo.fileId, compact)),
+        compact: compact,
+        loadPhoto: () async => widget.photos?.preview(photo),
+      );
+
   List<Widget> _evidence() {
     final strings = WorkerStrings.of(context);
     final lineId = target;
     final kinds = lineId == null ? _deliveryKinds : _rowKinds;
+    final savedPhotos = lineId == null
+        ? pictures
+        : pictures.where((photo) => photo.orderLineId == lineId).toList();
     final rowIndex = lineId == null
         ? null
         : lines.indexWhere((r) => r['receiptLineId'] == lineId);
@@ -1500,6 +1522,28 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
             ? deliveryContext
             : strings.deliveryRowOf(rowIndex! + 1, lines.length),
       ),
+      if (savedPhotos.isNotEmpty) ...[
+        WorkflowSection(strings.deliverySavedCount(savedPhotos.length)),
+        for (final photo in savedPhotos) ...[
+          WorkflowPanel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  photoKindLabel(strings, photo.kind),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 4),
+                Text(_photoProduct(photo)),
+                const SizedBox(height: 10),
+                SizedBox(height: 190, child: _savedPhotoPreview(photo)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+      ],
+      WorkflowSection(strings.deliveryAddPhoto),
       WorkflowPanel(
         child: Wrap(
           spacing: 8,
@@ -1730,6 +1774,40 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
         ),
       ),
       const SizedBox(height: 12),
+      if (pictures.isNotEmpty) ...[
+        SizedBox(
+          height: 88 + MediaQuery.textScalerOf(context).scale(11) * 3,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: pictures.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (context, at) {
+              final photo = pictures[at];
+              return SizedBox(
+                width: 104,
+                child: Column(
+                  children: [
+                    SizedBox(
+                      height: 80,
+                      width: 104,
+                      child: _savedPhotoPreview(photo, compact: true),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      photoKindLabel(s, photo.kind),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 8),
+      ],
       OutlinedButton.icon(
         onPressed: () {
           target = null;
