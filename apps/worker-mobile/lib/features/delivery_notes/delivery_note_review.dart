@@ -7,6 +7,7 @@ import '../../api/delivery_note_status.dart';
 import '../../l10n/generated/worker_strings.dart';
 import '../../shared/widgets/worker_workflow.dart';
 import '../../shared/widgets/worker_photo_preview.dart';
+import 'delivery_note_progress.dart';
 
 class DeliveryNoteReview extends StatefulWidget {
   const DeliveryNoteReview({
@@ -227,6 +228,78 @@ class _DeliveryNoteReviewState extends State<DeliveryNoteReview> {
           ),
       ],
     );
+    if (stage == null ||
+        stage == DeliveryNoteStage.uploaded ||
+        stage == DeliveryNoteStage.queued ||
+        stage == DeliveryNoteStage.processing) {
+      final reading =
+          stage == DeliveryNoteStage.queued ||
+          stage == DeliveryNoteStage.processing;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: ListView(
+              children: [
+                WorkflowHero(
+                  title: reading
+                      ? strings.noteReadingTitle
+                      : strings.deliveryNoteUploaded,
+                  subtitle: strings.noteKeepWorking,
+                  illustration: 'assets/brand/home-delivery-note.png',
+                  illustrationSize: const Size(58, 58),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  [
+                    strings.deliveryNoteReference(widget.noteReference),
+                    ?widget.warehouseName,
+                  ].join(' · '),
+                  style: theme.textTheme.bodySmall,
+                ),
+                const SizedBox(height: 12),
+                if (stage != null || _refreshFailed)
+                  DeliveryNoteAttachment(
+                    status: strings.photoUploaded,
+                    uploaded: true,
+                    capturedAt: widget.capturedAt,
+                    loadPhoto: widget.loadPhoto,
+                  ),
+                const SizedBox(height: 12),
+                DeliveryNoteProgress(
+                  uploaded: true,
+                  reading: reading,
+                  action: stage == DeliveryNoteStage.uploaded
+                      ? action
+                      : OutlinedButton.icon(
+                          onPressed: busy ? null : _refresh,
+                          icon: const Icon(Icons.refresh),
+                          label: Text(strings.noteCheckStatus),
+                        ),
+                ),
+                const SizedBox(height: 12),
+                WorkflowPanel(
+                  color: WorkerTone.accent.background,
+                  child: Row(
+                    children: [
+                      const WorkflowIcon(Icons.fact_check_outlined),
+                      const SizedBox(width: 12),
+                      Expanded(child: Text(strings.noteOfficeChecks)),
+                    ],
+                  ),
+                ),
+                feedback,
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          FilledButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(strings.done),
+          ),
+        ],
+      );
+    }
     final dates = MaterialLocalizations.of(context);
     final captured = widget.capturedAt?.toLocal();
     return Center(

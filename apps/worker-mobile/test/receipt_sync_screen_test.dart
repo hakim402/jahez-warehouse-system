@@ -751,6 +751,9 @@ class _Photos extends ChangeNotifier implements ReceiptPhotoController {
 }
 
 class _Notes extends ChangeNotifier implements DeliveryNoteController {
+  @override
+  Future<Uint8List?> preview(DeliveryNote note) async =>
+      image.encodeJpg(image.Image(width: 3, height: 4));
   var retries = 0;
   final entries = [
     DeliveryNote(
@@ -775,6 +778,8 @@ class _Notes extends ChangeNotifier implements DeliveryNoteController {
 }
 
 class _Receiving implements ReceivingRepository {
+  @override
+  String? get warehouseName => null;
   var drafts = <CustomerDelivery>[];
   var failRead = false;
   @override

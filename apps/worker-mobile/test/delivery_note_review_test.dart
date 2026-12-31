@@ -14,6 +14,7 @@ import 'fixtures/receiving_order.dart';
 import 'package:worker_mobile/app/worker_theme.dart';
 import 'package:worker_mobile/features/delivery_notes/delivery_note_controller.dart';
 import 'package:worker_mobile/features/delivery_notes/delivery_note_review.dart';
+import 'package:worker_mobile/shared/widgets/worker_photo_preview.dart';
 import 'package:worker_mobile/features/delivery_notes/delivery_note_screen.dart';
 import 'package:worker_mobile/features/delivery_notes/delivery_note_uploads.dart';
 import 'package:worker_mobile/features/receiving/receiving_repository.dart';
@@ -125,7 +126,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Retry extraction'));
     await tester.pumpAndSettle();
-    expect(find.text('Reading the delivery note'), findsOneWidget);
+    expect(find.text('Reading your note'), findsOneWidget);
 
     Future<void> refreshed() async {
       await tester.pump(const Duration(seconds: 6));
@@ -224,6 +225,133 @@ void main() {
     },
   );
 
+  for (final language in ['en', 'ar', 'zh']) {
+    for (final initial in ['uploaded', 'queued', 'processing']) {
+      testWidgets(
+        '$language compact $initial progress preserves manual reading and photo zoom',
+        (tester) async {
+          var stage = initial;
+          final calls = <bool>[];
+          tester.view.physicalSize = const Size(320, 740);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          await tester.pumpWidget(
+            MaterialApp(
+              locale: Locale(language),
+              theme: workerTheme(Locale(language)),
+              localizationsDelegates: WorkerStrings.localizationsDelegates,
+              supportedLocales: WorkerStrings.supportedLocales,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: const TextScaler.linear(2)),
+                child: child!,
+              ),
+              home: Scaffold(
+                body: SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: DeliveryNoteReview(
+                      noteReference: 'test-note',
+                      capturedAt: DateTime.utc(2026),
+                      warehouseName: 'Yiwu',
+                      backLabel: 'Done',
+                      loadPhoto: () async => _jpeg(70),
+                      loadStatus: ({required extract}) async {
+                        calls.add(extract);
+                        if (extract) stage = 'processing';
+                        return DeliveryNoteStatus.fromJson(
+                          {
+                            'fileId': 'file',
+                            'warehouseId': 'yiwu',
+                            'status': stage,
+                            'order': null,
+                          },
+                          fileId: 'file',
+                          warehouseId: 'yiwu',
+                        );
+                      },
+                      onRetake: () {},
+                      onOpenOrder: (_) async => false,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final strings = WorkerStrings.of(
+            tester.element(find.byType(DeliveryNoteReview)),
+          );
+          expect(calls.where((extract) => extract), isEmpty);
+          expect(find.text(strings.deliveryNoteOpenOrder), findsNothing);
+          if (initial == 'uploaded') {
+            expect(find.text(strings.noteReadingTitle), findsNothing);
+            await _tapVisible(
+              tester,
+              _button(strings.deliveryNoteStartExtraction),
+            );
+            expect(calls.where((extract) => extract), [true]);
+          } else {
+            expect(find.text(strings.noteReadingTitle), findsOneWidget);
+            await _tapVisible(tester, _button(strings.noteCheckStatus));
+            expect(calls.where((extract) => extract), isEmpty);
+          }
+          final preview = find.byType(WorkerPhotoPreview);
+          await tester.scrollUntilVisible(
+            preview,
+            -120,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.ensureVisible(preview);
+          await tester.pumpAndSettle();
+          expect(tester.getSize(preview), const Size(54, 54));
+          await tester.tap(preview);
+          await tester.pumpAndSettle();
+          expect(find.byType(InteractiveViewer), findsOneWidget);
+          await tester.tap(
+            find.byTooltip(
+              MaterialLocalizations.of(
+                tester.element(find.byType(Dialog)),
+              ).closeButtonTooltip,
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox());
+        },
+      );
+    }
+  }
+
+  testWidgets('local note detail keeps upload retry separate from reading', (
+    tester,
+  ) async {
+    final controller = _CaptureController()
+      ..notes = [
+        DeliveryNote(
+          id: _savedNoteId,
+          ownerScope: 'worker',
+          capturedAt: DateTime.utc(2026),
+          retryable: true,
+          failureStatus: 503,
+        ),
+      ];
+    await _showCapture(tester, controller, initialNoteId: _savedNoteId);
+    final strings = _strings(tester);
+    expect(find.text(strings.noteReadingTitle), findsNothing);
+    expect(find.text(strings.deliveryNoteStartExtraction), findsNothing);
+    await _tapVisible(tester, _button(strings.retryPhoto));
+    expect(controller.retries, 1);
+    controller.activeUpload = _savedNoteId;
+    controller.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(find.text(strings.retryPhoto), findsNothing);
+    expect(find.text(strings.noteReadingTitle), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('empty capture explains the photo requirement and gates saving', (
     tester,
   ) async {
@@ -232,17 +360,18 @@ void main() {
     final strings = _strings(tester);
 
     for (final label in [
-      'Delivery note',
-      'No matching order',
-      'Delivery note photo',
-      'Required',
-      'Add a clear photo',
-      'Keep the whole delivery note inside the frame.',
-      'Good lighting helps us read the note.',
-      'Saves on this device.',
-      'Uploads when connected.',
-      'Save on device',
-      'Add a photo to continue.',
+      strings.deliveryNote,
+      strings.noteCaptureTitle,
+      strings.noteCaptureHelp,
+      strings.deliveryNotePhoto,
+      strings.deliveryNotePhotoRequired,
+      strings.noteBeforeSaving,
+      strings.noteCorners,
+      strings.noteSharp,
+      strings.deliveryNoteSavesLocally,
+      strings.deliveryNoteUploadsConnected,
+      strings.saveDeliveryNote,
+      strings.deliveryNoteAddPhotoToContinue,
     ]) {
       expect(find.text(label), findsOneWidget);
     }
@@ -457,6 +586,12 @@ void main() {
         );
         final strings = _strings(tester);
         final heading = find.text(strings.deliveryNotePhoto);
+        await tester.scrollUntilVisible(
+          heading,
+          100,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
         expect(
           Directionality.of(tester.element(heading)),
           language == 'ar' ? TextDirection.rtl : TextDirection.ltr,
@@ -600,17 +735,16 @@ void main() {
       expect(find.text(strings.deliveryNoteRejected), findsNothing);
       expect(find.text('Back to test receiving'), findsOneWidget);
       for (final label in [
-        strings.deliveryNotePhoto,
+        strings.noteCaptureTitle,
         strings.addDeliveryNotePhoto,
         strings.retakePhoto,
         strings.saveDeliveryNote,
         'Saves on this device.',
-        'Uploads when connected.',
         'Add a photo to continue.',
       ]) {
         expect(find.text(label), findsNothing);
       }
-      expect(_preview(), findsNothing);
+      expect(find.byType(WorkerPhotoPreview), findsOneWidget);
       expect(find.byType(DeliveryNoteReview), findsNothing);
       expect(tester.takeException(), isNull);
     },
@@ -665,6 +799,7 @@ Future<void> _showCapture(
   Size size = const Size(390, 844),
   double textScale = 1,
   String? backLabel,
+  String? initialNoteId,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -690,6 +825,7 @@ Future<void> _showCapture(
         controller: controller,
         receiving: _UnusedReceivingRepository(),
         backLabel: backLabel,
+        initialNoteId: initialNoteId,
       ),
     ),
   );
@@ -820,10 +956,14 @@ class _CaptureController extends ChangeNotifier
   }
 
   @override
-  String? get uploadingId => null;
+  String? get uploadingId => activeUpload;
+  String? activeUpload;
+  int retries = 0;
 
   @override
-  void retry() {}
+  void retry() {
+    retries++;
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => throw UnsupportedError(

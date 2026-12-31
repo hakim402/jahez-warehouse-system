@@ -13,6 +13,7 @@ class DeliveryNoteUploads extends StatelessWidget {
     this.onOpen,
     this.noteId,
     this.review,
+    this.pending,
     this.backLabel,
     this.showEmptyMessage = false,
     this.pendingOnly = false,
@@ -23,6 +24,7 @@ class DeliveryNoteUploads extends StatelessWidget {
   final String? noteId;
   final ValueChanged<String>? onOpen;
   final Widget Function(DeliveryNote)? review;
+  final Widget Function(DeliveryNote)? pending;
   final String? backLabel;
   final bool pendingOnly, attentionOnly;
   final bool showEmptyMessage;
@@ -51,6 +53,7 @@ class DeliveryNoteUploads extends StatelessWidget {
             if (note != null && note.fileId != null && review != null) {
               return review!(note);
             }
+            if (note != null && pending != null) return pending!(note);
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
