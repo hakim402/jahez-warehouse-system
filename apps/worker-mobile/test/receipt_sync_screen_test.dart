@@ -1,6 +1,8 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:image/image.dart' as image;
+import 'package:worker_mobile/shared/widgets/worker_photo_preview.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:worker_mobile/api/receipt_sync.dart';
 import 'package:worker_mobile/api/receipt_evidence.dart';
@@ -123,6 +125,44 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Sync & uploads').hitTestable(), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('uploaded Photos thumbnail opens the original in a zoom view', (
+    tester,
+  ) async {
+    final photos = _Photos()
+      ..previewBytes = image.encodeJpg(image.Image(width: 3, height: 4))
+      ..entries = [
+        ReceiptPhoto(
+          id: 'uploaded-photo',
+          ownerScope: 'worker',
+          operationId: 'operation',
+          kind: 'line',
+          fileId: 'private-photo-file',
+          capturedAt: DateTime.utc(2026),
+          retryable: true,
+        ),
+      ];
+    await showScreen(tester, _Sync(), photos: photos);
+    await tapVisible(tester, find.widgetWithText(ChoiceChip, 'Photos'));
+    final thumbnail = find.descendant(
+      of: find.byType(WorkerPhotoPreview),
+      matching: find.byType(Image),
+    );
+    expect(thumbnail, findsOneWidget);
+    expect(find.text('Uploaded'), findsOneWidget);
+    await tapVisible(tester, thumbnail);
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+    await tester.tap(
+      find.byTooltip(
+        MaterialLocalizations.of(
+          tester.element(find.byType(Dialog)),
+        ).closeButtonTooltip,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(InteractiveViewer), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -533,7 +573,8 @@ class _Photos extends ChangeNotifier implements ReceiptPhotoController {
   ];
 
   @override
-  Future<Uint8List?> preview(ReceiptPhoto photo) async => null;
+  Future<Uint8List?> preview(ReceiptPhoto photo) async => previewBytes;
+  Uint8List? previewBytes;
 
   void refresh() => notifyListeners();
 

@@ -9,6 +9,7 @@ import '../../../offline/receiving_receipt.dart';
 import '../../../offline/worker_database.dart';
 import '../../../shared/widgets/worker_workflow.dart';
 import '../../../shared/widgets/sync_upload_section.dart';
+import '../../../shared/widgets/worker_photo_preview.dart';
 import '../../delivery_notes/delivery_note_controller.dart';
 import '../../delivery_notes/delivery_note_screen.dart';
 import '../../delivery_notes/delivery_note_uploads.dart';
@@ -776,6 +777,11 @@ class _PhotoUploads extends StatelessWidget {
                         : strings.photoWaitingReceipt;
                     return SyncUploadRow(
                       icon: Icons.image_outlined,
+                      leading: WorkerPhotoPreview(
+                        key: ValueKey((photo.id, photo.fileId)),
+                        loadPhoto: () => controller.preview(photo),
+                        compact: true,
+                      ),
                       title: photoKindLabel(strings, photo.kind),
                       subtitle: status,
                       warning: failed,

@@ -139,6 +139,7 @@ class _DeliveryNoteScreenState extends State<DeliveryNoteScreen> {
                         key: ValueKey(note.id),
                         noteReference: note.id.split('-').first,
                         capturedAt: note.capturedAt,
+                        loadPhoto: () => widget.controller.preview(note),
                         warehouseName: widget.receiving.warehouseName,
                         backLabel: backLabel,
                         loadStatus: ({required extract}) =>

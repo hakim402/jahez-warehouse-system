@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
 import '../../api/delivery_note_status.dart';
 import '../../l10n/generated/worker_strings.dart';
 import '../../shared/widgets/worker_workflow.dart';
+import '../../shared/widgets/worker_photo_preview.dart';
 
 class DeliveryNoteReview extends StatefulWidget {
   const DeliveryNoteReview({
@@ -15,11 +17,13 @@ class DeliveryNoteReview extends StatefulWidget {
     required this.onRetake,
     required this.onOpenOrder,
     this.capturedAt,
+    this.loadPhoto,
     this.warehouseName,
   });
 
   final String noteReference;
   final DateTime? capturedAt;
+  final Future<Uint8List?> Function()? loadPhoto;
   final String? warehouseName;
   final String backLabel;
   final Future<DeliveryNoteStatus?> Function({required bool extract})
@@ -342,6 +346,15 @@ class _DeliveryNoteReviewState extends State<DeliveryNoteReview> {
                       ],
                     ),
                   ),
+                  if (widget.loadPhoto != null) ...[
+                    const SizedBox(height: 12),
+                    WorkflowPanel(
+                      child: SizedBox(
+                        height: 240,
+                        child: WorkerPhotoPreview(loadPhoto: widget.loadPhoto!),
+                      ),
+                    ),
+                  ],
                   if (stage == DeliveryNoteStage.waitingForReview) ...[
                     const SizedBox(height: 10),
                     Text(

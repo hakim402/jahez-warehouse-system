@@ -56,6 +56,7 @@ class SyncUploadRow extends StatelessWidget {
     this.warning = false,
     this.peachIcon = false,
     this.onTap,
+    this.leading,
   });
 
   final IconData icon;
@@ -65,6 +66,7 @@ class SyncUploadRow extends StatelessWidget {
   final bool warning;
   final bool peachIcon;
   final VoidCallback? onTap;
+  final Widget? leading;
 
   @override
   Widget build(BuildContext context) {
@@ -83,15 +85,15 @@ class SyncUploadRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Container(
-                  width: 46,
-                  height: 50,
+                  width: leading == null ? 46 : 64,
+                  height: leading == null ? 50 : 64,
                   decoration: BoxDecoration(
                     color: warning || peachIcon
                         ? const Color(0xffffeddf)
                         : JahezColors.lavender,
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: Icon(icon, color: color, size: 28),
+                  child: leading ?? Icon(icon, color: color, size: 28),
                 ),
                 const SizedBox(width: 12),
                 Expanded(

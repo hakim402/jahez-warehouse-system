@@ -21,6 +21,67 @@ import 'package:worker_mobile/l10n/generated/worker_strings.dart';
 import 'package:worker_mobile/offline/worker_database.dart';
 
 void main() {
+  testWidgets(
+    'submitted photo retries unavailable content and opens zoom view',
+    (tester) async {
+      var reads = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: WorkerStrings.localizationsDelegates,
+          supportedLocales: WorkerStrings.supportedLocales,
+          home: Scaffold(
+            body: DeliveryNoteReview(
+              noteReference: 'preview-note',
+              backLabel: 'Done',
+              loadPhoto: () async {
+                reads++;
+                if (reads == 1) throw StateError('Synthetic offline preview');
+                return _jpeg(60);
+              },
+              loadStatus: ({required extract}) async =>
+                  DeliveryNoteStatus.fromJson(
+                    {
+                      'fileId': 'file-a',
+                      'warehouseId': 'yiwu',
+                      'status': 'cancelled',
+                      'order': null,
+                    },
+                    fileId: 'file-a',
+                    warehouseId: 'yiwu',
+                  ),
+              onRetake: () {},
+              onOpenOrder: (_) async => false,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final s = WorkerStrings.of(
+        tester.element(find.byType(DeliveryNoteReview)),
+      );
+      await _tapVisible(tester, find.widgetWithText(TextButton, s.retry));
+      expect(reads, 2);
+      final photo = find.byWidgetPredicate(
+        (widget) => widget is Image && widget.image is MemoryImage,
+      );
+      await tester.ensureVisible(photo);
+      await tester.tap(photo);
+      await tester.pumpAndSettle();
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      expect(reads, 2);
+      await tester.tap(
+        find.byTooltip(
+          MaterialLocalizations.of(
+            tester.element(find.byType(Dialog)),
+          ).closeButtonTooltip,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(InteractiveViewer), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('retries extraction and opens only a still-ready order', (
     tester,
   ) async {
@@ -729,6 +790,9 @@ class _CaptureController extends ChangeNotifier
   Future<String?> Function()? onSave;
   List<DeliveryNote> notes = [];
   DeliveryNoteStatus Function(DeliveryNote)? noteStatus;
+
+  @override
+  Future<Uint8List?> preview(DeliveryNote note) async => jpeg;
 
   @override
   Future<DeliveryNoteStatus?> status(

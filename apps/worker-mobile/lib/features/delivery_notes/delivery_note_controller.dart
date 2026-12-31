@@ -78,6 +78,24 @@ class DeliveryNoteController extends ChangeNotifier {
     return _active(scope) ? notes : [];
   }
 
+  Future<Uint8List?> preview(DeliveryNote note) async {
+    final scope = _session.receivingScope;
+    final owner = _session.receivingOwnerScope;
+    if (scope == null ||
+        owner == null ||
+        !_active(scope) ||
+        note.ownerScope != owner) {
+      return null;
+    }
+    final fileId = note.fileId;
+    final bytes = fileId == null
+        ? await _store.bytes(owner, note.id)
+        : await _session.receiptPhotoContent(scope, fileId);
+    return _active(scope) && _session.receivingOwnerScope == owner
+        ? bytes
+        : null;
+  }
+
   Future<DeliveryNoteStatus?> status(
     DeliveryNote note, {
     bool extract = false,

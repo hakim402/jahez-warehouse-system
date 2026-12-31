@@ -1,8 +1,12 @@
 import 'dart:convert';
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart' show ChangeNotifier;
+import 'package:worker_mobile/app/session/session_controller.dart';
+import 'package:worker_mobile/features/delivery_notes/delivery_note_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:worker_mobile/api/delivery_note_status.dart';
@@ -14,6 +18,44 @@ import 'package:worker_mobile/offline/worker_database.dart';
 import 'fixtures/receiving_order.dart';
 
 void main() {
+  test(
+    'note preview uses scoped local bytes and private uploaded content',
+    () async {
+      final db = WorkerDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final store = DeliveryNoteStore(db);
+      final session = _PreviewSession();
+      addTearDown(session.dispose);
+      final controller = DeliveryNoteController(session, store);
+      addTearDown(controller.dispose);
+      final id = (await store.save(
+        owner: 'worker',
+        jpeg: Uint8List.fromList([1, 2]),
+        capturedAt: DateTime.utc(2026),
+        active: () => true,
+      ))!;
+      var note = (await store.list('worker')).single;
+      expect(await controller.preview(note), [1, 2]);
+      expect(session.reads, isEmpty);
+      await store.complete('worker', id, 'private-file', () => true);
+      note = (await store.list('worker')).single;
+      expect(await store.bytes('worker', id), isNull);
+      expect(await controller.preview(note), [3, 4]);
+      expect(session.reads, [('scope', 'private-file')]);
+      expect(
+        await controller.preview(note.copyWith(ownerScope: 'other')),
+        isNull,
+      );
+      expect(session.reads.length, 1);
+      final pending = Completer<Uint8List>();
+      session.onRead = () => pending.future;
+      final preview = controller.preview(note);
+      session.receivingScope = 'different-warehouse';
+      pending.complete(Uint8List.fromList([5, 6]));
+      expect(await preview, isNull);
+    },
+  );
+
   test(
     'reads and retries an authenticated note, validating its scope',
     () async {
@@ -201,4 +243,21 @@ void main() {
       );
     },
   );
+}
+
+class _PreviewSession extends ChangeNotifier implements SessionController {
+  @override
+  String? receivingScope = 'scope';
+  @override
+  String? receivingOwnerScope = 'worker';
+  final reads = <(String, String)>[];
+  Future<Uint8List> Function()? onRead;
+  @override
+  Future<Uint8List> receiptPhotoContent(String scope, String fileId) async {
+    reads.add((scope, fileId));
+    return onRead == null ? Uint8List.fromList([3, 4]) : await onRead!();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
