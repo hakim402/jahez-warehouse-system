@@ -344,7 +344,7 @@ void main() {
       await tester.tap(packing);
       await tester.pumpAndSettle();
       await tester.enterText(
-        find.widgetWithText(TextFormField, 'Pieces per carton'),
+        find.byKey(const ValueKey('delivery-detail-unitsPerCarton')),
         '2',
       );
       await tester.tap(find.byType(CloseButton));
@@ -353,7 +353,7 @@ void main() {
       await tester.tap(packing);
       await tester.pumpAndSettle();
       await tester.enterText(
-        find.widgetWithText(TextFormField, 'Pieces per carton'),
+        find.byKey(const ValueKey('delivery-detail-unitsPerCarton')),
         '2',
       );
       await tester.tap(find.text('Size and weight'));
@@ -501,12 +501,12 @@ void main() {
           await tester.tap(find.text(s.simpleMoreDetails));
           await tester.pumpAndSettle();
           await tester.enterText(
-            find.widgetWithText(TextFormField, s.deliveryBrand),
+            find.byKey(const ValueKey('delivery-detail-brand')),
             'Fixture Brand',
           );
           FocusManager.instance.primaryFocus?.unfocus();
           await tester.pumpAndSettle();
-          final save = find.widgetWithText(FilledButton, s.save);
+          final save = find.widgetWithText(FilledButton, s.detailSaveDetails);
           await tester.ensureVisible(save);
           await tester.tap(save);
           await tester.pumpAndSettle();

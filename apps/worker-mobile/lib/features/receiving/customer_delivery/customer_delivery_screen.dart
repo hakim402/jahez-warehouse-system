@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'customer_delivery_arrival.dart';
+import 'customer_delivery_detail_sheet.dart';
 import 'delivery_choice_sheet.dart';
 import 'customer_delivery_status.dart';
 
@@ -1003,95 +1004,21 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
     final s = WorkerStrings.of(context);
     final original = lines[at];
     final values = Map<String, Object?>.of(original);
-    final fields = packing
-        ? {
-            'unitsPerCarton': s.piecesPerCarton,
-            'declaredCartons': s.deliveryCarrierDeclaresLabel,
-            'carrierLabel': s.deliveryLabelText,
-          }
-        : {
-            'modelNo': s.deliveryModel,
-            'brand': s.deliveryBrand,
-            'material': s.deliveryMaterial,
-            'shippingMark': s.deliveryRowMark,
-            'observation': s.deliveryObservation,
-          };
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            18,
-            0,
-            18,
-            MediaQuery.viewInsetsOf(ctx).bottom + 14,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      packing ? s.simplePacking : s.simpleMoreDetails,
-                      style: Theme.of(ctx).textTheme.titleLarge,
-                    ),
-                  ),
-                  const CloseButton(),
-                ],
-              ),
-              Flexible(
-                child: ListView(
-                  shrinkWrap: true,
-                  children: [
-                    for (final entry in fields.entries)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: TextFormField(
-                          initialValue: values[entry.key]?.toString(),
-                          keyboardType:
-                              [
-                                'unitsPerCarton',
-                                'declaredCartons',
-                              ].contains(entry.key)
-                              ? TextInputType.number
-                              : TextInputType.text,
-                          decoration: InputDecoration(labelText: entry.value),
-                          onChanged: (v) {
-                            if (v.trim().isEmpty) {
-                              values.remove(entry.key);
-                            } else {
-                              values[entry.key] =
-                                  [
-                                    'unitsPerCarton',
-                                    'declaredCartons',
-                                  ].contains(entry.key)
-                                  ? int.tryParse(v) ?? v
-                                  : v;
-                            }
-                          },
-                        ),
-                      ),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(ctx, true),
-                      child: Text(s.save),
-                    ),
-                    if (packing)
-                      TextButton.icon(
-                        onPressed: () => Navigator.pop(ctx, false),
-                        icon: const Icon(Icons.straighten),
-                        label: Text(s.deliverySizeSection),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
+      backgroundColor: Colors.white,
+      builder: (_) => CustomerDeliveryDetailSheet(
+        values: values,
+        packing: packing,
+        productNumber: at + 1,
+        measurementSummary:
+            CustomerDelivery.volume(original) == null &&
+                original['weightBasis'] == null
+            ? s.reviewNotAdded
+            : '${_volume(original)} · ${_weight(original)}',
       ),
     );
     if (saved == null || !mounted || !repo.active) return;
