@@ -962,5 +962,8 @@
   "requestOfficeNeedsUpdate": "المكتب يطلب تحديثاً",
   "reviewOpenRequest": "فتح طلب المكتب",
   "reviewReplyNeeded": "تحديث إيصال يحتاج إلى ردك",
-  "reviewObservedValues": "القيم المرصودة"
+  "reviewObservedValues": "القيم المرصودة",
+  "reviewOfficeRequest": "طلب المكتب",
+  "receiptConditionNote": "الحالة والملاحظة",
+  "receiptViewPhoto": "عرض الصورة"
 }

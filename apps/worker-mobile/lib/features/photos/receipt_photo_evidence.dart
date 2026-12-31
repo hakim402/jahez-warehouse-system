@@ -7,6 +7,7 @@ import '../../api/receipt_sync.dart';
 import '../../api/worker_api.dart';
 import '../../api/worker_order.dart';
 import '../../app/worker_theme.dart';
+import '../../shared/widgets/worker_workflow.dart';
 import '../../l10n/generated/worker_strings.dart';
 import '../../offline/worker_database.dart';
 import 'photo_capture.dart';
@@ -983,6 +984,7 @@ class RemoteEvidenceWrap extends StatelessWidget {
     this.entryScopeLabels,
     this.showHeading = true,
     this.onlyUploadIds,
+    this.rows = false,
   });
 
   final ReceiptPhotoController controller;
@@ -994,6 +996,7 @@ class RemoteEvidenceWrap extends StatelessWidget {
   final Map<String, String>? entryScopeLabels;
   final bool showHeading;
   final Set<String>? onlyUploadIds;
+  final bool rows;
 
   @override
   Widget build(BuildContext context) {
@@ -1023,63 +1026,102 @@ class RemoteEvidenceWrap extends StatelessWidget {
             strings.evidenceServerConfirmed,
             style: Theme.of(context).textTheme.titleSmall,
           ),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final entry in entries)
-              SizedBox(
-                width: 105,
-                child: Column(
-                  children: [
-                    SizedBox(
-                      width: 105,
-                      height: 62,
-                      child: _RemoteTile(
-                        key: ValueKey(entry.id),
-                        controller: controller,
-                        entry: entry,
+        if (rows) ...[
+          for (final entry in entries)
+            _RemoteTile(
+              key: ValueKey(entry.id),
+              controller: controller,
+              entry: entry,
+              rowTitle: entry.purpose == 'receipt_photo'
+                  ? entry.receiptLevel
+                        ? strings.officeReceiptPhoto
+                        : strings.workflowItemPhoto
+                  : photoKindLabel(
+                      strings,
+                      ReceiptPhotoKind.values
+                          .firstWhere(
+                            (kind) => kind.purpose == entry.purpose,
+                            orElse: () => ReceiptPhotoKind.receipt,
+                          )
+                          .name,
+                    ),
+              rowScope: entry.receiptLevel
+                  ? strings.officeWholeDelivery
+                  : entryScopeLabels?[entry.entityId],
+            ),
+          Text(
+            strings.deliveryStatusTapPhoto,
+            textAlign: TextAlign.center,
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: JahezColors.muted),
+          ),
+        ] else
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final entry in entries)
+                SizedBox(
+                  width: 105,
+                  child: Column(
+                    children: [
+                      SizedBox(
+                        width: 105,
+                        height: 62,
+                        child: _RemoteTile(
+                          key: ValueKey(entry.id),
+                          controller: controller,
+                          entry: entry,
+                        ),
                       ),
-                    ),
-                    Text(
-                      entry.purpose == 'receipt_photo'
-                          ? entry.receiptLevel
-                                ? strings.officeReceiptPhoto
-                                : strings.workflowItemPhoto
-                          : photoKindLabel(
-                              strings,
-                              ReceiptPhotoKind.values
-                                  .firstWhere(
-                                    (kind) => kind.purpose == entry.purpose,
-                                    orElse: () => ReceiptPhotoKind.receipt,
-                                  )
-                                  .name,
-                            ),
-                      textAlign: TextAlign.center,
-                    ),
-                    if (entryScopeLabels != null)
                       Text(
-                        entry.receiptLevel
-                            ? strings.officeWholeDelivery
-                            : entryScopeLabels![entry.entityId] ??
-                                  strings.workflowItemPhoto,
-                        style: Theme.of(context).textTheme.bodySmall,
+                        entry.purpose == 'receipt_photo'
+                            ? entry.receiptLevel
+                                  ? strings.officeReceiptPhoto
+                                  : strings.workflowItemPhoto
+                            : photoKindLabel(
+                                strings,
+                                ReceiptPhotoKind.values
+                                    .firstWhere(
+                                      (kind) => kind.purpose == entry.purpose,
+                                      orElse: () => ReceiptPhotoKind.receipt,
+                                    )
+                                    .name,
+                              ),
                         textAlign: TextAlign.center,
                       ),
-                  ],
+                      if (entryScopeLabels != null)
+                        Text(
+                          entry.receiptLevel
+                              ? strings.officeWholeDelivery
+                              : entryScopeLabels![entry.entityId] ??
+                                    strings.workflowItemPhoto,
+                          style: Theme.of(context).textTheme.bodySmall,
+                          textAlign: TextAlign.center,
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-          ],
-        ),
+            ],
+          ),
       ],
     );
   }
 }
 
 class _RemoteTile extends StatefulWidget {
-  const _RemoteTile({super.key, required this.controller, required this.entry});
+  const _RemoteTile({
+    super.key,
+    required this.controller,
+    required this.entry,
+    this.rowTitle,
+    this.rowScope,
+  });
   final ReceiptPhotoController controller;
   final RemoteEvidenceEntry entry;
+  final String? rowTitle;
+  final String? rowScope;
 
   @override
   State<_RemoteTile> createState() => _RemoteTileState();
@@ -1090,6 +1132,44 @@ class _RemoteTileState extends State<_RemoteTile> {
     widget.entry,
   );
 
+  Widget _layout(Widget preview, VoidCallback? open) {
+    final title = widget.rowTitle;
+    if (title == null) return preview;
+    final text = Theme.of(context).textTheme;
+    return WorkflowPanel(
+      child: Row(
+        spacing: 12,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: SizedBox(width: 76, height: 90, child: preview),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                if (widget.rowScope case final scope?)
+                  Text(
+                    scope,
+                    style: text.bodySmall?.copyWith(color: JahezColors.muted),
+                  ),
+                TextButton.icon(
+                  onPressed: open,
+                  icon: const Icon(Icons.open_in_full, size: 16),
+                  label: Text(WorkerStrings.of(context).receiptViewPhoto),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = WorkerStrings.of(context);
@@ -1097,50 +1177,68 @@ class _RemoteTileState extends State<_RemoteTile> {
       future: _bytes,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator.adaptive());
+          return _layout(
+            const Center(
+              child: SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator.adaptive(),
+              ),
+            ),
+            null,
+          );
         }
         final bytes = snapshot.data;
         if (bytes == null) {
           final offline =
               snapshot.error is ApiFailure &&
               (snapshot.error as ApiFailure).unavailable;
-          return Center(
-            child: Tooltip(
-              message: offline
-                  ? strings.evidencePreviewOffline
-                  : strings.photoUnavailable,
-              child: IconButton(
-                icon: Icon(offline ? Icons.cloud_off_outlined : Icons.refresh),
-                onPressed: offline
-                    ? null
-                    : () => setState(
-                        () => _bytes = widget.controller.previewRemote(
-                          widget.entry,
+          return _layout(
+            Center(
+              child: Tooltip(
+                message: offline
+                    ? strings.evidencePreviewOffline
+                    : strings.photoUnavailable,
+                child: IconButton(
+                  icon: Icon(
+                    offline ? Icons.cloud_off_outlined : Icons.refresh,
+                  ),
+                  onPressed: offline
+                      ? null
+                      : () => setState(
+                          () => _bytes = widget.controller.previewRemote(
+                            widget.entry,
+                          ),
                         ),
-                      ),
+                ),
               ),
             ),
+            null,
           );
         }
-        return InkWell(
-          onTap: () => showDialog<void>(
-            context: context,
-            builder: (context) => Dialog(
-              child: InteractiveViewer(
-                child: Image.memory(bytes, semanticLabel: strings.photoPreview),
+        void open() => showDialog<void>(
+          context: context,
+          builder: (context) => Dialog(
+            child: InteractiveViewer(
+              child: Image.memory(bytes, semanticLabel: strings.photoPreview),
+            ),
+          ),
+        );
+        return _layout(
+          InkWell(
+            onTap: open,
+            child: Image.memory(
+              bytes,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => Tooltip(
+                message: strings.photoUnavailable,
+                child: const Icon(Icons.broken_image_outlined),
               ),
+              cacheWidth: 210,
+              semanticLabel: strings.photoPreview,
             ),
           ),
-          child: Image.memory(
-            bytes,
-            fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => Tooltip(
-              message: strings.photoUnavailable,
-              child: const Icon(Icons.broken_image_outlined),
-            ),
-            cacheWidth: 210,
-            semanticLabel: strings.photoPreview,
-          ),
+          open,
         );
       },
     );

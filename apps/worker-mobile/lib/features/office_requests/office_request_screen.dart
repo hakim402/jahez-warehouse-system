@@ -14,6 +14,7 @@ import '../photos/receipt_photo_controller.dart';
 import '../photos/receipt_photo_evidence.dart';
 import '../../api/receipt_evidence.dart';
 import 'office_detail_link.dart';
+import 'office_receipt_drawers.dart';
 import 'office_reply_screen.dart';
 import 'office_request_labels.dart';
 import 'office_requests.dart';
@@ -324,10 +325,18 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
     WorkerReview review,
     ReceiptAcknowledgment receipt,
     List<ReviewJson> history,
-    Widget Function(ReviewJson) historyEntry,
-  ) {
+    Widget Function(ReviewJson) historyEntry, {
+    ReviewJson? issue,
+  }) {
     final text = Theme.of(context).textTheme;
-    final lines = review.relevantLines(review.latestLines, null);
+    final lines = review.relevantLines(review.latestLines, issue);
+    final issueId = issue?['id'] as String?;
+    final status = issue?['status'] ?? review.status;
+    final question = issueId == null ? null : review.question(issueId);
+    final requested = officeEvidenceRequests(review, receipt, issue);
+    final lastReply = status == 'returned' || issueId == null
+        ? null
+        : history.where((event) => event['action'] == 'replied').firstOrNull;
     final rowLabels = {
       for (final (index, line) in receipt.lines.indexed)
         if (line['id'] case final String id)
@@ -385,10 +394,12 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           WorkflowBadge(
-                            reviewStatus(s, review.status),
-                            tone: reviewTone(review.status),
+                            reviewStatus(s, status),
+                            tone: reviewTone(status),
                           ),
-                          if (review.viewed)
+                          if (issue == null
+                              ? review.viewed
+                              : issue['viewedAt'] != null)
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               spacing: 5,
@@ -427,34 +438,115 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
       ),
       if (_viewFailed)
         TextButton(onPressed: _load, child: Text(s.officeViewFailed)),
-      for (final issue in review.issues) ...[
+      if (issue == null)
+        for (final issue in review.issues) ...[
+          const SizedBox(height: 12),
+          WorkflowPanel(
+            padding: EdgeInsets.zero,
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 6,
+              ),
+              onTap: _viewing
+                  ? null
+                  : () => _selectIssue(issue['id'] as String),
+              leading: WorkflowIcon(
+                Icons.chat_bubble_outline,
+                tone: reviewTone(issue['status']),
+              ),
+              title: Text(
+                officeIssueLabel(s, issue['kind']),
+                style: text.titleMedium,
+              ),
+              subtitle: Text(
+                issue['status'] == 'returned'
+                    ? s.reviewReplyNeeded
+                    : reviewStatus(s, issue['status']),
+              ),
+              trailing: const Icon(Icons.chevron_right),
+            ),
+          ),
+        ],
+      if (lastReply != null) ...[
+        const SizedBox(height: 12),
+        WorkflowNotice(
+          title: s.officeReplySent,
+          metadata: reviewEventMetadata(context, review, lastReply),
+          message: lastReply['note'] as String?,
+          icon: Icons.check_circle_outline,
+          tone: WorkerTone.success,
+        ),
+      ],
+      if (question != null) ...[
         const SizedBox(height: 12),
         WorkflowPanel(
           padding: EdgeInsets.zero,
-          child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 6,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: BorderDirectional(
+                start: BorderSide(
+                  color: WorkerTone.attention.foreground,
+                  width: 3,
+                ),
+              ),
             ),
-            onTap: _viewing ? null : () => _selectIssue(issue['id'] as String),
-            leading: WorkflowIcon(
-              Icons.chat_bubble_outline,
-              tone: reviewTone(issue['status']),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                spacing: 12,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const WorkflowIcon(
+                    Icons.chat_bubble_outline,
+                    tone: WorkerTone.attention,
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(s.reviewOfficeRequest, style: text.titleMedium),
+                        const SizedBox(height: 4),
+                        Text(
+                          reviewEventMetadata(context, review, question),
+                          style: text.bodySmall?.copyWith(
+                            color: JahezColors.muted,
+                          ),
+                        ),
+                        if (question['note'] case final String note
+                            when note.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          Text(note, style: text.bodyMedium),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
-            title: Text(
-              officeIssueLabel(s, issue['kind']),
-              style: text.titleMedium,
-            ),
-            subtitle: Text(
-              issue['status'] == 'returned'
-                  ? s.reviewReplyNeeded
-                  : reviewStatus(s, issue['status']),
-            ),
-            trailing: const Icon(Icons.chevron_right),
           ),
         ),
       ],
-      if (review.status == 'approved') ...[
+      if (issueId != null &&
+          (requested.isNotEmpty || status == 'returned')) ...[
+        WorkflowSection(
+          status == 'returned'
+              ? s.officeWhatToSend
+              : s.workflowRequestedEvidence,
+        ),
+        _RequestedEvidence(
+          requested: requested,
+          issueId: issueId,
+          showCount: status == 'returned',
+          row: rowLabels[issue?['receiptLineId']],
+          receipt: receipt,
+          photos: widget.photos,
+          manifest: _evidence,
+          showPreviews: false,
+          compact: true,
+        ),
+      ],
+      if (issue == null && review.status == 'approved') ...[
         const SizedBox(height: 12),
         WorkflowNotice(
           title: s.workflowReceiptApproved,
@@ -536,6 +628,7 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
               child: OfficeDetailLink(
                 icon: Icons.photo_library_outlined,
                 title: s.receiptPhotos,
+                subtitle: receipt.number,
                 body: RemoteEvidenceWrap(
                   controller: photos,
                   manifest: manifest,
@@ -543,6 +636,7 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
                   includeReceiptEvidence: true,
                   entryScopeLabels: rowLabels,
                   showHeading: false,
+                  rows: true,
                 ),
               ),
             );
@@ -556,11 +650,10 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
             OfficeDetailLink(
               icon: Icons.straighten,
               title: s.reviewObservedValues,
-              body: OfficeComparison(
-                review: review,
-                issue: null,
-                lines: review.latestLines,
-                otherOnly: true,
+              subtitle:
+                  '${receipt.number} · ${s.officeRevision(review.revision)}',
+              body: ReceiptObservedValues(
+                lines: review.relevantLines(review.latestLines, issue),
               ),
             ),
             for (final (index, revision) in review.revisions.reversed.indexed)
@@ -573,7 +666,7 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
                       : s.officeRevision(revision['revision'] as int),
                   body: OfficeComparison(
                     review: review,
-                    issue: null,
+                    issue: issue,
                     lines: reviewRows(revision['lines']),
                   ),
                 ),
@@ -583,8 +676,12 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
               OfficeDetailLink(
                 icon: Icons.history,
                 title: s.officeHistory,
-                body: Column(
-                  children: [for (final event in history) historyEntry(event)],
+                subtitle:
+                    '${receipt.number} · ${s.officeRevision(review.revision)}',
+                body: ReceiptActionTimeline(
+                  review: review,
+                  events: history,
+                  actionLabel: _action,
                 ),
               ),
             ],
@@ -690,7 +787,7 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
       ),
     );
 
-    if (isDelivery && issue == null) {
+    if (isDelivery) {
       return _overviewContent(
         context,
         s,
@@ -698,6 +795,7 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
         receipt,
         history,
         historyEntry,
+        issue: issue,
       );
     }
 
@@ -990,6 +1088,7 @@ class _RequestedEvidence extends StatelessWidget {
     required this.photos,
     required this.manifest,
     required this.showPreviews,
+    this.compact = false,
   });
 
   final List<ReceiptEvidenceRequest> requested;
@@ -1000,6 +1099,7 @@ class _RequestedEvidence extends StatelessWidget {
   final ReceiptPhotoController? photos;
   final Future<ReceiptEvidenceManifest?>? manifest;
   final bool showPreviews;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -1011,8 +1111,19 @@ class _RequestedEvidence extends StatelessWidget {
           children: [
             if (showCount)
               ListTile(
+                dense: compact,
+                contentPadding: compact
+                    ? const EdgeInsets.symmetric(horizontal: 12, vertical: 4)
+                    : null,
                 leading: const WorkflowIcon(Icons.numbers),
-                title: Text(s.officeConfirmCount),
+                title: Text(
+                  s.officeConfirmCount,
+                  style: compact
+                      ? Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        )
+                      : null,
+                ),
                 subtitle: row == null ? null : Text(row!),
               ),
             for (final (index, request) in requested.indexed) ...[
@@ -1038,6 +1149,13 @@ class _RequestedEvidence extends StatelessWidget {
                   return Column(
                     children: [
                       ListTile(
+                        dense: compact,
+                        contentPadding: compact
+                            ? const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 4,
+                              )
+                            : null,
                         leading: WorkflowIcon(
                           uploaded
                               ? Icons.check_circle_outline
@@ -1046,7 +1164,13 @@ class _RequestedEvidence extends StatelessWidget {
                               ? WorkerTone.success
                               : WorkerTone.accent,
                         ),
-                        title: Text(officeEvidenceName(s, request)),
+                        title: Text(
+                          officeEvidenceName(s, request),
+                          style: compact
+                              ? Theme.of(context).textTheme.titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.w700)
+                              : null,
+                        ),
                         subtitle: Text(
                           officeEvidenceScope(s, receipt, request),
                         ),

@@ -86,6 +86,22 @@ void main() {
         await tester.tap(find.text(s.reviewOpenRequest));
         await tester.pumpAndSettle();
         expect(find.text('Please recount.'), findsOneWidget);
+        expect(find.text('RCPT-001'), findsOneWidget);
+        expect(find.text(s.reviewOfficeRequest), findsOneWidget);
+        expect(find.text(s.requestOfficeNeedsUpdate), findsNothing);
+        await tester.scrollUntilVisible(
+          find.text(s.officeWhatToSend),
+          120,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text(s.officeWhatToSend), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('Blue chargers'),
+          140,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text(s.deliverySummaryGoods), findsOneWidget);
+        expect(find.text('Blue chargers'), findsOneWidget);
         expect(find.text(s.officeReply), findsOneWidget);
         expect(find.text(s.reviewOpenRequest), findsNothing);
         expect(tester.takeException(), isNull);

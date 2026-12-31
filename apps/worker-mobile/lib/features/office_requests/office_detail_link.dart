@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../app/worker_theme.dart';
 import '../../l10n/generated/worker_strings.dart';
 import '../../shared/widgets/worker_workflow.dart';
 
@@ -7,6 +8,7 @@ class OfficeDetailLink extends StatelessWidget {
   const OfficeDetailLink({
     super.key,
     this.onClosed,
+    this.subtitle,
     required this.icon,
     required this.title,
     required this.body,
@@ -14,6 +16,7 @@ class OfficeDetailLink extends StatelessWidget {
     this.compact = false,
   });
 
+  final String? subtitle;
   final IconData icon;
   final String title;
   final Widget body;
@@ -33,55 +36,79 @@ class OfficeDetailLink extends StatelessWidget {
         useSafeArea: true,
         isScrollControlled: true,
         showDragHandle: true,
+        backgroundColor: subtitle == null ? null : workerWorkflowBackground,
         builder: (context) => Padding(
           padding: EdgeInsets.only(
             bottom: MediaQuery.viewInsetsOf(context).bottom,
           ),
-          child: SafeArea(
-            top: false,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.sizeOf(context).height * .8,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 12, 8),
-                    child: Row(
-                      spacing: 8,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            title,
-                            style: Theme.of(context).textTheme.titleLarge,
+          child: ColoredBox(
+            color: subtitle == null ? Colors.white : workerWorkflowBackground,
+            child: SafeArea(
+              top: false,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height * .8,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 12, 8),
+                      child: Row(
+                        spacing: 10,
+                        children: [
+                          if (subtitle != null) WorkflowIcon(icon, big: true),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  title,
+                                  style: Theme.of(context).textTheme.titleLarge,
+                                ),
+                                if (subtitle case final value?) ...[
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    value,
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(color: JahezColors.muted),
+                                  ),
+                                ],
+                              ],
+                            ),
                           ),
-                        ),
-                        IconButton(
-                          tooltip: MaterialLocalizations.of(
-                            context,
-                          ).closeButtonTooltip,
-                          onPressed: () => Navigator.pop(context),
-                          icon: const Icon(Icons.close),
-                        ),
-                      ],
+                          IconButton(
+                            style: subtitle == null
+                                ? null
+                                : IconButton.styleFrom(
+                                    backgroundColor: JahezColors.lavender,
+                                    foregroundColor: JahezColors.muted,
+                                  ),
+                            tooltip: MaterialLocalizations.of(
+                              context,
+                            ).closeButtonTooltip,
+                            onPressed: () => Navigator.pop(context),
+                            icon: const Icon(Icons.close),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  Flexible(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-                      child: body,
+                    Flexible(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                        child: body,
+                      ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                    child: FilledButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: Text(WorkerStrings.of(context).done),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                      child: FilledButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: Text(WorkerStrings.of(context).done),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

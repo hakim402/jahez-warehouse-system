@@ -1105,5 +1105,8 @@
   "requestOfficeNeedsUpdate": "Office needs an update",
   "reviewOpenRequest": "Open office request",
   "reviewReplyNeeded": "A receipt update needs your reply",
-  "reviewObservedValues": "Observed values"
+  "reviewObservedValues": "Observed values",
+  "reviewOfficeRequest": "Office request",
+  "receiptConditionNote": "Condition & note",
+  "receiptViewPhoto": "View photo"
 }
