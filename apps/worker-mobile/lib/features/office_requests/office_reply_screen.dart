@@ -15,6 +15,7 @@ import '../../offline/worker_database.dart';
 import '../photos/photo_capture.dart';
 import '../photos/receipt_photo_controller.dart';
 import '../../shared/widgets/worker_workflow.dart';
+import '../../shared/widgets/worker_photo_preview.dart';
 import 'office_detail_link.dart';
 import 'office_request_labels.dart';
 import 'office_request_screen.dart' show OfficeComparison;
@@ -308,23 +309,30 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
       if (field == 'cbmBasis')
         'per_carton_dimensions': s.deliveryBasisDimensions,
     };
-    return DropdownButtonFormField<String>(
-      key: ValueKey((line['receiptLineId'], field, _fieldGeneration)),
-      initialValue: _value(line, field),
-      decoration: InputDecoration(
-        labelText: field == 'cbmBasis'
-            ? s.deliveryVolumeBasis
-            : s.deliveryWeightBasis,
-      ),
-      onChanged: _editable
-          ? (value) {
-              _edit(line, field, value!);
-              refresh();
-            }
-          : null,
-      items: [
-        for (final e in options.entries)
-          DropdownMenuItem(value: e.key, child: Text(e.value)),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          field == 'cbmBasis' ? s.deliveryVolumeBasis : s.deliveryWeightBasis,
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            for (final option in options.entries)
+              ChoiceChip(
+                label: Text(option.value),
+                selected: _value(line, field) == option.key,
+                onSelected: _editable
+                    ? (_) {
+                        _edit(line, field, option.key);
+                        refresh();
+                      }
+                    : null,
+              ),
+          ],
+        ),
       ],
     );
   }
@@ -622,12 +630,12 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
     };
     final question = _review.question(widget.issueId);
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: workerWorkflowBackground,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        titleSpacing: 0,
+        backgroundColor: workerWorkflowBackground,
+        centerTitle: true,
         title: Text(
-          s.officeUpdate,
+          s.officeReply,
           style: t.titleSmall?.copyWith(color: JahezColors.deep),
         ),
       ),
@@ -637,9 +645,11 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
                 children: [
-                  WorkflowHeading(
-                    s.officeReply,
-                    subtitle: '${_receipt.number} · ${s.officeRevision(_base)}',
+                  WorkflowPanel(
+                    color: JahezColors.lavender,
+                    child: Text(
+                      '${_receipt.number} · ${s.officeRevision(_base)}',
+                    ),
                   ),
                   if (widget.requests.offline ||
                       widget.requests.cachedDetails.contains(_review.id))
@@ -787,19 +797,31 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
                         ],
                       ),
                     ),
-                    OfficeDetailLink(
-                      icon: Icons.straighten,
-                      compact: true,
-                      onClosed: () {
-                        if (mounted) setState(() => _fieldGeneration++);
-                      },
-                      title: s.officeOtherFields,
-                      editable: _editable,
-                      body: StatefulBuilder(
-                        builder: (context, update) =>
-                            _observedFields(s, line, () => update(() {})),
+                    for (final measurements in [true, false])
+                      WorkflowPanel(
+                        padding: EdgeInsets.zero,
+                        child: OfficeDetailLink(
+                          icon: measurements
+                              ? Icons.straighten
+                              : Icons.more_horiz,
+                          compact: true,
+                          onClosed: () {
+                            if (mounted) setState(() => _fieldGeneration++);
+                          },
+                          title: measurements
+                              ? s.sizeAndWeight
+                              : s.requestProductDetails,
+                          editable: _editable,
+                          body: StatefulBuilder(
+                            builder: (context, update) => _observedFields(
+                              s,
+                              line,
+                              () => update(() {}),
+                              measurements: measurements,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
                   ],
                   _evidence(s, requested, local, manifest),
                   const SizedBox(height: 16),
@@ -920,59 +942,118 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
   Widget _observedFields(
     WorkerStrings s,
     ReviewJson line,
-    VoidCallback refresh,
-  ) {
+    VoidCallback refresh, {
+    required bool measurements,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
         if (line['observedName'] case final String name)
           Text(name, style: Theme.of(context).textTheme.titleMedium),
-        WorkflowSection(s.deliveryPackingSection),
-        Row(
-          spacing: 8,
-          children: [
-            Expanded(child: _field(s, line, 'unitsPerCarton')),
-            Expanded(child: _field(s, line, 'totalUnits')),
-          ],
-        ),
-        WorkflowSection(s.sizeAndWeight),
-        if (!_review.customerDelivery)
-          for (final field in ['lengthCm', 'widthCm', 'heightCm', 'weightKg'])
-            _field(s, line, field),
-        if (_review.customerDelivery) ...[
-          _measurementBasis(s, line, 'cbmBasis', refresh),
-          if (_value(line, 'cbmBasis') == 'per_carton_dimensions')
-            for (final field in ['lengthCm', 'widthCm', 'heightCm'])
-              _field(s, line, field)
-          else if (_value(line, 'cbmBasis').isNotEmpty)
-            _field(s, line, 'cbmValue'),
-          _measurementBasis(s, line, 'weightBasis', refresh),
-          if (_value(line, 'weightBasis').isNotEmpty)
-            _field(s, line, 'weightValue'),
+        if (!measurements) ...[
+          WorkflowSection(s.deliveryPackingSection),
+          Row(
+            spacing: 8,
+            children: [
+              Expanded(child: _field(s, line, 'unitsPerCarton')),
+              Expanded(child: _field(s, line, 'totalUnits')),
+            ],
+          ),
         ],
-        WorkflowSection(s.deliverySummaryGoods),
-        for (final field in [
-          if (line['unexpectedKind'] != null || _review.customerDelivery)
-            'observedName',
-          'modelNo',
-          'observation',
-        ])
-          _field(s, line, field),
-        DropdownButtonFormField<String>(
-          key: ValueKey((line['receiptLineId'], _fieldGeneration)),
-          initialValue: _value(line, 'condition'),
-          decoration: InputDecoration(labelText: s.officeCondition),
-          items: [
-            DropdownMenuItem(value: 'ok', child: Text(s.officeGood)),
-            DropdownMenuItem(value: 'damaged', child: Text(s.officeDamaged)),
+        if (measurements) ...[
+          WorkflowSection(s.sizeAndWeight),
+          if (!_review.customerDelivery)
+            for (final field in ['lengthCm', 'widthCm', 'heightCm', 'weightKg'])
+              _field(s, line, field),
+          if (_review.customerDelivery) ...[
+            _measurementBasis(s, line, 'cbmBasis', refresh),
+            if (_value(line, 'cbmBasis') == 'per_carton_dimensions')
+              Row(
+                spacing: 8,
+                children: [
+                  for (final field in ['lengthCm', 'widthCm', 'heightCm'])
+                    Expanded(child: _field(s, line, field)),
+                ],
+              )
+            else if (_value(line, 'cbmBasis').isNotEmpty)
+              _field(s, line, 'cbmValue'),
+            _measurementBasis(s, line, 'weightBasis', refresh),
+            if (_value(line, 'weightBasis').isNotEmpty)
+              _field(s, line, 'weightValue'),
           ],
-          onChanged: _editable
-              ? (value) => _edit(line, 'condition', value!)
-              : null,
-        ),
+        ],
+        if (measurements && _review.customerDelivery)
+          WorkflowPanel(
+            color: JahezColors.lavender,
+            child: Text(_measurementSummary(s, line)),
+          ),
+        if (!measurements) ...[
+          WorkflowSection(s.deliverySummaryGoods),
+          for (final field in [
+            if (line['unexpectedKind'] != null || _review.customerDelivery)
+              'observedName',
+            'modelNo',
+            'observation',
+          ])
+            _field(s, line, field),
+          Text(
+            s.officeCondition,
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final condition in ['ok', 'damaged'])
+                ChoiceChip(
+                  label: Text(
+                    condition == 'ok' ? s.officeGood : s.officeDamaged,
+                  ),
+                  selected: _value(line, 'condition') == condition,
+                  selectedColor: condition == 'ok'
+                      ? WorkerTone.success.background
+                      : WorkerTone.attention.background,
+                  onSelected: _editable
+                      ? (_) {
+                          _edit(line, 'condition', condition);
+                          refresh();
+                        }
+                      : null,
+                ),
+            ],
+          ),
+        ],
       ],
     );
+  }
+
+  String _measurementSummary(WorkerStrings s, ReviewJson line) {
+    double? number(String field) => double.tryParse(_value(line, field));
+    final count = number('cartons');
+    double? volume = number('cbmValue');
+    final basis = _value(line, 'cbmBasis');
+    if (basis == 'per_carton_dimensions') {
+      final l = number('lengthCm'),
+          w = number('widthCm'),
+          h = number('heightCm');
+      volume = l == null || w == null || h == null || count == null
+          ? null
+          : l * w * h * count / 1000000;
+    } else if (basis == 'per_carton') {
+      volume = volume == null || count == null ? null : volume * count;
+    } else if (basis != 'row_total') {
+      volume = null;
+    }
+    var weight = number('weightValue');
+    if (_value(line, 'weightBasis') == 'per_carton') {
+      weight = weight == null || count == null ? null : weight * count;
+    } else if (_value(line, 'weightBasis') != 'row_total') {
+      weight = null;
+    }
+    String show(double? value, String unit) => value == null || !value.isFinite
+        ? s.deliveryBasisUnknown
+        : '${value.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '')} $unit';
+    return '${s.officeObservedTotal}: ${show(volume, 'CBM')} · ${show(weight, 'kg')}';
   }
 
   String _previewTotal(ReviewJson line) {
@@ -1000,25 +1081,11 @@ class _ReplyPhotoThumbnail extends StatefulWidget {
 }
 
 class _ReplyPhotoThumbnailState extends State<_ReplyPhotoThumbnail> {
-  late final _bytes = widget.load();
-
   @override
-  Widget build(BuildContext context) => FutureBuilder(
-    future: _bytes,
-    builder: (context, snapshot) => ClipRRect(
-      borderRadius: BorderRadius.circular(8),
-      child: SizedBox(
-        width: 60,
-        height: 48,
-        child: snapshot.hasData
-            ? Image.memory(
-                snapshot.data!,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => const Icon(Icons.image_outlined),
-              )
-            : const Center(child: WorkflowIcon(Icons.image_outlined)),
-      ),
-    ),
+  Widget build(BuildContext context) => SizedBox(
+    width: 54,
+    height: 54,
+    child: WorkerPhotoPreview(loadPhoto: widget.load, compact: true),
   );
 }
 

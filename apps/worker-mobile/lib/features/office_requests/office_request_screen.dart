@@ -226,28 +226,32 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
     final review = _review;
     final selected = _selectedIssue;
     final issue = review?.issue(selected);
+    final overview = review?.customerDelivery == true && selected == null;
+    final openIssue = overview
+        ? (review!.issues
+                  .where((row) => row['status'] == 'returned')
+                  .firstOrNull ??
+              review.issues.firstOrNull)
+        : null;
     final canReply = issue?['status'] == 'returned' || _replyDraft;
     return Scaffold(
       backgroundColor: workerWorkflowBackground,
       appBar: AppBar(
         backgroundColor: workerWorkflowBackground,
-        leadingWidth: Navigator.canPop(context) ? 195 : null,
+        centerTitle: true,
+        title: Text(
+          selected != null
+              ? s.officeUpdate
+              : overview
+              ? s.workflowReceiptReview
+              : s.officeRequests,
+        ),
         leading: Navigator.canPop(context)
-            ? TextButton.icon(
+            ? IconButton(
+                icon: const BackButtonIcon(),
                 onPressed: () => selected != null
                     ? _selectIssue(null)
                     : Navigator.pop(context),
-                icon: const BackButtonIcon(),
-                label: SizedBox(
-                  width: 142,
-                  child: Text(
-                    selected != null
-                        ? s.workflowReceiptReview
-                        : s.officeRequests,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
               )
             : null,
         actions: [
@@ -288,12 +292,21 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
                 children: _reviewContent(context, s, review, issue),
               ),
       ),
-      bottomNavigationBar:
-          _loading ||
-              _loadFailed ||
-              !canReply ||
-              review == null ||
-              selected == null
+      bottomNavigationBar: !_loading && !_loadFailed && openIssue != null
+          ? WorkflowFooter(
+              child: FilledButton.icon(
+                onPressed: _viewing
+                    ? null
+                    : () => _selectIssue(openIssue['id'] as String),
+                icon: const Icon(Icons.mark_chat_unread_outlined),
+                label: Text(s.reviewOpenRequest),
+              ),
+            )
+          : _loading ||
+                _loadFailed ||
+                !canReply ||
+                review == null ||
+                selected == null
           ? null
           : WorkflowFooter(
               child: FilledButton.icon(
@@ -303,6 +316,282 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
               ),
             ),
     );
+  }
+
+  List<Widget> _overviewContent(
+    BuildContext context,
+    WorkerStrings s,
+    WorkerReview review,
+    ReceiptAcknowledgment receipt,
+    List<ReviewJson> history,
+    Widget Function(ReviewJson) historyEntry,
+  ) {
+    final text = Theme.of(context).textTheme;
+    final lines = review.relevantLines(review.latestLines, null);
+    final rowLabels = {
+      for (final (index, line) in receipt.lines.indexed)
+        if (line['id'] case final String id)
+          id: s.deliveryRowOf(index + 1, receipt.lines.length),
+    };
+    Widget metric(String label, Object? value) => Expanded(
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(end: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: text.bodySmall?.copyWith(color: JahezColors.muted),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              value?.toString() ?? s.deliveryBasisUnknown,
+              style: text.titleMedium,
+            ),
+          ],
+        ),
+      ),
+    );
+    return [
+      WorkflowPanel(
+        color: JahezColors.lavender,
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        receipt.number,
+                        style: text.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        s.officeRevision(review.revision),
+                        style: text.bodyMedium?.copyWith(
+                          color: JahezColors.muted,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          WorkflowBadge(
+                            reviewStatus(s, review.status),
+                            tone: reviewTone(review.status),
+                          ),
+                          if (review.viewed)
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              spacing: 5,
+                              children: [
+                                const Icon(
+                                  Icons.visibility_outlined,
+                                  size: 17,
+                                  color: JahezColors.muted,
+                                ),
+                                Text(
+                                  s.officeViewed,
+                                  style: text.bodySmall?.copyWith(
+                                    color: JahezColors.muted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Image.asset(
+                  'assets/brand/receiving-review.png',
+                  width: 70,
+                  height: 76,
+                  excludeFromSemantics: true,
+                ),
+              ],
+            ),
+            const Divider(height: 28, color: JahezColors.border),
+            OfficeSyncStatus(requests: requests, reviewId: review.id),
+          ],
+        ),
+      ),
+      if (_viewFailed)
+        TextButton(onPressed: _load, child: Text(s.officeViewFailed)),
+      for (final issue in review.issues) ...[
+        const SizedBox(height: 12),
+        WorkflowPanel(
+          padding: EdgeInsets.zero,
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 6,
+            ),
+            onTap: _viewing ? null : () => _selectIssue(issue['id'] as String),
+            leading: WorkflowIcon(
+              Icons.chat_bubble_outline,
+              tone: reviewTone(issue['status']),
+            ),
+            title: Text(
+              officeIssueLabel(s, issue['kind']),
+              style: text.titleMedium,
+            ),
+            subtitle: Text(
+              issue['status'] == 'returned'
+                  ? s.reviewReplyNeeded
+                  : reviewStatus(s, issue['status']),
+            ),
+            trailing: const Icon(Icons.chevron_right),
+          ),
+        ),
+      ],
+      if (review.status == 'approved') ...[
+        const SizedBox(height: 12),
+        WorkflowNotice(
+          title: s.workflowReceiptApproved,
+          icon: Icons.check_circle_outline,
+          tone: WorkerTone.success,
+          message: receipt.stockState == 'released'
+              ? '${s.workflowStockReleased} · ${s.dispatchCartons(receipt.releasedCartons)}'
+              : null,
+        ),
+      ],
+      WorkflowSection(
+        s.deliverySummaryGoods,
+        trailing: Text(
+          s.deliveryProductItems(lines.length),
+          style: text.bodySmall?.copyWith(color: JahezColors.muted),
+        ),
+      ),
+      for (final pack in lines) ...[
+        WorkflowPanel(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                spacing: 12,
+                children: [
+                  const WorkflowIcon(Icons.inventory_2_outlined),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          (pack['observedName'] ?? s.workflowItemPhoto)
+                              .toString(),
+                          style: text.titleMedium,
+                        ),
+                        if (pack['modelNo'] case final String model)
+                          Text(
+                            s.receivingModel(model),
+                            style: text.bodySmall?.copyWith(
+                              color: JahezColors.muted,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const Divider(height: 24, color: JahezColors.border),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  metric(s.officeCartons, pack['cartons']),
+                  metric(
+                    s.officeCarrierLabel,
+                    (pack['deliveryGoods'] as Map?)?['declaredCartons'],
+                  ),
+                  metric(
+                    s.deliveryVolume,
+                    pack['cbm'] == null ? null : '${pack['cbm']} CBM',
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+      ],
+      if (widget.photos case final photos?)
+        FutureBuilder(
+          future: _evidence,
+          builder: (context, snapshot) {
+            final manifest = snapshot.data;
+            if (manifest == null || manifest.entries.isEmpty) {
+              return const SizedBox.shrink();
+            }
+            return WorkflowPanel(
+              padding: EdgeInsets.zero,
+              child: OfficeDetailLink(
+                icon: Icons.photo_library_outlined,
+                title: s.receiptPhotos,
+                body: RemoteEvidenceWrap(
+                  controller: photos,
+                  manifest: manifest,
+                  receiptLineIds: rowLabels.keys.toSet(),
+                  includeReceiptEvidence: true,
+                  entryScopeLabels: rowLabels,
+                  showHeading: false,
+                ),
+              ),
+            );
+          },
+        ),
+      WorkflowSection(s.simpleMoreDetails),
+      WorkflowPanel(
+        padding: EdgeInsets.zero,
+        child: Column(
+          children: [
+            OfficeDetailLink(
+              icon: Icons.straighten,
+              title: s.reviewObservedValues,
+              body: OfficeComparison(
+                review: review,
+                issue: null,
+                lines: review.latestLines,
+                otherOnly: true,
+              ),
+            ),
+            for (final (index, revision) in review.revisions.reversed.indexed)
+              if (index != 0) ...[
+                const Divider(height: 1, color: JahezColors.border),
+                OfficeDetailLink(
+                  icon: Icons.history,
+                  title: index == review.revisions.length - 1
+                      ? s.officeOriginal
+                      : s.officeRevision(revision['revision'] as int),
+                  body: OfficeComparison(
+                    review: review,
+                    issue: null,
+                    lines: reviewRows(revision['lines']),
+                  ),
+                ),
+              ],
+            if (history.isNotEmpty) ...[
+              const Divider(height: 1, color: JahezColors.border),
+              OfficeDetailLink(
+                icon: Icons.history,
+                title: s.officeHistory,
+                body: Column(
+                  children: [for (final event in history) historyEntry(event)],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    ];
   }
 
   List<Widget> _reviewContent(
@@ -344,8 +633,9 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
     };
     final scopedRow = issue?['receiptLineId'];
     Widget detailsLink(IconData icon, String title, Widget body) {
-      if (isDelivery)
+      if (isDelivery) {
         return OfficeDetailLink(icon: icon, title: title, body: body);
+      }
       return ExpansionTile(
         dense: true,
         leading: WorkflowIcon(icon),
@@ -400,16 +690,29 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
       ),
     );
 
+    if (isDelivery && issue == null) {
+      return _overviewContent(
+        context,
+        s,
+        review,
+        receipt,
+        history,
+        historyEntry,
+      );
+    }
+
     return [
-      WorkflowHeading(
-        isDelivery && issue != null
-            ? s.officeUpdate
+      WorkflowHero(
+        title: isDelivery && issue != null
+            ? s.requestOfficeNeedsUpdate
             : issue == null
             ? s.workflowReceiptReview
             : issue['kind'] == 'packing'
             ? s.officePacking
             : officeIssueLabel(s, issue['kind']),
-        subtitle: receipt.number,
+        subtitle: '${receipt.number} · ${s.officeRevision(review.revision)}',
+        illustration: 'assets/brand/receiving-review.png',
+        illustrationSize: const Size(58, 54),
       ),
       OfficeSyncStatus(requests: requests, reviewId: review.id),
       if (issue == null && status == 'approved')
@@ -478,7 +781,8 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
             tone: WorkerTone.accent,
           ),
       ],
-      if (issueId != null && (requested.isNotEmpty || isDelivery && returned)) ...[
+      if (issueId != null &&
+          (requested.isNotEmpty || isDelivery && returned)) ...[
         WorkflowSection(
           isDelivery && returned
               ? s.officeWhatToSend

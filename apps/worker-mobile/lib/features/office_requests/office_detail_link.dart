@@ -74,14 +74,13 @@ class OfficeDetailLink extends StatelessWidget {
                       child: body,
                     ),
                   ),
-                  if (editable)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                      child: FilledButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: Text(WorkerStrings.of(context).done),
-                      ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                    child: FilledButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: Text(WorkerStrings.of(context).done),
                     ),
+                  ),
                 ],
               ),
             ),

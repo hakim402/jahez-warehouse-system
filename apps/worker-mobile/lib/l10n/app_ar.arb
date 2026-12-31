@@ -957,5 +957,10 @@
   "noteReadingDetails": "جارٍ التحقق من تفاصيل الإشعار",
   "noteOfficeNext": "مراجعة المكتب هي الخطوة التالية.",
   "noteOfficeChecks": "يتحقق المكتب من التفاصيل قبل تجهيز الطلب.",
-  "noteCheckStatus": "تحقق من الحالة"
+  "noteCheckStatus": "تحقق من الحالة",
+  "requestProductDetails": "تفاصيل المنتج",
+  "requestOfficeNeedsUpdate": "المكتب يطلب تحديثاً",
+  "reviewOpenRequest": "فتح طلب المكتب",
+  "reviewReplyNeeded": "تحديث إيصال يحتاج إلى ردك",
+  "reviewObservedValues": "القيم المرصودة"
 }

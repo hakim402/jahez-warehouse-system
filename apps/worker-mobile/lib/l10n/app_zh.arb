@@ -957,5 +957,10 @@
   "noteReadingDetails": "正在检查送货单详情",
   "noteOfficeNext": "接下来由办公室审核。",
   "noteOfficeChecks": "办公室确认详情后才会生成可收货订单。",
-  "noteCheckStatus": "查看状态"
+  "noteCheckStatus": "查看状态",
+  "requestProductDetails": "商品详情",
+  "requestOfficeNeedsUpdate": "办公室需要更新信息",
+  "reviewOpenRequest": "打开办公室请求",
+  "reviewReplyNeeded": "收货更新需要您回复",
+  "reviewObservedValues": "实测数据"
 }

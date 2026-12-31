@@ -1100,5 +1100,10 @@
   "noteReadingDetails": "Checking the note details",
   "noteOfficeNext": "Office review comes next.",
   "noteOfficeChecks": "The office checks the details before an order is ready.",
-  "noteCheckStatus": "Check status"
+  "noteCheckStatus": "Check status",
+  "requestProductDetails": "Product details",
+  "requestOfficeNeedsUpdate": "Office needs an update",
+  "reviewOpenRequest": "Open office request",
+  "reviewReplyNeeded": "A receipt update needs your reply",
+  "reviewObservedValues": "Observed values"
 }

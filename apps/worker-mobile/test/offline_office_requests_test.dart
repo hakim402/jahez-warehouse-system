@@ -42,28 +42,56 @@ void main() {
     await db.close();
   });
 
-  testWidgets('returned customer receipt opens without an issue selected', (
-    tester,
-  ) async {
-    session.customerDelivery = true;
-    await tester.runAsync(requests.load);
-    await tester.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: WorkerStrings.localizationsDelegates,
-        supportedLocales: WorkerStrings.supportedLocales,
-        home: OfficeRequestScreen(
-          requests: requests,
-          notification: WorkerInboxItem({...session.notice, 'issueId': null}),
-        ),
-      ),
+  for (final language in ['en', 'ar', 'zh']) {
+    testWidgets(
+      '$language customer overview opens the existing office request',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(320, 740));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        session.customerDelivery = true;
+        await tester.runAsync(requests.load);
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: Locale(language),
+            localizationsDelegates: WorkerStrings.localizationsDelegates,
+            supportedLocales: WorkerStrings.supportedLocales,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(1.5)),
+              child: child!,
+            ),
+            home: OfficeRequestScreen(
+              requests: requests,
+              notification: WorkerInboxItem({
+                ...session.notice,
+                'issueId': null,
+              }),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final s = WorkerStrings.of(
+          tester.element(find.byType(OfficeRequestScreen)),
+        );
+        expect(find.text(s.workflowReceiptReview), findsOneWidget);
+        expect(find.text(s.reviewOpenRequest), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('Blue chargers'),
+          140,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text('Blue chargers'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.text(s.reviewOpenRequest));
+        await tester.pumpAndSettle();
+        expect(find.text('Please recount.'), findsOneWidget);
+        expect(find.text(s.officeReply), findsOneWidget);
+        expect(find.text(s.reviewOpenRequest), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
     );
-    await tester.pumpAndSettle();
-    final s = WorkerStrings.of(
-      tester.element(find.byType(OfficeRequestScreen)),
-    );
-    expect(find.text(s.workflowReceiptReview), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+  }
 
   test(
     'fresh cache stores only logistics fields and safe photo references',
