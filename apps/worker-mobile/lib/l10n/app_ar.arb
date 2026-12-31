@@ -518,7 +518,7 @@
   "deliveryItemIndex": "العنصر {index} · {description}",
   "@deliveryItemIndex": {"placeholders": {"index": {"type": "int"}, "description": {"type": "String"}}},
   "deliveryCartonLabel": "ملصق الكرتون",
-  "deliveryCustomerMark": "شعار العميل / العلامة",
+  "deliveryCustomerMark": "الشعار / العلامة",
   "deliveryHomeTitle": "توصيلات العملاء",
   "deliveryChoiceTitle": "نوع التسليم",
   "deliveryChooseType": "اختر نوع التسليم",

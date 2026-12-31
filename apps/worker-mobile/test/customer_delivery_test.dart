@@ -527,9 +527,10 @@ void main() {
         await tester.pumpAndSettle();
         for (final id in ['damage', 'mark', 'document']) {
           final preview = find.byKey(
-            ValueKey<(String, String?, bool)>((id, null, false)),
+            ValueKey<(String, String?, bool)>((id, null, true)),
           );
           await _reveal(tester, preview);
+          expect(tester.getSize(preview), const Size(76, 76));
           await tester.tap(preview);
           await tester.pumpAndSettle();
           expect(find.byType(InteractiveViewer), findsOneWidget);

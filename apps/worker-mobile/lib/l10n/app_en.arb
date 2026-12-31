@@ -543,7 +543,7 @@
   "deliveryItemIndex": "Item {index} · {description}",
   "@deliveryItemIndex": {"placeholders": {"index": {"type": "int"}, "description": {"type": "String"}}},
   "deliveryCartonLabel": "Carton label",
-  "deliveryCustomerMark": "Customer logo / mark",
+  "deliveryCustomerMark": "Logo / mark",
   "deliveryHomeTitle": "Customer deliveries",
   "deliveryChoiceTitle": "Delivery type",
   "deliveryChooseType": "Choose delivery type",

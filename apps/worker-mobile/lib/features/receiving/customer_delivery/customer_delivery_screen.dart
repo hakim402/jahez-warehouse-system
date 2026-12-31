@@ -1522,27 +1522,6 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
             ? deliveryContext
             : strings.deliveryRowOf(rowIndex! + 1, lines.length),
       ),
-      if (savedPhotos.isNotEmpty) ...[
-        WorkflowSection(strings.deliverySavedCount(savedPhotos.length)),
-        for (final photo in savedPhotos) ...[
-          WorkflowPanel(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  photoKindLabel(strings, photo.kind),
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 4),
-                Text(_photoProduct(photo)),
-                const SizedBox(height: 10),
-                SizedBox(height: 190, child: _savedPhotoPreview(photo)),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-        ],
-      ],
       WorkflowSection(strings.deliveryAddPhoto),
       WorkflowPanel(
         child: Wrap(
@@ -1564,6 +1543,42 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
           ],
         ),
       ),
+      if (savedPhotos.isNotEmpty) ...[
+        WorkflowSection(strings.deliverySavedCount(savedPhotos.length)),
+        for (final photo in savedPhotos) ...[
+          WorkflowPanel(
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 76,
+                  height: 76,
+                  child: _savedPhotoPreview(photo, compact: true),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        photoKindLabel(strings, photo.kind),
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _photoProduct(photo),
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+      ],
       if (lineId != null) ...[
         WorkflowSection(strings.deliveryDocuments),
         WorkflowPanel(

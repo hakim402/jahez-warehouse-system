@@ -518,7 +518,7 @@
   "deliveryItemIndex": "第 {index} 项 · {description}",
   "@deliveryItemIndex": {"placeholders": {"index": {"type": "int"}, "description": {"type": "String"}}},
   "deliveryCartonLabel": "箱标",
-  "deliveryCustomerMark": "客户商标",
+  "deliveryCustomerMark": "标志 / 唛头",
   "deliveryHomeTitle": "客户送货",
   "deliveryChoiceTitle": "交货类型",
   "deliveryChooseType": "选择交货类型",
