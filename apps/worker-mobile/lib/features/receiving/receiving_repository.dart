@@ -78,6 +78,8 @@ class ReceivingRepository {
       _store.customerDrafts(_scope);
   Future<void> saveCustomerDraft(CustomerDelivery draft) =>
       _store.saveCustomerDraft(_scope, draft, () => active);
+  Future<bool> deleteCustomerDraft(String id) =>
+      _store.deleteCustomerDraft(_scope, _ownerScope, id, () => active);
   Future<List<Map<String, Object?>>> customers(String query) =>
       _session.fetchReceivingCustomers(_scope, query);
 

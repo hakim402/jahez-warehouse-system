@@ -20,7 +20,7 @@ import 'receipt/receipt_status_panel.dart';
 import '../customer_delivery/customer_delivery_status.dart';
 import 'receiving_header.dart';
 
-class ReceiptSyncScreen extends StatelessWidget {
+class ReceiptSyncScreen extends StatefulWidget {
   const ReceiptSyncScreen({
     super.key,
     required this.sync,
@@ -40,23 +40,44 @@ class ReceiptSyncScreen extends StatelessWidget {
   final String? warehouseName;
   final VoidCallback? onOpenOffice;
 
-  Future<bool> _hasUploads(Future<List<Object?>>? pending) async {
-    try {
-      return (await pending)?.isNotEmpty ?? false;
-    } catch (_) {
-      // Keep upload errors in their own section and avoid a false empty state.
-      return true;
-    }
-  }
+  @override
+  State<ReceiptSyncScreen> createState() => _ReceiptSyncScreenState();
+}
 
-  Future<(List<LocalReceipt>, DateTime?, bool)> _read() async {
-    final (receipts, checkedAt, hasPhotos, hasNotes) = await (
+enum _SyncFilter { recent, photos, notes, receipts, waiting, attention }
+
+class _ReceiptSyncScreenState extends State<ReceiptSyncScreen> {
+  _SyncFilter _filter = _SyncFilter.recent;
+  bool _showAll = false;
+  ReceiptSyncController get sync => widget.sync;
+  ReceivingRepository get receiving => widget.receiving;
+  ReceiptPhotoController? get photos => widget.photos;
+  DeliveryNoteController? get notes => widget.notes;
+  OfficeRequests? get requests => widget.requests;
+  VoidCallback? get onOpenOffice => widget.onOpenOffice;
+
+  Future<(List<LocalReceipt>, DateTime?, int?, int?)> _read() async {
+    final (receipts, checkedAt, photoCount, noteCount) = await (
       sync.history(),
       sync.lastChecked(),
-      _hasUploads(photos?.list()),
-      _hasUploads(notes?.list()),
+      photos == null
+          ? Future<int?>.value(0)
+          : photos!
+                .list()
+                .then<int?>(
+                  (items) => items.where((item) => item.fileId == null).length,
+                )
+                .catchError((Object _) => null),
+      notes == null
+          ? Future<int?>.value(0)
+          : notes!
+                .list()
+                .then<int?>(
+                  (items) => items.where((item) => item.fileId == null).length,
+                )
+                .catchError((Object _) => null),
     ).wait;
-    return (receipts, checkedAt, hasPhotos || hasNotes);
+    return (receipts, checkedAt, photoCount, noteCount);
   }
 
   @override
@@ -69,6 +90,7 @@ class ReceiptSyncScreen extends StatelessWidget {
         backgroundColor: workerWorkflowBackground,
         foregroundColor: JahezColors.deep,
         scrolledUnderElevation: 0,
+        title: Text(strings.syncAndUploads),
       ),
       body: SafeArea(
         bottom: false,
@@ -82,14 +104,25 @@ class ReceiptSyncScreen extends StatelessWidget {
                 builder: (context, _) => FutureBuilder(
                   future: _read(),
                   builder: (context, snapshot) {
-                    final (receipts, checkedAt, hasUploads) =
-                        snapshot.data ?? (<LocalReceipt>[], null, false);
+                    final (receipts, checkedAt, photoCount, noteCount) =
+                        snapshot.data ?? (<LocalReceipt>[], null, null, null);
                     final pending = receipts
                         .where((item) => item.acknowledgment == null)
                         .toList();
                     final synced = receipts.where(
                       (item) => item.acknowledgment != null,
                     );
+                    final visibleReceipts =
+                        (_filter == _SyncFilter.recent
+                                ? synced
+                                : _filter == _SyncFilter.receipts
+                                ? receipts
+                                : pending.where(
+                                    (item) =>
+                                        item.needsReview ||
+                                        item.failureStatus != null,
+                                  ))
+                            .toList();
                     final pendingReplies = settings?.active == true
                         ? replies.data ?? const <OfficeReplyRow>[]
                         : const <OfficeReplyRow>[];
@@ -101,8 +134,18 @@ class ReceiptSyncScreen extends StatelessWidget {
                         ready &&
                         !failed &&
                         receipts.isEmpty &&
-                        !hasUploads &&
+                        photoCount == 0 &&
+                        noteCount == 0 &&
                         pendingReplies.isEmpty;
+                    final allSent =
+                        ready &&
+                        !failed &&
+                        !sync.busy &&
+                        sync.lastCheckSucceeded == true &&
+                        pending.isEmpty &&
+                        pendingReplies.isEmpty &&
+                        photoCount == 0 &&
+                        noteCount == 0;
                     return Column(
                       children: [
                         Expanded(
@@ -117,22 +160,67 @@ class ReceiptSyncScreen extends StatelessWidget {
                                 : null,
                             padding: workerWorkflowPadding,
                             children: [
-                              WorkflowHeading(
-                                strings.syncAndUploads,
-                                subtitle: warehouseName,
+                              WorkflowHero(
+                                title: allSent
+                                    ? strings.syncAllCurrent
+                                    : strings.syncAndUploads,
+                                subtitle: allSent
+                                    ? strings.syncAllSentHelp
+                                    : sync.lastCheckSucceeded == false
+                                    ? strings.workflowSyncOfflineHelp : strings.workflowSyncHelp,
+                                illustration: 'assets/brand/sync-cloud.png',
+                                illustrationSize: const Size(76, 64),
                               ),
-                              if (checkedAt != null)
-                                Text(
-                                  strings.syncLastChecked(
-                                    MaterialLocalizations.of(
-                                      context,
-                                    ).formatTimeOfDay(
-                                      TimeOfDay.fromDateTime(
-                                        checkedAt.toLocal(),
-                                      ),
+                              const SizedBox(height: 12),
+                              WorkflowPanel(
+                                child: Wrap(
+                                  alignment: WrapAlignment.spaceBetween,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: 12,
+                                  runSpacing: 8,
+                                  children: [
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.circle,
+                                          size: 10,
+                                          color: sync.lastCheckSucceeded == true
+                                              ? WorkerTone.success.foreground
+                                              : WorkerTone.attention.foreground,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          sync.lastCheckSucceeded == true
+                                              ? strings.syncConnected
+                                              : sync.lastCheckSucceeded == false
+                                              ? strings.homeSyncUnavailable
+                                              : strings.syncUnchecked,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                  ),
+                                    Text(
+                                      checkedAt == null
+                                          ? strings.syncUnchecked
+                                          : strings.syncLastChecked(
+                                              MaterialLocalizations.of(
+                                                context,
+                                              ).formatTimeOfDay(
+                                                TimeOfDay.fromDateTime(
+                                                  checkedAt.toLocal(),
+                                                ),
+                                              ),
+                                            ),
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.bodySmall,
+                                    ),
+                                  ],
                                 ),
+                              ),
                               if (sync.busy || !ready && !failed)
                                 const LinearProgressIndicator(),
                               if (failed) Text(strings.draftStorageError),
@@ -147,8 +235,92 @@ class ReceiptSyncScreen extends StatelessWidget {
                                 ),
                               ],
 
-                              if (pending.isNotEmpty ||
-                                  pendingReplies.isNotEmpty)
+                              const SizedBox(height: 12),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                children: [
+                                  Text(
+                                    '${strings.homeReceiptsPending}: ${pending.length + pendingReplies.length}',
+                                  ),
+                                  Text(
+                                    '${strings.photosTitle}: ${photoCount ?? '—'}',
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              WorkflowPanel(
+                                padding: const EdgeInsets.all(4),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: SingleChildScrollView(
+                                        scrollDirection: Axis.horizontal,
+                                        child: Row(
+                                          spacing: 8,
+                                          children: [
+                                            for (final option in [
+                                              (
+                                                _SyncFilter.recent,
+                                                strings.syncTabRecently,
+                                              ),
+                                              (
+                                                _SyncFilter.photos,
+                                                strings.photosTitle,
+                                              ),
+                                              (
+                                                _SyncFilter.notes,
+                                                strings.syncTabNote,
+                                              ),
+                                            ])
+                                              ChoiceChip(
+                                                label: Text(option.$2),
+                                                selected: _filter == option.$1,
+                                                showCheckmark: false,
+                                                selectedColor: JahezColors.deep,
+                                                labelStyle: TextStyle(
+                                                  color: _filter == option.$1
+                                                      ? Colors.white
+                                                      : JahezColors.deep,
+                                                ),
+                                                onSelected: (_) => setState(
+                                                  () => _filter = option.$1,
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    PopupMenuButton<_SyncFilter>(
+                                      tooltip: strings.syncFilterMore,
+                                      onSelected: (value) =>
+                                          setState(() => _filter = value),
+                                      itemBuilder: (_) => [
+                                        PopupMenuItem(
+                                          value: _SyncFilter.receipts,
+                                          child: Text(
+                                            strings.syncFilterReceipts,
+                                          ),
+                                        ),
+                                        PopupMenuItem(
+                                          value: _SyncFilter.waiting,
+                                          child: Text(
+                                            strings.workflowPendingOnDevice,
+                                          ),
+                                        ),
+                                        PopupMenuItem(
+                                          value: _SyncFilter.attention,
+                                          child: Text(
+                                            strings.syncFilterAttention,
+                                          ),
+                                        ),
+                                      ],
+                                      icon: const Icon(Icons.more_horiz),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (_filter == _SyncFilter.waiting)
                                 SyncUploadSection(
                                   title: strings.workflowPendingOnDevice,
                                   children: [
@@ -172,28 +344,102 @@ class ReceiptSyncScreen extends StatelessWidget {
                                       ),
                                   ],
                                 ),
-                              if (synced.isNotEmpty)
-                                SyncUploadSection(
-                                  title: strings.workflowRecentlySynced,
+                              if (_filter == _SyncFilter.recent ||
+                                  _filter == _SyncFilter.receipts ||
+                                  _filter == _SyncFilter.attention)
+                                Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
                                   children: [
-                                    for (final receipt in synced)
-                                      _ReceiptRow(
-                                        key: ValueKey(receipt.operationId),
-                                        receipt: receipt,
-                                        onTap: () => _open(context, receipt),
+                                    const SizedBox(height: 20),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            _filter == _SyncFilter.recent
+                                                ? strings.workflowRecentlySynced
+                                                : _filter ==
+                                                      _SyncFilter.receipts
+                                                ? strings.syncFilterReceipts
+                                                : strings.syncFilterAttention,
+                                            style: Theme.of(
+                                              context,
+                                            ).textTheme.titleLarge,
+                                          ),
+                                        ),
+                                        Text(
+                                          strings.deliveryCount(
+                                            visibleReceipts.length,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 10),
+                                    if (visibleReceipts.isEmpty &&
+                                        _filter != _SyncFilter.attention)
+                                      Padding(
+                                        padding: const EdgeInsets.all(16),
+                                        child: Text(strings.syncFilterEmpty),
+                                      ),
+                                    for (final receipt
+                                        in (_filter == _SyncFilter.recent &&
+                                                !_showAll
+                                            ? visibleReceipts.take(3)
+                                            : visibleReceipts))
+                                      Padding(
+                                        padding: const EdgeInsets.only(
+                                          bottom: 10,
+                                        ),
+                                        child: WorkflowPanel(
+                                          padding: EdgeInsets.zero,
+                                          child: _ReceiptRow(
+                                            key: ValueKey(receipt.operationId),
+                                            receipt: receipt,
+                                            onTap: () =>
+                                                _open(context, receipt),
+                                          ),
+                                        ),
+                                      ),
+                                    if (_filter == _SyncFilter.recent &&
+                                        visibleReceipts.length > 3 &&
+                                        !_showAll)
+                                      TextButton(
+                                        onPressed: () =>
+                                            setState(() => _showAll = true),
+                                        child: Text(
+                                          strings.syncViewAll(
+                                            visibleReceipts.length,
+                                          ),
+                                        ),
                                       ),
                                   ],
                                 ),
-                              if (photos case final controller?)
-                                _PhotoUploads(controller: controller),
-                              if (notes case final controller?)
+                              if ((_filter == _SyncFilter.photos ||
+                                      _filter == _SyncFilter.waiting ||
+                                      _filter == _SyncFilter.attention) &&
+                                  photos != null)
+                                _PhotoUploads(
+                                  controller: photos!,
+                                  pendingOnly: _filter == _SyncFilter.waiting,
+                                  attentionOnly:
+                                      _filter == _SyncFilter.attention,
+                                ),
+                              if ((_filter == _SyncFilter.notes ||
+                                      _filter == _SyncFilter.waiting ||
+                                      _filter == _SyncFilter.attention) &&
+                                  notes != null)
                                 DeliveryNoteUploads(
-                                  controller: controller,
+                                  controller: notes!,
+                                  showEmptyMessage:
+                                      _filter == _SyncFilter.notes,
+                                  pendingOnly: _filter == _SyncFilter.waiting,
+                                  attentionOnly:
+                                      _filter == _SyncFilter.attention,
                                   onOpen: (id) =>
                                       Navigator.of(context).push<void>(
                                         MaterialPageRoute(
                                           builder: (_) => DeliveryNoteScreen(
-                                            controller: controller,
+                                            controller: notes!,
                                             receiving: receiving,
                                             initialNoteId: id,
                                             photos: photos,
@@ -218,7 +464,11 @@ class ReceiptSyncScreen extends StatelessWidget {
                                       ? null
                                       : () => sync.sync(refreshQueue: true),
                                   icon: const Icon(Icons.sync),
-                                  label: Text(strings.syncNow),
+                                  label: Text(
+                                    sync.lastCheckSucceeded == false
+                                        ? strings.syncTryConnection
+                                        : strings.syncCheckAgain,
+                                  ),
                                 ),
                         ),
                       ],
@@ -290,41 +540,52 @@ class _ReceiptRow extends StatelessWidget {
         : strings.syncReceiptPending;
     return SyncUploadRow(
       icon: Icons.receipt_long_outlined,
-      title: receipt.acknowledgment?.number ?? supplier,
-      subtitle: synced
-          ? supplier
-          : receipt.order.shippingMark ?? receipt.reference,
+      title: supplier,
+      subtitle: [
+        receipt.acknowledgment?.number ?? receipt.reference,
+        '${strings.dispatchCartons((receipt.payload['lines'] as List? ?? []).fold<int>(0, (sum, line) => sum + ((line as Map)['cartons'] as num? ?? 0).toInt()))} · ${strings.deliveryProductItems((receipt.payload['lines'] as List? ?? []).length)}',
+      ].join('\n'),
       onTap: onTap,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Flexible(
-            child: Semantics(
-              label: receiptStatus(strings, receipt),
-              excludeSemantics: true,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: synced
-                      ? const Color(0xffdff5e4)
-                      : const Color(0xffffeddf),
-                  borderRadius: BorderRadius.circular(7),
-                ),
-                child: Text(
-                  status,
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+          if (synced)
+            Semantics(
+              label: status,
+              child: const Icon(
+                Icons.check_circle,
+                color: Color(0xff17692e),
+                size: 20,
+              ),
+            )
+          else
+            Flexible(
+              child: Semantics(
+                label: receiptStatus(strings, receipt),
+                excludeSemantics: true,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
                     color: synced
-                        ? const Color(0xff17692e)
-                        : const Color(0xffa64700),
-                    fontWeight: FontWeight.w700,
+                        ? const Color(0xffdff5e4)
+                        : const Color(0xffffeddf),
+                    borderRadius: BorderRadius.circular(7),
+                  ),
+                  child: Text(
+                    status,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: synced
+                          ? const Color(0xff17692e)
+                          : const Color(0xffa64700),
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
           const SizedBox(width: 4),
           const Icon(Icons.chevron_right, color: JahezColors.deep, size: 22),
         ],
@@ -334,7 +595,12 @@ class _ReceiptRow extends StatelessWidget {
 }
 
 class _PhotoUploads extends StatelessWidget {
-  const _PhotoUploads({required this.controller});
+  const _PhotoUploads({
+    required this.controller,
+    this.pendingOnly = false,
+    this.attentionOnly = false,
+  });
+  final bool pendingOnly, attentionOnly;
 
   final ReceiptPhotoController controller;
 
@@ -346,7 +612,15 @@ class _PhotoUploads extends StatelessWidget {
       builder: (context, _) => FutureBuilder(
         future: controller.list(),
         builder: (context, snapshot) {
-          final photos = snapshot.data;
+          final photos = snapshot.data
+              ?.where(
+                (photo) =>
+                    (!pendingOnly || photo.fileId == null) &&
+                    (!attentionOnly ||
+                        photo.fileId == null &&
+                            (!photo.retryable || photo.failureStatus != null)),
+              )
+              .toList();
           if (snapshot.hasError) {
             return SyncUploadSection(
               title: strings.photosTitle,
@@ -358,7 +632,15 @@ class _PhotoUploads extends StatelessWidget {
               ],
             );
           }
-          if (photos == null || photos.isEmpty) return const SizedBox.shrink();
+          if (photos == null) return const SizedBox.shrink();
+          if (photos.isEmpty) {
+            return pendingOnly || attentionOnly
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 24),
+                    child: Text(strings.syncFilterEmpty),
+                  );
+          }
           final canRetry = photos.any(
             (photo) =>
                 photo.fileId == null &&

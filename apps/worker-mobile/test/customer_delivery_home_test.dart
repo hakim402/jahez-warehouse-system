@@ -90,6 +90,40 @@ void main() {
             find.widgetWithText(FilledButton, s.deliveryNew).hitTestable(),
             findsOneWidget,
           );
+          tester
+              .state<ScrollableState>(find.byType(Scrollable).first)
+              .position
+              .jumpTo(0);
+          await tester.pumpAndSettle();
+          final delete = find.byTooltip(s.deliveryDeleteDraft);
+          await show(delete);
+          await Scrollable.ensureVisible(
+            tester.element(delete),
+            alignment: 0.5,
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(delete);
+          await tester.pumpAndSettle();
+          expect(find.text(s.deliveryDeleteDraftHelp), findsOneWidget);
+          await tester.tap(
+            find.widgetWithText(
+              TextButton,
+              MaterialLocalizations.of(
+                tester.element(find.byType(AlertDialog)),
+              ).cancelButtonLabel,
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(repo.deleted, 0);
+          expect(delete, findsOneWidget);
+          await tester.tap(delete);
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.widgetWithText(TextButton, s.deliveryDeleteDraft),
+          );
+          await tester.pumpAndSettle();
+          expect(repo.deleted, 1);
+          expect(delete, findsNothing);
           expect(tester.takeException(), isNull);
         },
       );
@@ -199,6 +233,13 @@ LocalReceipt _receipt(String id, {bool queued = false}) {
 }
 
 class _Repository implements ReceivingRepository {
+  int deleted = 0;
+  @override
+  Future<bool> deleteCustomerDraft(String id) async {
+    deleted++;
+    return true;
+  }
+
   @override
   bool active = true;
   @override

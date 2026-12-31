@@ -14,6 +14,9 @@ class DeliveryNoteUploads extends StatelessWidget {
     this.noteId,
     this.review,
     this.backLabel,
+    this.showEmptyMessage = false,
+    this.pendingOnly = false,
+    this.attentionOnly = false,
   });
 
   final DeliveryNoteController controller;
@@ -21,6 +24,8 @@ class DeliveryNoteUploads extends StatelessWidget {
   final ValueChanged<String>? onOpen;
   final Widget Function(DeliveryNote)? review;
   final String? backLabel;
+  final bool pendingOnly, attentionOnly;
+  final bool showEmptyMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +38,12 @@ class DeliveryNoteUploads extends StatelessWidget {
           if (snapshot.hasError) return Text(strings.deliveryNoteStorageError);
           final notes =
               snapshot.data?.where(
-                (note) => noteId == null || note.id == noteId,
+                (note) =>
+                    (noteId == null || note.id == noteId) &&
+                    (!pendingOnly || note.fileId == null) &&
+                    (!attentionOnly ||
+                        note.fileId == null &&
+                            (!note.retryable || note.failureStatus != null)),
               ) ??
               [];
           if (noteId != null) {
@@ -54,7 +64,14 @@ class DeliveryNoteUploads extends StatelessWidget {
               ],
             );
           }
-          if (notes.isEmpty) return const SizedBox.shrink();
+          if (notes.isEmpty) {
+            return showEmptyMessage
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 24),
+                    child: Text(strings.syncFilterEmpty),
+                  )
+                : const SizedBox.shrink();
+          }
           return SyncUploadSection(
             title: strings.deliveryNotes,
             children: [for (final note in notes) _row(strings, note)],

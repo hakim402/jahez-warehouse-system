@@ -1011,5 +1011,54 @@
   "officeRequestedPhotos": "Requested photos",
   "officeReplacePhoto": "Replace",
   "officeYourReply": "Your reply",
-  "officeObservedTotal": "Observed total"
+  "officeObservedTotal": "Observed total",
+  "deliveryOtherSizeMethods": "Other ways to enter size",
+  "deliveryDescriptionRequired": "Enter a product description",
+  "deliveryStatusSaved": "Saved on this device",
+  "deliveryStatusWaiting": "Waiting to send",
+  "deliveryStatusSendHelp": "We’ll send it to the office when you’re online.",
+  "deliveryStatusProgress": "Delivery progress",
+  "deliveryStatusPhotos": "Photos",
+  "deliveryStatusPhotosHelp": "Uploads after the delivery is sent",
+  "deliveryStatusKeepWorking": "You can keep working while offline",
+  "deliveryStatusBack": "Back to deliveries",
+  "deliveryStatusPhotosWaiting": "{count} waiting",
+  "@deliveryStatusPhotosWaiting": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "deliveryDeleteDraft": "Delete draft",
+  "deliveryDeleteDraftHelp": "Delete this draft delivery and its saved photos from this device?",
+  "deliveryDeleteDraftFail": "Could not delete this draft. Refresh and try again.",
+  "syncFilterMore": "More",
+  "syncFilterReceipts": "Receipts",
+  "syncFilterAttention": "Needs attention",
+  "syncTryConnection": "Try connection again",
+  "syncFilterEmpty": "No items in this view",
+  "syncTabRecently": "Recently",
+  "syncTabNote": "Note",
+  "syncAllCurrent": "Everything is up to date",
+  "syncAllSentHelp": "Receipts and photos have been sent.",
+  "syncConnected": "Connected",
+  "syncUnchecked": "Not checked yet",
+  "syncCheckAgain": "Check again",
+  "syncViewAll": "View all {count} receipts",
+  "@syncViewAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "syncReceiptCount": "{count, plural, one{1 receipt} other{{count} receipts}}",
+  "@syncReceiptCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

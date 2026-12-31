@@ -871,5 +871,54 @@
   "officeRequestedPhotos": "所需照片",
   "officeReplacePhoto": "替换",
   "officeYourReply": "你的回复",
-  "officeObservedTotal": "实测总件数"
+  "officeObservedTotal": "实测总件数",
+  "deliveryOtherSizeMethods": "其他尺寸输入方式",
+  "deliveryDescriptionRequired": "请输入产品描述",
+  "deliveryStatusSaved": "已保存在此设备",
+  "deliveryStatusWaiting": "等待发送",
+  "deliveryStatusSendHelp": "联网后将发送至办公室。",
+  "deliveryStatusProgress": "交货进度",
+  "deliveryStatusPhotos": "照片",
+  "deliveryStatusPhotosHelp": "交货记录发送后上传",
+  "deliveryStatusKeepWorking": "离线时仍可继续工作",
+  "deliveryStatusBack": "返回交货列表",
+  "deliveryStatusPhotosWaiting": "{count} 张等待上传",
+  "@deliveryStatusPhotosWaiting": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "deliveryDeleteDraft": "删除草稿",
+  "deliveryDeleteDraftHelp": "从此设备删除此交货草稿及其保存的照片？",
+  "deliveryDeleteDraftFail": "无法删除此草稿。请刷新后重试。",
+  "syncFilterMore": "更多",
+  "syncFilterReceipts": "收货记录",
+  "syncFilterAttention": "需要处理",
+  "syncTryConnection": "重新尝试连接",
+  "syncFilterEmpty": "此视图暂无项目",
+  "syncTabRecently": "最近",
+  "syncTabNote": "单据",
+  "syncAllCurrent": "全部已更新",
+  "syncAllSentHelp": "收货记录和照片均已发送。",
+  "syncConnected": "已连接",
+  "syncUnchecked": "尚未检查",
+  "syncCheckAgain": "再次检查",
+  "syncViewAll": "查看全部 {count} 条收货记录",
+  "@syncViewAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "syncReceiptCount": "{count} 条收货记录",
+  "@syncReceiptCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

@@ -164,6 +164,57 @@ class _CustomerDeliveryHomeState extends State<CustomerDeliveryHome>
   ReceiptAcknowledgment? _status(LocalReceipt receipt) =>
       _current[receipt.operationId] ?? receipt.acknowledgment;
 
+  String? _deletingDraft;
+
+  Future<void> _deleteDraft(CustomerDelivery draft) async {
+    if (_deletingDraft != null) return;
+    final s = WorkerStrings.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(s.deliveryDeleteDraft),
+        content: Text(s.deliveryDeleteDraftHelp),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(
+              s.deliveryDeleteDraft,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || !widget.repository.active) return;
+    setState(() => _deletingDraft = draft.id);
+    try {
+      final deleted = await widget.repository.deleteCustomerDraft(draft.id);
+      if (!mounted) return;
+      if (deleted) {
+        setState(
+          () => drafts = drafts.where((item) => item.id != draft.id).toList(),
+        );
+      } else {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(s.deliveryDeleteDraftFail)));
+      }
+      await _reload();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(s.deliveryDeleteDraftFail)));
+      }
+    } finally {
+      if (mounted) setState(() => _deletingDraft = null);
+    }
+  }
+
   Future<void> _openDraft(CustomerDelivery draft) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
@@ -283,7 +334,12 @@ class _CustomerDeliveryHomeState extends State<CustomerDeliveryHome>
                 badge: s.deliveryDraftBadge,
                 isDraft: true,
                 tone: WorkerTone.neutral,
-                onTap: () => _openDraft(draft),
+                onTap: () {
+                  if (_deletingDraft == null) _openDraft(draft);
+                },
+                onDelete: _deletingDraft == null
+                    ? () => _deleteDraft(draft)
+                    : null,
               ),
           ],
           if (submitted.isNotEmpty) ...[
@@ -392,12 +448,14 @@ class _DeliveryCard extends StatelessWidget {
     required this.onTap,
     this.cartons,
     this.isDraft = false,
+    this.onDelete,
   });
   final String title, detail, badge;
   final String? cartons;
   final bool isDraft;
   final WorkerTone tone;
   final VoidCallback onTap;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -480,6 +538,15 @@ class _DeliveryCard extends StatelessWidget {
                   },
                 ),
               ),
+              if (isDraft)
+                IconButton(
+                  tooltip: WorkerStrings.of(context).deliveryDeleteDraft,
+                  onPressed: onDelete,
+                  icon: Icon(
+                    Icons.delete_outline,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                ),
               const SizedBox(width: 6),
               const Icon(
                 Icons.chevron_right,
@@ -543,6 +610,9 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
   String? target;
   List<ReceiptPhoto> pictures = [];
   bool busy = false;
+  bool _sizeOpen = true;
+  bool _weightOpen = false;
+  bool _sizeOptions = false;
   final _goodsScroll = ScrollController();
   final _productKeys = <String, GlobalKey>{};
   bool get online => repo.sync.lastCheckSucceeded == true;
@@ -654,7 +724,22 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
   void _reviewDelivery() {
     if (!draft.valid) {
       setState(() => attempted = true);
-      _fail(WorkerStrings.of(context).deliveryCheckRowFail);
+      setState(() => error = null);
+      final invalid = lines
+          .where((item) => !CustomerDelivery.validLine(item))
+          .firstOrNull;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || invalid == null) return;
+        final rowContext =
+            _productKeys[invalid['receiptLineId']]?.currentContext;
+        if (rowContext != null) {
+          Scrollable.ensureVisible(
+            rowContext,
+            alignment: 0,
+            duration: const Duration(milliseconds: 220),
+          );
+        }
+      });
       return;
     }
     editingReview = false;
@@ -757,18 +842,36 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
       keyboardType: number || integer
           ? TextInputType.numberWithOptions(decimal: !integer)
           : TextInputType.text,
-      decoration: InputDecoration(labelText: label, suffixText: suffix),
-      onChanged: (value) => _change(
-        map,
-        key,
-        value.isEmpty
-            ? null
-            : integer
-            ? int.tryParse(value) ?? value
-            : number
-            ? double.tryParse(value) ?? value
-            : value,
+      decoration: InputDecoration(
+        labelText: label,
+        suffixText: suffix,
+        errorText:
+            page == _Page.goods &&
+                key == 'description' &&
+                attempted &&
+                (map[key] as String? ?? '').trim().isEmpty
+            ? WorkerStrings.of(context).deliveryDescriptionRequired
+            : null,
       ),
+      onChanged: (value) {
+        if (page == _Page.measure && value.isNotEmpty) {
+          if (['lengthCm', 'widthCm', 'heightCm'].contains(key)) {
+            map['cbmBasis'] ??= 'per_carton_dimensions';
+          }
+          if (key == 'weightValue') map['weightBasis'] ??= 'per_carton';
+        }
+        _change(
+          map,
+          key,
+          value.isEmpty
+              ? null
+              : integer
+              ? int.tryParse(value) ?? value
+              : number
+              ? double.tryParse(value) ?? value
+              : value,
+        );
+      },
     ),
   );
 
@@ -1186,7 +1289,9 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
                     color: WorkerTone.attention.foreground,
                   ),
                 ),
-              if (attempted && !CustomerDelivery.validLine(item))
+              if (attempted &&
+                  !CustomerDelivery.validLine(item) &&
+                  (item['description'] as String? ?? '').trim().isNotEmpty)
                 Text(
                   s.deliveryCheckRowFail,
                   style: TextStyle(
@@ -1219,121 +1324,159 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
   }
 
   List<Widget> _measure() {
-    final strings = WorkerStrings.of(context);
-    final entity = product!;
+    final s = WorkerStrings.of(context);
+    final item = product!;
+    final dimensions =
+        item['cbmBasis'] == null || item['cbmBasis'] == 'per_carton_dimensions';
+    final size = item['cbmBasis'] == 'per_carton_dimensions'
+        ? '${item['lengthCm'] ?? '—'} × ${item['widthCm'] ?? '—'} × ${item['heightCm'] ?? '—'} cm'
+        : _volume(item);
     return [
-      WorkflowHeading(strings.deliverySizeSection, subtitle: deliveryContext),
+      WorkflowHero(
+        title: s.deliverySizeSection,
+        subtitle: s.detailMeasureHint,
+        illustration: 'assets/brand/receiving-dimensions.png',
+        illustrationSize: const Size(70, 62),
+      ),
+      const SizedBox(height: 12),
       WorkflowPanel(
-        color: JahezColors.lavender,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: Row(
           children: [
-            Text(
-              strings.deliveryCartonSize,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            Align(
-              child: Image.asset(
-                'assets/brand/carton-dimensions.png',
-                height: 90,
+            Expanded(
+              child: Text(
+                (item['description'] as String? ?? '').trim().isEmpty
+                    ? s.simpleProduct(index + 1)
+                    : item['description'].toString(),
+                style: const TextStyle(fontWeight: FontWeight.bold),
               ),
             ),
-            _select(
-              strings.deliveryVolumeBasis,
-              entity['cbmBasis'] as String?,
-              {
-                'row_total': strings.deliveryBasisRowTotal,
-                'per_carton': strings.deliveryBasisPerCarton,
-                'per_carton_dimensions': strings.deliveryBasisDimensions,
-                '': strings.deliveryBasisUnknown,
+            Text(
+              s.dispatchCartons(int.tryParse(item['cartons'].toString()) ?? 0),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 12),
+      _measurementPanel(
+        icon: Icons.inventory_2_outlined,
+        title: s.deliveryCartonSize,
+        summary: size,
+        open: _sizeOpen,
+        toggle: () => setState(() => _sizeOpen = !_sizeOpen),
+        children: [
+          if (dimensions) ...[
+            Image.asset('assets/brand/carton-dimensions.png', height: 100),
+            const SizedBox(height: 12),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final fields = [
+                  for (final (label, key) in [
+                    (s.deliveryLength, 'lengthCm'),
+                    (s.deliveryWidth, 'widthCm'),
+                    (s.deliveryHeight, 'heightCm'),
+                  ])
+                    _field(label, item, key, number: true, suffix: 'cm'),
+                ];
+                if (MediaQuery.textScalerOf(context).scale(14) > 20 ||
+                    constraints.maxWidth < 260) {
+                  return Column(children: fields);
+                }
+                return Row(
+                  spacing: 8,
+                  children: [
+                    for (final field in fields) Expanded(child: field),
+                  ],
+                );
               },
-              (v) => _basis('cbmBasis', v, [
+            ),
+          ] else
+            _field(
+              s.deliveryVolume,
+              item,
+              'cbmValue',
+              number: true,
+              suffix: item['cbmBasis'] == 'per_carton' ? 'CBM / carton' : 'CBM',
+            ),
+          TextButton(
+            onPressed: () => setState(() => _sizeOptions = !_sizeOptions),
+            child: Text(s.deliveryOtherSizeMethods),
+          ),
+          if (_sizeOptions)
+            _select(
+              s.deliveryVolumeBasis,
+              item['cbmBasis'] as String?,
+              {
+                'row_total': s.deliveryBasisRowTotal,
+                'per_carton': s.deliveryBasisPerCarton,
+                'per_carton_dimensions': s.deliveryBasisDimensions,
+                '': s.deliveryBasisUnknown,
+              },
+              (value) => _basis('cbmBasis', value, [
                 'cbmValue',
                 'lengthCm',
                 'widthCm',
                 'heightCm',
               ]),
             ),
-            if (entity['cbmBasis'] == 'per_carton_dimensions')
-              Row(
-                children: [
-                  for (final (label, key) in [
-                    (strings.deliveryLength, 'lengthCm'),
-                    (strings.deliveryWidth, 'widthCm'),
-                    (strings.deliveryHeight, 'heightCm'),
-                  ])
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 3),
-                        child: _field(
-                          label,
-                          entity,
-                          key,
-                          number: true,
-                          suffix: 'cm',
-                        ),
-                      ),
-                    ),
-                ],
-              )
-            else if (entity['cbmBasis'] != null)
-              _field(
-                strings.deliveryVolume,
-                entity,
-                'cbmValue',
-                number: true,
-                suffix: entity['cbmBasis'] == 'per_carton'
-                    ? 'CBM / carton'
-                    : 'CBM / row',
-              ),
-          ],
-        ),
+        ],
       ),
-      WorkflowSection(strings.deliveryGrossWeight),
-      _select(
-        strings.deliveryWeightBasis,
-        entity['weightBasis'] as String?,
-        {
-          'row_total': strings.deliveryBasisRowTotal,
-          'per_carton': strings.deliveryBasisPerCarton,
-          '': strings.deliveryBasisUnknown,
-        },
-        (v) => _basis('weightBasis', v, ['weightValue']),
-      ),
-      if (entity['weightBasis'] != null)
-        _field(
-          strings.deliveryGrossWeight,
-          entity,
-          'weightValue',
-          number: true,
-          suffix: entity['weightBasis'] == 'per_carton'
-              ? 'kg / carton'
-              : 'kg / row',
-        ),
-      WorkflowPanel(
-        color: JahezColors.lavender,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              strings.deliveryVolumeFor(
-                int.tryParse(entity['cartons'].toString()) ?? 0,
-              ),
-            ),
-            Text(
-              _volume(entity),
-              style: const TextStyle(
-                color: JahezColors.deep,
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
-              ),
-            ),
-            Text(strings.deliveryWeightFor(_weight(entity))),
-          ],
-        ),
+      const SizedBox(height: 12),
+      _measurementPanel(
+        icon: Icons.scale_outlined,
+        title: s.deliveryGrossWeight,
+        summary:
+            '${_weight(item)}${item['weightBasis'] == 'per_carton' ? ' · ${s.deliveryBasisPerCarton}' : ''}',
+        open: _weightOpen,
+        toggle: () => setState(() => _weightOpen = !_weightOpen),
+        children: [
+          _select(
+            s.deliveryWeightBasis,
+            item['weightBasis'] as String?,
+            {
+              'row_total': s.deliveryBasisRowTotal,
+              'per_carton': s.deliveryBasisPerCarton,
+              '': s.deliveryBasisUnknown,
+            },
+            (value) => _basis('weightBasis', value, ['weightValue']),
+          ),
+          _field(
+            s.deliveryGrossWeight,
+            item,
+            'weightValue',
+            number: true,
+            suffix: 'kg',
+          ),
+        ],
       ),
     ];
   }
+
+  Widget _measurementPanel({
+    required IconData icon,
+    required String title,
+    required String summary,
+    required bool open,
+    required VoidCallback toggle,
+    required List<Widget> children,
+  }) => WorkflowPanel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(icon, color: JahezColors.deep),
+          title: Text(
+            title,
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          subtitle: Text(summary),
+          trailing: Icon(open ? Icons.expand_less : Icons.expand_more),
+          onTap: toggle,
+        ),
+        if (open) ...children,
+      ],
+    ),
+  );
 
   void _basis(String key, String? value, List<String> clear) {
     final entity = product!;
@@ -1728,6 +1871,24 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (page == _Page.measure) ...[
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        spacing: 12,
+                        children: [
+                          Text(
+                            s.dispatchCartons(
+                              int.tryParse(product!['cartons'].toString()) ?? 0,
+                            ),
+                          ),
+                          Text(
+                            '${_volume(product!)} · ${_weight(product!)}',
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     FilledButton(
                       onPressed:
                           busy ||

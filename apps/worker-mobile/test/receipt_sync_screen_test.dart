@@ -58,7 +58,12 @@ void main() {
   }
 
   Future<void> tapVisible(WidgetTester tester, Finder finder) async {
-    await tester.ensureVisible(finder);
+    for (var i = 0; finder.evaluate().isEmpty && i < 20; i++) {
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -120));
+      await tester.pumpAndSettle();
+    }
+    await Scrollable.ensureVisible(tester.element(finder), alignment: 0.5);
+    await tester.pumpAndSettle();
     await tester.tap(finder);
     await tester.pumpAndSettle();
   }
@@ -70,16 +75,18 @@ void main() {
     final photos = _Photos();
     final notes = _Notes();
     await showScreen(tester, sync, photos: photos, notes: notes);
-    expect(find.text('Sync & uploads'), findsOneWidget);
+    expect(find.text('Sync & uploads'), findsWidgets);
     expect(find.textContaining('Last checked at'), findsOneWidget);
+    expect(find.textContaining('RCPT-000006'), findsOneWidget);
+    expect(find.text('TEST-MARK'), findsNothing);
+    await tapVisible(tester, find.byTooltip('More'));
+    await tapVisible(tester, find.text('Receipts'));
     expect(find.text('Pending'), findsOneWidget);
-    expect(find.text('Synced'), findsOneWidget);
-    expect(find.text('TEST-MARK'), findsOneWidget);
-    expect(find.text('RCPT-000006'), findsOneWidget);
+    await tapVisible(tester, find.widgetWithText(ChoiceChip, 'Photos'));
     expect(find.text('Waiting for receipt'), findsOneWidget);
     expect(find.text('Upload failed'), findsOneWidget);
 
-    await tapVisible(tester, find.widgetWithText(FilledButton, 'Sync now'));
+    await tapVisible(tester, find.widgetWithText(FilledButton, 'Check again'));
     expect(sync.calls, 1);
     expect(sync.refreshRequested, isTrue);
     expect(photos.retries, 0);
@@ -91,6 +98,7 @@ void main() {
     expect(photos.retries, 1);
     expect(sync.calls, 1);
     expect(notes.retries, 0);
+    await tapVisible(tester, find.widgetWithText(ChoiceChip, 'Note'));
     await tapVisible(tester, find.widgetWithText(TextButton, 'Retry'));
     expect(notes.retries, 1);
     expect(find.byType(DeliveryNoteScreen), findsNothing);
@@ -102,8 +110,12 @@ void main() {
     expect(find.text('Waiting to upload'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Sync & uploads'), -200);
-    expect(find.text('Sync & uploads').hitTestable(), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Sync & uploads').first,
+      -200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Sync & uploads').hitTestable(), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 
@@ -123,7 +135,7 @@ void main() {
     );
     sync.current = original;
     await showScreen(tester, sync);
-    await tapVisible(tester, find.text(receipt.reference));
+    await tapVisible(tester, find.textContaining(receipt.reference));
     expect(find.text('Submitted to office'), findsOneWidget);
     expect(find.textContaining('Held for office review'), findsOneWidget);
     sync.current = ReceiptAcknowledgment.fromJson({
@@ -150,7 +162,7 @@ void main() {
         (kind: ReceiptPhotoKind.supplierInvoice, receiptLineId: null),
       ];
     await showScreen(tester, sync, photos: photos);
-    await tapVisible(tester, find.text(receipt.reference));
+    await tapVisible(tester, find.textContaining(receipt.reference));
     final requested = find.text('Requested by office · Supplier invoice');
     await tester.scrollUntilVisible(requested, 140);
     expect(requested, findsOneWidget);
@@ -183,14 +195,16 @@ void main() {
         _receipt('failed', failed: true),
       ]);
     await showScreen(tester, sync);
+    await tapVisible(tester, find.byTooltip('More'));
+    await tapVisible(tester, find.text('Receipts'));
     expect(find.text('Review'), findsOneWidget);
     expect(find.text('Failed'), findsOneWidget);
-    await tapVisible(tester, find.text('RCPT-000006'));
+    await tapVisible(tester, find.textContaining('RCPT-000006'));
     expect(find.text('Receipt synced'), findsOneWidget);
     expect(find.text('Stock updated.'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('Sync & uploads'), findsOneWidget);
+    expect(find.text('Sync & uploads'), findsWidgets);
     expect(sync.calls, 0);
     expect(tester.takeException(), isNull);
   });
@@ -203,8 +217,8 @@ void main() {
       final notes = _Notes()..entries.clear();
       await showScreen(tester, sync, photos: photos, notes: notes);
       expect(find.text('Nothing waiting to sync'), findsOneWidget);
-      expect(find.text('Photos'), findsNothing);
-      expect(find.text('Delivery notes'), findsNothing);
+      expect(find.widgetWithText(ChoiceChip, 'Photos'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, 'Note'), findsOneWidget);
       sync.failRead = true;
       sync.refresh();
       await tester.pumpAndSettle();
@@ -212,7 +226,7 @@ void main() {
         tester.element(find.byType(ReceiptSyncScreen)),
       );
       expect(find.text(strings.draftStorageError), findsOneWidget);
-      expect(find.widgetWithText(FilledButton, 'Sync now'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Check again'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -223,6 +237,7 @@ void main() {
       final sync = _Sync();
       final photos = _Photos();
       await showScreen(tester, sync, photos: photos);
+      await tapVisible(tester, find.widgetWithText(ChoiceChip, 'Photos'));
       sync.isBusy = true;
       sync.refresh();
       photos.activeUpload = 'waiting';
@@ -231,7 +246,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       expect(
         tester
-            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Sync now'))
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Check again'),
+            )
             .onPressed,
         isNull,
       );
@@ -266,6 +283,7 @@ void main() {
         ),
       ];
     await showScreen(tester, _Sync(), photos: photos);
+    await tapVisible(tester, find.widgetWithText(ChoiceChip, 'Photos'));
     expect(find.text('Upload needs review'), findsOneWidget);
     expect(find.text('Retry photos'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -287,6 +305,10 @@ void main() {
       );
       final strings = WorkerStrings.of(
         tester.element(find.byType(ReceiptSyncScreen)),
+      );
+      await tapVisible(
+        tester,
+        find.widgetWithText(ChoiceChip, strings.syncTabNote),
       );
       await tester.scrollUntilVisible(
         find.text(strings.deliveryNoteReference('7d2a9c10')),
@@ -313,7 +335,7 @@ void main() {
       size: const Size(820, 1180),
     );
     expect(tester.getSize(find.byType(ListView).first).width, 620);
-    expect(find.text('Delivery notes'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Note'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

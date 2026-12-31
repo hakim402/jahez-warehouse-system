@@ -91,6 +91,29 @@ void main() {
       expect(photo.orderLineId, d.lines.last['receiptLineId']);
       expect(await photos.list('other'), isEmpty);
       expect(await photos.bytes('owner', photo.id), [1, 2]);
+      final other = sample();
+      await store.saveCustomerDraft('other', other, () => true);
+      expect(
+        await store.deleteCustomerDraft('other', 'owner', d.id, () => true),
+        isFalse,
+      );
+      expect(
+        await store.deleteCustomerDraft('scope', 'owner', d.id, () => false),
+        isFalse,
+      );
+      expect(await photos.bytes('owner', photo.id), [1, 2]);
+      expect(
+        await store.deleteCustomerDraft('scope', 'owner', d.id, () => true),
+        isTrue,
+      );
+      expect(await store.customerDrafts('scope'), isEmpty);
+      expect(await photos.list('owner'), isEmpty);
+      expect(await photos.bytes('owner', photo.id), isNull);
+      expect((await store.customerDrafts('other')).single.id, other.id);
+      expect(
+        await store.deleteCustomerDraft('scope', 'owner', d.id, () => true),
+        isFalse,
+      );
     },
   );
   test(
@@ -108,6 +131,10 @@ void main() {
         d.id,
         () => true,
       ))!;
+      expect(
+        await store.deleteCustomerDraft('scope', 'owner', d.id, () => true),
+        isFalse,
+      );
       expect(frozen.payload['orderId'], isNull);
       expect(frozen.payload['source'], 'customer_delivery');
       d.lines.last['cartons'] = 3;
@@ -486,6 +513,12 @@ void main() {
           await tester.tap(find.text(s.simpleNextGoods));
           await tester.pumpAndSettle();
           expect(find.text(s.deliveryCountTab), findsNothing);
+          await tester.tap(
+            find.widgetWithText(FilledButton, s.simpleReviewTitle),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text(s.deliveryDescriptionRequired), findsOneWidget);
+          expect(find.text(s.deliveryCheckRowFail), findsNothing);
           await _reveal(
             tester,
             find.widgetWithText(TextFormField, s.deliveryDescription),
@@ -496,6 +529,7 @@ void main() {
           );
           FocusManager.instance.primaryFocus?.unfocus();
           await tester.pumpAndSettle();
+          expect(find.text(s.deliveryDescriptionRequired), findsNothing);
           final firstId = draft.lines.single['receiptLineId'];
           await _reveal(tester, find.text(s.simpleMoreDetails));
           await tester.tap(find.text(s.simpleMoreDetails));
@@ -591,8 +625,9 @@ void main() {
         expect(find.text('Office review'), findsOneWidget);
         expect(find.text('Held'), findsWidgets);
       } else {
-        expect(find.text('Waiting for sync'), findsWidgets);
-        expect(find.text('Sync when online'), findsOneWidget);
+        expect(find.text('Waiting to send'), findsWidgets);
+        expect(find.text('Saved on this device'), findsOneWidget);
+        expect(find.text('Back to deliveries'), findsOneWidget);
       }
       expect(tester.takeException(), isNull);
     });

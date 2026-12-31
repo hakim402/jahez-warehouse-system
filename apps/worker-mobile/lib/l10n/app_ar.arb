@@ -871,5 +871,54 @@
   "officeRequestedPhotos": "الصور المطلوبة",
   "officeReplacePhoto": "استبدال",
   "officeYourReply": "ردك",
-  "officeObservedTotal": "الإجمالي المرصود"
+  "officeObservedTotal": "الإجمالي المرصود",
+  "deliveryOtherSizeMethods": "طرق أخرى لإدخال الحجم",
+  "deliveryDescriptionRequired": "أدخل وصف المنتج",
+  "deliveryStatusSaved": "محفوظ على هذا الجهاز",
+  "deliveryStatusWaiting": "بانتظار الإرسال",
+  "deliveryStatusSendHelp": "سنرسلها إلى المكتب عند الاتصال بالإنترنت.",
+  "deliveryStatusProgress": "تقدم التسليم",
+  "deliveryStatusPhotos": "الصور",
+  "deliveryStatusPhotosHelp": "تُرفع بعد إرسال التسليم",
+  "deliveryStatusKeepWorking": "يمكنك متابعة العمل دون اتصال",
+  "deliveryStatusBack": "العودة إلى التسليمات",
+  "deliveryStatusPhotosWaiting": "{count} بانتظار الرفع",
+  "@deliveryStatusPhotosWaiting": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "deliveryDeleteDraft": "حذف المسودة",
+  "deliveryDeleteDraftHelp": "هل تريد حذف مسودة التسليم وصورها المحفوظة من هذا الجهاز؟",
+  "deliveryDeleteDraftFail": "تعذر حذف المسودة. حدّث الصفحة وحاول مجددًا.",
+  "syncFilterMore": "المزيد",
+  "syncFilterReceipts": "الإيصالات",
+  "syncFilterAttention": "تحتاج إلى انتباه",
+  "syncTryConnection": "حاول الاتصال مجددًا",
+  "syncFilterEmpty": "لا توجد عناصر في هذا العرض",
+  "syncTabRecently": "الأخيرة",
+  "syncTabNote": "مستند",
+  "syncAllCurrent": "كل شيء محدّث",
+  "syncAllSentHelp": "تم إرسال الإيصالات والصور.",
+  "syncConnected": "متصل",
+  "syncUnchecked": "لم يتم الفحص بعد",
+  "syncCheckAgain": "تحقق مجددًا",
+  "syncViewAll": "عرض كل الإيصالات ({count})",
+  "@syncViewAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "syncReceiptCount": "الإيصالات: {count}",
+  "@syncReceiptCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

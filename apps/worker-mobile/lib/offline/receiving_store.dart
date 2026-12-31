@@ -62,6 +62,56 @@ class ReceivingStore {
         );
   });
 
+  Future<bool> deleteCustomerDraft(
+    String scope,
+    String ownerScope,
+    String id,
+    bool Function() active,
+  ) => _database.transaction(() async {
+    if (!active()) return false;
+    final draft =
+        await (_database.select(_database.receiptDrafts)..where(
+              (row) =>
+                  row.scope.equals(scope) &
+                  row.orderId.equals('customer:$id') &
+                  row.draftId.equals(id),
+            ))
+            .getSingleOrNull();
+    if (draft == null) return false;
+    final pending = await (_database.select(
+      _database.localReceipts,
+    )..where((row) => row.operationId.equals(id))).getSingleOrNull();
+    final synced = await (_database.select(
+      _database.syncedReceipts,
+    )..where((row) => row.operationId.equals(id))).getSingleOrNull();
+    if (pending != null || synced != null || !active()) return false;
+    final photos =
+        await (_database.select(_database.receiptPhotos)..where(
+              (row) =>
+                  row.ownerScope.equals(ownerScope) &
+                  row.operationId.equals(id),
+            ))
+            .get();
+    for (final photo in photos) {
+      await (_database.delete(
+        _database.receiptPhotoBytes,
+      )..where((row) => row.photoId.equals(photo.id))).go();
+    }
+    await (_database.delete(_database.receiptPhotos)..where(
+          (row) =>
+              row.ownerScope.equals(ownerScope) & row.operationId.equals(id),
+        ))
+        .go();
+    await (_database.delete(_database.receiptDrafts)..where(
+          (row) =>
+              row.scope.equals(scope) &
+              row.orderId.equals('customer:$id') &
+              row.draftId.equals(id),
+        ))
+        .go();
+    return true;
+  });
+
   Future<({int orders, int receipts})> homeCounts(
     String scope,
     String ownerScope,
