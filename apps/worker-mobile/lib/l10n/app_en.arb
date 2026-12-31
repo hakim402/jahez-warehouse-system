@@ -1060,5 +1060,15 @@
         "type": "int"
       }
     }
-  }
+  },
+  "syncNothingAttention": "Nothing needs attention",
+  "syncNothingAttentionHelp": "Your receipts and uploads have no issues to review.",
+  "syncNothingWaitingHelp": "There are no receipts or uploads waiting to send.",
+  "syncNoPhotos": "No photos yet",
+  "syncNoPhotosHelp": "Photos you capture will appear here.",
+  "syncNoNotes": "No delivery notes yet",
+  "syncNoNotesHelp": "Delivery notes you capture will appear here.",
+  "syncNoReceipts": "No receipts yet",
+  "syncNoReceiptsHelp": "Receipts will appear here after they are sent to the office.",
+  "deliveryNoteCancelledHelp": "This order was cancelled. No receiving action is needed."
 }

@@ -58,6 +58,13 @@ void main() {
   }
 
   Future<void> tapVisible(WidgetTester tester, Finder finder) async {
+    if (finder.evaluate().isEmpty) {
+      tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position
+          .jumpTo(0);
+      await tester.pumpAndSettle();
+    }
     for (var i = 0; finder.evaluate().isEmpty && i < 20; i++) {
       await tester.drag(find.byType(Scrollable).first, const Offset(0, -120));
       await tester.pumpAndSettle();
@@ -216,7 +223,7 @@ void main() {
       final photos = _Photos()..entries.clear();
       final notes = _Notes()..entries.clear();
       await showScreen(tester, sync, photos: photos, notes: notes);
-      expect(find.text('Nothing waiting to sync'), findsOneWidget);
+      expect(find.text('No receipts yet'), findsOneWidget);
       expect(find.widgetWithText(ChoiceChip, 'Photos'), findsOneWidget);
       expect(find.widgetWithText(ChoiceChip, 'Note'), findsOneWidget);
       sync.failRead = true;
@@ -324,6 +331,91 @@ void main() {
     });
   }
 
+  for (final language in ['en', 'ar', 'zh']) {
+    testWidgets('$language empty filters use the shared illustrated state', (
+      tester,
+    ) async {
+      final sync = _Sync()..entries.clear();
+      final photos = _Photos()..entries.clear();
+      final notes = _Notes()..entries.clear();
+      await showScreen(
+        tester,
+        sync,
+        photos: photos,
+        notes: notes,
+        locale: Locale(language),
+        size: const Size(320, 740),
+        textScale: 1.5,
+      );
+      final s = WorkerStrings.of(
+        tester.element(find.byType(ReceiptSyncScreen)),
+      );
+      Future<void> expectEmpty(String title) async {
+        await tester.scrollUntilVisible(
+          find.text(title),
+          120,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(title), findsOneWidget);
+      }
+
+      await expectEmpty(s.syncNoReceipts);
+      await tapVisible(tester, find.widgetWithText(ChoiceChip, s.photosTitle));
+      await expectEmpty(s.syncNoPhotos);
+      await tapVisible(tester, find.widgetWithText(ChoiceChip, s.syncTabNote));
+      await expectEmpty(s.syncNoNotes);
+      for (final option in [
+        (s.syncFilterReceipts, s.syncNoReceipts),
+        (s.workflowPendingOnDevice, s.workflowSyncEmpty),
+        (s.syncFilterAttention, s.syncNothingAttention),
+      ]) {
+        await tapVisible(tester, find.byTooltip(s.syncFilterMore));
+        await tapVisible(tester, find.text(option.$1));
+        await expectEmpty(option.$2);
+        expect(find.text(s.syncReceiptCount(0)), findsNothing);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('attention empty state waits for photo and note results', (
+    tester,
+  ) async {
+    final photos = _Photos();
+    final notes = _Notes();
+    await showScreen(tester, _Sync(), photos: photos, notes: notes);
+    await tapVisible(tester, find.byTooltip('More'));
+    await tapVisible(tester, find.text('Needs attention'));
+    expect(find.text('Nothing needs attention'), findsNothing);
+    expect(find.text('Upload failed'), findsOneWidget);
+    photos.entries.clear();
+    photos.refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('Nothing needs attention'), findsOneWidget);
+    notes.entries.add(
+      DeliveryNote(
+        id: 'failed-note',
+        ownerScope: 'worker',
+        capturedAt: DateTime.utc(2026),
+        retryable: true,
+        failureStatus: 503,
+      ),
+    );
+    notes.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(find.text('Nothing needs attention'), findsNothing);
+    expect(find.text('Upload failed'), findsOneWidget);
+    photos.failRead = true;
+    notes.entries.removeLast();
+    photos.refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('Nothing needs attention'), findsNothing);
+    final s = WorkerStrings.of(tester.element(find.byType(ReceiptSyncScreen)));
+    expect(find.text(s.draftStorageError), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('keeps tablet content constrained and scrollable', (
     tester,
   ) async {
@@ -417,6 +509,7 @@ class _Photos extends ChangeNotifier implements ReceiptPhotoController {
     ReceiptAcknowledgment receipt,
   ) async => evidenceRequests;
   var retries = 0;
+  bool failRead = false;
   String? activeUpload;
   var entries = [
     ReceiptPhoto(
@@ -451,9 +544,12 @@ class _Photos extends ChangeNotifier implements ReceiptPhotoController {
   Future<List<ReceiptPhoto>> list({
     String? operationId,
     String? orderId,
-  }) async => operationId == null
-      ? entries
-      : entries.where((photo) => photo.operationId == operationId).toList();
+  }) async {
+    if (failRead) throw StateError('Synthetic photo read error');
+    return operationId == null
+        ? entries
+        : entries.where((photo) => photo.operationId == operationId).toList();
+  }
 
   @override
   void kick() => retries++;

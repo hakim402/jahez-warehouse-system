@@ -149,7 +149,7 @@ class _DeliveryNoteReviewState extends State<DeliveryNoteReview> {
       ),
       DeliveryNoteStage.cancelled => (
         strings.deliveryNoteCancelled,
-        null,
+        strings.deliveryNoteCancelledHelp,
         Icons.cancel_outlined,
         WorkerTone.neutral,
       ),
@@ -185,7 +185,7 @@ class _DeliveryNoteReviewState extends State<DeliveryNoteReview> {
         icon: const Icon(Icons.refresh),
         label: Text(strings.activityRefresh),
       ),
-      _ => OutlinedButton(
+      _ => FilledButton(
         onPressed: () => Navigator.pop(context),
         child: Text(widget.backLabel),
       ),
@@ -234,19 +234,47 @@ class _DeliveryNoteReviewState extends State<DeliveryNoteReview> {
             Expanded(
               child: ListView(
                 children: [
-                  WorkflowHeading(
-                    strings.deliveryNote,
+                  WorkflowHero(
+                    title: strings.deliveryNote,
                     subtitle: [
                       strings.deliveryNoteReference(widget.noteReference),
                       ?widget.warehouseName,
                     ].join(' · '),
-                    art: 'home-delivery-note',
+                    illustration: 'assets/brand/home-delivery-note.png',
+                    illustrationSize: const Size(76, 70),
                   ),
-                  WorkflowNotice(
-                    title: title,
-                    message: description,
-                    icon: icon,
-                    tone: tone,
+                  const SizedBox(height: 12),
+                  WorkflowPanel(
+                    color: tone.background,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(icon, size: 32, color: tone.foreground),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title,
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  color: tone.foreground,
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              if (description != null) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  description,
+                                  style: theme.textTheme.bodyMedium,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                   if (order != null) ...[
                     WorkflowSection(strings.workflowLinkedOrder),
@@ -276,24 +304,42 @@ class _DeliveryNoteReviewState extends State<DeliveryNoteReview> {
                         : strings.workflowSubmittedPhoto,
                   ),
                   WorkflowPanel(
-                    padding: EdgeInsets.zero,
-                    child: ListTile(
-                      leading: const WorkflowIcon(Icons.image_outlined),
-                      title: Text(strings.deliveryNotePhoto),
-                      subtitle: captured == null
-                          ? null
-                          : Text(
-                              [
-                                dates.formatMediumDate(captured),
-                                dates.formatTimeOfDay(
-                                  TimeOfDay.fromDateTime(captured),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const WorkflowIcon(Icons.image_outlined, big: true),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                strings.deliveryNotePhoto,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.bold,
                                 ),
-                              ].join(' · '),
-                            ),
-                      trailing: WorkflowBadge(
-                        strings.deliveryNoteUploaded,
-                        tone: WorkerTone.success,
-                      ),
+                              ),
+                              if (captured != null) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  [
+                                    dates.formatMediumDate(captured),
+                                    dates.formatTimeOfDay(
+                                      TimeOfDay.fromDateTime(captured),
+                                    ),
+                                  ].join(' · '),
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                              ],
+                              const SizedBox(height: 10),
+                              WorkflowBadge(
+                                strings.deliveryNoteUploaded,
+                                tone: WorkerTone.success,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   if (stage == DeliveryNoteStage.waitingForReview) ...[
@@ -316,7 +362,10 @@ class _DeliveryNoteReviewState extends State<DeliveryNoteReview> {
               ),
             ),
             const SizedBox(height: 12),
-            action,
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: action,
+            ),
           ],
         ),
       ),

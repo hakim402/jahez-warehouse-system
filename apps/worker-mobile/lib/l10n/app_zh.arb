@@ -920,5 +920,15 @@
         "type": "int"
       }
     }
-  }
+  },
+  "syncNothingAttention": "暂无需要处理的问题",
+  "syncNothingAttentionHelp": "收货记录和上传内容均无待处理问题。",
+  "syncNothingWaitingHelp": "没有等待发送的收货记录或上传内容。",
+  "syncNoPhotos": "暂无照片",
+  "syncNoPhotosHelp": "拍摄的照片将显示在这里。",
+  "syncNoNotes": "暂无送货单",
+  "syncNoNotesHelp": "拍摄的送货单将显示在这里。",
+  "syncNoReceipts": "暂无收货记录",
+  "syncNoReceiptsHelp": "发送至办公室后，收货记录将显示在这里。",
+  "deliveryNoteCancelledHelp": "此订单已取消，无需执行收货操作。"
 }

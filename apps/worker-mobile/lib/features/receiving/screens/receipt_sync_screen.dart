@@ -44,6 +44,8 @@ class ReceiptSyncScreen extends StatefulWidget {
   State<ReceiptSyncScreen> createState() => _ReceiptSyncScreenState();
 }
 
+typedef _UploadCounts = ({int waiting, int attention, int total});
+
 enum _SyncFilter { recent, photos, notes, receipts, waiting, attention }
 
 class _ReceiptSyncScreenState extends State<ReceiptSyncScreen> {
@@ -56,24 +58,45 @@ class _ReceiptSyncScreenState extends State<ReceiptSyncScreen> {
   OfficeRequests? get requests => widget.requests;
   VoidCallback? get onOpenOffice => widget.onOpenOffice;
 
-  Future<(List<LocalReceipt>, DateTime?, int?, int?)> _read() async {
+  Future<(List<LocalReceipt>, DateTime?, _UploadCounts?, _UploadCounts?)>
+  _read() async {
     final (receipts, checkedAt, photoCount, noteCount) = await (
       sync.history(),
       sync.lastChecked(),
       photos == null
-          ? Future<int?>.value(0)
+          ? Future<_UploadCounts?>.value((waiting: 0, attention: 0, total: 0))
           : photos!
                 .list()
-                .then<int?>(
-                  (items) => items.where((item) => item.fileId == null).length,
+                .then<_UploadCounts?>(
+                  (items) => (
+                    waiting: items.where((item) => item.fileId == null).length,
+                    attention: items
+                        .where(
+                          (item) =>
+                              item.fileId == null &&
+                              (!item.retryable || item.failureStatus != null),
+                        )
+                        .length,
+                    total: items.length,
+                  ),
                 )
                 .catchError((Object _) => null),
       notes == null
-          ? Future<int?>.value(0)
+          ? Future<_UploadCounts?>.value((waiting: 0, attention: 0, total: 0))
           : notes!
                 .list()
-                .then<int?>(
-                  (items) => items.where((item) => item.fileId == null).length,
+                .then<_UploadCounts?>(
+                  (items) => (
+                    waiting: items.where((item) => item.fileId == null).length,
+                    attention: items
+                        .where(
+                          (item) =>
+                              item.fileId == null &&
+                              (!item.retryable || item.failureStatus != null),
+                        )
+                        .length,
+                    total: items.length,
+                  ),
                 )
                 .catchError((Object _) => null),
     ).wait;
@@ -104,8 +127,10 @@ class _ReceiptSyncScreenState extends State<ReceiptSyncScreen> {
                 builder: (context, _) => FutureBuilder(
                   future: _read(),
                   builder: (context, snapshot) {
-                    final (receipts, checkedAt, photoCount, noteCount) =
+                    final (receipts, checkedAt, photoCounts, noteCounts) =
                         snapshot.data ?? (<LocalReceipt>[], null, null, null);
+                    final photoCount = photoCounts?.waiting;
+                    final noteCount = noteCounts?.waiting;
                     final pending = receipts
                         .where((item) => item.acknowledgment == null)
                         .toList();
@@ -137,6 +162,47 @@ class _ReceiptSyncScreenState extends State<ReceiptSyncScreen> {
                         photoCount == 0 &&
                         noteCount == 0 &&
                         pendingReplies.isEmpty;
+                    final selectedEmpty =
+                        ready &&
+                        !failed &&
+                        snapshot.connectionState == ConnectionState.done &&
+                        switch (_filter) {
+                          _SyncFilter.recent ||
+                          _SyncFilter.receipts => visibleReceipts.isEmpty,
+                          _SyncFilter.photos => photoCounts?.total == 0,
+                          _SyncFilter.notes => noteCounts?.total == 0,
+                          _SyncFilter.waiting =>
+                            pending.isEmpty &&
+                                pendingReplies.isEmpty &&
+                                photoCount == 0 &&
+                                noteCount == 0,
+                          _SyncFilter.attention =>
+                            visibleReceipts.isEmpty &&
+                                photoCounts?.attention == 0 &&
+                                noteCounts?.attention == 0,
+                        };
+                    final (emptyTitle, emptyHelp) = switch (_filter) {
+                      _SyncFilter.attention => (
+                        strings.syncNothingAttention,
+                        strings.syncNothingAttentionHelp,
+                      ),
+                      _SyncFilter.waiting => (
+                        strings.workflowSyncEmpty,
+                        strings.syncNothingWaitingHelp,
+                      ),
+                      _SyncFilter.photos => (
+                        strings.syncNoPhotos,
+                        strings.syncNoPhotosHelp,
+                      ),
+                      _SyncFilter.notes => (
+                        strings.syncNoNotes,
+                        strings.syncNoNotesHelp,
+                      ),
+                      _SyncFilter.recent || _SyncFilter.receipts => (
+                        strings.syncNoReceipts,
+                        strings.syncNoReceiptsHelp,
+                      ),
+                    };
                     final allSent =
                         ready &&
                         !failed &&
@@ -150,12 +216,14 @@ class _ReceiptSyncScreenState extends State<ReceiptSyncScreen> {
                       children: [
                         Expanded(
                           child: WorkerEmptyScrollView(
-                            emptyState: empty
+                            emptyState: selectedEmpty
                                 ? WorkflowEmpty(
-                                    title: strings.workflowSyncEmpty,
-                                    message: strings.workflowSyncHelp,
+                                    title: emptyTitle,
+                                    message: emptyHelp,
                                     illustration: WorkerEmptyIllustration.sync,
-                                    completed: true,
+                                    completed:
+                                        _filter == _SyncFilter.attention ||
+                                        _filter == _SyncFilter.waiting,
                                   )
                                 : null,
                             padding: workerWorkflowPadding,
@@ -167,7 +235,8 @@ class _ReceiptSyncScreenState extends State<ReceiptSyncScreen> {
                                 subtitle: allSent
                                     ? strings.syncAllSentHelp
                                     : sync.lastCheckSucceeded == false
-                                    ? strings.workflowSyncOfflineHelp : strings.workflowSyncHelp,
+                                    ? strings.workflowSyncOfflineHelp
+                                    : strings.workflowSyncHelp,
                                 illustration: 'assets/brand/sync-cloud.png',
                                 illustrationSize: const Size(76, 64),
                               ),
@@ -315,12 +384,40 @@ class _ReceiptSyncScreenState extends State<ReceiptSyncScreen> {
                                           ),
                                         ),
                                       ],
-                                      icon: const Icon(Icons.more_horiz),
+                                      initialValue: _filter,
+                                      icon: Container(
+                                        padding: const EdgeInsets.all(8),
+                                        decoration: BoxDecoration(
+                                          color:
+                                              [
+                                                _SyncFilter.receipts,
+                                                _SyncFilter.waiting,
+                                                _SyncFilter.attention,
+                                              ].contains(_filter)
+                                              ? JahezColors.deep
+                                              : Colors.transparent,
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                        ),
+                                        child: Icon(
+                                          Icons.more_horiz,
+                                          color:
+                                              [
+                                                _SyncFilter.receipts,
+                                                _SyncFilter.waiting,
+                                                _SyncFilter.attention,
+                                              ].contains(_filter)
+                                              ? Colors.white
+                                              : JahezColors.deep,
+                                        ),
+                                      ),
                                     ),
                                   ],
                                 ),
                               ),
-                              if (_filter == _SyncFilter.waiting)
+                              if (_filter == _SyncFilter.waiting &&
+                                  !selectedEmpty)
                                 SyncUploadSection(
                                   title: strings.workflowPendingOnDevice,
                                   children: [
@@ -344,9 +441,10 @@ class _ReceiptSyncScreenState extends State<ReceiptSyncScreen> {
                                       ),
                                   ],
                                 ),
-                              if (_filter == _SyncFilter.recent ||
-                                  _filter == _SyncFilter.receipts ||
-                                  _filter == _SyncFilter.attention)
+                              if (!selectedEmpty &&
+                                  (_filter == _SyncFilter.recent ||
+                                      _filter == _SyncFilter.receipts ||
+                                      _filter == _SyncFilter.attention))
                                 Column(
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
@@ -368,19 +466,13 @@ class _ReceiptSyncScreenState extends State<ReceiptSyncScreen> {
                                           ),
                                         ),
                                         Text(
-                                          strings.deliveryCount(
+                                          strings.syncReceiptCount(
                                             visibleReceipts.length,
                                           ),
                                         ),
                                       ],
                                     ),
                                     const SizedBox(height: 10),
-                                    if (visibleReceipts.isEmpty &&
-                                        _filter != _SyncFilter.attention)
-                                      Padding(
-                                        padding: const EdgeInsets.all(16),
-                                        child: Text(strings.syncFilterEmpty),
-                                      ),
                                     for (final receipt
                                         in (_filter == _SyncFilter.recent &&
                                                 !_showAll
@@ -414,7 +506,8 @@ class _ReceiptSyncScreenState extends State<ReceiptSyncScreen> {
                                       ),
                                   ],
                                 ),
-                              if ((_filter == _SyncFilter.photos ||
+                              if (!selectedEmpty &&
+                                  (_filter == _SyncFilter.photos ||
                                       _filter == _SyncFilter.waiting ||
                                       _filter == _SyncFilter.attention) &&
                                   photos != null)
@@ -424,7 +517,8 @@ class _ReceiptSyncScreenState extends State<ReceiptSyncScreen> {
                                   attentionOnly:
                                       _filter == _SyncFilter.attention,
                                 ),
-                              if ((_filter == _SyncFilter.notes ||
+                              if (!selectedEmpty &&
+                                  (_filter == _SyncFilter.notes ||
                                       _filter == _SyncFilter.waiting ||
                                       _filter == _SyncFilter.attention) &&
                                   notes != null)

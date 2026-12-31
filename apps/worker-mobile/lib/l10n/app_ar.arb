@@ -920,5 +920,15 @@
         "type": "int"
       }
     }
-  }
+  },
+  "syncNothingAttention": "لا شيء يحتاج إلى انتباه",
+  "syncNothingAttentionHelp": "لا توجد مشاكل في الإيصالات أو الملفات المرفوعة تحتاج إلى مراجعة.",
+  "syncNothingWaitingHelp": "لا توجد إيصالات أو ملفات بانتظار الإرسال.",
+  "syncNoPhotos": "لا توجد صور بعد",
+  "syncNoPhotosHelp": "ستظهر الصور التي تلتقطها هنا.",
+  "syncNoNotes": "لا توجد مستندات تسليم بعد",
+  "syncNoNotesHelp": "ستظهر مستندات التسليم التي تلتقطها هنا.",
+  "syncNoReceipts": "لا توجد إيصالات بعد",
+  "syncNoReceiptsHelp": "ستظهر الإيصالات هنا بعد إرسالها إلى المكتب.",
+  "deliveryNoteCancelledHelp": "تم إلغاء هذا الطلب. لا يلزم اتخاذ إجراء للاستلام."
 }
