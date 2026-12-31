@@ -930,5 +930,10 @@
   "syncNoNotesHelp": "ستظهر مستندات التسليم التي تلتقطها هنا.",
   "syncNoReceipts": "لا توجد إيصالات بعد",
   "syncNoReceiptsHelp": "ستظهر الإيصالات هنا بعد إرسالها إلى المكتب.",
-  "deliveryNoteCancelledHelp": "تم إلغاء هذا الطلب. لا يلزم اتخاذ إجراء للاستلام."
+  "deliveryNoteCancelledHelp": "تم إلغاء هذا الطلب. لا يلزم اتخاذ إجراء للاستلام.",
+  "deliveryStatusTitle": "حالة التسليم",
+  "deliveryStatusSafe": "تم حفظ التسليم بأمان",
+  "deliveryStatusAfterSending": "بعد الإرسال",
+  "deliveryStatusTapPhoto": "اضغط على الصورة لعرضها.",
+  "deliveryStatusPhotoUploadHelp": "تُرفع الصور بشكل منفصل عند الاتصال."
 }

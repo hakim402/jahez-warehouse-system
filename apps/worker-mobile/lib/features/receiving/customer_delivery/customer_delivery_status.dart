@@ -7,6 +7,7 @@ import '../../../l10n/generated/worker_strings.dart';
 import '../../../offline/receiving_receipt.dart';
 import '../../../offline/receipt_sync_controller.dart';
 import '../../../shared/widgets/worker_workflow.dart';
+import '../../../shared/widgets/worker_photo_preview.dart';
 import '../../office_requests/office_requests.dart';
 import '../../photos/receipt_photo_controller.dart';
 import '../../photos/receipt_photo_evidence.dart';
@@ -31,7 +32,10 @@ class CustomerDeliveryStatus extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: workerWorkflowBackground,
-    appBar: AppBar(),
+    appBar: AppBar(
+      centerTitle: true,
+      title: Text(WorkerStrings.of(context).deliveryStatusTitle),
+    ),
     body: ListenableBuilder(
       listenable: Listenable.merge([sync, photos, requests]),
       builder: (context, _) => FutureBuilder(
@@ -96,19 +100,13 @@ class CustomerDeliveryStatus extends StatelessWidget {
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
-                            const SizedBox(height: 10),
-                            WorkflowBadge(
-                              queued
-                                  ? failed
-                                        ? strings.deliverySyncFailed
-                                        : strings.deliveryStatusWaiting
-                                  : released
-                                  ? strings.deliveryApprovedLabel
-                                  : strings.deliveryHeldLabel,
-                              tone: !released || failed
-                                  ? WorkerTone.attention
-                                  : WorkerTone.success,
-                            ),
+                            if (failed) ...[
+                              const SizedBox(height: 8),
+                              WorkflowBadge(
+                                strings.deliverySyncFailed,
+                                tone: WorkerTone.attention,
+                              ),
+                            ],
                             const SizedBox(height: 10),
                             Text(
                               queued
@@ -122,9 +120,9 @@ class CustomerDeliveryStatus extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       Image.asset(
-                        'assets/brand/delivery-status-carton.png',
-                        width: 86,
-                        height: 86,
+                        'assets/brand/sync-cloud.png',
+                        width: 60,
+                        height: 60,
                       ),
                     ],
                   ),
@@ -133,30 +131,50 @@ class CustomerDeliveryStatus extends StatelessWidget {
                 WorkflowPanel(
                   child: Row(
                     children: [
-                      const WorkflowIcon(Icons.local_shipping_outlined),
-                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              draft.customer.trim().isEmpty
-                                  ? strings.deliveryRouteCustomer
-                                  : draft.customer,
+                              draft.customer.trim().isNotEmpty
+                                  ? draft.customer
+                                  : receipt.order.supplier.trim().isNotEmpty
+                                  ? receipt.order.supplier
+                                  : strings.deliveryRouteCustomer,
                               style: const TextStyle(
-                                fontSize: 18,
+                                fontSize: 21,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
+                            if (draft.data['shippingMark']
+                                case final String mark
+                                when mark.trim().isNotEmpty)
+                              Text(strings.deliveryShippingMarkValue(mark)),
+                            const SizedBox(height: 4),
                             Text(
-                              '${strings.dispatchCartons(draft.cartons)} · ${strings.deliveryProductItems(draft.lines.length)}',
+                              '${strings.deliveryProductItems(draft.lines.length)} · ${strings.dispatchCartons(draft.cartons)}',
                             ),
+                            const SizedBox(height: 6),
                             Text(
-                              receipt.reference,
+                              [
+                                if (DateTime.tryParse(
+                                      draft.data['receivedAt']?.toString() ??
+                                          '',
+                                    )
+                                    case final DateTime at)
+                                  _at(context, at),
+                                receipt.reference,
+                              ].join(' · '),
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
                           ],
                         ),
+                      ),
+                      const SizedBox(width: 8),
+                      Image.asset(
+                        'assets/brand/delivery-status-carton.png',
+                        width: 64,
+                        height: 64,
                       ),
                     ],
                   ),
@@ -178,6 +196,7 @@ class CustomerDeliveryStatus extends StatelessWidget {
                         context,
                         state: _StepState.done,
                         label: strings.deliveryTimelineRecorded,
+                        subtitle: strings.deliveryStatusSafe,
                         last: false,
                       ),
                       _step(
@@ -188,12 +207,14 @@ class CustomerDeliveryStatus extends StatelessWidget {
                                   : _StepState.current
                             : _StepState.done,
                         label: queued
-                            ? strings.deliveryStatusWaiting
+                            ? strings.simpleSendOffice
                             : strings.deliveryTimelineSubmitted,
-                        badge: queued && failed
-                            ? strings.deliverySyncFailed
+                        badge: queued
+                            ? failed
+                                  ? strings.deliverySyncFailed
+                                  : strings.deliveryStatusWaiting
                             : null,
-                        tone: failed ? WorkerTone.attention : null,
+                        tone: queued ? WorkerTone.attention : null,
                         last: false,
                       ),
                       _step(
@@ -203,16 +224,15 @@ class CustomerDeliveryStatus extends StatelessWidget {
                             : released
                             ? _StepState.done
                             : _StepState.current,
-                        label: strings.deliveryTimelineReview,
+                        label: released
+                            ? strings.deliveryTimelineReleased
+                            : strings.deliveryTimelineReview,
+                        subtitle: queued
+                            ? strings.deliveryStatusAfterSending
+                            : null,
                         badge: queued || released
                             ? null
                             : strings.deliveryHeldLabel,
-                        last: false,
-                      ),
-                      _step(
-                        context,
-                        state: released ? _StepState.done : _StepState.todo,
-                        label: strings.deliveryTimelineReleased,
                         last: true,
                       ),
                     ],
@@ -223,107 +243,149 @@ class CustomerDeliveryStatus extends StatelessWidget {
                   FutureBuilder(
                     future: photos!.list(operationId: receipt.operationId),
                     builder: (context, snapshot) {
-                      final items = snapshot.data ?? const [];
-                      return WorkflowPanel(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            ExpansionTile(
-                              tilePadding: EdgeInsets.zero,
-                              initiallyExpanded:
-                                  showUploads ||
-                                  items.any(
-                                    (photo) => photo.failureStatus != null,
-                                  ),
-                              leading: const WorkflowIcon(
-                                Icons.photo_library_outlined,
-                              ),
-                              title: Text(
-                                strings.deliveryStatusPhotos,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              subtitle: Text(
-                                queued
-                                    ? strings.deliveryStatusPhotosHelp
-                                    : strings.deliveryStatusPhotosHelp,
-                              ),
-                              trailing: WorkflowBadge(
-                                items.every((photo) => photo.fileId != null)
-                                    ? strings.deliverySynced
-                                    : strings.deliveryStatusPhotosWaiting(
-                                        items
-                                            .where(
-                                              (photo) => photo.fileId == null,
-                                            )
-                                            .length,
-                                      ),
-                                tone: items.any((photo) => photo.fileId == null)
-                                    ? WorkerTone.attention
-                                    : WorkerTone.success,
-                              ),
+                      if (snapshot.hasError) {
+                        return WorkflowPanel(
+                          child: Text(strings.photoUnavailable),
+                        );
+                      }
+                      if (!snapshot.hasData) {
+                        return const Center(
+                          child: CircularProgressIndicator.adaptive(),
+                        );
+                      }
+                      final items = snapshot.data!;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 12,
                               children: [
-                                for (final photo in items)
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 6,
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        WorkflowIcon(
-                                          Icons.photo_library_outlined,
-                                        ),
-                                        const SizedBox(width: 10),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                '${photoKindLabel(strings, photo.kind)} · ${_rowLabel(strings, draft, photo.orderLineId)}',
-                                              ),
-                                              Text(
-                                                _at(context, photo.capturedAt),
-                                                style: TextStyle(
-                                                  color: JahezColors.deep
-                                                      .withValues(alpha: 0.6),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        if (photo.fileId != null)
-                                          WorkflowBadge(
-                                            strings.deliverySynced,
-                                            tone: WorkerTone.success,
-                                          )
-                                        else if (photo.failureStatus !=
-                                            null) ...[
-                                          WorkflowBadge(
-                                            strings.deliverySyncFailed,
-                                            tone: WorkerTone.attention,
-                                          ),
-                                          if (photo.retryable)
-                                            TextButton(
-                                              onPressed: () =>
-                                                  photos!.retryPhoto(photo.id),
-                                              child: Text(
-                                                strings.deliveryRetryPhoto,
-                                              ),
-                                            ),
-                                        ] else
-                                          WorkflowBadge(
-                                            strings.deliveryQueued,
-                                            tone: WorkerTone.attention,
-                                          ),
-                                      ],
-                                    ),
+                                Text(
+                                  strings.deliveryStatusPhotos,
+                                  style: const TextStyle(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.bold,
                                   ),
+                                ),
+                                Text(strings.deliverySavedCount(items.length)),
                               ],
                             ),
-                          ],
-                        ),
+                          ),
+                          if (items.isNotEmpty)
+                            WorkflowPanel(
+                              child: Column(
+                                children: [
+                                  for (
+                                    var index = 0;
+                                    index < items.length;
+                                    index++
+                                  ) ...[
+                                    if (index > 0) const Divider(height: 24),
+                                    Builder(
+                                      builder: (context) {
+                                        final photo = items[index];
+                                        final status = WorkflowBadge(
+                                          photo.fileId != null
+                                              ? strings.photoUploaded
+                                              : photo.failureStatus != null
+                                              ? strings.deliverySyncFailed
+                                              : strings.deliveryStatusWaiting,
+                                          tone: photo.fileId != null
+                                              ? WorkerTone.success
+                                              : WorkerTone.attention,
+                                        );
+                                        final largeText =
+                                            MediaQuery.textScalerOf(
+                                              context,
+                                            ).scale(14) >
+                                            19;
+                                        return Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.center,
+                                          children: [
+                                            SizedBox(
+                                              width: 52,
+                                              height: 52,
+                                              child: WorkerPhotoPreview(
+                                                key: ValueKey((
+                                                  photo.id,
+                                                  photo.fileId,
+                                                )),
+                                                compact: true,
+                                                loadPhoto: () =>
+                                                    photos!.preview(photo),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 12),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    photoKindLabel(
+                                                      strings,
+                                                      photo.kind,
+                                                    ),
+                                                    style: const TextStyle(
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                    ),
+                                                  ),
+                                                  Text(
+                                                    _rowLabel(
+                                                      strings,
+                                                      draft,
+                                                      photo.orderLineId,
+                                                    ),
+                                                    style: Theme.of(
+                                                      context,
+                                                    ).textTheme.bodySmall,
+                                                  ),
+                                                  if (largeText) ...[
+                                                    const SizedBox(height: 6),
+                                                    status,
+                                                  ],
+                                                  if (photo.fileId == null &&
+                                                      photo.failureStatus !=
+                                                          null &&
+                                                      photo.retryable)
+                                                    TextButton(
+                                                      onPressed: () => photos!
+                                                          .retryPhoto(photo.id),
+                                                      child: Text(
+                                                        strings
+                                                            .deliveryRetryPhoto,
+                                                      ),
+                                                    ),
+                                                ],
+                                              ),
+                                            ),
+                                            if (!largeText) ...[
+                                              const SizedBox(width: 8),
+                                              status,
+                                            ],
+                                          ],
+                                        );
+                                      },
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          if (items.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Text(
+                                strings.deliveryStatusTapPhoto,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ),
+                        ],
                       );
                     },
                   ),
@@ -362,13 +424,12 @@ class CustomerDeliveryStatus extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (queued) ...[
-                  Text(
-                    strings.deliveryStatusKeepWorking,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 12),
-                ],
+                Text(
+                  strings.deliveryStatusPhotoUploadHelp,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 8),
                 if (queued && failed && receipt.retryable)
                   TextButton(
                     onPressed: sync.busy ? null : sync.kick,
@@ -376,7 +437,7 @@ class CustomerDeliveryStatus extends StatelessWidget {
                   ),
                 FilledButton(
                   onPressed: () => Navigator.of(context).pop(),
-                  child: Text(strings.deliveryStatusBack),
+                  child: Text(strings.deliveryDone),
                 ),
               ],
             ),
@@ -397,7 +458,7 @@ class CustomerDeliveryStatus extends StatelessWidget {
     );
     return index < 0
         ? strings.deliveryWholeDelivery
-        : strings.deliveryRowShort(index + 1);
+        : strings.simpleProduct(index + 1);
   }
 
   String _at(BuildContext context, DateTime at) {
@@ -415,10 +476,13 @@ Widget _step(
   required String label,
   required bool last,
   String? badge,
+  String? subtitle,
   WorkerTone? tone,
 }) {
   final muted = state == _StepState.todo;
-  final color = state == _StepState.failed
+  final color =
+      state == _StepState.failed ||
+          (state == _StepState.current && tone == WorkerTone.attention)
       ? WorkerTone.attention.foreground
       : state == _StepState.todo
       ? JahezColors.deep.withValues(alpha: 0.35)
@@ -439,18 +503,15 @@ Widget _step(
               border: Border.all(color: color, width: 2),
             ),
             child: state == _StepState.done || state == _StepState.failed
-                ? const Icon(Icons.check, size: 16, color: Colors.white)
-                : state == _StepState.current
-                ? Center(
-                    child: Container(
-                      width: 12,
-                      height: 12,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: color,
-                      ),
-                    ),
+                ? Icon(
+                    state == _StepState.failed
+                        ? Icons.priority_high
+                        : Icons.check,
+                    size: 16,
+                    color: Colors.white,
                   )
+                : state == _StepState.current
+                ? Icon(Icons.schedule, size: 18, color: color)
                 : null,
           ),
           if (!last)
@@ -480,6 +541,14 @@ Widget _step(
                   ),
                 ),
               ),
+              if (subtitle != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Text(
+                    subtitle,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
               if (badge != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),

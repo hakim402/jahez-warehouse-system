@@ -1070,5 +1070,10 @@
   "syncNoNotesHelp": "Delivery notes you capture will appear here.",
   "syncNoReceipts": "No receipts yet",
   "syncNoReceiptsHelp": "Receipts will appear here after they are sent to the office.",
-  "deliveryNoteCancelledHelp": "This order was cancelled. No receiving action is needed."
+  "deliveryNoteCancelledHelp": "This order was cancelled. No receiving action is needed.",
+  "deliveryStatusTitle": "Delivery status",
+  "deliveryStatusSafe": "Your delivery is safe",
+  "deliveryStatusAfterSending": "After sending",
+  "deliveryStatusTapPhoto": "Tap a photo to view it.",
+  "deliveryStatusPhotoUploadHelp": "Photos upload separately when connected."
 }

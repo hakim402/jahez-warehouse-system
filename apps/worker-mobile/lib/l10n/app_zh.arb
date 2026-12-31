@@ -930,5 +930,10 @@
   "syncNoNotesHelp": "拍摄的送货单将显示在这里。",
   "syncNoReceipts": "暂无收货记录",
   "syncNoReceiptsHelp": "发送至办公室后，收货记录将显示在这里。",
-  "deliveryNoteCancelledHelp": "此订单已取消，无需执行收货操作。"
+  "deliveryNoteCancelledHelp": "此订单已取消，无需执行收货操作。",
+  "deliveryStatusTitle": "交货状态",
+  "deliveryStatusSafe": "交货记录已安全保存",
+  "deliveryStatusAfterSending": "发送后",
+  "deliveryStatusTapPhoto": "点按照片查看。",
+  "deliveryStatusPhotoUploadHelp": "联网后照片将单独上传。"
 }
