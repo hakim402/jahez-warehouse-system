@@ -935,5 +935,12 @@
   "deliveryStatusSafe": "交货记录已安全保存",
   "deliveryStatusAfterSending": "发送后",
   "deliveryStatusTapPhoto": "点按照片查看。",
-  "deliveryStatusPhotoUploadHelp": "联网后照片将单独上传。"
+  "deliveryStatusPhotoUploadHelp": "联网后照片将单独上传。",
+  "syncPhotosToSend": "{count} 张照片待上传",
+  "syncPhotosCurrent": "照片已全部更新",
+  "syncPhotosSentHelp": "没有等待上传的照片。",
+  "syncPhotoQueueSummary": "{attention} 项需处理 · {waiting} 项等待上传",
+  "syncPhotoGroupCount": "{photos} 张照片 · {deliveries} 次交货",
+  "syncPhotoReviewEvidence": "办公室要求的凭证",
+  "syncPhotoWaiting": "等待上传"
 }

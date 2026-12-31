@@ -12,9 +12,11 @@ import 'package:worker_mobile/features/delivery_notes/delivery_note_screen.dart'
 import 'package:worker_mobile/features/photos/receipt_photo_controller.dart';
 import 'package:worker_mobile/features/receiving/receiving_repository.dart';
 import 'package:worker_mobile/features/receiving/screens/receipt_sync_screen.dart';
+import 'package:worker_mobile/features/receiving/customer_delivery/customer_delivery_status.dart';
 import 'package:worker_mobile/l10n/generated/worker_strings.dart';
 import 'package:worker_mobile/offline/receipt_sync_controller.dart';
 import 'package:worker_mobile/offline/receiving_receipt.dart';
+import 'package:worker_mobile/offline/customer_delivery.dart';
 import 'package:worker_mobile/offline/worker_database.dart';
 
 import 'fixtures/receiving_order.dart';
@@ -25,6 +27,7 @@ void main() {
     _Sync sync, {
     _Photos? photos,
     _Notes? notes,
+    _Receiving? receiving,
     Locale locale = const Locale('en'),
     Size size = const Size(402, 1000),
     double textScale = 1,
@@ -50,7 +53,7 @@ void main() {
         ),
         home: ReceiptSyncScreen(
           sync: sync,
-          receiving: _Receiving(),
+          receiving: receiving ?? _Receiving(),
           photos: photos,
           notes: notes,
         ),
@@ -93,17 +96,14 @@ void main() {
     expect(find.text('Pending'), findsOneWidget);
     await tapVisible(tester, find.widgetWithText(ChoiceChip, 'Photos'));
     expect(find.text('Waiting for receipt'), findsOneWidget);
-    expect(find.text('Upload failed'), findsOneWidget);
+    expect(find.text('Upload interrupted'), findsOneWidget);
 
-    await tapVisible(tester, find.widgetWithText(FilledButton, 'Check again'));
+    await tapVisible(tester, find.widgetWithText(FilledButton, 'Sync now'));
     expect(sync.calls, 1);
     expect(sync.refreshRequested, isTrue);
     expect(photos.retries, 0);
     expect(notes.retries, 0);
-    await tapVisible(
-      tester,
-      find.widgetWithText(OutlinedButton, 'Retry photos'),
-    );
+    await tapVisible(tester, find.byKey(const ValueKey('retry-failed')));
     expect(photos.retries, 1);
     expect(sync.calls, 1);
     expect(notes.retries, 0);
@@ -125,6 +125,153 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Sync & uploads').hitTestable(), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final language in ['en', 'ar', 'zh']) {
+    testWidgets(
+      '$language Photos groups receipt and review evidence with scoped retry',
+      (tester) async {
+        final draft = CustomerDelivery({
+          'clientOperationId': 'customer-operation',
+          'source': 'customer_delivery',
+          'receivedAt': '2026-12-31T16:37:00Z',
+          'customerName': 'Ayar Safi',
+          'shippingMark': 'HK232',
+          'lines': [
+            {
+              'receiptLineId': 'row',
+              'description': 'Printer',
+              'cartons': 3,
+              'condition': 'ok',
+            },
+          ],
+        });
+        final receipt = LocalReceipt(
+          draft.historyOrder,
+          draft.payload('yiwu'),
+          acknowledgment: ReceiptAcknowledgment.fromJson({
+            'id': 'customer-receipt',
+            'receiptNo': 'RCPT-CUSTOMER',
+            'source': 'customer_delivery',
+            'warehouseId': 'yiwu',
+            'findings': [],
+            'lines': [],
+            'stockState': 'held',
+          }),
+        );
+        final sync = _Sync()..entries = [receipt];
+        final photos = _Photos()
+          ..previewBytes = image.encodeJpg(image.Image(width: 3, height: 4))
+          ..entries = [
+            ReceiptPhoto(
+              id: 'saved',
+              ownerScope: 'worker',
+              operationId: draft.id,
+              orderLineId: 'row',
+              kind: 'line',
+              capturedAt: DateTime.utc(2026),
+              retryable: true,
+              fileId: 'file',
+            ),
+            ReceiptPhoto(
+              id: 'review',
+              ownerScope: 'worker',
+              operationId: 'review-operation',
+              orderLineId: 'row',
+              reviewReceiptId: 'customer-receipt',
+              entityId: 'server-row',
+              kind: 'cartonLabel',
+              capturedAt: DateTime.utc(2026),
+              retryable: true,
+              failureStatus: 503,
+            ),
+            ReceiptPhoto(
+              id: 'orphan',
+              ownerScope: 'worker',
+              operationId: 'orphan-operation',
+              kind: 'line',
+              capturedAt: DateTime.utc(2026),
+              retryable: true,
+            ),
+          ];
+        await showScreen(
+          tester,
+          sync,
+          photos: photos,
+          locale: Locale(language),
+          size: const Size(402, 874),
+          textScale: 2,
+        );
+        final strings = WorkerStrings.of(
+          tester.element(find.byType(ReceiptSyncScreen)),
+        );
+        await tapVisible(
+          tester,
+          find.widgetWithText(ChoiceChip, strings.photosTitle),
+        );
+        tester.view.physicalSize = const Size(320, 874);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        await tester.scrollUntilVisible(
+          find.text('Ayar Safi'),
+          140,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text('Ayar Safi'), findsOneWidget);
+        expect(find.text('RCPT-CUSTOMER · HK232'), findsOneWidget);
+        expect(find.text(strings.syncPhotoGroupCount(3, 2)), findsOneWidget);
+        final retry = find.byKey(const ValueKey('retry-review'));
+        await tapVisible(tester, retry);
+        expect(photos.retriedIds, ['review']);
+        expect(sync.calls, 0);
+        expect(find.byKey(const ValueKey('retry-saved')), findsNothing);
+        await tapVisible(tester, find.text('RCPT-CUSTOMER · HK232'));
+        expect(find.byType(CustomerDeliveryStatus), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'Photos uses current draft context and keeps missing context visible',
+    (tester) async {
+      final draft = CustomerDelivery({
+        'clientOperationId': 'operation',
+        'source': 'customer_delivery',
+        'customerName': 'Draft customer',
+        'shippingMark': 'DRAFT-MARK',
+        'lines': [
+          {'receiptLineId': 'row', 'description': 'Printer', 'cartons': 1},
+        ],
+      });
+      final receiving = _Receiving()..drafts = [draft];
+      final photos = _Photos();
+      await showScreen(tester, _Sync(), photos: photos, receiving: receiving);
+      await tapVisible(tester, find.widgetWithText(ChoiceChip, 'Photos'));
+      expect(find.text('Draft customer'), findsOneWidget);
+      expect(find.text('LOCAL-OPERATION · DRAFT-MARK'), findsOneWidget);
+      receiving.failRead = true;
+      photos.refresh();
+      await tester.pumpAndSettle();
+      expect(find.text('LOCAL-OPERATION'), findsOneWidget);
+      expect(find.byKey(const ValueKey('retry-failed')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Photos read failure does not report all photos sent', (
+    tester,
+  ) async {
+    final photos = _Photos()..failRead = true;
+    await showScreen(tester, _Sync(), photos: photos);
+    await tapVisible(tester, find.widgetWithText(ChoiceChip, 'Photos'));
+    final strings = WorkerStrings.of(
+      tester.element(find.byType(ReceiptSyncScreen)),
+    );
+    expect(find.text(strings.draftStorageError), findsOneWidget);
+    expect(find.text(strings.syncPhotosCurrent), findsNothing);
+    expect(find.text(strings.syncNoPhotos), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -293,22 +440,18 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       expect(
         tester
-            .widget<FilledButton>(
-              find.widgetWithText(FilledButton, 'Check again'),
-            )
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Sync now'))
             .onPressed,
         isNull,
       );
-      await tester.ensureVisible(find.text('Retry photos'));
+      await tester.ensureVisible(find.byKey(const ValueKey('retry-failed')));
       expect(
         tester
-            .widget<OutlinedButton>(
-              find.widgetWithText(OutlinedButton, 'Retry photos'),
-            )
+            .widget<TextButton>(find.byKey(const ValueKey('retry-failed')))
             .onPressed,
         isNull,
       );
-      expect(find.text('Uploading'), findsOneWidget);
+      expect(find.text('Uploading'), findsWidgets);
       expect(find.byType(LinearProgressIndicator), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
@@ -332,6 +475,7 @@ void main() {
     await showScreen(tester, _Sync(), photos: photos);
     await tapVisible(tester, find.widgetWithText(ChoiceChip, 'Photos'));
     expect(find.text('Upload needs review'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Retry'), findsNothing);
     expect(find.text('Retry photos'), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -503,7 +647,7 @@ LocalReceipt _receipt(
 }
 
 class _Sync extends ChangeNotifier implements ReceiptSyncController {
-  final entries = [_receipt('pending'), _receipt('synced', synced: true)];
+  var entries = [_receipt('pending'), _receipt('synced', synced: true)];
   ReceiptAcknowledgment? current;
   @override
   Future<ReceiptAcknowledgment?> currentReceipt(
@@ -595,6 +739,13 @@ class _Photos extends ChangeNotifier implements ReceiptPhotoController {
   @override
   void kick() => retries++;
 
+  final retriedIds = <String>[];
+  @override
+  Future<void> retryPhoto(String id) async {
+    retries++;
+    retriedIds.add(id);
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -624,6 +775,16 @@ class _Notes extends ChangeNotifier implements DeliveryNoteController {
 }
 
 class _Receiving implements ReceivingRepository {
+  var drafts = <CustomerDelivery>[];
+  var failRead = false;
+  @override
+  bool get active => true;
+  @override
+  Future<List<CustomerDelivery>> customerDrafts() async {
+    if (failRead) throw StateError('Synthetic context failure');
+    return drafts;
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

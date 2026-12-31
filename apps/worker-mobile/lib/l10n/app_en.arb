@@ -1075,5 +1075,15 @@
   "deliveryStatusSafe": "Your delivery is safe",
   "deliveryStatusAfterSending": "After sending",
   "deliveryStatusTapPhoto": "Tap a photo to view it.",
-  "deliveryStatusPhotoUploadHelp": "Photos upload separately when connected."
+  "deliveryStatusPhotoUploadHelp": "Photos upload separately when connected.",
+  "syncPhotosToSend": "{count, plural, one{1 photo to send} other{{count} photos to send}}",
+  "@syncPhotosToSend": {"placeholders": {"count": {"type": "int"}}},
+  "syncPhotosCurrent": "Photos are up to date",
+  "syncPhotosSentHelp": "No photos waiting to upload.",
+  "syncPhotoQueueSummary": "{attention, plural, one{1 needs attention} other{{attention} need attention}} · {waiting} waiting",
+  "@syncPhotoQueueSummary": {"placeholders": {"attention": {"type": "int"}, "waiting": {"type": "int"}}},
+  "syncPhotoGroupCount": "{photos, plural, one{1 photo} other{{photos} photos}} · {deliveries, plural, one{1 delivery} other{{deliveries} deliveries}}",
+  "@syncPhotoGroupCount": {"placeholders": {"photos": {"type": "int"}, "deliveries": {"type": "int"}}},
+  "syncPhotoReviewEvidence": "Office-requested evidence",
+  "syncPhotoWaiting": "Waiting"
 }

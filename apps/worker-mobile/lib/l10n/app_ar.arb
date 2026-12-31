@@ -935,5 +935,12 @@
   "deliveryStatusSafe": "تم حفظ التسليم بأمان",
   "deliveryStatusAfterSending": "بعد الإرسال",
   "deliveryStatusTapPhoto": "اضغط على الصورة لعرضها.",
-  "deliveryStatusPhotoUploadHelp": "تُرفع الصور بشكل منفصل عند الاتصال."
+  "deliveryStatusPhotoUploadHelp": "تُرفع الصور بشكل منفصل عند الاتصال.",
+  "syncPhotosToSend": "{count} صور للإرسال",
+  "syncPhotosCurrent": "جميع الصور محدّثة",
+  "syncPhotosSentHelp": "لا توجد صور بانتظار الرفع.",
+  "syncPhotoQueueSummary": "{attention} تحتاج متابعة · {waiting} بانتظار الرفع",
+  "syncPhotoGroupCount": "{photos} صور · {deliveries} عمليات تسليم",
+  "syncPhotoReviewEvidence": "صور طلبها المكتب",
+  "syncPhotoWaiting": "بانتظار الرفع"
 }
