@@ -1113,5 +1113,8 @@
   "replyNoteHint": "Write a note to office…",
   "replyCompleteRequired": "Add the missing photo and a note to send.",
   "replyMissingPhotos": "{count} missing",
-  "@replyMissingPhotos": {"placeholders": {"count": {"type": "int"}}}
+  "@replyMissingPhotos": {"placeholders": {"count": {"type": "int"}}},
+  "replyCalculatedTotals": "Calculated totals",
+  "replyDimensionsHelp": "Dimensions for one carton",
+  "replyWeightHelp": "Weight for one carton"
 }

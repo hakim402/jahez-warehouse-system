@@ -970,5 +970,8 @@
   "replyNoteHint": "给办公室写一条备注…",
   "replyCompleteRequired": "添加缺少的照片和备注后发送。",
   "replyMissingPhotos": "缺少 {count} 张",
-  "@replyMissingPhotos": {"placeholders": {"count": {"type": "int"}}}
+  "@replyMissingPhotos": {"placeholders": {"count": {"type": "int"}}},
+  "replyCalculatedTotals": "计算总计",
+  "replyDimensionsHelp": "每箱尺寸",
+  "replyWeightHelp": "每箱重量"
 }

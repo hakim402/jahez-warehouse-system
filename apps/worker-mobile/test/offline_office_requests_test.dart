@@ -15,6 +15,7 @@ import 'package:worker_mobile/features/office_requests/office_inbox_screen.dart'
 import 'package:worker_mobile/features/office_requests/office_request_screen.dart';
 import 'package:worker_mobile/features/office_requests/office_request_labels.dart';
 import 'package:worker_mobile/features/office_requests/office_reply_screen.dart';
+import 'package:worker_mobile/features/office_requests/office_basis_selector.dart';
 import 'package:worker_mobile/api/receipt_evidence.dart';
 import 'package:worker_mobile/features/office_requests/office_requests.dart';
 import 'package:worker_mobile/features/photos/receipt_photo_controller.dart';
@@ -170,6 +171,81 @@ void main() {
         tester.testTextInput.hide();
         await tester.pumpAndSettle();
         expect(find.text('120'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text(strings.sizeAndWeight),
+          120,
+          scrollable: mainScroll,
+        );
+        await tester.tap(find.text(strings.sizeAndWeight));
+        await tester.pumpAndSettle();
+        final dropdowns = find.byType(OfficeBasisSelector);
+        expect(dropdowns, findsNWidgets(2));
+        await tester.ensureVisible(dropdowns.first);
+        await tester.pumpAndSettle();
+        await tester.tap(dropdowns.first);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(
+          find.text(strings.deliveryBasisDimensions).last,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(strings.deliveryBasisDimensions).last);
+        await tester.pumpAndSettle();
+        Finder drawerField(String name) => find.byWidgetPredicate(
+          (w) =>
+              w is TextFormField &&
+              w.key is ValueKey &&
+              (w.key as ValueKey).value == ('pack', name, 0),
+        );
+        for (final pair in [
+          ('lengthCm', '100'),
+          ('widthCm', '1500'),
+          ('heightCm', '80'),
+        ]) {
+          await tester.ensureVisible(drawerField(pair.$1));
+          await tester.enterText(drawerField(pair.$1), pair.$2);
+          await tester.pump();
+        }
+        tester.testTextInput.hide();
+        await tester.ensureVisible(dropdowns.last);
+        await tester.tap(dropdowns.last);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(
+          find.text(strings.deliveryBasisPerCarton).last,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(strings.deliveryBasisPerCarton).last);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(drawerField('weightValue'));
+        await tester.enterText(drawerField('weightValue'), '40');
+        tester.testTextInput.hide();
+        await tester.pumpAndSettle();
+        expect(find.text('36 CBM'), findsOneWidget);
+        expect(find.text('120 kg'), findsOneWidget);
+        await tester.tap(find.text(strings.done));
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text(strings.requestProductDetails),
+          120,
+          scrollable: mainScroll,
+        );
+        await tester.tap(find.text(strings.requestProductDetails));
+        await tester.pumpAndSettle();
+        final modelField = find.byWidgetPredicate(
+          (w) =>
+              w is TextFormField &&
+              w.key is ValueKey &&
+              (w.key as ValueKey).value == ('pack', 'modelNo', 1),
+        );
+        await tester.ensureVisible(modelField);
+        await tester.enterText(modelField, 'Updated model');
+        tester.testTextInput.hide();
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text(strings.officeDamaged));
+        await tester.tap(find.text(strings.officeDamaged));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(strings.done));
+        await tester.pumpAndSettle();
+
         final note = find.byWidgetPredicate(
           (w) => w is TextField && w.maxLength == 2000,
         );
@@ -190,7 +266,10 @@ void main() {
           120,
           scrollable: mainScroll,
         );
-        final addPhoto = find.widgetWithText(OutlinedButton, strings.officeAddPhoto);
+        final addPhoto = find.widgetWithText(
+          OutlinedButton,
+          strings.officeAddPhoto,
+        );
         await tester.ensureVisible(addPhoto);
         await tester.pumpAndSettle();
         await tester.tap(addPhoto);

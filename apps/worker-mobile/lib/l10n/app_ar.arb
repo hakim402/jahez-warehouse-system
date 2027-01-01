@@ -970,5 +970,8 @@
   "replyNoteHint": "اكتب ملاحظة للمكتب…",
   "replyCompleteRequired": "أضف الصورة الناقصة وملاحظة للإرسال.",
   "replyMissingPhotos": "{count} ناقصة",
-  "@replyMissingPhotos": {"placeholders": {"count": {"type": "int"}}}
+  "@replyMissingPhotos": {"placeholders": {"count": {"type": "int"}}},
+  "replyCalculatedTotals": "الإجماليات المحسوبة",
+  "replyDimensionsHelp": "أبعاد كرتون واحد",
+  "replyWeightHelp": "وزن كرتون واحد"
 }
