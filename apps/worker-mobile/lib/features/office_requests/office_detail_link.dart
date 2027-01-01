@@ -8,6 +8,8 @@ class OfficeDetailLink extends StatelessWidget {
   const OfficeDetailLink({
     super.key,
     this.onClosed,
+    this.onOpen,
+    this.onSave,
     this.subtitle,
     required this.icon,
     required this.title,
@@ -23,6 +25,8 @@ class OfficeDetailLink extends StatelessWidget {
   final bool editable;
   final bool compact;
   final VoidCallback? onClosed;
+  final VoidCallback? onOpen;
+  final Future<bool> Function()? onSave;
 
   @override
   Widget build(BuildContext context) => ListTile(
@@ -31,6 +35,7 @@ class OfficeDetailLink extends StatelessWidget {
     title: Text(title),
     trailing: const Icon(Icons.chevron_right),
     onTap: () async {
+      onOpen?.call();
       await showModalBottomSheet<void>(
         context: context,
         useSafeArea: true,
@@ -102,10 +107,40 @@ class OfficeDetailLink extends StatelessWidget {
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                      child: FilledButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: Text(WorkerStrings.of(context).done),
-                      ),
+                      child: onSave == null
+                          ? FilledButton(
+                              onPressed: () => Navigator.pop(context),
+                              child: Text(WorkerStrings.of(context).done),
+                            )
+                          : Row(
+                              spacing: 12,
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton(
+                                    onPressed: () => Navigator.pop(context),
+                                    child: Text(
+                                      MaterialLocalizations.of(
+                                        context,
+                                      ).cancelButtonLabel,
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: FilledButton(
+                                    onPressed: !editable
+                                        ? null
+                                        : () async {
+                                            FocusScope.of(context).unfocus();
+                                            if (await onSave!() &&
+                                                context.mounted) {
+                                              Navigator.pop(context);
+                                            }
+                                          },
+                                    child: Text(WorkerStrings.of(context).save),
+                                  ),
+                                ),
+                              ],
+                            ),
                     ),
                   ],
                 ),

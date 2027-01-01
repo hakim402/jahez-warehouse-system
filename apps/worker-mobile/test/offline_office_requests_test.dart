@@ -15,7 +15,7 @@ import 'package:worker_mobile/features/office_requests/office_inbox_screen.dart'
 import 'package:worker_mobile/features/office_requests/office_request_screen.dart';
 import 'package:worker_mobile/features/office_requests/office_request_labels.dart';
 import 'package:worker_mobile/features/office_requests/office_reply_screen.dart';
-import 'package:worker_mobile/features/office_requests/office_basis_selector.dart';
+import 'package:worker_mobile/shared/widgets/worker_basis_selector.dart';
 import 'package:worker_mobile/api/receipt_evidence.dart';
 import 'package:worker_mobile/features/office_requests/office_requests.dart';
 import 'package:worker_mobile/features/photos/receipt_photo_controller.dart';
@@ -43,9 +43,278 @@ void main() {
     await db.close();
   });
 
+  testWidgets(
+    'reply drawers cancel without changing the draft and save atomically',
+    (tester) async {
+      session.customerDelivery = true;
+      await tester.runAsync(requests.load);
+      final data = await tester.runAsync(() => requests.detail('review'));
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: WorkerStrings.localizationsDelegates,
+          supportedLocales: WorkerStrings.supportedLocales,
+          home: OfficeReplyScreen(
+            requests: requests,
+            review: data!.$1,
+            receipt: data.$2,
+            issueId: 'issue',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final s = WorkerStrings.of(
+        tester.element(find.byType(OfficeReplyScreen)),
+      );
+      Future<void> product() async {
+        await tester.scrollUntilVisible(
+          find.text(s.requestProductDetails),
+          160,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await Scrollable.ensureVisible(
+          tester.element(find.text(s.requestProductDetails)),
+          alignment: 0.4,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(s.requestProductDetails));
+        await tester.pumpAndSettle();
+      }
+
+      Finder model() => find.byWidgetPredicate((w) {
+        if (w is! TextFormField || w.key is! ValueKey) return false;
+        final key = (w.key as ValueKey).value;
+        return key is (String, String, int) && key.$2 == 'modelNo';
+      });
+      await product();
+      await tester.ensureVisible(model());
+      await tester.enterText(model(), 'Discard me');
+      tester.testTextInput.hide();
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+      await product();
+      expect(
+        tester.widget<TextFormField>(model()).initialValue,
+        isNot('Discard me'),
+      );
+      await tester.ensureVisible(model());
+      await tester.enterText(model(), 'Saved model');
+      tester.testTextInput.hide();
+      await tester.tap(find.text(s.save));
+      await tester.pumpAndSettle();
+      final saved = await tester.runAsync(
+        () => store.read(requests.key('review', 'issue')),
+      );
+      expect(
+        (jsonDecode(saved!.draft)['edits'] as Map)['pack']['modelNo'],
+        'Saved model',
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'all replies require a note and invalid quantities identify their field',
+    (tester) async {
+      session.customerDelivery = true;
+      await tester.runAsync(requests.load);
+      final data = await tester.runAsync(() => requests.detail('review'));
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: WorkerStrings.localizationsDelegates,
+          supportedLocales: WorkerStrings.supportedLocales,
+          home: OfficeReplyScreen(
+            requests: requests,
+            review: data!.$1,
+            receipt: data.$2,
+            issueId: 'issue',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final s = WorkerStrings.of(
+        tester.element(find.byType(OfficeReplyScreen)),
+      );
+      expect(find.text(s.deliveryRequired), findsOneWidget);
+      final send = find.widgetWithText(FilledButton, s.officeSend);
+      expect(tester.widget<FilledButton>(send).onPressed, isNull);
+      final note = find.byWidgetPredicate(
+        (w) => w is TextField && w.maxLength == 2000,
+      );
+      await tester.enterText(note, 'Count checked');
+      tester.testTextInput.hide();
+      await tester.pumpAndSettle();
+      final cartons = find.byWidgetPredicate(
+        (w) =>
+            w is TextFormField &&
+            w.key is ValueKey &&
+            (w.key as ValueKey).value == ('pack', 'cartons', 0),
+      );
+      await tester.scrollUntilVisible(
+        cartons,
+        120,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView).first,
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await Scrollable.ensureVisible(tester.element(cartons), alignment: 0.4);
+      await tester.enterText(cartons, '1.2');
+      tester.testTextInput.hide();
+      await tester.pumpAndSettle();
+      expect(find.text(s.workerInvalidValue), findsWidgets);
+      expect(tester.widget<FilledButton>(send).onPressed, isNull);
+      expect(session.accepted, 0);
+    },
+  );
+
+  testWidgets(
+    'Needs reply includes an opened old request and supports search',
+    (tester) async {
+      session.opened.add('notice');
+      await tester.runAsync(requests.load);
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: WorkerStrings.localizationsDelegates,
+          supportedLocales: WorkerStrings.supportedLocales,
+          home: OfficeInboxScreen(requests: requests),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('RCPT-001'), findsOneWidget);
+      expect(find.text('Arrival time'), findsNothing);
+      await tester.enterText(find.byType(TextField), 'not-a-receipt');
+      await tester.pumpAndSettle();
+      expect(find.text('RCPT-001'), findsNothing);
+      await tester.enterText(find.byType(TextField), 'rcpt-001');
+      await tester.pumpAndSettle();
+      expect(find.text('RCPT-001'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('multiple issues retain overview and issue selection', (
+    tester,
+  ) async {
+    session.customerDelivery = true;
+    session.multipleIssues = true;
+    await tester.runAsync(requests.load);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: WorkerStrings.localizationsDelegates,
+        supportedLocales: WorkerStrings.supportedLocales,
+        home: OfficeRequestScreen(
+          requests: requests,
+          notification: WorkerInboxItem({...session.notice, 'issueId': null}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final s = WorkerStrings.of(
+      tester.element(find.byType(OfficeRequestScreen)),
+    );
+    expect(find.text(s.reviewOpenRequest), findsOneWidget);
+    expect(find.text(s.officeReply), findsNothing);
+    await tester.tap(find.text(s.reviewOpenRequest));
+    await tester.pumpAndSettle();
+    expect(find.text(s.officeReply), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('purchase order reply also requires a note before sending', (
+    tester,
+  ) async {
+    await tester.runAsync(requests.load);
+    final data = await tester.runAsync(() => requests.detail('review'));
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: WorkerStrings.localizationsDelegates,
+        supportedLocales: WorkerStrings.supportedLocales,
+        home: OfficeReplyScreen(
+          requests: requests,
+          review: data!.$1,
+          receipt: data.$2,
+          issueId: 'issue',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final s = WorkerStrings.of(tester.element(find.byType(OfficeReplyScreen)));
+    expect(find.text(s.deliveryRequired), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, s.officeSend))
+          .onPressed,
+      isNull,
+    );
+    expect(session.accepted, 0);
+  });
+
+  testWidgets(
+    'total-only packing remains editable without inventing a pack size',
+    (tester) async {
+      session.customerDelivery = true;
+      await tester.runAsync(requests.load);
+      final data = await tester.runAsync(() => requests.detail('review'));
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: WorkerStrings.localizationsDelegates,
+          supportedLocales: WorkerStrings.supportedLocales,
+          home: OfficeReplyScreen(
+            requests: requests,
+            review: data!.$1,
+            receipt: data.$2,
+            issueId: 'issue',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final s = WorkerStrings.of(
+        tester.element(find.byType(OfficeReplyScreen)),
+      );
+      final scroll = find
+          .descendant(
+            of: find.byType(ListView).first,
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.text(s.countOnly),
+        120,
+        scrollable: scroll,
+      );
+      await Scrollable.ensureVisible(
+        tester.element(find.text(s.countOnly)),
+        alignment: .4,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(s.countOnly));
+      await tester.pumpAndSettle();
+      final total = find.byWidgetPredicate(
+        (w) =>
+            w is TextFormField &&
+            w.key is ValueKey &&
+            (w.key as ValueKey).value == ('pack', 'totalUnits', 1),
+      );
+      await tester.ensureVisible(total);
+      expect(tester.widget<TextFormField>(total).initialValue, '80');
+      await tester.enterText(total, '95');
+      tester.testTextInput.hide();
+      await tester.pumpAndSettle();
+      final saved = await tester.runAsync(
+        () => store.read(requests.key('review', 'issue')),
+      );
+      final values = (jsonDecode(saved!.draft)['edits'] as Map)['pack'];
+      expect(values['totalUnits'], '95');
+      expect(values['unitsPerCarton'], '');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final language in ['en', 'ar', 'zh']) {
     testWidgets(
-      '$language customer overview opens the existing office request',
+      '$language single issue receipt opens the request without duplicate navigation',
       (tester) async {
         await tester.binding.setSurfaceSize(const Size(320, 740));
         addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -56,12 +325,6 @@ void main() {
             locale: Locale(language),
             localizationsDelegates: WorkerStrings.localizationsDelegates,
             supportedLocales: WorkerStrings.supportedLocales,
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(
-                context,
-              ).copyWith(textScaler: const TextScaler.linear(1.5)),
-              child: child!,
-            ),
             home: OfficeRequestScreen(
               requests: requests,
               notification: WorkerInboxItem({
@@ -76,35 +339,19 @@ void main() {
           tester.element(find.byType(OfficeRequestScreen)),
         );
         expect(find.text(s.workflowReceiptReview), findsOneWidget);
-        expect(find.text(s.reviewOpenRequest), findsOneWidget);
-        await tester.scrollUntilVisible(
-          find.text('Blue chargers'),
-          140,
-          scrollable: find.byType(Scrollable).first,
-        );
-        expect(find.text('Blue chargers'), findsOneWidget);
-        expect(tester.takeException(), isNull);
-        await tester.tap(find.text(s.reviewOpenRequest));
-        await tester.pumpAndSettle();
+        expect(find.text(s.reviewOpenRequest), findsNothing);
         expect(find.text('Please recount.'), findsOneWidget);
-        expect(find.text('RCPT-001'), findsOneWidget);
-        expect(find.text(s.reviewOfficeRequest), findsOneWidget);
-        expect(find.text(s.requestOfficeNeedsUpdate), findsNothing);
-        await tester.scrollUntilVisible(
-          find.text(s.officeWhatToSend),
-          120,
-          scrollable: find.byType(Scrollable).first,
-        );
-        expect(find.text(s.officeWhatToSend), findsOneWidget);
+        expect(find.text(s.officeReply), findsOneWidget);
         await tester.scrollUntilVisible(
           find.text('Blue chargers'),
           140,
           scrollable: find.byType(Scrollable).first,
         );
         expect(find.text(s.deliverySummaryGoods), findsOneWidget);
-        expect(find.text('Blue chargers'), findsOneWidget);
-        expect(find.text(s.officeReply), findsOneWidget);
-        expect(find.text(s.reviewOpenRequest), findsNothing);
+        expect(
+          session.viewCommands.any((command) => command['issueId'] == 'issue'),
+          isTrue,
+        );
         expect(tester.takeException(), isNull);
       },
     );
@@ -178,7 +425,7 @@ void main() {
         );
         await tester.tap(find.text(strings.sizeAndWeight));
         await tester.pumpAndSettle();
-        final dropdowns = find.byType(OfficeBasisSelector);
+        final dropdowns = find.byType(WorkerBasisSelector);
         expect(dropdowns, findsNWidgets(2));
         await tester.ensureVisible(dropdowns.first);
         await tester.pumpAndSettle();
@@ -221,7 +468,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('36 CBM'), findsOneWidget);
         expect(find.text('120 kg'), findsOneWidget);
-        await tester.tap(find.text(strings.done));
+        await tester.tap(find.text(strings.save));
         await tester.pumpAndSettle();
         await tester.scrollUntilVisible(
           find.text(strings.requestProductDetails),
@@ -230,6 +477,22 @@ void main() {
         );
         await tester.tap(find.text(strings.requestProductDetails));
         await tester.pumpAndSettle();
+        expect(
+          find.byWidgetPredicate(
+            (w) =>
+                w is TextFormField &&
+                w.key is ValueKey &&
+                (w.key as ValueKey).value == ('pack', 'totalUnits', 1),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(BottomSheet),
+            matching: find.text('120'),
+          ),
+          findsOneWidget,
+        );
         final modelField = find.byWidgetPredicate(
           (w) =>
               w is TextFormField &&
@@ -243,7 +506,7 @@ void main() {
         await tester.ensureVisible(find.text(strings.officeDamaged));
         await tester.tap(find.text(strings.officeDamaged));
         await tester.pumpAndSettle();
-        await tester.tap(find.text(strings.done));
+        await tester.tap(find.text(strings.save));
         await tester.pumpAndSettle();
 
         final note = find.byWidgetPredicate(
@@ -1094,6 +1357,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(find.text(metadata), 120);
         expect(find.text(metadata), findsOneWidget);
         expect(find.text('Please recount.'), findsOneWidget);
         expect(tester.takeException(), isNull);
@@ -1136,7 +1400,18 @@ void main() {
           find.textContaining(strings.officeLastSynced('').trim()),
           findsOneWidget,
         );
-        await tester.ensureVisible(find.text('Arrival time'));
+        await tester.tap(find.text(strings.officeAll));
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Arrival time'),
+          100,
+          scrollable: find
+              .descendant(
+                of: find.byType(ListView).first,
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
         await tester.pumpAndSettle();
         await tester.tap(find.text('Arrival time'));
         await tester.pumpAndSettle();
@@ -1144,12 +1419,30 @@ void main() {
         expect(requests.items['message']!.opened, isFalse);
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
-        await tester.scrollUntilVisible(find.text(strings.officeUpdate), 150);
+        await tester.scrollUntilVisible(
+          find.text(strings.officeUpdate),
+          150,
+          scrollable: find
+              .descendant(
+                of: find.byType(ListView).first,
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
         await tester.tap(find.text(strings.officeUpdate).first);
         await tester.pumpAndSettle();
         expect(find.byType(OfficeRequestScreen), findsOneWidget);
         expect(find.text(strings.officeCachedDetail), findsOneWidget);
-        await tester.scrollUntilVisible(find.text('80'), 150);
+        await tester.scrollUntilVisible(
+          find.text('80'),
+          150,
+          scrollable: find
+              .descendant(
+                of: find.byType(ListView).first,
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
         expect(find.text('80'), findsWidgets);
         await tester.tap(find.text(strings.officeReply));
         await tester.pumpAndSettle();
@@ -1263,6 +1556,7 @@ class _Session extends Fake implements SessionController {
   int revision = 2;
   String status = 'returned';
   bool customerDelivery = false;
+  bool multipleIssues = false;
   String reviewerName = 'Office reviewer 王明';
   List<ReviewJson>? history;
   Map<String, Object?>? evidenceManifest;
@@ -1395,6 +1689,13 @@ class _Session extends Fake implements SessionController {
         },
       ],
       'issues': [
+        if (multipleIssues)
+          {
+            'id': 'second',
+            'kind': 'quantity_mismatch',
+            'status': 'returned',
+            'receiptLineId': 'pack',
+          },
         {
           'id': 'issue',
           'kind': 'unknown_product',

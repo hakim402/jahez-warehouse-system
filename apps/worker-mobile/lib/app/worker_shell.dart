@@ -130,6 +130,7 @@ class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
       MaterialPageRoute(
         builder: (_) => OfficeInboxScreen(
           requests: requests,
+          receiptHistory: widget.sync.history,
           photos: widget.photos,
           alerts: _alerts,
           notificationId: notificationId,
@@ -338,6 +339,7 @@ class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
                             key: ValueKey(session.receivingScope),
                             officeEntry: _officeEntry(strings),
                             receiving: receiving,
+                            requests: _requests,
                             photos: widget.photos,
                             notes: widget.notes,
                             onCaptureNote: widget.notes == null
@@ -364,6 +366,8 @@ class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
                       ] else ...[
                         SettingsScreen(
                           session: session,
+                          lastChecked: widget.sync.lastChecked,
+                          connected: widget.sync.lastCheckSucceeded,
                           warehouseName: warehouse.name,
                           idleLimit: session.idleLimit,
                           locale: widget.locale,

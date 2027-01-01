@@ -34,6 +34,19 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        MethodChannel(engine.dartExecutor.binaryMessenger, "online.jahez.worker/app-info")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "read") result.notImplemented()
+                else {
+                    @Suppress("DEPRECATION")
+                    val info = packageManager.getPackageInfo(packageName, 0)
+                    val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else {
+                        @Suppress("DEPRECATION")
+                        info.versionCode.toLong()
+                    }
+                    result.success(mapOf("version" to info.versionName, "build" to code.toString()))
+                }
+            }
         MethodChannel(engine.dartExecutor.binaryMessenger, "online.jahez.worker/quick-pin")
             .setMethodCallHandler { call, result ->
                 if (call.method != "derive" || Build.VERSION.SDK_INT < 26) {

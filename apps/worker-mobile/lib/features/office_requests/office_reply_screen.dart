@@ -17,7 +17,7 @@ import '../photos/receipt_photo_controller.dart';
 import '../../shared/widgets/worker_workflow.dart';
 import '../../shared/widgets/worker_photo_preview.dart';
 import 'office_detail_link.dart';
-import 'office_basis_selector.dart';
+import '../../shared/widgets/worker_basis_selector.dart';
 import 'office_request_labels.dart';
 import 'office_request_screen.dart' show OfficeComparison;
 import '../../shared/widgets/product_thumbnail.dart';
@@ -53,6 +53,8 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
   late final _key = widget.requests.key(_review.id, widget.issueId);
   final _note = TextEditingController();
   final _edits = <String, Map<String, String>>{};
+  Map<String, Map<String, String>>? _drawerEdits;
+  final _totalOnly = <String, bool>{};
   String? _command;
   bool _loading = true;
   Future<ReceiptEvidenceManifest?>? _manifest;
@@ -245,7 +247,8 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
   void _edit(ReviewJson line, String field, String value) {
     if (!_editable) return;
     final id = line['receiptLineId'] as String;
-    final next = _edits.putIfAbsent(id, () => {});
+    final target = _drawerEdits ?? _edits;
+    final next = target.putIfAbsent(id, () => {});
     if (value ==
         ((line[field] ?? (line['deliveryGoods'] as Map?)?[field])?.toString() ??
             '')) {
@@ -253,9 +256,9 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
     } else {
       next[field] = value;
     }
-    if (next.isEmpty) _edits.remove(id);
+    if (next.isEmpty) target.remove(id);
     setState(() => _error = null);
-    _persistEdit();
+    if (_drawerEdits == null) _persistEdit();
   }
 
   List<ReviewJson> _corrections() {
@@ -270,6 +273,18 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
       for (final e in edits.entries)
         e.key: officeCorrectionValue(e.key, e.value),
     };
+    final current = _review.latestLines.firstWhere(
+      (line) => line['receiptLineId'] == id,
+    );
+    if (edits.keys.any(
+          const {'cartons', 'unitsPerCarton', 'totalUnits'}.contains,
+        ) &&
+        _value(current, 'unitsPerCarton').isNotEmpty) {
+      fields['totalUnits'] = officeCorrectionValue(
+        'totalUnits',
+        _previewTotal(current),
+      );
+    }
     if (!_review.customerDelivery) return fields;
     final line = _review.latestLines.firstWhere(
       (r) => r['receiptLineId'] == id,
@@ -310,7 +325,7 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
       if (field == 'cbmBasis')
         'per_carton_dimensions': s.deliveryBasisDimensions,
     };
-    return OfficeBasisSelector(
+    return WorkerBasisSelector(
       key: ValueKey((line['receiptLineId'], field)),
       label: field == 'cbmBasis'
           ? s.deliveryVolumeBasis
@@ -414,9 +429,90 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
   }
 
   String _value(ReviewJson line, String field) =>
-      _edits[line['receiptLineId']]?[field] ??
+      (_drawerEdits ?? _edits)[line['receiptLineId']]?[field] ??
       (line[field] ?? (line['deliveryGoods'] as Map?)?[field])?.toString() ??
       '';
+
+  String? _fieldError(WorkerStrings s, ReviewJson line, String field) {
+    final value = _value(line, field).trim();
+    final basis = _value(line, 'cbmBasis');
+    final required =
+        (field == 'cbmValue' &&
+            basis.isNotEmpty &&
+            basis != 'per_carton_dimensions') ||
+        (const ['lengthCm', 'widthCm', 'heightCm'].contains(field) &&
+            basis == 'per_carton_dimensions') ||
+        (field == 'weightValue' && _value(line, 'weightBasis').isNotEmpty);
+    if (required && value.isEmpty) return s.deliveryRequired;
+    if (const {'cartons', 'unitsPerCarton', 'totalUnits'}.contains(field)) {
+      final total = int.tryParse(_previewTotal(line));
+      if (total != null && (total <= 0 || total > 2147483647)) {
+        return s.workerInvalidValue;
+      }
+    }
+    try {
+      officeCorrectionValue(field, value);
+    } on FormatException {
+      return s.workerInvalidValue;
+    }
+    return null;
+  }
+
+  Future<bool> _saveDrawer(ReviewJson line, bool measurements) async {
+    if (!_editable || _drawerEdits == null) return false;
+    final s = WorkerStrings.of(context);
+    final fields = measurements
+        ? [
+            'cbmBasis',
+            'cbmValue',
+            'lengthCm',
+            'widthCm',
+            'heightCm',
+            'weightBasis',
+            'weightValue',
+          ]
+        : ['observedName', 'modelNo', 'observation', 'condition'];
+    if (fields.any((field) => _fieldError(s, line, field) != null)) {
+      return false;
+    }
+    if (measurements) {
+      final basis = _value(line, 'cbmBasis');
+      final required = [
+        if (basis == 'per_carton_dimensions') ...[
+          'lengthCm',
+          'widthCm',
+          'heightCm',
+        ] else if (basis.isNotEmpty)
+          'cbmValue',
+        if (_value(line, 'weightBasis').isNotEmpty) 'weightValue',
+      ];
+      if (required.any((field) => _value(line, field).trim().isEmpty)) {
+        setState(() => _error = 'invalid');
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(s.workerMeasurementsRequired)));
+        return false;
+      }
+    }
+    final previous = {
+      for (final e in _edits.entries) e.key: Map<String, String>.of(e.value),
+    };
+    _edits
+      ..clear()
+      ..addAll(_drawerEdits!);
+    try {
+      await _saveDraft();
+    } catch (_) {
+      _edits
+        ..clear()
+        ..addAll(previous);
+      return false;
+    }
+    if (!mounted || !_active) return false;
+    _drawerEdits = null;
+    setState(() {});
+    return true;
+  }
 
   Widget _field(
     WorkerStrings s,
@@ -437,7 +533,10 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
       keyboardType: number
           ? const TextInputType.numberWithOptions(decimal: true)
           : TextInputType.text,
-      decoration: InputDecoration(labelText: topLabel ? null : label),
+      decoration: InputDecoration(
+        labelText: topLabel ? null : label,
+        errorText: _fieldError(s, line, field),
+      ),
       onChanged: (value) {
         _edit(line, field, value);
         onEdited?.call();
@@ -836,14 +935,10 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
                   const SizedBox(height: 16),
                   WorkflowSection(
                     s.officeYourReply,
-                    trailing: _review.customerDelivery
-                        ? Text(
-                            s.deliveryRequired,
-                            style: t.bodySmall?.copyWith(
-                              color: JahezColors.muted,
-                            ),
-                          )
-                        : null,
+                    trailing: Text(
+                      s.deliveryRequired,
+                      style: t.bodySmall?.copyWith(color: JahezColors.muted),
+                    ),
                   ),
                   const SizedBox(height: 6),
                   TextFormField(
@@ -938,11 +1033,38 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
                                 child: _field(
                                   s,
                                   line,
-                                  'unitsPerCarton',
+                                  _usesTotal(line)
+                                      ? 'totalUnits'
+                                      : 'unitsPerCarton',
                                   topLabel: true,
                                 ),
                               ),
                             ],
+                          ),
+                          TextButton(
+                            onPressed: !_editable
+                                ? null
+                                : () {
+                                    final total = _previewTotal(line);
+                                    final totalOnly = _usesTotal(line);
+                                    if (totalOnly) {
+                                      _totalOnly[line['receiptLineId']
+                                              as String] =
+                                          false;
+                                      _edit(line, 'unitsPerCarton', '');
+                                      _edit(line, 'totalUnits', '');
+                                    } else {
+                                      _totalOnly[line['receiptLineId']
+                                              as String] =
+                                          true;
+                                      _edit(line, 'unitsPerCarton', '');
+                                      _edit(line, 'totalUnits', total);
+                                    }
+                                    setState(() => _fieldGeneration++);
+                                  },
+                            child: Text(
+                              _usesTotal(line) ? s.countByPack : s.countOnly,
+                            ),
                           ),
                           const SizedBox(height: 12),
                           WorkflowPanel(
@@ -986,7 +1108,15 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
                               icon: measurements
                                   ? Icons.straighten
                                   : Icons.inventory_2_outlined,
+                              onOpen: () => _drawerEdits = {
+                                for (final entry in _edits.entries)
+                                  entry.key: Map<String, String>.of(
+                                    entry.value,
+                                  ),
+                              },
+                              onSave: () => _saveDrawer(line, measurements),
                               onClosed: () {
+                                _drawerEdits = null;
                                 if (mounted) setState(() => _fieldGeneration++);
                               },
                               title: measurements
@@ -1026,9 +1156,7 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
                       icon: const Icon(Icons.cloud_upload_outlined),
                       label: Text(s.workflowViewSync),
                     ),
-                  if (_review.customerDelivery &&
-                      _editable &&
-                      (missingPhoto || _note.text.trim().isEmpty))
+                  if (_editable && (missingPhoto || _note.text.trim().isEmpty))
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: Text(
@@ -1046,9 +1174,9 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
                           _saving ||
                               _command == null &&
                                   (!_editable ||
-                                      _review.customerDelivery &&
-                                          (missingPhoto ||
-                                              _note.text.trim().isEmpty))
+                                      missingPhoto ||
+                                      _note.text.trim().isEmpty ||
+                                      !_validCorrections)
                           ? null
                           : _send,
                       child: _saving
@@ -1268,14 +1396,19 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
           ],
         ] else ...[
           WorkflowSection(s.deliveryPackingSection),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 8,
-            children: [
-              Expanded(child: WorkflowPanel(child: field('unitsPerCarton'))),
-              Expanded(child: WorkflowPanel(child: field('totalUnits'))),
-            ],
+          WorkflowPanel(
+            child: Row(
+              children: [
+                Expanded(child: Text(s.officeObservedTotal)),
+                Text(
+                  _previewTotal(line).isEmpty ? '—' : _previewTotal(line),
+                  style: text.titleMedium,
+                ),
+              ],
+            ),
           ),
+          const SizedBox(height: 8),
+          Text(s.workerPackingOnReply, style: text.bodySmall),
           WorkflowSection(s.deliverySummaryGoods),
           WorkflowPanel(
             child: Column(
@@ -1364,18 +1497,26 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
     return (show(volume, 'CBM'), show(weight, 'kg'));
   }
 
-  String _previewTotal(ReviewJson line) {
-    final values = _edits[line['receiptLineId']];
-    if (values == null ||
-        (!values.containsKey('cartons') &&
-            !values.containsKey('unitsPerCarton'))) {
-      return _value(line, 'totalUnits');
+  bool _usesTotal(ReviewJson line) =>
+      _totalOnly[line['receiptLineId']] ??
+      _value(line, 'unitsPerCarton').isEmpty;
+
+  bool get _validCorrections {
+    try {
+      _corrections();
+      return true;
+    } on FormatException {
+      return false;
+    } on StateError {
+      return false;
     }
+  }
+
+  String _previewTotal(ReviewJson line) {
     final cartons = int.tryParse(_value(line, 'cartons'));
     final units = int.tryParse(_value(line, 'unitsPerCarton'));
-    final explicit = values['totalUnits'];
-    if (explicit != null && explicit.isNotEmpty) return explicit;
-    return cartons != null && units != null ? (cartons * units).toString() : '';
+    if (units != null && cartons != null) return (cartons * units).toString();
+    return _value(line, 'totalUnits');
   }
 }
 

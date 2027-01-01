@@ -13,6 +13,7 @@ import '../../../l10n/generated/worker_strings.dart';
 import '../../../offline/customer_delivery.dart';
 import '../../../offline/receiving_receipt.dart';
 import '../../../shared/widgets/worker_workflow.dart';
+import '../../../shared/widgets/worker_basis_selector.dart';
 import '../../../shared/widgets/worker_photo_preview.dart';
 import '../../photos/photo_capture.dart';
 import '../../photos/receipt_photo_controller.dart';
@@ -883,14 +884,11 @@ class _CustomerDeliveryScreenState extends State<CustomerDeliveryScreen> {
     ValueChanged<String?> changed,
   ) => Padding(
     padding: const EdgeInsets.only(bottom: 10),
-    child: DropdownButtonFormField<String>(
+    child: WorkerBasisSelector(
       key: ValueKey((page, index, label, value)),
-      initialValue: value ?? '',
-      isExpanded: true,
-      decoration: InputDecoration(labelText: label),
-      items: options.entries
-          .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
-          .toList(),
+      label: label,
+      value: value ?? '',
+      options: options,
       onChanged: changed,
     ),
   );

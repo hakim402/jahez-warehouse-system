@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../app/worker_theme.dart';
-import '../../shared/widgets/worker_workflow.dart';
+import 'worker_workflow.dart';
 
-class OfficeBasisSelector extends StatelessWidget {
-  const OfficeBasisSelector({
+class WorkerBasisSelector extends StatelessWidget {
+  const WorkerBasisSelector({
     super.key,
     required this.label,
     required this.value,
@@ -16,7 +16,12 @@ class OfficeBasisSelector extends StatelessWidget {
   final Map<String, String> options;
   final ValueChanged<String>? onChanged;
 
-  IconData _icon(String key) => switch (key) {
+  static IconData _icon(String key) => switch (key) {
+    'all' => Icons.filter_list,
+    'receipts' => Icons.receipt_long_outlined,
+    'replies' => Icons.reply_outlined,
+    'photos' => Icons.photo_outlined,
+    'notes' => Icons.description_outlined,
     'row_total' => Icons.view_list_outlined,
     'per_carton' => Icons.inventory_2_outlined,
     'per_carton_dimensions' => Icons.straighten,
@@ -24,6 +29,21 @@ class OfficeBasisSelector extends StatelessWidget {
   };
 
   Future<void> _choose(BuildContext context) async {
+    final choice = await choose(
+      context,
+      label: label,
+      value: value,
+      options: options,
+    );
+    if (choice != null && context.mounted) onChanged?.call(choice);
+  }
+
+  static Future<String?> choose(
+    BuildContext context, {
+    required String label,
+    required String value,
+    required Map<String, String> options,
+  }) async {
     FocusScope.of(context).unfocus();
     final choice = await showModalBottomSheet<String>(
       context: context,
@@ -130,7 +150,7 @@ class OfficeBasisSelector extends StatelessWidget {
         ),
       ),
     );
-    if (choice != null && context.mounted) onChanged?.call(choice);
+    return choice;
   }
 
   @override

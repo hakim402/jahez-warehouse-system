@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../app/worker_theme.dart';
+import '../../../shared/pending_work_counts.dart';
+import '../../../shared/widgets/worker_basis_selector.dart';
+import '../customer_delivery/customer_delivery_screen.dart';
 import '../../../l10n/generated/worker_strings.dart';
 import '../../../offline/receipt_sync_controller.dart';
 import '../../../offline/receiving_receipt.dart';
@@ -48,11 +51,11 @@ class ReceiptSyncScreen extends StatefulWidget {
 
 typedef _UploadCounts = ({int waiting, int attention, int total});
 
-enum _SyncFilter { recent, photos, notes, receipts, waiting, attention }
+enum _SyncFilter { waiting, attention }
 
 class _ReceiptSyncScreenState extends State<ReceiptSyncScreen> {
-  _SyncFilter _filter = _SyncFilter.recent;
-  bool _showAll = false;
+  _SyncFilter _filter = _SyncFilter.waiting;
+  String _type = 'all';
   ReceiptSyncController get sync => widget.sync;
   ReceivingRepository get receiving => widget.receiving;
   ReceiptPhotoController? get photos => widget.photos;
@@ -109,9 +112,7 @@ class _ReceiptSyncScreenState extends State<ReceiptSyncScreen> {
                   ),
                 )
                 .catchError((Object _) => null),
-      _filter == _SyncFilter.photos
-          ? _photoDrafts()
-          : Future.value(<CustomerDelivery>[]),
+      _photoDrafts(),
     ).wait;
     return (receipts, checkedAt, photoCount, noteCount, drafts);
   }
@@ -126,17 +127,86 @@ class _ReceiptSyncScreenState extends State<ReceiptSyncScreen> {
     }
   }
 
+  Future<void> _history() async {
+    try {
+      final drafts = await receiving.customerDrafts();
+      if (!mounted || !receiving.active) return;
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => CustomerDeliveryHome(
+            repository: receiving,
+            photos: photos,
+            drafts: drafts,
+            onOffice: onOpenOffice,
+            requests: requests,
+          ),
+        ),
+      );
+      if (mounted) setState(() {});
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(WorkerStrings.of(context).draftStorageError)),
+        );
+      }
+    }
+  }
+
+  Future<void> _orderHistory() async {
+    try {
+      final rows = (await sync.history())
+          .where((row) => !row.customerDelivery && row.acknowledgment != null)
+          .toList();
+      if (!mounted || !receiving.active) return;
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (context) => Scaffold(
+            backgroundColor: workerWorkflowBackground,
+            appBar: AppBar(
+              title: Text(WorkerStrings.of(context).workerOrderReceipts),
+            ),
+            body: WorkerEmptyScrollView(
+              padding: workerWorkflowPadding,
+              emptyState: rows.isEmpty
+                  ? WorkflowEmpty(
+                      title: WorkerStrings.of(context).syncNoReceipts,
+                      message: WorkerStrings.of(context).syncNoReceiptsHelp,
+                      illustration: WorkerEmptyIllustration.receiving,
+                    )
+                  : null,
+              children: [
+                for (final row in rows)
+                  _ReceiptRow(receipt: row, onTap: () => _open(context, row)),
+              ],
+            ),
+          ),
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(WorkerStrings.of(context).draftStorageError)),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final strings = WorkerStrings.of(context);
+    final s = WorkerStrings.of(context);
     final settings = requests;
+    final types = <String, String>{
+      'all': s.workerAllTypes,
+      'receipts': s.syncFilterReceipts,
+      'replies': s.workerReplies,
+      'photos': s.photosTitle,
+      'notes': s.syncTabNote,
+    };
     return Scaffold(
       backgroundColor: workerWorkflowBackground,
       appBar: AppBar(
         backgroundColor: workerWorkflowBackground,
-        foregroundColor: JahezColors.deep,
-        scrolledUnderElevation: 0,
-        title: Text(strings.syncAndUploads),
+        title: Text(s.syncAndUploads),
       ),
       body: SafeArea(
         bottom: false,
@@ -164,437 +234,230 @@ class _ReceiptSyncScreenState extends State<ReceiptSyncScreen> {
                           null,
                           <CustomerDelivery>[],
                         );
-                    final photoCount = photoCounts?.waiting;
-                    final noteCount = noteCounts?.waiting;
                     final pending = receipts
-                        .where((item) => item.acknowledgment == null)
+                        .where((r) => r.acknowledgment == null)
                         .toList();
-                    final synced = receipts.where(
-                      (item) => item.acknowledgment != null,
-                    );
-                    final visibleReceipts =
-                        (_filter == _SyncFilter.recent
-                                ? synced
-                                : _filter == _SyncFilter.receipts
-                                ? receipts
-                                : pending.where(
-                                    (item) =>
-                                        item.needsReview ||
-                                        item.failureStatus != null,
-                                  ))
-                            .toList();
                     final pendingReplies = settings?.active == true
                         ? replies.data ?? const <OfficeReplyRow>[]
                         : const <OfficeReplyRow>[];
+                    final work = PendingWorkCounts(
+                      receipts: snapshot.hasData ? pending.length : null,
+                      replies: settings == null
+                          ? 0
+                          : replies.hasData && !replies.hasError
+                          ? pendingReplies.length
+                          : null,
+                      photos: photoCounts?.waiting,
+                      notes: noteCounts?.waiting,
+                    );
+                    final attention = _filter == _SyncFilter.attention;
+                    final visibleReceipts = pending
+                        .where(
+                          (r) =>
+                              !attention ||
+                              r.needsReview ||
+                              r.failureStatus != null,
+                        )
+                        .toList();
+                    final visibleReplies = pendingReplies
+                        .where((r) => !attention || r.needsRebase)
+                        .toList();
+                    bool show(String type) => _type == 'all' || _type == type;
                     final ready =
                         snapshot.hasData &&
-                        (settings == null || replies.hasData);
-                    final failed = snapshot.hasError || replies.hasError;
+                        !snapshot.hasError &&
+                        (settings == null ||
+                            replies.hasData && !replies.hasError);
                     final empty =
                         ready &&
-                        !failed &&
-                        receipts.isEmpty &&
-                        photoCount == 0 &&
-                        noteCount == 0 &&
-                        pendingReplies.isEmpty;
-                    final selectedEmpty =
-                        ready &&
-                        !failed &&
                         snapshot.connectionState == ConnectionState.done &&
-                        switch (_filter) {
-                          _SyncFilter.recent ||
-                          _SyncFilter.receipts => visibleReceipts.isEmpty,
-                          _SyncFilter.photos => photoCounts?.total == 0,
-                          _SyncFilter.notes => noteCounts?.total == 0,
-                          _SyncFilter.waiting =>
-                            pending.isEmpty &&
-                                pendingReplies.isEmpty &&
-                                photoCount == 0 &&
-                                noteCount == 0,
-                          _SyncFilter.attention =>
-                            visibleReceipts.isEmpty &&
-                                photoCounts?.attention == 0 &&
-                                noteCounts?.attention == 0,
-                        };
-                    final (emptyTitle, emptyHelp) = switch (_filter) {
-                      _SyncFilter.attention => (
-                        strings.syncNothingAttention,
-                        strings.syncNothingAttentionHelp,
-                      ),
-                      _SyncFilter.waiting => (
-                        strings.workflowSyncEmpty,
-                        strings.syncNothingWaitingHelp,
-                      ),
-                      _SyncFilter.photos => (
-                        strings.syncNoPhotos,
-                        strings.syncNoPhotosHelp,
-                      ),
-                      _SyncFilter.notes => (
-                        strings.syncNoNotes,
-                        strings.syncNoNotesHelp,
-                      ),
-                      _SyncFilter.recent || _SyncFilter.receipts => (
-                        strings.syncNoReceipts,
-                        strings.syncNoReceiptsHelp,
-                      ),
-                    };
+                        (!show('receipts') || visibleReceipts.isEmpty) &&
+                        (!show('replies') || visibleReplies.isEmpty) &&
+                        (!show('photos') ||
+                            (attention
+                                    ? photoCounts?.attention
+                                    : photoCounts?.waiting) ==
+                                0) &&
+                        (!show('notes') ||
+                            (attention
+                                    ? noteCounts?.attention
+                                    : noteCounts?.waiting) ==
+                                0);
                     final allSent =
                         ready &&
-                        !failed &&
-                        !sync.busy &&
+                        snapshot.connectionState == ConnectionState.done &&
+                        work.total == 0 &&
                         sync.lastCheckSucceeded == true &&
-                        pending.isEmpty &&
-                        pendingReplies.isEmpty &&
-                        photoCount == 0 &&
-                        noteCount == 0;
+                        !sync.busy;
+                    String count(int? n) => n == null
+                        ? '—'
+                        : MaterialLocalizations.of(context).formatDecimal(n);
+                    final failed = snapshot.hasError || replies.hasError;
                     return Column(
                       children: [
                         Expanded(
                           child: WorkerEmptyScrollView(
-                            emptyState: selectedEmpty
+                            emptyState: empty
                                 ? WorkflowEmpty(
-                                    title: emptyTitle,
-                                    message: emptyHelp,
+                                    title: attention
+                                        ? s.syncNothingAttention
+                                        : s.workflowSyncEmpty,
+                                    message: attention
+                                        ? s.syncNothingAttentionHelp
+                                        : s.workerSyncEmptyHelp,
                                     illustration: WorkerEmptyIllustration.sync,
-                                    completed:
-                                        _filter == _SyncFilter.attention ||
-                                        _filter == _SyncFilter.waiting,
+                                    completed: true,
                                   )
                                 : null,
                             padding: workerWorkflowPadding,
                             children: [
+                              if (sync.busy) const LinearProgressIndicator(),
                               WorkflowHero(
-                                title:
-                                    _filter == _SyncFilter.photos &&
-                                        photoCounts != null
-                                    ? photoCounts.waiting > 0
-                                          ? strings.syncPhotosToSend(
-                                              photoCounts.waiting,
-                                            )
-                                          : strings.syncPhotosCurrent
-                                    : allSent
-                                    ? strings.syncAllCurrent
-                                    : strings.syncAndUploads,
-                                subtitle:
-                                    _filter == _SyncFilter.photos &&
-                                        photoCounts != null
-                                    ? photos?.uploadingId != null
-                                          ? strings.photoUploading
-                                          : photoCounts.waiting > 0
-                                          ? strings.syncPhotoQueueSummary(
-                                              photoCounts.attention,
-                                              photoCounts.waiting -
-                                                  photoCounts.attention,
-                                            )
-                                          : strings.syncPhotosSentHelp
-                                    : allSent
-                                    ? strings.syncAllSentHelp
-                                    : sync.lastCheckSucceeded == false
-                                    ? strings.workflowSyncOfflineHelp
-                                    : strings.workflowSyncHelp,
+                                title: allSent
+                                    ? s.syncAllCurrent
+                                    : s.workerPendingWork,
+                                subtitle: sync.lastCheckSucceeded == false
+                                    ? s.workflowSyncOfflineHelp
+                                    : s.workerSyncHelp,
                                 illustration: 'assets/brand/sync-cloud.png',
-                                illustrationSize: _filter == _SyncFilter.photos
-                                    ? const Size(60, 54)
-                                    : const Size(76, 64),
+                              ),
+                              Text(
+                                checkedAt == null
+                                    ? s.syncUnchecked
+                                    : s.syncLastChecked(
+                                        MaterialLocalizations.of(
+                                          context,
+                                        ).formatTimeOfDay(
+                                          TimeOfDay.fromDateTime(
+                                            checkedAt.toLocal(),
+                                          ),
+                                        ),
+                                      ),
+                                style: Theme.of(context).textTheme.bodySmall,
                               ),
                               const SizedBox(height: 12),
                               WorkflowPanel(
                                 child: Wrap(
-                                  alignment: WrapAlignment.spaceBetween,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  spacing: 12,
+                                  spacing: 16,
                                   runSpacing: 8,
                                   children: [
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          Icons.circle,
-                                          size: 10,
-                                          color: sync.lastCheckSucceeded == true
-                                              ? WorkerTone.success.foreground
-                                              : WorkerTone.attention.foreground,
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Flexible(
-                                          child: Text(
-                                            sync.lastCheckSucceeded == true
-                                                ? strings.syncConnected
-                                                : sync.lastCheckSucceeded ==
-                                                      false
-                                                ? strings.homeSyncUnavailable
-                                                : strings.syncUnchecked,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
+                                    Text(
+                                      '${s.homeReceiptsPending}: ${count(work.receipts)}',
                                     ),
                                     Text(
-                                      checkedAt == null
-                                          ? strings.syncUnchecked
-                                          : strings.syncLastChecked(
-                                              MaterialLocalizations.of(
-                                                context,
-                                              ).formatTimeOfDay(
-                                                TimeOfDay.fromDateTime(
-                                                  checkedAt.toLocal(),
-                                                ),
-                                              ),
-                                            ),
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.bodySmall,
+                                      '${s.workerReplies}: ${count(work.replies)}',
+                                    ),
+                                    Text(
+                                      '${s.workerAttachments}: ${count(work.attachments)}',
                                     ),
                                   ],
                                 ),
                               ),
-                              if (sync.busy || !ready && !failed)
-                                const LinearProgressIndicator(),
-                              if (failed) Text(strings.draftStorageError),
-                              if (sync.lastCheckSucceeded == false &&
-                                  !empty) ...[
-                                const SizedBox(height: 8),
-                                WorkflowNotice(
-                                  title: strings.homeSyncUnavailable,
-                                  message: strings.workflowSyncOfflineHelp,
-                                  tone: WorkerTone.attention,
-                                  icon: Icons.cloud_off_outlined,
-                                ),
-                              ],
-
-                              if (_filter != _SyncFilter.photos)
-                                const SizedBox(height: 12),
-                              if (_filter != _SyncFilter.photos)
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 6,
-                                  children: [
-                                    Text(
-                                      '${strings.homeReceiptsPending}: ${pending.length + pendingReplies.length}',
-                                    ),
-                                    Text(
-                                      '${strings.photosTitle}: ${photoCount ?? '—'}',
-                                    ),
-                                  ],
-                                ),
                               const SizedBox(height: 12),
-                              WorkflowPanel(
-                                padding: const EdgeInsets.all(4),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: SingleChildScrollView(
-                                        scrollDirection: Axis.horizontal,
-                                        child: Row(
-                                          spacing: 8,
-                                          children: [
-                                            for (final option in [
-                                              (
-                                                _SyncFilter.recent,
-                                                strings.syncTabRecently,
-                                              ),
-                                              (
-                                                _SyncFilter.photos,
-                                                strings.photosTitle,
-                                              ),
-                                              (
-                                                _SyncFilter.notes,
-                                                strings.syncTabNote,
-                                              ),
-                                            ])
-                                              ChoiceChip(
-                                                label: Text(option.$2),
-                                                selected: _filter == option.$1,
-                                                showCheckmark: false,
-                                                selectedColor: JahezColors.deep,
-                                                labelStyle: TextStyle(
-                                                  color: _filter == option.$1
-                                                      ? Colors.white
-                                                      : JahezColors.deep,
-                                                ),
-                                                onSelected: (_) => setState(
-                                                  () => _filter = option.$1,
-                                                ),
-                                              ),
-                                          ],
-                                        ),
-                                      ),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  ChoiceChip(
+                                    label: Text(s.workerWaiting),
+                                    selected: !attention,
+                                    onSelected: (_) => setState(
+                                      () => _filter = _SyncFilter.waiting,
                                     ),
-                                    PopupMenuButton<_SyncFilter>(
-                                      tooltip: strings.syncFilterMore,
-                                      onSelected: (value) =>
-                                          setState(() => _filter = value),
-                                      itemBuilder: (_) => [
-                                        PopupMenuItem(
-                                          value: _SyncFilter.receipts,
-                                          child: Text(
-                                            strings.syncFilterReceipts,
-                                          ),
-                                        ),
-                                        PopupMenuItem(
-                                          value: _SyncFilter.waiting,
-                                          child: Text(
-                                            strings.workflowPendingOnDevice,
-                                          ),
-                                        ),
-                                        PopupMenuItem(
-                                          value: _SyncFilter.attention,
-                                          child: Text(
-                                            strings.syncFilterAttention,
-                                          ),
-                                        ),
-                                      ],
-                                      initialValue: _filter,
-                                      icon: Container(
-                                        padding: const EdgeInsets.all(8),
-                                        decoration: BoxDecoration(
-                                          color:
-                                              [
-                                                _SyncFilter.receipts,
-                                                _SyncFilter.waiting,
-                                                _SyncFilter.attention,
-                                              ].contains(_filter)
-                                              ? JahezColors.deep
-                                              : Colors.transparent,
-                                          borderRadius: BorderRadius.circular(
-                                            12,
-                                          ),
-                                        ),
-                                        child: Icon(
-                                          Icons.more_horiz,
-                                          color:
-                                              [
-                                                _SyncFilter.receipts,
-                                                _SyncFilter.waiting,
-                                                _SyncFilter.attention,
-                                              ].contains(_filter)
-                                              ? Colors.white
-                                              : JahezColors.deep,
-                                        ),
-                                      ),
+                                  ),
+                                  ChoiceChip(
+                                    label: Text(s.syncFilterAttention),
+                                    selected: attention,
+                                    onSelected: (_) => setState(
+                                      () => _filter = _SyncFilter.attention,
                                     ),
-                                  ],
-                                ),
+                                  ),
+                                  TextButton.icon(
+                                    icon: const Icon(Icons.tune),
+                                    label: Text(types[_type]!),
+                                    onPressed: () async {
+                                      final value =
+                                          await WorkerBasisSelector.choose(
+                                            context,
+                                            label: s.workerTaskType,
+                                            value: _type,
+                                            options: types,
+                                          );
+                                      if (value != null && mounted) {
+                                        setState(() => _type = value);
+                                      }
+                                    },
+                                  ),
+                                ],
                               ),
-                              if (_filter == _SyncFilter.waiting &&
-                                  !selectedEmpty)
+                              TextButton.icon(
+                                onPressed: _history,
+                                icon: const Icon(Icons.history),
+                                label: Text(s.deliveryHomeTitle),
+                              ),
+                              TextButton.icon(
+                                onPressed: _orderHistory,
+                                icon: const Icon(Icons.receipt_long_outlined),
+                                label: Text(s.workerOrderReceipts),
+                              ),
+                              if (failed)
+                                WorkflowNotice(
+                                  title: s.draftStorageError,
+                                  message: s.workerSyncReadFailed,
+                                  icon: Icons.error_outline,
+                                  tone: WorkerTone.attention,
+                                ),
+                              if (!ready && !failed)
+                                const LinearProgressIndicator(),
+                              if (show('receipts') &&
+                                  visibleReceipts.isNotEmpty)
                                 SyncUploadSection(
-                                  title: strings.workflowPendingOnDevice,
+                                  title: s.syncFilterReceipts,
                                   children: [
-                                    for (final receipt in pending)
+                                    for (final receipt in visibleReceipts)
                                       _ReceiptRow(
                                         key: ValueKey(receipt.operationId),
                                         receipt: receipt,
                                         onTap: () => _open(context, receipt),
                                       ),
-                                    for (final reply in pendingReplies)
+                                  ],
+                                ),
+                              if (show('replies') && visibleReplies.isNotEmpty)
+                                SyncUploadSection(
+                                  title: s.workerReplies,
+                                  children: [
+                                    for (final reply in visibleReplies)
                                       SyncUploadRow(
                                         icon: Icons.reply,
-                                        title: strings.workflowReplyQueued,
-                                        subtitle: strings.officeRevision(
+                                        title: s.workflowReplyQueued,
+                                        subtitle: s.officeRevision(
                                           reply.revision,
                                         ),
+                                        onTap: onOpenOffice,
                                         trailing: WorkflowBadge(
-                                          strings.syncReceiptPending,
+                                          s.syncReceiptPending,
                                           tone: WorkerTone.attention,
                                         ),
                                       ),
                                   ],
                                 ),
-                              if (!selectedEmpty &&
-                                  (_filter == _SyncFilter.recent ||
-                                      _filter == _SyncFilter.receipts ||
-                                      _filter == _SyncFilter.attention))
-                                Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    const SizedBox(height: 20),
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            _filter == _SyncFilter.recent
-                                                ? strings.workflowRecentlySynced
-                                                : _filter ==
-                                                      _SyncFilter.receipts
-                                                ? strings.syncFilterReceipts
-                                                : strings.syncFilterAttention,
-                                            style: Theme.of(
-                                              context,
-                                            ).textTheme.titleLarge,
-                                          ),
-                                        ),
-                                        Text(
-                                          strings.syncReceiptCount(
-                                            visibleReceipts.length,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 10),
-                                    for (final receipt
-                                        in (_filter == _SyncFilter.recent &&
-                                                !_showAll
-                                            ? visibleReceipts.take(3)
-                                            : visibleReceipts))
-                                      Padding(
-                                        padding: const EdgeInsets.only(
-                                          bottom: 10,
-                                        ),
-                                        child: WorkflowPanel(
-                                          padding: EdgeInsets.zero,
-                                          child: _ReceiptRow(
-                                            key: ValueKey(receipt.operationId),
-                                            receipt: receipt,
-                                            onTap: () =>
-                                                _open(context, receipt),
-                                          ),
-                                        ),
-                                      ),
-                                    if (_filter == _SyncFilter.recent &&
-                                        visibleReceipts.length > 3 &&
-                                        !_showAll)
-                                      TextButton(
-                                        onPressed: () =>
-                                            setState(() => _showAll = true),
-                                        child: Text(
-                                          strings.syncViewAll(
-                                            visibleReceipts.length,
-                                          ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              if (!selectedEmpty &&
-                                  (_filter == _SyncFilter.photos ||
-                                      _filter == _SyncFilter.waiting ||
-                                      _filter == _SyncFilter.attention) &&
-                                  photos != null)
+                              if (show('photos') && photos != null)
                                 _PhotoUploads(
                                   controller: photos!,
-                                  grouped: _filter == _SyncFilter.photos,
+                                  grouped: true,
                                   receipts: receipts,
                                   drafts: drafts,
-                                  onOpen: (receipt) => _open(context, receipt),
-                                  pendingOnly: _filter == _SyncFilter.waiting,
-                                  attentionOnly:
-                                      _filter == _SyncFilter.attention,
+                                  onOpen: (r) => _open(context, r),
+                                  pendingOnly: true,
+                                  attentionOnly: attention,
                                 ),
-                              if (!selectedEmpty &&
-                                  (_filter == _SyncFilter.notes ||
-                                      _filter == _SyncFilter.waiting ||
-                                      _filter == _SyncFilter.attention) &&
-                                  notes != null)
+                              if (show('notes') && notes != null)
                                 DeliveryNoteUploads(
                                   controller: notes!,
-                                  showEmptyMessage:
-                                      _filter == _SyncFilter.notes,
-                                  pendingOnly: _filter == _SyncFilter.waiting,
-                                  attentionOnly:
-                                      _filter == _SyncFilter.attention,
+                                  pendingOnly: true,
+                                  attentionOnly: attention,
+                                  showEmptyMessage: false,
                                   onOpen: (id) =>
                                       Navigator.of(context).push<void>(
                                         MaterialPageRoute(
@@ -611,27 +474,20 @@ class _ReceiptSyncScreenState extends State<ReceiptSyncScreen> {
                           ),
                         ),
                         WorkflowFooter(
-                          child: empty
-                              ? OutlinedButton.icon(
-                                  onPressed: sync.busy
-                                      ? null
-                                      : () => sync.sync(refreshQueue: true),
-                                  icon: const Icon(Icons.refresh),
-                                  label: Text(strings.activityRefresh),
-                                )
-                              : FilledButton.icon(
-                                  onPressed: sync.busy
-                                      ? null
-                                      : () => sync.sync(refreshQueue: true),
-                                  icon: const Icon(Icons.sync),
-                                  label: Text(
-                                    sync.lastCheckSucceeded == false
-                                        ? strings.syncTryConnection
-                                        : _filter == _SyncFilter.photos
-                                        ? strings.syncNow
-                                        : strings.syncCheckAgain,
-                                  ),
-                                ),
+                          child: FilledButton.icon(
+                            onPressed: sync.busy
+                                ? null
+                                : () {
+                                    if (failed) setState(() {});
+                                    sync.sync(refreshQueue: true);
+                                  },
+                            icon: const Icon(Icons.sync),
+                            label: Text(
+                              sync.lastCheckSucceeded == false
+                                  ? s.syncTryConnection
+                                  : s.syncNow,
+                            ),
+                          ),
                         ),
                       ],
                     );

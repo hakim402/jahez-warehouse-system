@@ -75,6 +75,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    final inboxStrings = WorkerStrings.of(
+      tester.element(find.byType(OfficeInboxScreen)),
+    );
+    await tester.tap(find.text(inboxStrings.officeAll));
+    await tester.pumpAndSettle();
     expect(find.text('Warehouse message'), findsOneWidget);
     expect(find.text('Please confirm the delivery time.'), findsNothing);
     await tester.tap(find.text('Warehouse message'));
@@ -94,7 +99,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text(strings.officeNew));
+    await tester.tap(find.text(strings.officeUnread));
     await tester.pumpAndSettle();
     expect(find.text('Warehouse message'), findsNothing);
     expect(find.text(strings.workflowInboxCaughtUp), findsOneWidget);

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../api/worker_review.dart';
+import '../../offline/receiving_receipt.dart';
 import '../../app/worker_theme.dart';
 import '../../l10n/generated/worker_strings.dart';
 import '../../shared/widgets/worker_workflow.dart';
@@ -22,7 +23,9 @@ class OfficeInboxScreen extends StatefulWidget {
     this.alerts,
     this.onOpenSync,
     this.notificationId,
+    this.receiptHistory,
   });
+  final Future<List<LocalReceipt>> Function()? receiptHistory;
   final WorkerAlerts? alerts;
   final VoidCallback? onOpenSync;
   final String? notificationId;
@@ -35,24 +38,103 @@ class OfficeInboxScreen extends StatefulWidget {
 
 class _OfficeInboxScreenState extends State<OfficeInboxScreen>
     with WidgetsBindingObserver {
-  bool _newOnly = true;
-  Timer? _expiryTimer;
+  String _filter = 'reply';
+  String _query = '';
+  final _searchController = TextEditingController();
+  int _generation = 0;
+  final _receiptSearch = <String, String>{};
+  final _resolved = <String, (WorkerReview, String)>{};
+  final _searchData = <String, String>{};
+  final _previewErrors = <String>{};
 
-  void _scheduleExpiry() {
-    _expiryTimer?.cancel();
-    final now = DateTime.now();
-    final expiries =
-        requests.items.values
-            .map((item) => item.newUntil)
-            .whereType<DateTime>()
-            .where((time) => time.isAfter(now))
-            .toList()
-          ..sort();
-    if (expiries.isNotEmpty) {
-      _expiryTimer = Timer(expiries.first.difference(now), () {
-        if (mounted) setState(() {});
+  bool _needsReply(WorkerInboxItem item) {
+    if (item.isMessage) return false;
+    final review = _resolved[item.id]?.$1;
+    if (review == null) {
+      return !const {'approved', 'resolved', 'replied'}.contains(item.kind);
+    }
+    if (item.issueId != null) {
+      return review.issue(item.issueId)?['status'] == 'returned';
+    }
+    return review.status == 'returned' ||
+        review.issues.any((issue) => issue['status'] == 'returned');
+  }
+
+  void _primePreviews() {
+    if (!mounted || !requests.active) return;
+    for (final item in requests.items.values.where(
+      (item) => !item.isMessage && item.reviewId != null,
+    )) {
+      final generation = _generation;
+      _previews.putIfAbsent(item.id, () async {
+        try {
+          final (review, receipt) = await requests.detail(item.reviewId!);
+          if (mounted && requests.active && generation == _generation) {
+            setState(() {
+              _resolved[item.id] = (review, receipt.number);
+              _searchData[item.id] = [
+                receipt.number,
+                for (final row in review.latestLines) ...[
+                  row['observedName'],
+                  row['description'],
+                  row['modelNo'],
+                ],
+                for (final product in review.products.values) ...[
+                  product.details['nameEn'],
+                  product.details['nameAr'],
+                  product.details['nameCn'],
+                  product.details['modelNo'],
+                ],
+              ].whereType<String>().join(' ').toLowerCase();
+              _previewErrors.remove(item.id);
+            });
+          }
+          return (review, receipt.number);
+        } catch (_) {
+          if (mounted && requests.active && generation == _generation) {
+            setState(() => _previewErrors.add(item.id));
+          }
+          return null;
+        }
       });
     }
+  }
+
+  Future<void> _loadSearchContext() async {
+    try {
+      final rows = await widget.receiptHistory?.call();
+      if (!mounted || !requests.active || rows == null) return;
+      setState(() {
+        _receiptSearch.clear();
+        for (final row in rows) {
+          final id = row.acknowledgment?.id;
+          if (id != null) {
+            _receiptSearch[id] = [
+              row.order.supplierFor(
+                Localizations.localeOf(context).languageCode,
+              ),
+              row.order.shippingMark,
+              row.payload['proposedCustomerName'],
+              row.payload['customerName'],
+              row.payload['shippingMark'],
+            ].whereType<String>().join(' ').toLowerCase();
+          }
+        }
+      });
+    } catch (_) {
+      /* Optional local search context must not hide office tasks. */
+    }
+  }
+
+  Future<void> _refresh() async {
+    _generation++;
+    unawaited(_loadSearchContext());
+    _previews.clear();
+    _resolved.clear();
+    _searchData.clear();
+    _previewErrors.clear();
+    await requests.load();
+    _primePreviews();
   }
 
   @override
@@ -62,12 +144,12 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen>
 
   @override
   void dispose() {
-    _expiryTimer?.cancel();
+    _searchController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
-  final _previews = <String, Future<(WorkerReview, String)>>{};
+  final _previews = <String, Future<(WorkerReview, String)?>>{};
 
   OfficeRequests get requests => widget.requests;
 
@@ -78,6 +160,7 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       requests.load();
+      unawaited(_loadSearchContext());
       final id = widget.notificationId;
       if (id != null) _resolve(id);
     });
@@ -171,6 +254,7 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen>
     if (!mounted || !requests.active) return;
     setState(() {
       _previews.remove(item.id);
+      _resolved.remove(item.id);
     });
     if (available == false) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -182,7 +266,7 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen>
 
   Widget _refreshAction(WorkerStrings strings) => IconButton(
     tooltip: strings.activityRefresh,
-    onPressed: requests.busy || !requests.active ? null : () => requests.load(),
+    onPressed: requests.busy || !requests.active ? null : _refresh,
     style: IconButton.styleFrom(foregroundColor: JahezColors.deep),
     icon: const Icon(Icons.refresh_rounded, size: 22),
   );
@@ -233,11 +317,32 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen>
         child: ListenableBuilder(
           listenable: requests,
           builder: (context, _) {
-            _scheduleExpiry();
-            final now = DateTime.now();
+            WidgetsBinding.instance.addPostFrameCallback(
+              (_) => _primePreviews(),
+            );
+            final query = _query.trim().toLowerCase();
             final items =
                 requests.items.values
-                    .where((i) => !_newOnly || i.isNewAt(now))
+                    .where(
+                      (item) => switch (_filter) {
+                        'reply' => _needsReply(item),
+                        'unread' => !item.opened,
+                        _ => true,
+                      },
+                    )
+                    .where(
+                      (item) =>
+                          query.isEmpty ||
+                          [
+                            item.subject,
+                            item.message,
+                            item.senderName,
+                            _searchData[item.id],
+                            _receiptSearch[_resolved[item.id]?.$1.receiptId],
+                          ].whereType<String>().any(
+                            (value) => value.toLowerCase().contains(query),
+                          ),
+                    )
                     .toList()
                   ..sort((a, b) {
                     final time = b.createdAt.compareTo(a.createdAt);
@@ -257,8 +362,9 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen>
                     spacing: 4,
                     children: [
                       for (final entry in [
-                        (true, s.officeNew),
-                        (false, s.officeAll),
+                        ('reply', s.workerNeedsReply),
+                        ('unread', s.officeUnread),
+                        ('all', s.officeAll),
                       ])
                         Expanded(
                           child: ChoiceChip(
@@ -269,18 +375,32 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen>
                                 textAlign: TextAlign.center,
                               ),
                             ),
-                            selected: _newOnly == entry.$1,
+                            selected: _filter == entry.$1,
                             selectedColor: Colors.white,
                             backgroundColor: JahezColors.lavender,
                             side: BorderSide.none,
                             showCheckmark: false,
                             onSelected: (_) =>
-                                setState(() => _newOnly = entry.$1),
+                                setState(() => _filter = entry.$1),
                           ),
                         ),
                     ],
                   ),
                 ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _searchController,
+                  onChanged: (value) => setState(() => _query = value),
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search),
+                    hintText: s.workerRequestSearch,
+                  ),
+                ),
+                if (_previewErrors.isNotEmpty)
+                  TextButton(
+                    onPressed: _refresh,
+                    child: Text(s.officeLoadFailed),
+                  ),
                 const SizedBox(height: 12),
               ],
             );
@@ -289,23 +409,41 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen>
                 !requests.offline &&
                 !requests.busy &&
                 !requests.failed &&
-                requests.cursor == null;
+                requests.cursor == null &&
+                _previewErrors.isEmpty &&
+                requests.items.values
+                    .where((item) => !item.isMessage && item.reviewId != null)
+                    .every(
+                      (item) =>
+                          _resolved.containsKey(item.id) ||
+                          _previewErrors.contains(item.id),
+                    );
             if (showEmpty) {
               return RefreshIndicator(
-                onRefresh: () => requests.load(),
+                onRefresh: _refresh,
                 child: WorkerEmptyScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
                   emptyState: OfficeInboxEmpty(
-                    newOnly: _newOnly,
-                    onShowAll: () => setState(() => _newOnly = false),
+                    newOnly: _filter != 'all' || query.isNotEmpty,
+                    title: _filter == 'reply'
+                        ? s.workerNoReplies
+                        : query.isNotEmpty
+                        ? s.workerNoSearchResults
+                        : null,
+                    message: _filter == 'reply' ? s.workerNoRepliesHelp : null,
+                    onShowAll: () => setState(() {
+                      _filter = 'all';
+                      _query = '';
+                      _searchController.clear();
+                    }),
                   ),
                   children: [header],
                 ),
               );
             }
             return RefreshIndicator(
-              onRefresh: () => requests.load(),
+              onRefresh: _refresh,
               child: ListView.builder(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
@@ -399,15 +537,11 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen>
                                     : WorkflowBadge(s.officeUnread),
                               )
                             : FutureBuilder(
-                                future: item.reviewId == null
-                                    ? null
-                                    : _previews.putIfAbsent(item.id, () async {
-                                        final (review, receipt) = await requests
-                                            .detail(item.reviewId!);
-                                        return (review, receipt.number);
-                                      }),
+                                future: _previews[item.id],
                                 builder: (context, snapshot) {
-                                  final review = snapshot.data?.$1;
+                                  final review =
+                                      snapshot.data?.$1 ??
+                                      _resolved[item.id]?.$1;
                                   final status =
                                       review?.issue(item.issueId)?['status'] ??
                                       review?.status ??

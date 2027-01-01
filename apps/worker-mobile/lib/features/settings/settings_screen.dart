@@ -5,6 +5,7 @@ import '../../app/session/quick_pin_screen.dart';
 import '../../app/session/session_controller.dart';
 import '../../l10n/generated/worker_strings.dart';
 import '../../shared/widgets/language_selector.dart';
+import '../../shared/widgets/worker_help_sheet.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({
@@ -16,6 +17,8 @@ class SettingsScreen extends StatelessWidget {
     required this.onSignOut,
     required this.countDrafts,
     this.session,
+    this.lastChecked,
+    this.connected,
   });
 
   final String warehouseName;
@@ -25,6 +28,8 @@ class SettingsScreen extends StatelessWidget {
   final VoidCallback onSignOut;
   final Future<int> Function() countDrafts;
   final SessionController? session;
+  final Future<DateTime?> Function()? lastChecked;
+  final bool? connected;
 
   Future<void> _confirmSignOut(BuildContext context) async {
     int? drafts;
@@ -130,6 +135,20 @@ class SettingsScreen extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 18),
+        Card.outlined(
+          child: ListTile(
+            leading: const Icon(Icons.help_outline),
+            title: Text(strings.workerAboutHelp),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => openWorkerHelp(
+              context,
+              warehouse: warehouseName,
+              lastChecked: lastChecked,
+              connected: connected,
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
         OutlinedButton.icon(
           onPressed: () => _confirmSignOut(context),
           icon: const Icon(Icons.logout_rounded, size: 22),
@@ -170,10 +189,7 @@ class _WarehouseCard extends StatelessWidget {
           style: theme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 8),
-        Text(
-          name,
-          style: theme.bodyMedium?.copyWith(color: JahezColors.muted),
-        ),
+        Text(name, style: theme.bodyMedium?.copyWith(color: JahezColors.muted)),
       ],
     );
     final illustration = Image.asset(

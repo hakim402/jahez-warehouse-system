@@ -90,6 +90,9 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
         widget.notification.reviewId!,
         requireOnline: refresh,
       );
+      if (review.customerDelivery && review.issues.length == 1) {
+        _selectedIssue = review.issues.single['id'] as String;
+      }
       if (_selectedIssue != null && review.issue(_selectedIssue) == null) {
         throw const ApiFailure(404);
       }
@@ -226,6 +229,8 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
     final s = WorkerStrings.of(context);
     final review = _review;
     final selected = _selectedIssue;
+    final singleIssue =
+        review?.customerDelivery == true && review!.issues.length == 1;
     final issue = review?.issue(selected);
     final overview = review?.customerDelivery == true && selected == null;
     final openIssue = overview
@@ -241,7 +246,9 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
         backgroundColor: workerWorkflowBackground,
         centerTitle: true,
         title: Text(
-          selected != null
+          singleIssue
+              ? s.workflowReceiptReview
+              : selected != null
               ? s.officeUpdate
               : overview
               ? s.workflowReceiptReview
@@ -250,7 +257,7 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
         leading: Navigator.canPop(context)
             ? IconButton(
                 icon: const BackButtonIcon(),
-                onPressed: () => selected != null
+                onPressed: () => selected != null && !singleIssue
                     ? _selectIssue(null)
                     : Navigator.pop(context),
               )
@@ -329,7 +336,9 @@ class _OfficeRequestScreenState extends State<OfficeRequestScreen> {
     ReviewJson? issue,
   }) {
     final text = Theme.of(context).textTheme;
-    final lines = review.relevantLines(review.latestLines, issue);
+    final lines = review.customerDelivery && review.issues.length == 1
+        ? review.latestLines
+        : review.relevantLines(review.latestLines, issue);
     final issueId = issue?['id'] as String?;
     final status = issue?['status'] ?? review.status;
     final question = issueId == null ? null : review.question(issueId);

@@ -21,6 +21,13 @@ import UserNotifications
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let infoChannel = FlutterMethodChannel(name: "online.jahez.worker/app-info",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger())
+    infoChannel.setMethodCallHandler { call, result in
+      guard call.method == "read" else { result(FlutterMethodNotImplemented); return }
+      result(["version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
+              "build": Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""])
+    }
     let pinChannel = FlutterMethodChannel(name: "online.jahez.worker/quick-pin",
       binaryMessenger: engineBridge.applicationRegistrar.messenger())
     pinChannel.setMethodCallHandler(Self.deriveQuickPin)

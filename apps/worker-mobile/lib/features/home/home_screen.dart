@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../app/worker_theme.dart';
+import '../../shared/pending_work_counts.dart';
+import '../office_requests/office_requests.dart';
 import '../../l10n/generated/worker_strings.dart';
 import '../../shared/widgets/worker_connection_header.dart';
 import '../delivery_notes/delivery_note_controller.dart';
@@ -18,6 +20,7 @@ class HomeScreen extends StatelessWidget {
     required this.onSync,
     this.photos,
     this.notes,
+    this.requests,
     this.officeEntry,
     this.onDispatch,
     this.onCaptureNote,
@@ -26,32 +29,47 @@ class HomeScreen extends StatelessWidget {
   final ReceivingRepository receiving;
   final ReceiptPhotoController? photos;
   final DeliveryNoteController? notes;
+  final OfficeRequests? requests;
   final Widget? officeEntry;
   final VoidCallback onReceiving;
   final VoidCallback onSync;
   final VoidCallback? onDispatch;
   final VoidCallback? onCaptureNote;
 
-  Future<({int orders, int receipts, int photos})> _readCounts() async {
-    final (counts, receiptPhotos, deliveryNotes) = await (
-      receiving.homeCounts(),
-      photos?.list() ?? Future.value([]),
-      notes?.list() ?? Future.value([]),
-    ).wait;
-    return (
-      orders: counts.orders,
-      receipts: counts.receipts,
-      photos:
-          receiptPhotos.where((photo) => photo.fileId == null).length +
-          deliveryNotes.where((note) => note.fileId == null).length,
+  Future<({int? orders, PendingWorkCounts work})> _readCounts() async {
+    int? orders;
+    final counts = await PendingWorkCounts.read(
+      receipts: () async {
+        final counts = await receiving.homeCounts();
+        orders = counts.orders;
+        return counts.receipts;
+      },
+      replies: requests == null
+          ? null
+          : () async {
+              final current = requests!;
+              if (!current.active) throw StateError('Inactive worker');
+              final pending = await current.drafts.pending(current.owner);
+              if (!current.active) throw StateError('Inactive worker');
+              return pending.length;
+            },
+      photos: photos == null
+          ? null
+          : () async =>
+                (await photos!.list()).where((p) => p.fileId == null).length,
+      notes: notes == null
+          ? null
+          : () async =>
+                (await notes!.list()).where((p) => p.fileId == null).length,
     );
+    return (orders: orders, work: counts);
   }
 
   @override
   Widget build(BuildContext context) {
     final strings = WorkerStrings.of(context);
     return ListenableBuilder(
-      listenable: Listenable.merge([receiving.sync, photos, notes]),
+      listenable: Listenable.merge([receiving.sync, photos, notes, requests]),
       child: onCaptureNote == null
           ? null
           : DeliveryNoteCard(onTap: onCaptureNote!),
@@ -86,8 +104,9 @@ class HomeScreen extends StatelessWidget {
               ],
               const SizedBox(height: 16),
               _SyncSummary(
-                receipts: counts?.receipts,
-                photos: counts?.photos,
+                receipts: counts?.work.receipts,
+                replies: counts?.work.replies,
+                photos: counts?.work.attachments,
                 onTap: onSync,
               ),
             ],
@@ -230,11 +249,13 @@ class _WorkflowCard extends StatelessWidget {
 class _SyncSummary extends StatelessWidget {
   const _SyncSummary({
     required this.receipts,
+    required this.replies,
     required this.photos,
     required this.onTap,
   });
 
   final int? receipts;
+  final int? replies;
   final int? photos;
   final VoidCallback onTap;
 
@@ -293,9 +314,15 @@ class _SyncSummary extends StatelessWidget {
               ),
               const Divider(height: 1, indent: 60, endIndent: 14),
               _SyncCount(
+                icon: Icons.reply_outlined,
+                label: strings.workerRepliesWaiting,
+                value: replies,
+              ),
+              const Divider(height: 1, indent: 60, endIndent: 14),
+              _SyncCount(
                 icon: Icons.photo_outlined,
                 photo: true,
-                label: strings.homePhotosWaiting,
+                label: strings.workerAttachmentsWaiting,
                 value: photos,
               ),
             ],
