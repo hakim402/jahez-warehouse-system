@@ -138,6 +138,7 @@ class _UnexpectedProductScreenState extends State<UnexpectedProductScreen> {
           fallback: const SizedBox.shrink(),
         ),
       ),
+      heightFactor: .54,
     );
     if (mounted && packs != null) setState(() => pack = packs.single);
   }

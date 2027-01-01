@@ -1158,5 +1158,43 @@
   "receiveDamagePhoto": "Add damage photo",
   "receiveEditItem": "Edit product",
   "receiveEmpty": "Nothing in this list",
-  "receiveEmptyHelp": "Choose another task filter to find saved drafts, pending receipts or history."
+  "receiveEmptyHelp": "Choose another task filter to find saved drafts, pending receipts or history.",
+  "receivingPackingCompact": "{cartons} cartons · {pieces} pcs/carton",
+  "@receivingPackingCompact": {"placeholders":{"cartons":{"type":"int"},"pieces":{"type":"int"}}},
+  "receivingArrived": "Arrived",
+  "receivingNotArrived": "Not arrived",
+  "receivingNotChecked": "Not checked",
+  "receivingCheckedProgress": "{checked} of {total} checked",
+  "receivingRemaining": "{count, plural, =1{Check 1 remaining product} other{Check {count} remaining products}}",
+  "receivingSaveProduct": "Save product",
+  "@receivingCheckedProgress": {"placeholders": {"checked": {"type": "int"}, "total": {"type": "int"}}},
+  "@receivingRemaining": {"placeholders": {"count": {"type": "int"}}},
+  "receivingProducts": "Products",
+  "receivingNoQuantity": "No quantity will be received.",
+  "receivingSaveStatus": "Save status",
+  "receivingSupplierNotePhoto": "Supplier note / receipt",
+  "receivingOfficeCartons": "Office quantity: {count} cartons",
+  "@receivingOfficeCartons": {"placeholders": {"count": {"type": "int", "format": "decimalPattern"}}},
+  "receivingDamageDetails": "Damage details",
+  "receivingReceivedCartons": "Received: {count} cartons",
+  "@receivingReceivedCartons": {"placeholders": {"count": {"type": "int", "format": "decimalPattern"}}},
+  "receivingReviewDifferences": "Some quantities differ from the office order. Review the marked products.",
+  "receivingAllRecords": "All records",
+  "receivingFilterRecords": "Filter records",
+  "receivingResetFilter": "Reset",
+  "receivingShowRecords": "Show records",
+  "receivingQueueSearch": "Supplier, mark or PO",
+  "receivingRecordCount": "{count, plural, one{1 record} other{{count} records}}",
+  "receivingQueuePendingSync": "Pending sync",
+  "receivingQueueAttention": "Needs attention",
+  "receivingQueueCompleted": "Completed",
+  "receivingQueueReceived": "cartons received",
+  "@receivingRecordCount": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  }
 }

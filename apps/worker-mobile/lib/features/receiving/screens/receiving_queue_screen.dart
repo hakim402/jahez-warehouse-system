@@ -11,8 +11,8 @@ import '../../delivery_notes/delivery_note_controller.dart';
 import '../receiving_repository.dart';
 import '../../photos/receipt_photo_controller.dart';
 import 'receipt/receipt_order_editor.dart';
-import 'receipt/receipt_status_panel.dart';
 import 'receiving_order_card.dart';
+import 'receiving_filter_drawer.dart';
 
 class ReceivingQueueScreen extends StatefulWidget {
   const ReceivingQueueScreen({
@@ -41,8 +41,8 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
   bool _refreshing = true;
   bool _refreshFailed = false;
   bool _storageFailed = false;
-  String _search = '';
-  String _filter = 'todo';
+  final _searchController = TextEditingController();
+  String _filter = 'all';
   WorkerOrder? _selected;
 
   bool get _active => widget.repository.active;
@@ -61,6 +61,7 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
   @override
   void dispose() {
     widget.repository.sync.removeListener(_syncChanged);
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -177,7 +178,7 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
 
   Widget _queue(BuildContext context, bool split) {
     final strings = WorkerStrings.of(context);
-    final query = _search.trim().toLowerCase();
+    final query = _searchController.text.trim().toLowerCase();
     final byId = {for (final order in _data.orders) order.id: order};
     for (final draft in _data.drafts.values) {
       byId.putIfAbsent(draft.order.id, () => draft.order);
@@ -197,7 +198,7 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
     }
 
     final shown = byId.values.where((order) {
-      return (_filter == state(order)) &&
+      return (_filter == 'all' || _filter == state(order)) &&
           [
             order.number,
             order.supplier,
@@ -234,34 +235,71 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
           illustration: 'assets/brand/activity-received.png',
         ),
         const SizedBox(height: 16),
-        TextField(
-          textInputAction: TextInputAction.search,
-          onChanged: (value) => setState(() => _search = value),
-          decoration: InputDecoration(
-            prefixIcon: const Icon(Icons.search),
-            hintText: strings.searchReceiving,
-            fillColor: Colors.white,
-          ),
-        ),
-        const SizedBox(height: 8),
-        if (byId.isNotEmpty)
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              for (final option in [
-                ('todo', strings.receiveTasks),
-                ('draft', strings.receiveDrafts),
-                ('pending', strings.receivePending),
-                ('history', strings.receiveHistory),
-              ])
-                ChoiceChip(
-                  label: Text(option.$2),
-                  selected: _filter == option.$1,
-                  onSelected: (_) => setState(() => _filter = option.$1),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                key: const ValueKey('receiving-queue-search'),
+                controller: _searchController,
+                textInputAction: TextInputAction.search,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search),
+                  hintText: strings.receivingQueueSearch,
+                  fillColor: Colors.white,
                 ),
-            ],
-          ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Badge(
+              isLabelVisible: _filter != 'all',
+              label: const Text('1'),
+              child: IconButton(
+                key: const ValueKey('receiving-queue-filter'),
+                tooltip: strings.receivingFilterRecords,
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: JahezColors.deep,
+                  minimumSize: const Size(52, 52),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: const BorderSide(color: JahezColors.deep),
+                  ),
+                ),
+                icon: const Icon(Icons.tune_rounded),
+                onPressed: () async {
+                  FocusScope.of(context).unfocus();
+                  final filter = await openReceivingFilters(context, _filter);
+                  if (mounted && filter != null) {
+                    setState(() => _filter = filter);
+                  }
+                },
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            const Icon(Icons.circle, size: 8, color: JahezColors.deep),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                receivingFilterOptions(
+                  strings,
+                ).firstWhere((option) => option.value == _filter).label,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              strings.receivingRecordCount(shown.length),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: JahezColors.muted),
+            ),
+          ],
+        ),
         const SizedBox(height: 12),
         if (_refreshing) const LinearProgressIndicator(),
         if (_storageFailed || _refreshFailed)
@@ -283,9 +321,40 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
               selected: split && _selected?.id == order.id,
               onTap: () => _open(order, split),
               localStatus: switch (_data.receipts[order.id]) {
-                final receipt? => receiptStatus(strings, receipt),
+                final receipt?
+                    when receipt.acknowledgment?.stockState == 'held' =>
+                  strings.deliveryStatusReview,
+                final receipt? when receipt.acknowledgment != null =>
+                  strings.receivingQueueCompleted,
+                final receipt?
+                    when receipt.needsReview || receipt.failureStatus != null =>
+                  strings.receivingQueueAttention,
+                final _? => strings.receivingQueuePendingSync,
                 null when _data.drafts.containsKey(order.id) =>
-                  strings.savedDraft,
+                  strings.deliveryDraftBadge,
+                _ => null,
+              },
+              statusTone: switch (state(order)) {
+                'history' => WorkerTone.success,
+                'draft' => WorkerTone.attention,
+                'pending'
+                    when _data.receipts[order.id]?.acknowledgment?.stockState ==
+                            'held' ||
+                        _data.receipts[order.id]?.needsReview == true ||
+                        _data.receipts[order.id]?.failureStatus != null =>
+                  WorkerTone.attention,
+                _ => WorkerTone.accent,
+              },
+              receivedCartons: switch (_data.receipts[order.id]) {
+                final receipt? =>
+                  receipt.delivery.fold<int>(
+                        0,
+                        (sum, line) => sum + line.cartons,
+                      ) +
+                      receipt.unexpected.fold<int>(
+                        0,
+                        (sum, item) => sum + item.pack.cartons,
+                      ),
                 _ => null,
               },
             ),

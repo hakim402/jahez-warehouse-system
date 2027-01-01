@@ -13,11 +13,13 @@ class CheckGoodsProductCard extends StatelessWidget {
     required this.line,
     required this.orderId,
     required this.progress,
+    this.onNotDelivered,
     this.photos,
   });
   final WorkerOrderLine line;
   final String orderId;
   final String progress;
+  final VoidCallback? onNotDelivered;
   final ReceiptPhotoController? photos;
 
   @override
@@ -116,6 +118,17 @@ class CheckGoodsProductCard extends StatelessWidget {
                         ],
                       ),
               ),
+              if (onNotDelivered != null)
+                PopupMenuButton<String>(
+                  icon: const Icon(Icons.more_vert),
+                  onSelected: (_) => onNotDelivered!(),
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                      value: 'absent',
+                      child: Text(s.receiveAbsent),
+                    ),
+                  ],
+                ),
             ],
           );
         },

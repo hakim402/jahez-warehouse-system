@@ -15,6 +15,7 @@ Future<void> showCard(
   double scale = 1,
   VoidCallback? onTap,
   String? localStatus,
+  int? receivedCartons,
 }) async {
   await tester.binding.setSurfaceSize(const Size(320, 740));
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -38,6 +39,7 @@ Future<void> showCard(
             order: order,
             selected: false,
             localStatus: localStatus,
+            receivedCartons: receivedCartons,
             onTap: onTap ?? () {},
           ),
         ),
@@ -82,9 +84,9 @@ void main() {
           final s = WorkerStrings.of(
             tester.element(find.byType(ReceivingOrderCard)),
           );
-          await tester.ensureVisible(find.text(s.receivingReceiveGoods));
+          await tester.ensureVisible(find.text(s.receiveTasks));
           await tester.pumpAndSettle();
-          expect(find.text(s.readyOrder), findsOneWidget);
+          expect(find.text(s.receiveTasks), findsOneWidget);
           expect(tester.takeException(), isNull);
         },
       );
@@ -92,7 +94,7 @@ void main() {
   }
 
   testWidgets(
-    'preserves partial, held, released, draft and multiple-product context',
+    'shows one status and compact supplier mark product and remaining quantity',
     (tester) async {
       final data = fixtureOrder().toJson();
       data['status'] = 'partly_received';
@@ -121,18 +123,19 @@ void main() {
         tester.element(find.byType(ReceivingOrderCard)),
       );
       expect(find.text('Washing machine'), findsOneWidget);
-      expect(find.text(s.receivingMoreProducts(1)), findsOneWidget);
-      expect(find.text(s.partlyReceived), findsOneWidget);
+      expect(find.text(s.dispatchProductsCount(2)), findsOneWidget);
+      expect(find.text(s.partlyReceived), findsNothing);
       expect(
         find.text('${s.heldStock} · ${s.dispatchCartons(3)}'),
-        findsOneWidget,
+        findsNothing,
       );
       expect(
         find.text('${s.releasedStock} · ${s.dispatchCartons(4)}'),
-        findsOneWidget,
+        findsNothing,
       );
       expect(find.text('Saved draft'), findsOneWidget);
-      expect(find.text(s.receivingProgress(8, 20)), findsOneWidget);
+      expect(find.text(s.receivingProgress(8, 20)), findsNothing);
+      expect(find.text(s.receivingCartonsLeftLabel(12)), findsOneWidget);
       expect(
         tester
             .widget<ProductThumbnail>(find.byType(ProductThumbnail))
@@ -143,19 +146,40 @@ void main() {
     },
   );
 
-  testWidgets('card and Receive goods action each open the same order once', (
-    tester,
-  ) async {
-    var opened = 0;
-    await showCard(tester, fixtureOrder(), onTap: () => opened++);
-    final s = WorkerStrings.of(tester.element(find.byType(ReceivingOrderCard)));
-    await tester.tap(find.text(s.receivingReceiveGoods));
-    expect(opened, 1);
-    await tester.tap(find.text('Paper boxes'));
-    expect(opened, 2);
-    expect(
-      tester.getTopLeft(find.text('Paper boxes')).dy,
-      lessThan(tester.getTopLeft(find.text('Synthetic Supplier')).dy),
-    );
-  });
+  testWidgets(
+    'card content opens the same order once without a duplicate action',
+    (tester) async {
+      var opened = 0;
+      await showCard(tester, fixtureOrder(), onTap: () => opened++);
+      final s = WorkerStrings.of(
+        tester.element(find.byType(ReceivingOrderCard)),
+      );
+      expect(find.text(s.receivingReceiveGoods), findsNothing);
+      await tester.tap(find.text('Synthetic Supplier'));
+      expect(opened, 1);
+      await tester.tap(find.text('Paper boxes'));
+      expect(opened, 2);
+      expect(
+        tester.getTopLeft(find.text('Paper boxes')).dy,
+        greaterThan(tester.getTopLeft(find.text('Synthetic Supplier')).dy),
+      );
+    },
+  );
+  testWidgets(
+    'pending receipt shows received cartons instead of remaining order cartons',
+    (tester) async {
+      await showCard(
+        tester,
+        fixtureOrder(),
+        localStatus: 'Pending sync',
+        receivedCartons: 2,
+      );
+      final s = WorkerStrings.of(
+        tester.element(find.byType(ReceivingOrderCard)),
+      );
+      expect(find.text('2'), findsOneWidget);
+      expect(find.text(s.receivingQueueReceived), findsOneWidget);
+      expect(find.text(s.receivingCartonsLeftLabel(4)), findsNothing);
+    },
+  );
 }

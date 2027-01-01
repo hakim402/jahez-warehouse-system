@@ -1,4 +1,7 @@
+import 'receiving_product_drawer.dart';
 import 'receiving_editor_drawer.dart';
+import '../../../../shared/widgets/product_thumbnail.dart';
+import 'receiving_photos_drawer.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../api/worker_order.dart';
@@ -8,11 +11,8 @@ import '../../../../l10n/generated/worker_strings.dart';
 import '../../../../offline/receiving_receipt.dart';
 import '../../../../offline/receipt_sync_controller.dart';
 import '../../../../shared/widgets/worker_workflow.dart';
-import 'check_goods_widgets.dart';
-import 'receipt_measurements_screen.dart';
-import 'receipt_packing_screen.dart';
 import 'receipt_item_photo.dart';
-import 'receipt_problem_screen.dart';
+import 'receipt_office_quantity.dart';
 import 'receipt_summary.dart';
 import 'receipt_note_sheet.dart';
 import 'receipt_status_panel.dart';
@@ -20,7 +20,6 @@ import 'unexpected_product_screen.dart';
 import 'unexpected_goods_widgets.dart';
 import '../receiving_header.dart';
 import '../../../photos/receipt_photo_controller.dart';
-import '../../../photos/receipt_photo_evidence.dart';
 
 class ReceiptDraftScreen extends StatefulWidget {
   const ReceiptDraftScreen({
@@ -66,8 +65,6 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
   late ReceiptDraft? _draft = widget.draft;
   late LocalReceipt? _confirmed = widget.confirmed;
   var _reviewing = false;
-  bool _returnToReview = false;
-  var _index = 0;
   var _saving = false;
   var _failed = false;
   final _sheetRevision = ValueNotifier(0);
@@ -78,11 +75,6 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
     _sheetRevision.dispose();
     _checkScroll.dispose();
     super.dispose();
-  }
-
-  void _showItem(int index) {
-    if (_checkScroll.hasClients) _checkScroll.jumpTo(0);
-    setState(() => _index = index);
   }
 
   Future<void> _persist(Future<void> Function() operation) async {
@@ -104,19 +96,6 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
     }
   }
 
-  Future<void> _save(WorkerOrderLine line, int cartons) => _persist(() async {
-    final saved = await widget.onSave(line, cartons);
-    if (mounted) {
-      setState(() {
-        if (saved != null) {
-          _draft = saved;
-        } else {
-          _failed = true;
-        }
-      });
-    }
-  });
-
   Future<void> _saveDetails(WorkerOrderLine line, ReceiptLineDetails details) =>
       _persist(() async {
         final saved = await widget.onSaveDetails(line, details);
@@ -136,116 +115,22 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
     if (mounted && saved != null) setState(() => _confirmed = saved);
   });
 
-  Future<void> _packing(ReceiptDeliveryLine delivery, String orderLabel) async {
-    final packs = await openReceivingEditor<List<ReceiptPack>>(
+  Future<void> _editProduct(ReceiptDeliveryLine line) async {
+    await openReceivingEditor<void>(
       context,
-      ReceiptPackingScreen(
-        drawer: true,
-        delivery: delivery,
-        orderLabel: orderLabel,
-        itemPhoto: ReceiptItemPhoto(
-          line: delivery.orderLine,
-          orderId: widget.order.id,
-          photos: widget.photos,
-        ),
+      constrainHeight: false,
+      allowAccidentalDismissal: false,
+      ReceivingProductDrawer(
+        order: widget.order,
+        delivery: line,
+        checked: _draft?.cartons.containsKey(line.orderLine.id) ?? false,
+        photos: widget.photos,
+        onSave: (details) async {
+          await _saveDetails(line.orderLine, details);
+          return mounted && !_failed;
+        },
       ),
     );
-    if (mounted && packs != null) {
-      await _saveDetails(delivery.orderLine, ReceiptLineDetails(packs: packs));
-    }
-  }
-
-  Future<int?> _choosePack(ReceiptDeliveryLine delivery) async {
-    if (delivery.packs.length == 1) return 0;
-    final s = WorkerStrings.of(context);
-    return showDialog<int>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: Text(s.receivedPacking),
-        children: [
-          for (final (i, p) in delivery.packs.indexed)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, i),
-              child: Text(
-                '${s.packSize(i + 1)} · ${p.pieces == null ? s.dispatchCartons(p.cartons) : s.packCount(p.cartons, p.pieces!)}',
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _editActual(
-    ReceiptDeliveryLine delivery, {
-    required bool measure,
-  }) async {
-    final i = await _choosePack(delivery);
-    if (!mounted || i == null) return;
-    final pack = delivery.packs[i],
-        line = delivery.orderLine,
-        actual = pack.actual;
-    final initial = ReceiptLineDetails(
-      measurements: actual.measurements,
-      damaged: actual.damaged,
-      modelNo: actual.modelNo,
-      observation: actual.observation,
-    );
-    ReceiptObservation? next;
-    if (measure) {
-      final updated = await openReceivingEditor<ReceiptMeasurements>(
-        context,
-        ReceiptMeasurementsScreen(
-          drawer: true,
-          itemName:
-              line.nameFor(Localizations.localeOf(context).languageCode) ??
-              WorkerStrings.of(context).checkGoods,
-          orderLine: line,
-          cartons: pack.cartons,
-          initial: actual.measurements,
-          itemPhoto: ReceiptItemPhoto(
-            line: line,
-            orderId: widget.order.id,
-            photos: widget.photos,
-          ),
-        ),
-      );
-      if (updated != null) {
-        next = ReceiptLineDetails(
-          measurements: updated,
-          damaged: actual.damaged,
-          modelNo: actual.modelNo,
-          observation: actual.observation,
-        );
-      }
-    } else {
-      next = await openReceivingEditor<ReceiptLineDetails>(
-        context,
-        ReceiptProblemScreen(
-          drawer: true,
-          delivery: ReceiptDeliveryLine(line, pack.cartons, initial),
-          order: widget.order,
-          photos: widget.photos,
-        ),
-      );
-    }
-    if (!mounted || next == null) return;
-    final details = delivery.details.packs.isEmpty
-        ? ReceiptLineDetails(
-            measurements: next.measurements,
-            damaged: next.damaged,
-            modelNo: next.modelNo,
-            observation: next.observation,
-          )
-        : ReceiptLineDetails(
-            packs: [...delivery.packs]
-              ..[i] = ReceiptPack(
-                pack.cartons,
-                pack.pieces,
-                next,
-                countedUnits: pack.countedUnits,
-              ),
-          );
-    await _saveDetails(line, details);
   }
 
   Future<void> _unexpected([UnexpectedReceiptItem? item]) async {
@@ -313,22 +198,23 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
     ),
   );
 
-  Widget _checkPanel(List<Widget> rows) => Material(
-    color: Colors.white,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(14),
-      side: const BorderSide(color: JahezColors.border),
-    ),
-    clipBehavior: Clip.antiAlias,
-    child: Column(
-      children: [
-        for (final (index, row) in rows.indexed) ...[
-          if (index > 0) const Divider(height: 1, indent: 12, endIndent: 12),
-          row,
-        ],
-      ],
-    ),
-  );
+  String _packingSummary(WorkerStrings s, ReceiptDeliveryLine line) {
+    if (!(_draft?.cartons.containsKey(line.orderLine.id) ?? false)) {
+      return s.receiveUnchecked;
+    }
+    if (line.cartons == 0) return s.receiveAbsent;
+    if (line.packs.length > 1) {
+      return '${s.dispatchCartons(line.cartons)} · ${s.packSizes(line.packs.length)}';
+    }
+    final pack = line.packs.single;
+    if (pack.pieces != null) {
+      return s.receivingPackingCompact(pack.cartons, pack.pieces!);
+    }
+    return [
+      s.dispatchCartons(line.cartons),
+      if (pack.units != null) s.piecesCount(pack.units!),
+    ].join(' · ');
+  }
 
   Future<void> _note() async {
     final note = await showModalBottomSheet<String>(
@@ -359,237 +245,215 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
   @override
   Widget build(BuildContext context) {
     final content = _content(context);
-    if (widget.embedded) return content;
+    if (widget.embedded) return _guardReviewBack(content);
     final syncedView =
         _confirmed?.acknowledgment != null &&
         _confirmed?.acknowledgment?.stockState != 'held';
-    return Scaffold(
-      backgroundColor: _confirmed != null && !syncedView
-          ? Colors.white
-          : workerWorkflowBackground,
-      appBar: ReceivingAppBar(
+    return _guardReviewBack(
+      Scaffold(
         backgroundColor: _confirmed != null && !syncedView
             ? Colors.white
             : workerWorkflowBackground,
-        step: _reviewing || _confirmed != null ? 3 : 2,
-        centerTitle: true,
+        appBar: _confirmed == null
+            ? AppBar(
+                title: Text(
+                  _reviewing
+                      ? WorkerStrings.of(context).reviewReceipt
+                      : WorkerStrings.of(context).receiving,
+                ),
+                leading: _reviewing
+                    ? BackButton(onPressed: _saving ? null : _backToProducts)
+                    : null,
+                backgroundColor: workerWorkflowBackground,
+              )
+            : ReceivingAppBar(
+                backgroundColor: _confirmed != null && !syncedView
+                    ? Colors.white
+                    : workerWorkflowBackground,
+                step: _reviewing || _confirmed != null ? 3 : 2,
+                centerTitle: true,
+              ),
+        body: SafeArea(child: content),
       ),
-      body: SafeArea(child: content),
     );
   }
+
+  void _backToProducts() => setState(() {
+    _failed = false;
+    _reviewing = false;
+  });
+
+  Widget _guardReviewBack(Widget child) => PopScope(
+    canPop: !_saving && (!_reviewing || _confirmed != null),
+    onPopInvokedWithResult: (didPop, result) {
+      if (!didPop && !_saving && _reviewing) _backToProducts();
+    },
+    child: child,
+  );
 
   Widget _content(BuildContext context) {
     final draft = _draft ?? ReceiptDraft('', widget.order, const {});
     final confirmed = _confirmed;
     final order = confirmed?.order ?? draft.order;
-    final strings = WorkerStrings.of(context);
+    final s = WorkerStrings.of(context);
     final lines = confirmed?.delivery ?? draft.delivery;
-    final delivery = lines[_index];
-    final line = delivery.orderLine;
-    final cartons = delivery.cartons;
-    final hasNext = _index + 1 < lines.length;
     final locale = Localizations.localeOf(context).languageCode;
-    final theme = Theme.of(context);
     final orderLabel = [
       order.supplierFor(locale),
       ?order.shippingMark,
     ].join(' · ');
     if (confirmed != null) {
-      final panel = ReceiptStatusPanel(
+      return ReceiptStatusPanel(
         initialReceipt: confirmed,
         onDone: widget.onDone,
         sync: widget.sync,
         photos: widget.photos,
         onOpenOffice: widget.onOpenOffice,
       );
-      if (!widget.embedded) return panel;
-      return Column(
-        children: [
-          const ReceivingStep(step: 3),
-          const SizedBox(height: 8),
-          Expanded(child: panel),
-        ],
-      );
     }
     if (_reviewing) return _review(context, lines, orderLabel);
-    final itemProgress = strings.itemProgress(_index + 1, lines.length);
-    final canEditDetails = !_saving;
+    final checked = lines
+        .where((line) => draft.cartons.containsKey(line.orderLine.id))
+        .length;
+    final remaining = lines.length - checked;
+    final text = Theme.of(context).textTheme;
     return _withActions(
       compact: true,
       body: ListView(
-        key: ValueKey(_index),
         controller: _checkScroll,
-        padding: const EdgeInsets.fromLTRB(18, 4, 18, 12),
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
         children: [
-          if (widget.embedded) ...[
-            const Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: ReceivingStep(step: 2),
-            ),
-            const SizedBox(height: 8),
-          ],
-          const SizedBox(height: 8),
           WorkflowHero(
-            title: strings.checkGoods,
-            subtitle: orderLabel,
+            title: order.supplierFor(locale),
+            subtitle: order.shippingMark ?? order.number,
             illustration: 'assets/brand/activity-received.png',
-            illustrationSize: const Size(65, 58),
+            illustrationSize: const Size(68, 58),
           ),
-          const SizedBox(height: 12),
-          CheckGoodsProductCard(
-            line: line,
-            orderId: order.id,
-            photos: widget.photos,
-            progress: itemProgress,
-          ),
-          const SizedBox(height: 12),
-          WorkflowPanel(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('${strings.receivingDueLabel}: ${line.remainingCartons}'),
-                Text(
-                  _draft?.cartons.containsKey(line.id) == true
-                      ? strings.receiveChecked
-                      : strings.receiveUnchecked,
-                  style: theme.textTheme.titleSmall,
-                ),
-                if (_draft?.cartons.containsKey(line.id) == true)
-                  Text('${strings.arrivedCartons}: $cartons'),
-                TextButton.icon(
-                  onPressed: _saving
-                      ? null
-                      : () => _packing(delivery, orderLabel),
-                  icon: const Icon(Icons.edit_outlined),
-                  label: Text(strings.packingDetails),
-                ),
-                TextButton(
-                  onPressed: _saving ? null : () => _save(line, 0),
-                  child: Text(strings.receiveAbsent),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          _checkPanel([
-            CheckGoodsDetailRow(
-              title: strings.sizeAndWeight,
-              icon: Icons.straighten_outlined,
-              subtitle:
-                  delivery.packs.any(
-                    (pack) => pack.actual.measurements.toJson().isNotEmpty,
-                  )
-                  ? strings.checkMeasurementsRecorded
-                  : strings.officeMissing,
-              onTap: canEditDetails
-                  ? () => _editActual(delivery, measure: true)
-                  : null,
-            ),
-          ]),
-          if (widget.photos case final photos? when cartons > 0) ...[
-            const SizedBox(height: 12),
-            ReceiptPhotoEvidence(
-              key: ValueKey(line.id),
-              controller: photos,
-              order: order,
-              orderLineId: line.id,
-              kinds: const [ReceiptPhotoKind.line, ReceiptPhotoKind.piece],
-              compact: true,
-              tileActions: true,
-            ),
-          ],
-          const SizedBox(height: 12),
-          _checkPanel([
-            CheckGoodsDetailRow(
-              title: strings.receiveDetails,
-              icon: Icons.warning_amber_rounded,
-              warning: true,
-              subtitle:
-                  delivery.packs.any((pack) => pack.actual.damaged) &&
-                      cartons > 0
-                  ? strings.damagedGoods
-                  : null,
-              onTap: canEditDetails
-                  ? () => _editActual(delivery, measure: false)
-                  : null,
-            ),
-            if (widget.onSaveUnexpected != null)
-              CheckGoodsDetailRow(
-                title: strings.unexpectedProducts,
-                icon: Icons.add_box_outlined,
-                warning: true,
-                add: true,
-                subtitle: (_draft?.unexpected.isNotEmpty ?? false)
-                    ? strings.dispatchProductsCount(_draft!.unexpected.length)
-                    : strings.checkAddSeparateProduct,
-                onTap: _saving ? null : _showUnexpectedGoods,
-              ),
-          ]),
-        ],
-      ),
-      actions: [
-        if (_draft != null && !_failed && !_saving)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              strings.savedDraft,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontSize: 11,
-                color: JahezColors.muted,
-              ),
-            ),
-          ),
-        if (_saving) const LinearProgressIndicator(),
-        if (_failed) Text(strings.draftStorageError),
-        FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: JahezColors.deep,
-            minimumSize: const Size.fromHeight(48),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-          ),
-          onPressed: _saving || _failed
-              ? null
-              : () async {
-                  await _save(line, cartons);
-                  if (!mounted || _failed) return;
-                  if (!(_returnToReview || !hasNext)) {
-                    _showItem(_index + 1);
-                    return;
-                  }
-                  setState(() {
-                    _reviewing = true;
-                    _returnToReview = false;
-                  });
-                },
-          child: Row(
+          const SizedBox(height: 20),
+          Row(
             children: [
               Expanded(
+                child: Text(s.receivingProducts, style: text.titleLarge),
+              ),
+              Flexible(
                 child: Text(
-                  _returnToReview || !hasNext
-                      ? (_draft?.cartons.containsKey(line.id) == true
-                            ? strings.reviewReceipt
-                            : '${strings.receiveAccept} · ${strings.reviewReceipt}')
-                      : (_draft?.cartons.containsKey(line.id) == true
-                            ? strings.nextItem
-                            : '${strings.receiveAccept} · ${strings.nextItem}'),
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                  s.receivingCheckedProgress(checked, lines.length),
+                  style: text.bodySmall,
+                  textAlign: TextAlign.end,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          for (final line in lines) ...[
+            WorkflowPanel(
+              padding: EdgeInsets.zero,
+              child: InkWell(
+                onTap: _saving ? null : () => _editProduct(line),
+                borderRadius: BorderRadius.circular(14),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      ReceiptItemPhoto(
+                        line: line.orderLine,
+                        orderId: order.id,
+                        photos: widget.photos,
+                        size: 76,
+                        fallback: const ReceivingProductPhotoFallback(size: 76),
+                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              line.orderLine.nameFor(locale) ?? s.stockProduct,
+                              style: text.titleMedium,
+                            ),
+                            if (line.orderLine.modelNumber != null)
+                              Text(
+                                s.receivingModel(line.orderLine.modelNumber!),
+                                style: text.bodySmall?.copyWith(
+                                  color: JahezColors.muted,
+                                ),
+                              ),
+                            const SizedBox(height: 4),
+                            ReceiptOfficeQuantity(line: line.orderLine),
+                            if (draft.cartons.containsKey(line.orderLine.id) &&
+                                line.cartons > 0) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                _packingSummary(s, line),
+                                style: text.bodySmall,
+                              ),
+                            ],
+                            const SizedBox(height: 8),
+                            WorkflowBadge(
+                              !draft.cartons.containsKey(line.orderLine.id)
+                                  ? s.receivingNotChecked
+                                  : line.cartons > 0
+                                  ? s.receivingArrived
+                                  : s.receivingNotArrived,
+                              tone:
+                                  !draft.cartons.containsKey(line.orderLine.id)
+                                  ? WorkerTone.attention
+                                  : line.cartons > 0
+                                  ? WorkerTone.success
+                                  : WorkerTone.neutral,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.chevron_right, color: JahezColors.muted),
+                    ],
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
-              const Icon(Icons.arrow_forward_rounded, size: 20),
-            ],
+            ),
+            const SizedBox(height: 10),
+          ],
+          if (widget.onSaveUnexpected != null)
+            OutlinedButton.icon(
+              onPressed: _saving ? null : _showUnexpectedGoods,
+              icon: const Icon(Icons.add),
+              label: Text(s.unexpectedProducts),
+            ),
+          if (draft.unexpected.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            for (final item in draft.unexpected)
+              ListTile(
+                title: Text(item.name),
+                subtitle: Text(s.dispatchCartons(item.pack.cartons)),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _saving ? null : () => _unexpected(item),
+              ),
+          ],
+        ],
+      ),
+      actions: [
+        if (_saving) const LinearProgressIndicator(),
+        if (_failed) Text(s.draftStorageError),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton(
+            onPressed: _saving || remaining > 0
+                ? null
+                : () => setState(() => _reviewing = true),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(double.infinity, 52),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            ),
+            child: Text(s.reviewReceipt, textAlign: TextAlign.center),
           ),
         ),
-        if (_index > 0)
-          TextButton(
-            onPressed: _saving ? null : () => _showItem(_index - 1),
-            child: Text(MaterialLocalizations.of(context).backButtonTooltip),
+        if (remaining > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              s.receivingRemaining(remaining),
+              style: text.bodySmall?.copyWith(color: JahezColors.muted),
+            ),
           ),
       ],
     );
@@ -610,7 +474,16 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
                 !(_draft?.cartons.containsKey(line.orderLine.id) ?? false),
           )
         ? strings.receiveCheckAll
-        : lines.any((line) => !line.isValid)
+        : lines.any((line) => !line.isValid) ||
+              (_draft?.unexpected.any((item) => !item.valid) ?? false) ||
+              lines
+                          .where((line) => line.cartons > 0)
+                          .fold<int>(
+                            0,
+                            (sum, line) => sum + line.packs.length,
+                          ) +
+                      (_draft?.unexpected.length ?? 0) >
+                  250
         ? strings.invalidReceipt
         : null;
     final unexpected = _draft?.unexpected ?? [];
@@ -620,13 +493,11 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
         key: const ValueKey('receiptReview'),
         padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
         children: [
-          if (widget.embedded) ...[
-            const Align(
-              alignment: Alignment.center,
-              child: ReceivingStep(step: 3),
+          if (widget.embedded)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: BackButton(onPressed: _saving ? null : _backToProducts),
             ),
-            const SizedBox(height: 8),
-          ],
           WorkflowHero(
             title: strings.reviewReceipt,
             subtitle: orderLabel,
@@ -644,30 +515,61 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
           ReceiptSummary(
             lines: lines,
             reviewStyle: true,
-            onEdit: (line) => setState(() {
-              _index = lines.indexOf(line);
-              _reviewing = false;
-              _returnToReview = true;
-            }),
+            workerReview: true,
+            beforeItems:
+                lines.any((line) => line.missing > 0 || line.extra > 0) ||
+                    unexpected.isNotEmpty
+                ? WorkflowPanel(
+                    color: const Color(0xFFFFF1DF),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.info_outline,
+                          size: 20,
+                          color: Color(0xFF89521D),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            strings.receivingReviewDifferences,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : null,
+            onEdit: _saving ? null : _editProduct,
             itemPhoto: (line) => ReceiptItemPhoto(
               line: line.orderLine,
               orderId: widget.order.id,
               photos: widget.photos,
-              size: 48,
+              size: 56,
+              fallback: const ReceivingProductPhotoFallback(size: 56),
             ),
-            afterTotals: switch (widget.photos) {
-              final photos? => _reviewPhotos(context, photos, lines),
-              null => null,
-            },
           ),
           if (unexpected.isNotEmpty) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 6),
+            Text(
+              strings.unexpectedProducts,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            for (final item in unexpected) ...[
+              _unexpectedReview(item),
+              const SizedBox(height: 10),
+            ],
             WorkflowPanel(
               child: Text(
                 '${strings.physicalDeliveryTotal}: ${strings.dispatchCartons(lines.fold<int>(0, (sum, line) => sum + line.cartons) + unexpected.fold<int>(0, (sum, item) => sum + item.pack.cartons))} · ${lines.any((line) => line.cartons > 0 && line.packs.any((pack) => pack.units == null)) ? strings.officeMissing : strings.piecesCount(lines.fold<int>(0, (sum, line) => sum + line.packs.fold<int>(0, (sum, pack) => sum + (pack.units ?? 0))) + unexpected.fold<int>(0, (sum, item) => sum + (item.pack.units ?? 0)))}',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
+          ],
+          if (widget.photos case final photos?) ...[
+            const SizedBox(height: 10),
+            _reviewPhotos(context, photos, lines),
           ],
           if (widget.onSaveNote != null) ...[
             const SizedBox(height: 10),
@@ -723,32 +625,56 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
             ),
           ),
           onPressed: _saving || error != null ? null : _confirm,
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  strings.confirmReceipt,
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              const SizedBox(width: 8),
-              const Icon(Icons.check_rounded, size: 20),
-            ],
-          ),
-        ),
-        TextButton.icon(
-          onPressed: _saving
-              ? null
-              : () => setState(() {
-                  _failed = false;
-                  _returnToReview = false;
-                  _index = 0;
-                  _reviewing = false;
-                }),
-          icon: const Icon(Icons.edit_outlined, size: 18),
-          label: Text(strings.editItems),
+          child: Text(strings.confirmReceipt, textAlign: TextAlign.center),
         ),
       ],
+    );
+  }
+
+  Widget _unexpectedReview(UnexpectedReceiptItem item) {
+    final s = WorkerStrings.of(context);
+    return WorkflowPanel(
+      padding: EdgeInsets.zero,
+      child: ExpansionTile(
+        key: PageStorageKey('review-unexpected-${item.id}'),
+        tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+        childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+        shape: const Border(),
+        collapsedShape: const Border(),
+        leading: ProductThumbnail(
+          reference: item.product['photoUrl'] as String?,
+          size: 48,
+          fallback: const WorkflowIcon(Icons.inventory_2_outlined),
+        ),
+        title: Text(item.name, style: Theme.of(context).textTheme.titleSmall),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              item.kind == 'wrong' ? s.wrongProduct : s.additionalProduct,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 4),
+            WorkflowBadge(
+              s.receivingReceivedCartons(item.pack.cartons),
+              tone: WorkerTone.attention,
+            ),
+          ],
+        ),
+        trailing: widget.onSaveUnexpected == null
+            ? null
+            : IconButton(
+                tooltip: s.receiveEditItem,
+                icon: const Icon(Icons.edit_outlined, size: 20),
+                onPressed: _saving ? null : () => _unexpected(item),
+              ),
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: receiptPackDetails(context, item.pack),
+          ),
+        ],
+      ),
     );
   }
 
@@ -757,83 +683,77 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
     ReceiptPhotoController photos,
     List<ReceiptDeliveryLine> lines,
   ) {
-    final strings = WorkerStrings.of(context);
-    final damaged = lines.where(
-      (line) => line.cartons > 0 && line.packs.any((p) => p.actual.damaged),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 8,
-      children: [
-        ReceiptPhotoEvidence(
-          controller: photos,
-          order: widget.order,
-          kinds: const [
-            ReceiptPhotoKind.receipt,
-            ReceiptPhotoKind.supplierReceipt,
-            ReceiptPhotoKind.supplierInvoice,
-          ],
-          compact: true,
-          reviewRows: true,
-        ),
-        if (damaged.isNotEmpty)
-          ListenableBuilder(
-            listenable: photos,
-            builder: (context, _) => FutureBuilder(
-              future: photos.list(orderId: widget.order.id),
-              builder: (context, snapshot) {
-                final evidence = snapshot.data;
-                if (evidence == null) return const SizedBox.shrink();
-                final covered = evidence
-                    .where(
-                      (photo) => photo.kind == ReceiptPhotoKind.damage.name,
-                    )
-                    .map((photo) => photo.orderLineId)
-                    .toSet();
-                return damaged.any(
-                      (line) => !covered.contains(line.orderLine.id),
-                    )
-                    ? Column(
-                        children: [
-                          Text(strings.damagePhotoMissing),
-                          for (final line in damaged.where(
-                            (line) => !covered.contains(line.orderLine.id),
-                          ))
-                            TextButton.icon(
-                              icon: const Icon(Icons.add_a_photo_outlined),
-                              label: Text(
-                                '${strings.receiveDamagePhoto} · ${line.orderLine.nameFor(Localizations.localeOf(context).languageCode) ?? strings.stockProduct}',
-                              ),
-                              onPressed: _saving
-                                  ? null
-                                  : () => showModalBottomSheet<void>(
-                                      context: context,
-                                      isScrollControlled: true,
-                                      useSafeArea: true,
-                                      showDragHandle: true,
-                                      builder: (context) => SafeArea(
-                                        child: SingleChildScrollView(
-                                          padding: const EdgeInsets.all(20),
-                                          child: ReceiptPhotoEvidence(
-                                            controller: photos,
-                                            order: widget.order,
-                                            orderLineId: line.orderLine.id,
-                                            kinds: const [
-                                              ReceiptPhotoKind.damage,
-                                            ],
-                                            damageReport: true,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                            ),
-                        ],
-                      )
-                    : const SizedBox.shrink();
-              },
-            ),
+    final s = WorkerStrings.of(context);
+    final unexpected = _draft?.unexpected ?? const <UnexpectedReceiptItem>[];
+    void open() => openReceivingPhotos(
+      context,
+      order: widget.order,
+      controller: photos,
+      products: [
+        for (final line in lines)
+          (
+            id: line.orderLine.id,
+            name:
+                line.orderLine.nameFor(
+                  Localizations.localeOf(context).languageCode,
+                ) ??
+                s.stockProduct,
+            damaged:
+                line.cartons > 0 && line.packs.any((p) => p.actual.damaged),
           ),
       ],
+      unexpected: unexpected,
+    );
+    return ListenableBuilder(
+      listenable: photos,
+      builder: (context, _) => FutureBuilder(
+        future: photos.list(orderId: widget.order.id),
+        builder: (context, snapshot) {
+          final evidence = snapshot.data;
+          final covered =
+              evidence
+                  ?.where((photo) => photo.kind == ReceiptPhotoKind.damage.name)
+                  .map((photo) => photo.orderLineId)
+                  .toSet() ??
+              <String?>{};
+          final needsDamage =
+              evidence != null &&
+              (lines.any(
+                    (line) =>
+                        line.cartons > 0 &&
+                        line.packs.any((p) => p.actual.damaged) &&
+                        !covered.contains(line.orderLine.id),
+                  ) ||
+                  unexpected.any(
+                    (item) =>
+                        item.pack.actual.damaged && !covered.contains(item.id),
+                  ));
+          return WorkflowPanel(
+            padding: EdgeInsets.zero,
+            child: ListTile(
+              key: const ValueKey('review-photos-card'),
+              leading: const WorkflowIcon(Icons.photo_library_outlined),
+              title: Text(
+                s.receiptPhotos,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              subtitle: snapshot.hasError
+                  ? Text(s.photoUnavailable)
+                  : needsDamage
+                  ? Text(s.damagePhotoMissing)
+                  : evidence == null
+                  ? null
+                  : Text(
+                      evidence.isEmpty
+                          ? s.reviewNotAdded
+                          : s.checkPhotoCount(evidence.length),
+                    ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _saving ? null : open,
+            ),
+          );
+        },
+      ),
     );
   }
 

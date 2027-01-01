@@ -164,12 +164,13 @@ class _ReceiptPackingScreenState extends State<ReceiptPackingScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Text(
-                              s.receivedPacking,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontSize: 17,
+                            if (!widget.drawer)
+                              Text(
+                                s.receivedPacking,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontSize: 17,
+                                ),
                               ),
-                            ),
                             for (final (i, entry) in entries.indexed)
                               Padding(
                                 key: ObjectKey(entry),
@@ -178,32 +179,33 @@ class _ReceiptPackingScreenState extends State<ReceiptPackingScreen> {
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
                                   children: [
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Align(
-                                            alignment: AlignmentDirectional
-                                                .centerStart,
-                                            child: WorkflowBadge(
-                                              s.packSize(i + 1),
+                                    if (!widget.drawer || entries.length > 1)
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Align(
+                                              alignment: AlignmentDirectional
+                                                  .centerStart,
+                                              child: WorkflowBadge(
+                                                s.packSize(i + 1),
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                        if (entries.length > 1)
-                                          TextButton(
-                                            onPressed: () {
-                                              setState(
-                                                () => entries.remove(entry),
-                                              );
-                                              WidgetsBinding.instance
-                                                  .addPostFrameCallback(
-                                                    (_) => entry.dispose(),
-                                                  );
-                                            },
-                                            child: Text(s.packRemove),
-                                          ),
-                                      ],
-                                    ),
+                                          if (entries.length > 1)
+                                            TextButton(
+                                              onPressed: () {
+                                                setState(
+                                                  () => entries.remove(entry),
+                                                );
+                                                WidgetsBinding.instance
+                                                    .addPostFrameCallback(
+                                                      (_) => entry.dispose(),
+                                                    );
+                                              },
+                                              child: Text(s.packRemove),
+                                            ),
+                                        ],
+                                      ),
                                     const SizedBox(height: 8),
                                     LayoutBuilder(
                                       builder: (context, box) {
@@ -219,7 +221,8 @@ class _ReceiptPackingScreenState extends State<ReceiptPackingScreen> {
                                             entry.count,
                                           ),
                                         ];
-                                        if (box.maxWidth < 250 ||
+                                        if (box.maxWidth <
+                                                (widget.drawer ? 200 : 250) ||
                                             MediaQuery.textScalerOf(
                                                   context,
                                                 ).scale(14) >
@@ -252,7 +255,9 @@ class _ReceiptPackingScreenState extends State<ReceiptPackingScreen> {
                                         );
                                       },
                                     ),
-                                    if (entry.value.valid &&
+                                    if ((!widget.drawer ||
+                                            entries.length > 1) &&
+                                        entry.value.valid &&
                                         entry.value.units != null) ...[
                                       const SizedBox(height: 10),
                                       Container(
@@ -292,7 +297,7 @@ class _ReceiptPackingScreenState extends State<ReceiptPackingScreen> {
                                 ),
                               ),
                             if (widget.allowSplit) ...[
-                              const Divider(height: 22),
+                              const Divider(height: 12),
                               TextButton.icon(
                                 onPressed: () => setState(
                                   () => entries.add(

@@ -1015,5 +1015,43 @@
   "receiveDamagePhoto": "إضافة صورة التلف",
   "receiveEditItem": "تعديل المنتج",
   "receiveEmpty": "لا توجد عناصر في هذه القائمة",
-  "receiveEmptyHelp": "اختر تصنيفاً آخر للعثور على المسودات أو الإيصالات المعلقة أو السجل."
+  "receiveEmptyHelp": "اختر تصنيفاً آخر للعثور على المسودات أو الإيصالات المعلقة أو السجل.",
+  "receivingPackingCompact": "{cartons} كرتون · {pieces} قطعة/كرتون",
+  "@receivingPackingCompact": {"placeholders":{"cartons":{"type":"int"},"pieces":{"type":"int"}}},
+  "receivingArrived": "وصل",
+  "receivingNotArrived": "لم يصل",
+  "receivingNotChecked": "لم يُفحص",
+  "receivingCheckedProgress": "تم فحص {checked} من {total}",
+  "receivingRemaining": "افحص المنتجات المتبقية: {count}",
+  "receivingSaveProduct": "حفظ المنتج",
+  "@receivingCheckedProgress": {"placeholders": {"checked": {"type": "int"}, "total": {"type": "int"}}},
+  "@receivingRemaining": {"placeholders": {"count": {"type": "int"}}},
+  "receivingProducts": "المنتجات",
+  "receivingNoQuantity": "لن يتم استلام أي كمية.",
+  "receivingSaveStatus": "حفظ الحالة",
+  "receivingSupplierNotePhoto": "إشعار / إيصال المورد",
+  "receivingOfficeCartons": "كمية المكتب: {count} كرتون",
+  "@receivingOfficeCartons": {"placeholders": {"count": {"type": "int", "format": "decimalPattern"}}},
+  "receivingDamageDetails": "تفاصيل التلف",
+  "receivingReceivedCartons": "المستلم: {count} كرتون",
+  "@receivingReceivedCartons": {"placeholders": {"count": {"type": "int", "format": "decimalPattern"}}},
+  "receivingReviewDifferences": "تختلف بعض الكميات عن طلب المكتب. راجع المنتجات المحددة.",
+  "receivingAllRecords": "كل السجلات",
+  "receivingFilterRecords": "تصفية السجلات",
+  "receivingResetFilter": "إعادة ضبط",
+  "receivingShowRecords": "عرض السجلات",
+  "receivingQueueSearch": "المورد أو العلامة أو رقم الطلب",
+  "receivingRecordCount": "{count} سجل",
+  "receivingQueuePendingSync": "بانتظار المزامنة",
+  "receivingQueueAttention": "يحتاج إلى متابعة",
+  "receivingQueueCompleted": "مكتمل",
+  "receivingQueueReceived": "كرتون مستلم",
+  "@receivingRecordCount": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  }
 }

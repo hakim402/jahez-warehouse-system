@@ -151,3 +151,26 @@ class _ReceiptItemPhotoState extends State<ReceiptItemPhoto> {
         fallback ?? const SizedBox.shrink(),
   );
 }
+
+/// Keeps product cards aligned when a real catalog/evidence image is unavailable.
+class ReceivingProductPhotoFallback extends StatelessWidget {
+  const ReceivingProductPhotoFallback({super.key, required this.size});
+  final double size;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.only(end: 10),
+    child: Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: const Color(0xFFF3EFFC),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Icon(
+        Icons.inventory_2_outlined,
+        size: size * .4,
+        color: const Color(0xFF8069B9),
+      ),
+    ),
+  );
+}

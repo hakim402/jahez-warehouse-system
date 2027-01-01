@@ -1015,5 +1015,43 @@
   "receiveDamagePhoto": "添加破损照片",
   "receiveEditItem": "编辑商品",
   "receiveEmpty": "此列表暂无任务",
-  "receiveEmptyHelp": "请选择其他任务分类，查看草稿、待处理收货单或历史记录。"
+  "receiveEmptyHelp": "请选择其他任务分类，查看草稿、待处理收货单或历史记录。",
+  "receivingPackingCompact": "{cartons} 箱 · 每箱 {pieces} 件",
+  "@receivingPackingCompact": {"placeholders":{"cartons":{"type":"int"},"pieces":{"type":"int"}}},
+  "receivingArrived": "已到货",
+  "receivingNotArrived": "未到货",
+  "receivingNotChecked": "未核对",
+  "receivingCheckedProgress": "已核对 {checked}/{total}",
+  "receivingRemaining": "请核对剩余 {count} 个商品",
+  "receivingSaveProduct": "保存商品",
+  "@receivingCheckedProgress": {"placeholders": {"checked": {"type": "int"}, "total": {"type": "int"}}},
+  "@receivingRemaining": {"placeholders": {"count": {"type": "int"}}},
+  "receivingProducts": "商品",
+  "receivingNoQuantity": "不会接收任何数量。",
+  "receivingSaveStatus": "保存状态",
+  "receivingSupplierNotePhoto": "供应商送货单 / 收据",
+  "receivingOfficeCartons": "办公室数量：{count} 箱",
+  "@receivingOfficeCartons": {"placeholders": {"count": {"type": "int", "format": "decimalPattern"}}},
+  "receivingDamageDetails": "损坏详情",
+  "receivingReceivedCartons": "已收到：{count} 箱",
+  "@receivingReceivedCartons": {"placeholders": {"count": {"type": "int", "format": "decimalPattern"}}},
+  "receivingReviewDifferences": "部分数量与办公室订单不同，请检查标记的产品。",
+  "receivingAllRecords": "全部记录",
+  "receivingFilterRecords": "筛选记录",
+  "receivingResetFilter": "重置",
+  "receivingShowRecords": "显示记录",
+  "receivingQueueSearch": "供应商、唛头或采购单号",
+  "receivingRecordCount": "{count} 条记录",
+  "receivingQueuePendingSync": "待同步",
+  "receivingQueueAttention": "需要处理",
+  "receivingQueueCompleted": "已完成",
+  "receivingQueueReceived": "箱已收到",
+  "@receivingRecordCount": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  }
 }

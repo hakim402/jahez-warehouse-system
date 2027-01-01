@@ -27,6 +27,8 @@ class ReceiptPhotoEvidence extends StatefulWidget {
     this.reviewRows = false,
     this.syncedRows = false,
     this.damageReport = false,
+    this.entryCards = false,
+    this.enabled = true,
     this.acknowledgment,
   });
 
@@ -41,6 +43,8 @@ class ReceiptPhotoEvidence extends StatefulWidget {
   final bool reviewRows;
   final bool syncedRows;
   final bool damageReport;
+  final bool entryCards;
+  final bool enabled;
   final ReceiptAcknowledgment? acknowledgment;
 
   @override
@@ -139,6 +143,28 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
             kinds: kinds ?? widget.kinds,
             excludeUploadIds: remoteIds,
           );
+          if (widget.entryCards) {
+            return WorkflowPanel(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final kind in widget.kinds) ...[
+                    if (kind != widget.kinds.first) const Divider(height: 1),
+                    _entryPhotoCard(
+                      strings,
+                      kind,
+                      photos.where((photo) => photo.kind == kind.name).toList(),
+                      snapshot.hasData && !snapshot.hasError,
+                    ),
+                  ],
+                  if (_busy || (!snapshot.hasData && !snapshot.hasError))
+                    const LinearProgressIndicator(),
+                  if (snapshot.hasError) Text(strings.photoUnavailable),
+                ],
+              ),
+            );
+          }
           if (widget.damageReport) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -345,6 +371,130 @@ class _ReceiptPhotoEvidenceState extends State<ReceiptPhotoEvidence> {
                 );
         },
       ),
+    );
+  }
+
+  Widget _entryPhotoCard(
+    WorkerStrings strings,
+    ReceiptPhotoKind kind,
+    List<ReceiptPhoto> photos,
+    bool loaded,
+  ) {
+    final locked = _busy || !widget.enabled || !loaded;
+    final title = kind == ReceiptPhotoKind.receipt
+        ? strings.reviewReceiptPhoto
+        : photoKindLabel(strings, kind.name);
+    final icon = switch (kind) {
+      ReceiptPhotoKind.supplierReceipt => Icons.receipt_long_outlined,
+      ReceiptPhotoKind.supplierInvoice => Icons.description_outlined,
+      ReceiptPhotoKind.cartonLabel => Icons.inventory_2_outlined,
+      ReceiptPhotoKind.customerMark => Icons.branding_watermark_outlined,
+      ReceiptPhotoKind.damage => Icons.warning_amber_rounded,
+      _ => Icons.photo_camera_outlined,
+    };
+    return Column(
+      children: [
+        for (var i = 0; i < (photos.isEmpty ? 1 : photos.length); i++)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: JahezColors.lavender,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(icon, color: JahezColors.deep, size: 23),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        photos.isEmpty
+                            ? strings.reviewNotAdded
+                            : _status(strings, photos[i]),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: JahezColors.muted,
+                        ),
+                      ),
+                      if (photos.isNotEmpty)
+                        Wrap(
+                          spacing: 2,
+                          children: [
+                            if (widget.operationId == null)
+                              IconButton(
+                                key: ValueKey(
+                                  'receiving-photo-delete-${photos[i].id}',
+                                ),
+                                tooltip: strings.removePhoto,
+                                color: const Color(0xFFB14C49),
+                                visualDensity: VisualDensity.compact,
+                                onPressed: locked
+                                    ? null
+                                    : () => _remove(photos[i].id),
+                                icon: const Icon(
+                                  Icons.delete_outline,
+                                  size: 20,
+                                ),
+                              ),
+                            if (i == photos.length - 1)
+                              IconButton(
+                                tooltip: _addLabel(strings, kind),
+                                visualDensity: VisualDensity.compact,
+                                onPressed: locked ? null : () => _capture(kind),
+                                icon: const Icon(
+                                  Icons.add_a_photo_outlined,
+                                  size: 20,
+                                ),
+                              ),
+                            if (photos[i].retryable &&
+                                photos[i].failureStatus != null)
+                              IconButton(
+                                tooltip: strings.retry,
+                                visualDensity: VisualDensity.compact,
+                                onPressed:
+                                    locked ||
+                                        widget.controller.uploadingId != null
+                                    ? null
+                                    : widget.controller.kick,
+                                icon: const Icon(Icons.refresh, size: 20),
+                              ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                if (photos.isEmpty)
+                  IconButton(
+                    key: ValueKey('receiving-photo-add-${kind.name}'),
+                    tooltip: _addLabel(strings, kind),
+                    onPressed: locked ? null : () => _capture(kind),
+                    color: JahezColors.deep,
+                    icon: const Icon(Icons.photo_camera_outlined, size: 27),
+                  )
+                else
+                  SizedBox(
+                    width: 56,
+                    height: 56,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(9),
+                      child: _photoImage(photos[i]),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 

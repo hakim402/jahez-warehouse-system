@@ -78,7 +78,12 @@ void main() {
         await tapVisible(find.text(s.unexpectedProducts));
         expect(find.byType(BottomSheet), findsOneWidget);
         expect(find.text(s.unexpectedSeparateHelp), findsOneWidget);
-        await tapVisible(find.text('Observed chargers'));
+        await tapVisible(
+          find.descendant(
+            of: find.byType(BottomSheet),
+            matching: find.text('Observed chargers'),
+          ),
+        );
         await tapVisible(find.text(s.findKnownProduct));
         expect(find.text(s.catalogUnavailable), findsOneWidget);
         final observedName = find.byWidgetPredicate(
@@ -98,8 +103,18 @@ void main() {
         await tapVisible(find.byType(CloseButton).last);
         await tapVisible(find.widgetWithText(FilledButton, s.reviewReceipt));
         expect(find.text(s.orderedGoods), findsOneWidget);
-        expect(find.text(s.unexpectedProducts), findsNothing);
-        expect(find.textContaining('Recounted chargers'), findsNothing);
+        await tester.scrollUntilVisible(
+          find.text('Recounted chargers'),
+          120,
+          scrollable: find
+              .descendant(
+                of: find.byKey(const ValueKey('receiptReview')),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        expect(find.text(s.unexpectedProducts), findsOneWidget);
+        expect(find.text('Recounted chargers'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );
@@ -156,30 +171,63 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await tapVisible(
-      find.widgetWithText(FilledButton, 'Confirm count · Review and confirm'),
-    );
-    await tapVisible(find.text('Edit items'));
-    await tester.scrollUntilVisible(find.text('Packing details'), 120);
-    await tapVisible(find.text('Packing details'));
-    await tester.enterText(find.byType(TextField).first, '3');
-    await tester.pumpAndSettle();
-    await tapVisible(find.widgetWithText(FilledButton, 'Save'));
-    await tapVisible(find.text('Size and weight'));
-    for (final (index, value) in ['60', '45', '9', '12,5'].indexed) {
-      await tester.enterText(find.byType(TextFormField).at(index), value);
+    await tapVisible(find.text('Paper boxes'));
+    final sheetScroll = find
+        .descendant(
+          of: find.byType(SingleChildScrollView).last,
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    Future<void> fill(String label, String value) async {
+      final field = find.byWidgetPredicate(
+        (w) => w is TextField && w.decoration?.labelText == label,
+      );
+      await tester.scrollUntilVisible(field, 100, scrollable: sheetScroll);
+      await tester.enterText(field, value);
+      tester.testTextInput.hide();
+      await tester.pumpAndSettle();
     }
-    await tester.pumpAndSettle();
-    expect(find.text('0.0729 CBM'), findsOneWidget);
-    await tapVisible(find.widgetWithText(FilledButton, 'Save'));
-    await tapVisible(find.text('Condition & details'));
-    await tapVisible(find.text('Damaged goods'));
+
+    Future<void> setDamaged({bool apply = true}) async {
+      final card = find.byKey(const ValueKey('receiving-condition-0'));
+      await tester.scrollUntilVisible(card, 100, scrollable: sheetScroll);
+      await tapVisible(card);
+      await tapVisible(find.widgetWithText(ChoiceChip, 'Damaged'));
+      if (apply) {
+        await tester.enterText(
+          find.byWidgetPredicate(
+            (w) =>
+                w is TextField && w.decoration?.labelText == 'Damage details',
+          ),
+          'Corner dent',
+        );
+        tester.testTextInput.hide();
+        await tester.pumpAndSettle();
+        await tapVisible(find.widgetWithText(FilledButton, 'Done'));
+      } else {
+        await tapVisible(find.byTooltip('Close').last);
+      }
+    }
+
+    await fill('Cartons', '3');
+    await fill('Length (cm)', '60');
+    await fill('Width (cm)', '45');
+    await fill('Height (cm)', '9');
+    await fill('Total weight (kg)', '12,5');
+    await setDamaged(apply: false);
+    expect(find.text('Damaged'), findsNothing);
+    await setDamaged();
     await tester.tap(find.widgetWithText(OutlinedButton, 'Cancel'));
     await tester.pumpAndSettle();
-    expect(draft.delivery.single.details.damaged, isFalse);
-    await tapVisible(find.text('Condition & details'));
-    await tapVisible(find.text('Damaged goods'));
-    await tapVisible(find.widgetWithText(FilledButton, 'Save'));
+    expect(draft.cartons, isEmpty);
+    await tapVisible(find.text('Paper boxes'));
+    await fill('Cartons', '3');
+    await fill('Length (cm)', '60');
+    await fill('Width (cm)', '45');
+    await fill('Height (cm)', '9');
+    await fill('Total weight (kg)', '12,5');
+    await setDamaged();
+    await tapVisible(find.widgetWithText(FilledButton, 'Save product'));
     await tapVisible(find.widgetWithText(FilledButton, 'Review and confirm'));
     expect(find.text('Missing'), findsOneWidget);
     await tapVisible(find.byType(ExpansionTile).first);
@@ -188,8 +236,15 @@ void main() {
     await tapVisible(find.widgetWithText(FilledButton, 'Confirm receipt'));
     expect(find.text('Receipt saved on device'), findsOneWidget);
     expect(receipt?.delivery.single.cartons, 3);
-    expect(receipt?.delivery.single.details.damaged, isTrue);
-    expect(receipt?.delivery.single.details.measurements.cbm(3), 0.0729);
+    expect(receipt?.delivery.single.packs.single.actual.damaged, isTrue);
+    expect(
+      receipt?.delivery.single.packs.single.actual.observation,
+      'Corner dent',
+    );
+    expect(
+      receipt?.delivery.single.packs.single.actual.measurements.cbm(3),
+      0.0729,
+    );
     expect(tester.takeException(), isNull);
   });
 }

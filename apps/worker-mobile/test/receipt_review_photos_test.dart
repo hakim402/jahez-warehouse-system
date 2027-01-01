@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:worker_mobile/api/worker_order.dart';
 import 'package:worker_mobile/api/receipt_evidence.dart';
 import 'package:worker_mobile/features/photos/receipt_photo_controller.dart';
 import 'package:worker_mobile/features/photos/receipt_photo_evidence.dart';
@@ -11,6 +13,9 @@ import 'package:worker_mobile/l10n/generated/worker_strings.dart';
 import 'package:worker_mobile/offline/worker_database.dart';
 
 import 'fixtures/receiving_order.dart';
+import 'package:worker_mobile/features/receiving/screens/receipt/receiving_product_drawer.dart';
+import 'package:worker_mobile/offline/receiving_receipt.dart';
+import 'package:worker_mobile/features/receiving/screens/receipt/receiving_photos_drawer.dart';
 
 void main() {
   for (final language in ['en', 'ar', 'zh']) {
@@ -60,6 +65,285 @@ void main() {
       },
     );
   }
+
+  for (final language in ['en', 'ar', 'zh']) {
+    testWidgets(
+      '$language compact photo cards preview delete and capture shared paperwork',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(320, 740));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final photos = _ReviewPhotos();
+        addTearDown(photos.dispose);
+        for (var i = 0; i < 2; i++) {
+          photos.entries[i] = photos.entries[i].copyWith(
+            kind: 'line',
+            orderLineId: const Value('line-one'),
+            fileId: Value('file-$i'),
+          );
+        }
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: Locale(language),
+            localizationsDelegates: WorkerStrings.localizationsDelegates,
+            supportedLocales: WorkerStrings.supportedLocales,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(1.5)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    ReceiptPhotoEvidence(
+                      controller: photos,
+                      order: fixtureOrder(),
+                      orderLineId: 'line-one',
+                      entryCards: true,
+                      kinds: const [
+                        ReceiptPhotoKind.line,
+                        ReceiptPhotoKind.cartonLabel,
+                        ReceiptPhotoKind.customerMark,
+                      ],
+                    ),
+                    ReceiptPhotoEvidence(
+                      controller: photos,
+                      order: fixtureOrder(),
+                      entryCards: true,
+                      kinds: const [
+                        ReceiptPhotoKind.supplierReceipt,
+                        ReceiptPhotoKind.supplierInvoice,
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final strings = WorkerStrings.of(
+          tester.element(find.byType(ReceiptPhotoEvidence).first),
+        );
+        expect(find.byType(Image), findsNWidgets(2));
+        await tester.tap(find.byType(Image).first);
+        await tester.pumpAndSettle();
+        expect(find.byType(InteractiveViewer), findsOneWidget);
+        Navigator.pop(tester.element(find.byType(InteractiveViewer)));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('receiving-photo-delete-first')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          photos.entries.map((p) => p.id),
+          containsAll(['second', 'damage']),
+        );
+        expect(photos.entries.map((p) => p.id), isNot(contains('first')));
+        final add = find.byKey(
+          const ValueKey('receiving-photo-add-supplierReceipt'),
+        );
+        await tester.ensureVisible(add);
+        await tester.pumpAndSettle();
+        await tester.tap(add);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(strings.photoLibrary));
+        await tester.pumpAndSettle();
+        expect(photos.capturedKind, ReceiptPhotoKind.supplierReceipt);
+        expect(photos.capturedLine, isNull);
+        expect(find.text(strings.supplierReceiptPhoto), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'compact receipt photos card opens a separate drawer and retains product edits',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final photos = _ReviewPhotos()..entries.clear();
+      addTearDown(photos.dispose);
+      final order = fixtureOrder();
+      var saves = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: WorkerStrings.localizationsDelegates,
+          supportedLocales: WorkerStrings.supportedLocales,
+          home: Scaffold(
+            body: ReceivingProductDrawer(
+              order: order,
+              delivery: ReceiptDraft('draft', order, {}).delivery.first,
+              checked: false,
+              photos: photos,
+              onSave: (_) async {
+                saves++;
+                return false;
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).first, '2');
+      tester.testTextInput.hide();
+      await tester.pumpAndSettle();
+      final conditionStrings = WorkerStrings.of(
+        tester.element(find.byType(ReceivingProductDrawer)),
+      );
+      final condition = find.byKey(const ValueKey('receiving-condition-0'));
+      await Scrollable.ensureVisible(tester.element(condition), alignment: .3);
+      await tester.pumpAndSettle();
+      await tester.tap(condition);
+      await tester.pumpAndSettle();
+      expect(find.byType(ReceiptPhotoEvidence), findsNothing);
+      await tester.tap(
+        find.widgetWithText(ChoiceChip, conditionStrings.officeDamaged),
+      );
+      await tester.pumpAndSettle();
+      final damage = tester.widget<ReceiptPhotoEvidence>(
+        find.byType(ReceiptPhotoEvidence),
+      );
+      expect(damage.kinds, [ReceiptPhotoKind.damage]);
+      expect(damage.orderLineId, 'line-one');
+      expect(damage.order.id, order.id);
+      final addDamage = find.byKey(
+        const ValueKey('receiving-photo-add-damage'),
+      );
+      await tester.ensureVisible(addDamage);
+      await tester.pumpAndSettle();
+      await tester.tap(addDamage);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(conditionStrings.photoLibrary));
+      await tester.pumpAndSettle();
+      expect(photos.capturedKind, ReceiptPhotoKind.damage);
+      expect(photos.capturedLine, 'line-one');
+      await tester.enterText(
+        find.byWidgetPredicate(
+          (w) =>
+              w is TextField &&
+              w.decoration?.labelText ==
+                  conditionStrings.receivingDamageDetails,
+        ),
+        'Cracked lid',
+      );
+      tester.testTextInput.hide();
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(FilledButton, conditionStrings.done),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Cracked lid'), findsOneWidget);
+      final card = find.byKey(const ValueKey('receiving-photos-card'));
+      await Scrollable.ensureVisible(tester.element(card), alignment: .3);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(card).height, lessThanOrEqualTo(72));
+      expect(find.byType(ReceiptPhotoEvidence), findsNothing);
+      await tester.tap(card);
+      await tester.pumpAndSettle();
+      expect(find.byType(ReceiptPhotoEvidence), findsWidgets);
+      expect(tester.getSize(find.byType(BottomSheet)).height, lessThan(650));
+      final s = WorkerStrings.of(
+        tester.element(find.byType(ReceiptPhotoEvidence).first),
+      );
+      await tester.scrollUntilVisible(
+        find.text(s.supplierReceiptPhoto),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(BottomSheet),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(s.supplierReceiptPhoto), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, s.done));
+      await tester.pumpAndSettle();
+      expect(find.byType(ReceiptPhotoEvidence), findsNothing);
+      expect(saves, 0);
+      expect(
+        tester
+            .widget<TextFormField>(find.byType(TextFormField).first)
+            .controller!
+            .text,
+        '2',
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'shared review photo drawer separates product unexpected and receipt scopes',
+    (tester) async {
+      final photos = _ReviewPhotos()..entries.clear();
+      addTearDown(photos.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: WorkerStrings.localizationsDelegates,
+          supportedLocales: WorkerStrings.supportedLocales,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => openReceivingPhotos(
+                  context,
+                  order: fixtureOrder(),
+                  controller: photos,
+                  products: const [
+                    (id: 'line-one', name: 'Ordered item', damaged: true),
+                  ],
+                  unexpected: const [
+                    UnexpectedReceiptItem(
+                      id: 'unplanned',
+                      kind: 'additional',
+                      name: 'Unplanned item',
+                      pack: ReceiptPack(1, 2, ReceiptObservation()),
+                    ),
+                  ],
+                ),
+                child: const Text('Open photos'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open photos'));
+      await tester.pumpAndSettle();
+      final scroll = find
+          .descendant(
+            of: find.byType(BottomSheet),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      Future<void> capture(String? id, ReceiptPhotoKind kind) async {
+        tester.state<ScrollableState>(scroll).position.jumpTo(0);
+        await tester.pumpAndSettle();
+        final section = find.byWidgetPredicate(
+          (w) => w is ReceiptPhotoEvidence && w.orderLineId == id,
+        );
+        await tester.scrollUntilVisible(section, 180, scrollable: scroll);
+        final button = find.descendant(
+          of: section,
+          matching: find.byKey(ValueKey('receiving-photo-add-${kind.name}')),
+        );
+        await Scrollable.ensureVisible(tester.element(button), alignment: .3);
+        await tester.pumpAndSettle();
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        final s = WorkerStrings.of(tester.element(section));
+        await tester.tap(find.text(s.photoLibrary));
+        await tester.pumpAndSettle();
+        expect(photos.capturedKind, kind);
+        expect(photos.capturedLine, id);
+      }
+
+      await capture('line-one', ReceiptPhotoKind.damage);
+      await capture('unplanned', ReceiptPhotoKind.line);
+      await capture(null, ReceiptPhotoKind.supplierReceipt);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('expanded product groups evidence under its capture action', (
     tester,
@@ -189,6 +473,21 @@ class _ReviewPhotos extends ChangeNotifier implements ReceiptPhotoController {
       ),
   ];
   String? requestedOrder;
+  ReceiptPhotoKind? capturedKind;
+  String? capturedLine;
+  @override
+  Future<void> capture({
+    required ImageSource source,
+    required WorkerOrder order,
+    required ReceiptPhotoKind kind,
+    String? operationId,
+    String? orderLineId,
+    String? receiptLineId,
+  }) async {
+    capturedKind = kind;
+    capturedLine = orderLineId;
+  }
+
   final previewed = <String?>[];
   void refresh() => notifyListeners();
 

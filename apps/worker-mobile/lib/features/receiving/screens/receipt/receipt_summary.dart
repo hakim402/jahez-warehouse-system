@@ -5,6 +5,7 @@ import '../../../../l10n/generated/worker_strings.dart';
 import '../../../../offline/receiving_receipt.dart';
 import '../../../../shared/widgets/carton_quantity_dialog.dart';
 import '../../../../shared/widgets/worker_workflow.dart';
+import 'receipt_office_quantity.dart';
 
 class ReceiptSummary extends StatelessWidget {
   const ReceiptSummary({
@@ -16,10 +17,12 @@ class ReceiptSummary extends StatelessWidget {
     this.itemEvidence,
     this.reviewStyle = false,
     this.onEdit,
+    this.workerReview = false,
   });
 
   final List<ReceiptDeliveryLine> lines;
   final bool reviewStyle;
+  final bool workerReview;
   final ValueChanged<ReceiptDeliveryLine>? onEdit;
   final Widget? afterTotals;
   final Widget? beforeItems;
@@ -144,7 +147,7 @@ class ReceiptSummary extends StatelessWidget {
           const SizedBox(height: 8),
           for (final (index, line) in lines.indexed) ...[
             _itemRow(context, line, index),
-            if (onEdit != null)
+            if (onEdit != null && !workerReview)
               Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: TextButton.icon(
@@ -244,7 +247,7 @@ class ReceiptSummary extends StatelessWidget {
             children: [
               SizedBox(
                 width: 58,
-                height: 48,
+                height: workerReview ? 56 : 48,
                 child: Stack(
                   alignment: AlignmentDirectional.topStart,
                   children: [
@@ -276,9 +279,39 @@ class ReceiptSummary extends StatelessWidget {
                         ),
                       ),
                     const SizedBox(height: 5),
-                    WorkflowBadge(
-                      strings.receivingCartonProgress(line.cartons, line.due),
-                    ),
+                    if (workerReview) ...[
+                      ReceiptOfficeQuantity(line: line.orderLine),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 5,
+                        children: [
+                          WorkflowBadge(
+                            line.cartons == 0
+                                ? strings.receivingNotArrived
+                                : strings.receivingReceivedCartons(
+                                    line.cartons,
+                                  ),
+                            tone: line.cartons == 0
+                                ? WorkerTone.neutral
+                                : WorkerTone.success,
+                          ),
+                          if (line.missing > 0)
+                            WorkflowBadge(
+                              '${strings.receivingMissingLabel}: ${line.missing}',
+                              tone: WorkerTone.attention,
+                            ),
+                          if (line.extra > 0)
+                            WorkflowBadge(
+                              '${strings.extraCartons}: ${line.extra}',
+                              tone: WorkerTone.attention,
+                            ),
+                        ],
+                      ),
+                    ] else
+                      WorkflowBadge(
+                        strings.receivingCartonProgress(line.cartons, line.due),
+                      ),
                     if (line.packs.any((pack) => pack.actual.damaged))
                       Text(
                         strings.damagedGoods,
@@ -289,6 +322,13 @@ class ReceiptSummary extends StatelessWidget {
                   ],
                 ),
               ),
+              if (workerReview && onEdit != null)
+                IconButton(
+                  tooltip: strings.receiveEditItem,
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.edit_outlined, size: 20),
+                  onPressed: () => onEdit!(line),
+                ),
             ],
           ),
           children: [
@@ -353,50 +393,42 @@ class ReceiptSummary extends StatelessWidget {
     );
   }
 
-  List<Widget> _details(BuildContext context, ReceiptDeliveryLine line) {
-    final strings = WorkerStrings.of(context);
-    return [
-      if (line.cartons > 0) ...[
-        for (final pack in line.packs) ...[
-          if (pack.pieces != null)
-            Text(
-              '${strings.packCount(pack.cartons, pack.pieces!)} · ${strings.piecesCount(pack.units!)}',
-            )
-          else if (pack.units != null)
-            Text(strings.piecesCount(pack.units!)),
-          if (pack.actual.damaged) Text(strings.damagedGoods),
-          if (pack.actual.modelNo.isNotEmpty)
-            Text('${strings.observedModel} · ${pack.actual.modelNo}'),
-          if (pack.actual.observation.isNotEmpty) Text(pack.actual.observation),
-          ..._measurements(context, pack),
-        ],
-      ],
-    ];
-  }
+  List<Widget> _details(BuildContext context, ReceiptDeliveryLine line) => [
+    if (line.cartons > 0)
+      for (final pack in line.packs) ...receiptPackDetails(context, pack),
+  ];
 
   int _sum(int Function(ReceiptDeliveryLine) value) =>
       lines.fold(0, (total, line) => total + value(line));
+}
 
-  List<Widget> _measurements(BuildContext context, ReceiptPack line) {
-    final strings = WorkerStrings.of(context);
-    final measurements = line.actual.measurements;
-    final cbm = line.serverCbm ?? measurements.cbm(line.cartons);
-    return [
-      if (measurements.lengthCm != null &&
-          measurements.widthCm != null &&
-          measurements.heightCm != null)
-        Text(
-          strings.cartonSizeValue(
-            workerNumber(context, measurements.lengthCm!),
-            workerNumber(context, measurements.widthCm!),
-            workerNumber(context, measurements.heightCm!),
-          ),
+List<Widget> receiptPackDetails(BuildContext context, ReceiptPack pack) {
+  final s = WorkerStrings.of(context);
+  final m = pack.actual.measurements;
+  final cbm = pack.serverCbm ?? m.cbm(pack.cartons);
+  return [
+    if (pack.pieces != null)
+      Text(
+        '${s.packCount(pack.cartons, pack.pieces!)} · ${s.piecesCount(pack.units!)}',
+      )
+    else if (pack.units != null)
+      Text(s.piecesCount(pack.units!)),
+    if (pack.actual.damaged) Text(s.damagedGoods),
+    if (pack.actual.modelNo.isNotEmpty)
+      Text('${s.observedModel} · ${pack.actual.modelNo}'),
+    if (pack.actual.observation.isNotEmpty) Text(pack.actual.observation),
+    if (m.lengthCm != null && m.widthCm != null && m.heightCm != null)
+      Text(
+        s.cartonSizeValue(
+          workerNumber(context, m.lengthCm!),
+          workerNumber(context, m.widthCm!),
+          workerNumber(context, m.heightCm!),
         ),
-      if (cbm != null) Text(strings.cbmValue(workerNumber(context, cbm))),
-      if (measurements.weightKg case final weight?)
-        Text(strings.weightValue(workerNumber(context, weight))),
-    ];
-  }
+      ),
+    if (cbm != null) Text(s.cbmValue(workerNumber(context, cbm))),
+    if (m.weightKg case final weight?)
+      Text(s.weightValue(workerNumber(context, weight))),
+  ];
 }
 
 class _CartonTotal extends StatelessWidget {

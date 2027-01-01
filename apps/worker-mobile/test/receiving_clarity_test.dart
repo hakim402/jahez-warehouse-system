@@ -2,8 +2,6 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:worker_mobile/api/worker_order.dart';
-import 'package:worker_mobile/app/worker_theme.dart';
-import 'package:worker_mobile/features/receiving/screens/receipt/receipt_draft_screen.dart';
 import 'package:worker_mobile/features/receiving/screens/receipt/receipt_packing_screen.dart';
 import 'package:worker_mobile/l10n/generated/worker_strings.dart';
 import 'package:worker_mobile/offline/receiving_store.dart';
@@ -57,79 +55,6 @@ void main() {
     },
   );
   for (final language in ['en', 'ar', 'zh']) {
-    testWidgets(
-      '$language explicit check and per-product review correction fit narrow text',
-      (tester) async {
-        await tester.binding.setSurfaceSize(const Size(320, 740));
-        addTearDown(() => tester.binding.setSurfaceSize(null));
-        final order = fixtureOrder();
-        ReceiptDraft? draft;
-        int confirmed = 0;
-        final locale = Locale(language);
-        await tester.pumpWidget(
-          MaterialApp(
-            locale: locale,
-            theme: workerTheme(locale),
-            localizationsDelegates: WorkerStrings.localizationsDelegates,
-            supportedLocales: WorkerStrings.supportedLocales,
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(
-                context,
-              ).copyWith(textScaler: const TextScaler.linear(1.5)),
-              child: child!,
-            ),
-            home: ReceiptDraftScreen(
-              order: order,
-              draft: null,
-              confirmed: null,
-              embedded: false,
-              onSave: (line, count) async =>
-                  draft = ReceiptDraft('draft', order, {line.id: count}),
-              onSaveDetails: (_, _) async => draft,
-              onConfirm: () async {
-                confirmed++;
-                return null;
-              },
-              onDone: () {},
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-        final s = WorkerStrings.of(
-          tester.element(find.byType(ReceiptDraftScreen)),
-        );
-        expect(find.text(s.receiveUnchecked), findsOneWidget);
-        expect(draft, isNull);
-        await tester.tap(
-          find.widgetWithText(
-            FilledButton,
-            '${s.receiveAccept} · ${s.reviewReceipt}',
-          ),
-        );
-        await tester.pumpAndSettle();
-        expect(draft!.cartons['line-one'], 4);
-        expect(confirmed, 0);
-        await tester.scrollUntilVisible(
-          find.widgetWithText(TextButton, s.receiveEditItem).first,
-          120,
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(
-          find.widgetWithText(TextButton, s.receiveEditItem).first,
-        );
-        await tester.pumpAndSettle();
-        await tester.scrollUntilVisible(find.text(s.receiveAbsent), -100);
-        await Scrollable.ensureVisible(
-          tester.element(find.text(s.receiveAbsent)),
-          alignment: .4,
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(find.text(s.receiveAbsent));
-        await tester.pumpAndSettle();
-        expect(draft!.cartons['line-one'], 0);
-        expect(tester.takeException(), isNull);
-      },
-    );
     testWidgets(
       '$language total-only packing avoids multiplication and preserves total',
       (tester) async {

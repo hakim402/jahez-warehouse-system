@@ -15,6 +15,8 @@ import 'package:worker_mobile/app/worker_app.dart';
 import 'package:worker_mobile/app/worker_config.dart';
 import 'package:worker_mobile/offline/receiving_store.dart';
 import 'package:worker_mobile/features/settings/settings_screen.dart';
+import 'package:worker_mobile/features/receiving/screens/receipt/receipt_draft_screen.dart';
+import 'package:worker_mobile/l10n/generated/worker_strings.dart';
 import 'package:worker_mobile/offline/receipt_sync_controller.dart';
 import 'package:worker_mobile/offline/worker_database.dart';
 
@@ -386,7 +388,25 @@ void main() {
         }
         await tap(find.text('Synthetic Supplier'));
         await tester.pumpAndSettle();
-        await tap(find.byTooltip('إضافة كرتون واحد'));
+        await tap(
+          find.descendant(
+            of: find.byType(ReceiptDraftScreen),
+            matching: find.text('Paper boxes'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextFormField).first, '5');
+        tester.testTextInput.hide();
+        await tester.pumpAndSettle();
+        final receivingStrings = WorkerStrings.of(
+          tester.element(find.byType(ReceiptDraftScreen)),
+        );
+        await tap(
+          find.widgetWithText(
+            FilledButton,
+            receivingStrings.receivingSaveProduct,
+          ),
+        );
         await tester.pumpAndSettle();
         expect(receivingStore.drafts.values.single.cartons, {'line-one': 5});
         if (size.width < 700) {
@@ -621,8 +641,13 @@ class _WidgetReceivingStore implements ReceivingStore {
   ) async => drafts[order.id] = ReceiptDraft(
     'draft',
     order,
-    drafts[order.id]?.cartons ?? const {},
-    details: {line.id: details},
+    {
+      ...?drafts[order.id]?.cartons,
+      line.id: details.packs.fold<int>(0, (sum, pack) => sum + pack.cartons),
+    },
+    details: {...?drafts[order.id]?.details, line.id: details},
+    workerNote: drafts[order.id]?.workerNote ?? '',
+    unexpected: drafts[order.id]?.unexpected ?? const [],
   );
 
   @override
