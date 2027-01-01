@@ -1197,6 +1197,8 @@
       }
     }
   },
+  "syncCompactAllSynced": "All synced",
+  "syncCompactAttention": "Attention",
   "alertSettings": "Notifications",
   "alertSound": "Sound",
   "alertTest": "Test sound",

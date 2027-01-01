@@ -90,6 +90,46 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  for (final language in ['en', 'ar', 'zh']) {
+    testWidgets('compact toolbar and history drawer in $language', (
+      tester,
+    ) async {
+      final sync = _Sync()..entries.clear();
+      await showScreen(
+        tester,
+        sync,
+        locale: Locale(language),
+        size: const Size(320, 740),
+        textScale: 1.5,
+      );
+      final s = WorkerStrings.of(
+        tester.element(find.byType(ReceiptSyncScreen)),
+      );
+      expect(find.text(s.deliveryHomeTitle), findsNothing);
+      expect(find.text(s.workerOrderReceipts), findsNothing);
+      final waiting = find.byKey(const ValueKey('sync-filter-waiting'));
+      final attention = find.byKey(const ValueKey('sync-filter-attention'));
+      expect(tester.getCenter(waiting).dy, tester.getCenter(attention).dy);
+      expect(find.text(s.syncCompactAllSynced), findsOneWidget);
+      await tapVisible(
+        tester,
+        find.widgetWithText(FilledButton, s.syncCheckAgain),
+      );
+      expect(sync.calls, 1);
+      expect(sync.refreshRequested, isTrue);
+      await tapVisible(tester, find.byTooltip(s.receiveHistory));
+      expect(find.text(s.deliveryHomeTitle), findsOneWidget);
+      expect(find.text(s.workerOrderReceipts), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text(s.workerOrderReceipts));
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.text(s.workerOrderReceipts), findsOneWidget);
+      expect(find.text(s.syncNoReceipts), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets(
     'pending tasks keep receipts, photo and delivery-note retries independent',
     (tester) async {
@@ -132,7 +172,9 @@ void main() {
       expect(find.textContaining('RCPT-000006'), findsNothing);
       expect(find.text('Review'), findsOneWidget);
       expect(find.text('Failed'), findsOneWidget);
-      await tapVisible(tester, find.text('Order receipts'));
+      await tapVisible(tester, find.byTooltip('History'));
+      await tester.tap(find.text('Order receipts'));
+      await tester.pumpAndSettle();
       await tapVisible(tester, find.textContaining('RCPT-000006'));
       expect(find.text('Receipt synced'), findsOneWidget);
       expect(find.text('Stock updated.'), findsOneWidget);
@@ -184,7 +226,7 @@ void main() {
               kind: 'line',
               capturedAt: DateTime.utc(2026),
               fileId: 'file',
-              retryable:true,
+              retryable: true,
             ),
             ReceiptPhoto(
               id: 'review',
@@ -270,7 +312,7 @@ void main() {
         }
         await tapVisible(
           tester,
-          find.widgetWithText(ChoiceChip, s.syncFilterAttention),
+          find.byKey(const ValueKey('sync-filter-attention')),
         );
         await tester.scrollUntilVisible(
           find.text(s.syncNothingAttention),
@@ -366,7 +408,7 @@ void main() {
     await showScreen(tester, sync, photos: photos, notes: notes);
     await tapVisible(
       tester,
-      find.widgetWithText(ChoiceChip, 'Needs attention'),
+      find.byKey(const ValueKey('sync-filter-attention')),
     );
     expect(find.text('Nothing needs attention'), findsNothing);
     photos.entries.clear();
@@ -438,7 +480,7 @@ void main() {
         tester.element(find.byType(ReceiptSyncScreen)),
       );
       expect(find.text(s.draftStorageError), findsOneWidget);
-      expect(find.text(s.syncAllCurrent), findsNothing);
+      expect(find.text(s.syncCompactAllSynced), findsNothing);
       await tapVisible(tester, find.widgetWithText(FilledButton, s.syncNow));
       expect(sync.calls, 1);
     },

@@ -1054,6 +1054,8 @@
       }
     }
   },
+  "syncCompactAllSynced": "تمت المزامنة",
+  "syncCompactAttention": "تنبيه",
   "alertSettings": "الإشعارات",
   "alertSound": "الصوت",
   "alertTest": "تجربة الصوت",

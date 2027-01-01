@@ -1054,6 +1054,8 @@
       }
     }
   },
+  "syncCompactAllSynced": "已全部同步",
+  "syncCompactAttention": "需处理",
   "alertSettings": "通知",
   "alertSound": "声音",
   "alertTest": "测试声音",

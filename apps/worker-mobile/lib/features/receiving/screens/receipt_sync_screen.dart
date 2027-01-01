@@ -191,6 +191,71 @@ class _ReceiptSyncScreenState extends State<ReceiptSyncScreen> {
     }
   }
 
+  Future<void> _showHistory() async {
+    final s = WorkerStrings.of(context);
+    final destination = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      s.receiveHistory,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: MaterialLocalizations.of(
+                      context,
+                    ).closeButtonTooltip,
+                    onPressed: () => Navigator.pop(sheetContext),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              WorkflowPanel(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ListTile(
+                      leading: const WorkflowIcon(
+                        Icons.local_shipping_outlined,
+                      ),
+                      title: Text(s.deliveryHomeTitle),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.pop(sheetContext, 'deliveries'),
+                    ),
+                    const Divider(height: 1, indent: 16, endIndent: 16),
+                    ListTile(
+                      leading: const WorkflowIcon(Icons.receipt_long_outlined),
+                      title: Text(s.workerOrderReceipts),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.pop(sheetContext, 'orders'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (destination == 'deliveries') await _history();
+    if (destination == 'orders') await _orderHistory();
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = WorkerStrings.of(context);
@@ -302,9 +367,7 @@ class _ReceiptSyncScreenState extends State<ReceiptSyncScreen> {
                                     title: attention
                                         ? s.syncNothingAttention
                                         : s.workflowSyncEmpty,
-                                    message: attention
-                                        ? s.syncNothingAttentionHelp
-                                        : s.workerSyncEmptyHelp,
+                                    message: '',
                                     illustration: WorkerEmptyIllustration.sync,
                                     completed: true,
                                   )
@@ -312,70 +375,191 @@ class _ReceiptSyncScreenState extends State<ReceiptSyncScreen> {
                             padding: workerWorkflowPadding,
                             children: [
                               if (sync.busy) const LinearProgressIndicator(),
-                              WorkflowHero(
-                                title: allSent
-                                    ? s.syncAllCurrent
-                                    : s.workerPendingWork,
-                                subtitle: sync.lastCheckSucceeded == false
-                                    ? s.workflowSyncOfflineHelp
-                                    : s.workerSyncHelp,
-                                illustration: 'assets/brand/sync-cloud.png',
-                              ),
-                              Text(
-                                checkedAt == null
-                                    ? s.syncUnchecked
-                                    : s.syncLastChecked(
-                                        MaterialLocalizations.of(
-                                          context,
-                                        ).formatTimeOfDay(
-                                          TimeOfDay.fromDateTime(
-                                            checkedAt.toLocal(),
+                              WorkflowPanel(
+                                color: JahezColors.lavender,
+                                padding: const EdgeInsets.all(16),
+                                child: Column(
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                allSent
+                                                    ? s.syncCompactAllSynced
+                                                    : s.workerPendingWork,
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .headlineSmall
+                                                    ?.copyWith(
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                    ),
+                                              ),
+                                              const SizedBox(height: 6),
+                                              Text(
+                                                checkedAt == null
+                                                    ? s.syncUnchecked
+                                                    : s.syncLastChecked(
+                                                        MaterialLocalizations.of(
+                                                          context,
+                                                        ).formatTimeOfDay(
+                                                          TimeOfDay.fromDateTime(
+                                                            checkedAt.toLocal(),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .bodySmall
+                                                    ?.copyWith(
+                                                      color: JahezColors.muted,
+                                                    ),
+                                              ),
+                                            ],
                                           ),
                                         ),
+                                        Image.asset(
+                                          'assets/brand/sync-cloud.png',
+                                          width: 72,
+                                          height: 72,
+                                          excludeFromSemantics: true,
+                                        ),
+                                      ],
+                                    ),
+                                    if (sync.lastCheckSucceeded == false) ...[
+                                      const SizedBox(height: 8),
+                                      Text(s.workflowSyncOfflineHelp),
+                                    ],
+                                    const Padding(
+                                      padding: EdgeInsets.symmetric(
+                                        vertical: 10,
                                       ),
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                              const SizedBox(height: 12),
-                              WorkflowPanel(
-                                child: Wrap(
-                                  spacing: 16,
-                                  runSpacing: 8,
-                                  children: [
-                                    Text(
-                                      '${s.homeReceiptsPending}: ${count(work.receipts)}',
+                                      child: Divider(height: 1),
                                     ),
-                                    Text(
-                                      '${s.workerReplies}: ${count(work.replies)}',
-                                    ),
-                                    Text(
-                                      '${s.workerAttachments}: ${count(work.attachments)}',
+                                    Row(
+                                      children: [
+                                        for (final item in [
+                                          (s.syncFilterReceipts, work.receipts),
+                                          (s.workerReplies, work.replies),
+                                          (
+                                            s.workerAttachments,
+                                            work.attachments,
+                                          ),
+                                        ])
+                                          Expanded(
+                                            child: Column(
+                                              children: [
+                                                Text(
+                                                  count(item.$2),
+                                                  style: Theme.of(
+                                                    context,
+                                                  ).textTheme.titleLarge,
+                                                ),
+                                                Text(
+                                                  item.$1,
+                                                  textAlign: TextAlign.center,
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .bodySmall
+                                                      ?.copyWith(
+                                                        color:
+                                                            JahezColors.muted,
+                                                      ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                      ],
                                     ),
                                   ],
                                 ),
                               ),
-                              const SizedBox(height: 12),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                crossAxisAlignment: WrapCrossAlignment.center,
+                              const SizedBox(height: 16),
+                              Row(
                                 children: [
-                                  ChoiceChip(
-                                    label: Text(s.workerWaiting),
-                                    selected: !attention,
-                                    onSelected: (_) => setState(
-                                      () => _filter = _SyncFilter.waiting,
+                                  Expanded(
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        color: JahezColors.lavender,
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(4),
+                                        child: Row(
+                                          children: [
+                                            for (final item in [
+                                              (
+                                                _SyncFilter.waiting,
+                                                s.workerWaiting,
+                                              ),
+                                              (
+                                                _SyncFilter.attention,
+                                                s.syncCompactAttention,
+                                              ),
+                                            ])
+                                              Expanded(
+                                                child: Semantics(
+                                                  selected: _filter == item.$1,
+                                                  child: TextButton(
+                                                    key: ValueKey(
+                                                      'sync-filter-${item.$1.name}',
+                                                    ),
+                                                    style: TextButton.styleFrom(
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            horizontal: 6,
+                                                          ),
+                                                      minimumSize: const Size(
+                                                        0,
+                                                        40,
+                                                      ),
+                                                      backgroundColor:
+                                                          _filter == item.$1
+                                                          ? Colors.white
+                                                          : Colors.transparent,
+                                                      foregroundColor:
+                                                          _filter == item.$1
+                                                          ? JahezColors.deep
+                                                          : JahezColors.muted,
+                                                      shape: RoundedRectangleBorder(
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              9,
+                                                            ),
+                                                      ),
+                                                    ),
+                                                    onPressed: () => setState(
+                                                      () => _filter = item.$1,
+                                                    ),
+                                                    child: FittedBox(
+                                                      fit: BoxFit.scaleDown,
+                                                      child: Text(
+                                                        item.$2,
+                                                        maxLines: 1,
+                                                        softWrap: false,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
                                     ),
                                   ),
-                                  ChoiceChip(
-                                    label: Text(s.syncFilterAttention),
-                                    selected: attention,
-                                    onSelected: (_) => setState(
-                                      () => _filter = _SyncFilter.attention,
+                                  const SizedBox(width: 4),
+                                  IconButton(
+                                    tooltip:
+                                        '${s.workerTaskType}: ${types[_type]}',
+                                    color: JahezColors.deep,
+                                    icon: Badge(
+                                      isLabelVisible: _type != 'all',
+                                      child: const Icon(Icons.tune),
                                     ),
-                                  ),
-                                  TextButton.icon(
-                                    icon: const Icon(Icons.tune),
-                                    label: Text(types[_type]!),
                                     onPressed: () async {
                                       final value =
                                           await WorkerBasisSelector.choose(
@@ -389,18 +573,15 @@ class _ReceiptSyncScreenState extends State<ReceiptSyncScreen> {
                                       }
                                     },
                                   ),
+                                  IconButton(
+                                    tooltip: s.receiveHistory,
+                                    color: JahezColors.deep,
+                                    onPressed: _showHistory,
+                                    icon: const Icon(Icons.history),
+                                  ),
                                 ],
                               ),
-                              TextButton.icon(
-                                onPressed: _history,
-                                icon: const Icon(Icons.history),
-                                label: Text(s.deliveryHomeTitle),
-                              ),
-                              TextButton.icon(
-                                onPressed: _orderHistory,
-                                icon: const Icon(Icons.receipt_long_outlined),
-                                label: Text(s.workerOrderReceipts),
-                              ),
+                              const SizedBox(height: 12),
                               if (failed)
                                 WorkflowNotice(
                                   title: s.draftStorageError,
@@ -485,6 +666,8 @@ class _ReceiptSyncScreenState extends State<ReceiptSyncScreen> {
                             label: Text(
                               sync.lastCheckSucceeded == false
                                   ? s.syncTryConnection
+                                  : allSent
+                                  ? s.syncCheckAgain
                                   : s.syncNow,
                             ),
                           ),
