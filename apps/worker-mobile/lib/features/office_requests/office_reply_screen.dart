@@ -427,22 +427,40 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
       (line[field] ?? (line['deliveryGoods'] as Map?)?[field])?.toString() ??
       '';
 
-  Widget _field(WorkerStrings s, ReviewJson line, String field) {
+  Widget _field(
+    WorkerStrings s,
+    ReviewJson line,
+    String field, {
+    bool topLabel = false,
+  }) {
     final number =
         field != 'modelNo' && field != 'observation' && field != 'observedName';
-    return TextFormField(
+    final label = _review.customerDelivery && field == 'cartons'
+        ? s.deliveryCountedCartons
+        : reviewField(s, field);
+    final input = TextFormField(
       key: ValueKey((line['receiptLineId'], field, _fieldGeneration)),
       enabled: _editable,
       initialValue: _value(line, field),
       keyboardType: number
           ? const TextInputType.numberWithOptions(decimal: true)
           : TextInputType.text,
-      decoration: InputDecoration(
-        labelText: _review.customerDelivery && field == 'cartons'
-            ? s.deliveryCountedCartons
-            : reviewField(s, field),
-      ),
+      decoration: InputDecoration(labelText: topLabel ? null : label),
       onChanged: (value) => _edit(line, field, value),
+    );
+    if (!topLabel) return input;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          label,
+          style: Theme.of(
+            context,
+          ).textTheme.bodySmall?.copyWith(color: JahezColors.muted),
+        ),
+        const SizedBox(height: 6),
+        input,
+      ],
     );
   }
 
@@ -474,113 +492,187 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
   ) {
     final photos = widget.photos;
     if (requests.isEmpty) return const SizedBox.shrink();
+    final missing = requests
+        .where(
+          (req) =>
+              !local.any(
+                (photo) => matchesOfficeEvidence(photo, _receipt, req),
+              ) &&
+              !(manifest?.fulfilled(widget.issueId, req.kind.purpose) ?? false),
+        )
+        .length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 8,
       children: [
         WorkflowSection(
           requests.length == 1
               ? s.officeRequestedPhoto
               : s.officeRequestedPhotos,
+          trailing: missing == 0
+              ? null
+              : WorkflowBadge(
+                  s.replyMissingPhotos(missing),
+                  tone: WorkerTone.attention,
+                ),
         ),
-        for (final request in requests)
-          Builder(
-            builder: (context) {
-              final matching = local.where(
-                (photo) => matchesOfficeEvidence(photo, _receipt, request),
-              );
-              final uploaded =
-                  matching.any((photo) => photo.fileId != null) ||
-                  (manifest?.fulfilled(widget.issueId, request.kind.purpose) ??
-                      false);
-              final queued = matching.any(
-                (photo) => photo.failureStatus == null,
-              );
-              final uploading = matching.any(
-                (photo) => photo.id == photos?.uploadingId,
-              );
-              final failed = matching.isNotEmpty && !queued && !uploaded;
-              final status = uploaded
-                  ? s.officePhotoSent
-                  : queued
-                  ? s.officePhotoQueued
-                  : failed
-                  ? s.officePhotoFailed
-                  : s.officePhotoMissing;
-              final recent = matching.lastOrNull;
-              final confirmed = manifest
-                  ?.entriesFor(request.kind.purpose, request.receiptLineId)
-                  .firstOrNull;
-              return Row(
-                spacing: 10,
-                children: [
-                  if (photos != null && (recent != null || confirmed != null))
-                    _ReplyPhotoThumbnail(
-                      key: ValueKey((
-                        recent?.id,
-                        recent?.fileId,
-                        confirmed?.id,
-                      )),
-                      load: () => recent != null
-                          ? photos.preview(recent)
-                          : photos.previewRemote(confirmed!),
-                    )
-                  else
-                    const WorkflowIcon(Icons.image_outlined),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          officeEvidenceName(s, request),
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                        if (requests.length > 1)
-                          Text(
-                            officeEvidenceScope(s, _receipt, request),
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        Text(
-                          status,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: uploaded
-                                    ? WorkerTone.success.foreground
-                                    : null,
+        WorkflowPanel(
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: [
+              for (final (index, request) in requests.indexed) ...[
+                if (index > 0)
+                  const Divider(height: 1, color: JahezColors.border),
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Builder(
+                    builder: (context) {
+                      final matching = local.where(
+                        (photo) =>
+                            matchesOfficeEvidence(photo, _receipt, request),
+                      );
+                      final uploaded =
+                          matching.any((photo) => photo.fileId != null) ||
+                          (manifest?.fulfilled(
+                                widget.issueId,
+                                request.kind.purpose,
+                              ) ??
+                              false);
+                      final queued = matching.any(
+                        (photo) => photo.failureStatus == null,
+                      );
+                      final uploading = matching.any(
+                        (photo) => photo.id == photos?.uploadingId,
+                      );
+                      final failed =
+                          matching.isNotEmpty && !queued && !uploaded;
+                      final status = uploaded
+                          ? s.officePhotoSent
+                          : queued
+                          ? s.officePhotoQueued
+                          : failed
+                          ? s.officePhotoFailed
+                          : s.officePhotoMissing;
+                      final recent = matching.lastOrNull;
+                      final confirmed = manifest
+                          ?.entriesFor(
+                            request.kind.purpose,
+                            request.receiptLineId,
+                          )
+                          .firstOrNull;
+
+                      final action = uploading
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : !_editable || photos == null
+                          ? null
+                          : failed && matching.any((photo) => photo.retryable)
+                          ? TextButton(
+                              onPressed: photos.kick,
+                              child: Text(s.retry),
+                            )
+                          : uploaded
+                          ? TextButton(
+                              onPressed: _capturing
+                                  ? null
+                                  : () => _capture(request),
+                              child: Text(s.officeReplacePhoto),
+                            )
+                          : OutlinedButton.icon(
+                              onPressed: _capturing
+                                  ? null
+                                  : () => _capture(request),
+                              icon: const Icon(
+                                Icons.photo_camera_outlined,
+                                size: 17,
                               ),
-                        ),
-                      ],
-                    ),
+                              label: Text(s.officeAddPhoto),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 40),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                ),
+                              ),
+                            );
+                      final information = Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 10,
+                        children: [
+                          if (photos != null &&
+                              (recent != null || confirmed != null))
+                            _ReplyPhotoThumbnail(
+                              key: ValueKey((
+                                recent?.id,
+                                recent?.fileId,
+                                confirmed?.id,
+                              )),
+                              load: () => recent != null
+                                  ? photos.preview(recent)
+                                  : photos.previewRemote(confirmed!),
+                            )
+                          else
+                            const WorkflowIcon(Icons.image_outlined),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  officeEvidenceName(s, request),
+                                  style: Theme.of(context).textTheme.titleSmall
+                                      ?.copyWith(fontWeight: FontWeight.w700),
+                                ),
+                                Text(
+                                  officeEvidenceScope(s, _receipt, request),
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(color: JahezColors.muted),
+                                ),
+                                const SizedBox(height: 5),
+                                WorkflowBadge(
+                                  status,
+                                  tone: uploaded
+                                      ? WorkerTone.success
+                                      : WorkerTone.attention,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      );
+                      return LayoutBuilder(
+                        builder: (context, constraints) {
+                          final stacked =
+                              constraints.maxWidth < 300 ||
+                              MediaQuery.textScalerOf(context).scale(14) > 19;
+                          if (stacked) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                information,
+                                if (action != null)
+                                  Align(
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: action,
+                                  ),
+                              ],
+                            );
+                          }
+                          return Row(
+                            spacing: 8,
+                            children: [
+                              Expanded(child: information),
+                              ?action,
+                            ],
+                          );
+                        },
+                      );
+                    },
                   ),
-                  if (uploading)
-                    const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  else if (_editable && photos != null)
-                    if (failed && matching.any((photo) => photo.retryable))
-                      TextButton(onPressed: photos.kick, child: Text(s.retry))
-                    else if (uploaded)
-                      TextButton(
-                        onPressed: _capturing ? null : () => _capture(request),
-                        child: Text(s.officeReplacePhoto),
-                      )
-                    else
-                      FilledButton.tonalIcon(
-                        onPressed: _capturing ? null : () => _capture(request),
-                        icon: const Icon(Icons.photo_camera_outlined, size: 17),
-                        label: Text(s.officeAddPhoto),
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(0, 44),
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          backgroundColor: JahezColors.lavender,
-                          foregroundColor: JahezColors.deep,
-                        ),
-                      ),
-                ],
-              );
-            },
+                ),
+              ],
+            ],
           ),
+        ),
       ],
     );
   }
@@ -634,10 +726,7 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
       appBar: AppBar(
         backgroundColor: workerWorkflowBackground,
         centerTitle: true,
-        title: Text(
-          s.officeReply,
-          style: t.titleSmall?.copyWith(color: JahezColors.deep),
-        ),
+        title: Text(s.officeReply),
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -647,8 +736,44 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
                 children: [
                   WorkflowPanel(
                     color: JahezColors.lavender,
-                    child: Text(
-                      '${_receipt.number} · ${s.officeRevision(_base)}',
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      spacing: 12,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _receipt.number,
+                                style: t.headlineSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                s.officeRevision(_base),
+                                style: t.bodyMedium?.copyWith(
+                                  color: JahezColors.muted,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                s.replyUpdateHint,
+                                style: t.bodySmall?.copyWith(
+                                  color: JahezColors.muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Image.asset(
+                          'assets/brand/receiving-review.png',
+                          width: 64,
+                          height: 72,
+                          excludeFromSemantics: true,
+                        ),
+                      ],
                     ),
                   ),
                   if (widget.requests.offline ||
@@ -660,47 +785,88 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
                   if (_command == null && question != null) ...[
                     const SizedBox(height: 12),
                     WorkflowPanel(
-                      color: JahezColors.lavender,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: 5,
-                        children: [
-                          Row(
-                            spacing: 8,
+                      padding: EdgeInsets.zero,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          border: BorderDirectional(
+                            start: BorderSide(
+                              color: WorkerTone.attention.foreground,
+                              width: 3,
+                            ),
+                          ),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Row(
+                            spacing: 12,
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
+                              const WorkflowIcon(
+                                Icons.chat_bubble_outline,
+                                tone: WorkerTone.attention,
+                              ),
                               Expanded(
-                                child: Text(
-                                  s.officeQuestion,
-                                  style: t.labelLarge?.copyWith(
-                                    color: JahezColors.deep,
-                                  ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      s.reviewOfficeRequest,
+                                      style: t.titleMedium,
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      reviewEventMetadata(
+                                        context,
+                                        _review,
+                                        question,
+                                      ),
+                                      style: t.bodySmall?.copyWith(
+                                        color: JahezColors.muted,
+                                      ),
+                                    ),
+                                    if (question['note']
+                                        case final String note) ...[
+                                      const SizedBox(height: 10),
+                                      Text(note, style: t.bodyMedium),
+                                    ],
+                                  ],
                                 ),
                               ),
-                              if (DateTime.tryParse(
-                                    question['createdAt']?.toString() ?? '',
-                                  )
-                                  case final time?)
-                                Text(
-                                  MaterialLocalizations.of(
-                                    context,
-                                  ).formatTimeOfDay(
-                                    TimeOfDay.fromDateTime(time.toLocal()),
-                                  ),
-                                  style: t.bodySmall,
-                                ),
                             ],
                           ),
-                          if (reviewActorName(question) != null)
-                            Text(
-                              reviewEventMetadata(context, _review, question),
-                              style: t.bodySmall,
-                            ),
-                          if (question['note'] case final String note)
-                            Text(note, style: t.bodyMedium),
-                        ],
+                        ),
                       ),
                     ),
                   ],
+                  const SizedBox(height: 16),
+                  WorkflowSection(
+                    s.officeYourReply,
+                    trailing: _review.customerDelivery
+                        ? Text(
+                            s.deliveryRequired,
+                            style: t.bodySmall?.copyWith(
+                              color: JahezColors.muted,
+                            ),
+                          )
+                        : null,
+                  ),
+                  const SizedBox(height: 6),
+                  TextFormField(
+                    controller: _note,
+                    enabled: _editable,
+                    minLines: 2,
+                    maxLines: 4,
+                    maxLength: 2000,
+                    decoration: InputDecoration(
+                      hintText: s.replyNoteHint,
+                      counterText: '',
+                      alignLabelWithHint: true,
+                    ),
+                    onChanged: (_) {
+                      setState(() => _error = null);
+                      _persistEdit();
+                    },
+                  ),
                   if (notice != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 10),
@@ -751,98 +917,102 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
                     const SizedBox(height: 12),
                     Text(s.officeReplyClosed),
                   ],
+                  WorkflowSection(s.deliverySummaryGoods),
                   for (final (index, line) in packs.indexed) ...[
-                    const SizedBox(height: 16),
-                    _goodsHeading(context, s, line, index),
-                    const SizedBox(height: 10),
+                    if (index > 0) const SizedBox(height: 12),
                     WorkflowPanel(
                       padding: const EdgeInsets.all(12),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: 10,
                         children: [
+                          _goodsHeading(context, s, line, index),
+                          const Divider(height: 24, color: JahezColors.border),
                           Row(
-                            spacing: 8,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 12,
                             children: [
-                              Expanded(child: _field(s, line, 'cartons')),
-                              const Text('×'),
                               Expanded(
-                                child: _field(s, line, 'unitsPerCarton'),
+                                child: _field(
+                                  s,
+                                  line,
+                                  'cartons',
+                                  topLabel: true,
+                                ),
+                              ),
+                              Expanded(
+                                child: _field(
+                                  s,
+                                  line,
+                                  'unitsPerCarton',
+                                  topLabel: true,
+                                ),
                               ),
                             ],
                           ),
-                          const Divider(height: 1),
-                          Row(
-                            children: [
-                              Expanded(child: Text(s.officeObservedTotal)),
-                              Text(
-                                _previewTotal(line).isEmpty
-                                    ? '—'
-                                    : _previewTotal(line),
-                                style: t.titleSmall,
-                              ),
-                            ],
-                          ),
-                          if (_review.customerDelivery)
-                            Row(
+                          const SizedBox(height: 12),
+                          WorkflowPanel(
+                            color: JahezColors.lavender,
+                            padding: const EdgeInsets.all(10),
+                            child: Row(
                               children: [
-                                Expanded(child: Text(s.officeCarrierLabel)),
+                                Expanded(child: Text(s.officeObservedTotal)),
                                 Text(
-                                  _value(line, 'declaredCartons').isEmpty
-                                      ? s.deliveryBasisUnknown
-                                      : _value(line, 'declaredCartons'),
+                                  _previewTotal(line).isEmpty
+                                      ? '—'
+                                      : _previewTotal(line),
+                                  style: t.titleSmall,
                                 ),
                               ],
                             ),
+                          ),
+                          if (_review.customerDelivery)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 12,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(child: Text(s.officeCarrierLabel)),
+                                  Flexible(
+                                    child: Text(
+                                      _value(line, 'declaredCartons').isEmpty
+                                          ? s.deliveryBasisUnknown
+                                          : _value(line, 'declaredCartons'),
+                                      style: t.titleSmall,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          for (final measurements in [true, false]) ...[
+                            const Divider(height: 1, color: JahezColors.border),
+                            OfficeDetailLink(
+                              icon: measurements
+                                  ? Icons.straighten
+                                  : Icons.inventory_2_outlined,
+                              onClosed: () {
+                                if (mounted) setState(() => _fieldGeneration++);
+                              },
+                              title: measurements
+                                  ? s.sizeAndWeight
+                                  : s.requestProductDetails,
+                              editable: _editable,
+                              body: StatefulBuilder(
+                                builder: (context, update) => _observedFields(
+                                  s,
+                                  line,
+                                  () => update(() {}),
+                                  measurements: measurements,
+                                ),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
-                    for (final measurements in [true, false])
-                      WorkflowPanel(
-                        padding: EdgeInsets.zero,
-                        child: OfficeDetailLink(
-                          icon: measurements
-                              ? Icons.straighten
-                              : Icons.more_horiz,
-                          compact: true,
-                          onClosed: () {
-                            if (mounted) setState(() => _fieldGeneration++);
-                          },
-                          title: measurements
-                              ? s.sizeAndWeight
-                              : s.requestProductDetails,
-                          editable: _editable,
-                          body: StatefulBuilder(
-                            builder: (context, update) => _observedFields(
-                              s,
-                              line,
-                              () => update(() {}),
-                              measurements: measurements,
-                            ),
-                          ),
-                        ),
-                      ),
                   ],
                   _evidence(s, requested, local, manifest),
-                  const SizedBox(height: 16),
-                  WorkflowSection(s.officeYourReply),
-                  const SizedBox(height: 6),
-                  TextFormField(
-                    controller: _note,
-                    enabled: _editable,
-                    minLines: 2,
-                    maxLines: 4,
-                    maxLength: 2000,
-                    decoration: InputDecoration(
-                      hintText: s.officeNote,
-                      counterText: '',
-                      alignLabelWithHint: true,
-                    ),
-                    onChanged: (_) {
-                      setState(() => _error = null);
-                      _persistEdit();
-                    },
-                  ),
                 ],
               ),
             ),
@@ -865,7 +1035,9 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: Text(
-                        missingPhoto
+                        missingPhoto && _note.text.trim().isEmpty
+                            ? s.replyCompleteRequired
+                            : missingPhoto
                             ? s.officeAttachToSend
                             : s.officeNoteToSend,
                         textAlign: TextAlign.center,
@@ -924,7 +1096,7 @@ class _OfficeReplyScreenState extends State<OfficeReplyScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(name, style: t.titleSmall),
+              Text(name, style: t.titleMedium),
               Text(
                 [
                   if (model.isNotEmpty) '${s.officeModel} $model',

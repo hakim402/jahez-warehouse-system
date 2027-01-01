@@ -965,5 +965,10 @@
   "reviewObservedValues": "实测数据",
   "reviewOfficeRequest": "办公室请求",
   "receiptConditionNote": "状态与备注",
-  "receiptViewPhoto": "查看照片"
+  "receiptViewPhoto": "查看照片",
+  "replyUpdateHint": "更新办公室要求的信息",
+  "replyNoteHint": "给办公室写一条备注…",
+  "replyCompleteRequired": "添加缺少的照片和备注后发送。",
+  "replyMissingPhotos": "缺少 {count} 张",
+  "@replyMissingPhotos": {"placeholders": {"count": {"type": "int"}}}
 }

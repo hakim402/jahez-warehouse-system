@@ -1108,5 +1108,10 @@
   "reviewObservedValues": "Observed values",
   "reviewOfficeRequest": "Office request",
   "receiptConditionNote": "Condition & note",
-  "receiptViewPhoto": "View photo"
+  "receiptViewPhoto": "View photo",
+  "replyUpdateHint": "Update the details requested by office",
+  "replyNoteHint": "Write a note to office…",
+  "replyCompleteRequired": "Add the missing photo and a note to send.",
+  "replyMissingPhotos": "{count} missing",
+  "@replyMissingPhotos": {"placeholders": {"count": {"type": "int"}}}
 }

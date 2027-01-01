@@ -965,5 +965,10 @@
   "reviewObservedValues": "القيم المرصودة",
   "reviewOfficeRequest": "طلب المكتب",
   "receiptConditionNote": "الحالة والملاحظة",
-  "receiptViewPhoto": "عرض الصورة"
+  "receiptViewPhoto": "عرض الصورة",
+  "replyUpdateHint": "حدّث التفاصيل التي طلبها المكتب",
+  "replyNoteHint": "اكتب ملاحظة للمكتب…",
+  "replyCompleteRequired": "أضف الصورة الناقصة وملاحظة للإرسال.",
+  "replyMissingPhotos": "{count} ناقصة",
+  "@replyMissingPhotos": {"placeholders": {"count": {"type": "int"}}}
 }

@@ -109,6 +109,100 @@ void main() {
     );
   }
 
+  for (final language in ['en', 'ar', 'zh']) {
+    testWidgets(
+      '$language reply redesign preserves quantity autosave and missing photo gate',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(320, 740));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        session.customerDelivery = true;
+        await tester.runAsync(requests.load);
+        final data = await tester.runAsync(() => requests.detail('review'));
+        final photos = _ReplyLayoutPhotos();
+        addTearDown(photos.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: Locale(language),
+            localizationsDelegates: WorkerStrings.localizationsDelegates,
+            supportedLocales: WorkerStrings.supportedLocales,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(1.5)),
+              child: child!,
+            ),
+            home: OfficeReplyScreen(
+              requests: requests,
+              review: data!.$1,
+              receipt: data.$2,
+              issueId: 'issue',
+              photos: photos,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final context = tester.element(find.byType(OfficeReplyScreen));
+        final strings = WorkerStrings.of(context);
+        final mainScroll = find
+            .descendant(
+              of: find.byType(ListView).first,
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        expect(find.text(strings.replyUpdateHint), findsOneWidget);
+        expect(find.text(strings.reviewOfficeRequest), findsOneWidget);
+        expect(
+          tester
+              .widget<FilledButton>(
+                find.widgetWithText(FilledButton, strings.officeSend),
+              )
+              .onPressed,
+          isNull,
+        );
+        final quantity = find.byWidgetPredicate(
+          (widget) =>
+              widget is TextFormField &&
+              widget.key is ValueKey &&
+              (widget.key as ValueKey).value == ('pack', 'cartons', 0),
+        );
+        await tester.scrollUntilVisible(quantity, 120, scrollable: mainScroll);
+        await tester.enterText(quantity, '3');
+        tester.testTextInput.hide();
+        await tester.pumpAndSettle();
+        expect(find.text('120'), findsOneWidget);
+        final note = find.byWidgetPredicate(
+          (w) => w is TextField && w.maxLength == 2000,
+        );
+        await tester.scrollUntilVisible(note, -120, scrollable: mainScroll);
+        await tester.enterText(note, 'Count checked');
+        tester.testTextInput.hide();
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<FilledButton>(
+                find.widgetWithText(FilledButton, strings.officeSend),
+              )
+              .onPressed,
+          isNull,
+        );
+        await tester.scrollUntilVisible(
+          find.text(strings.officeAddPhoto),
+          120,
+          scrollable: mainScroll,
+        );
+        final addPhoto = find.widgetWithText(OutlinedButton, strings.officeAddPhoto);
+        await tester.ensureVisible(addPhoto);
+        await tester.pumpAndSettle();
+        await tester.tap(addPhoto);
+        await tester.pumpAndSettle();
+        expect(find.text(strings.photoLibrary), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   test(
     'fresh cache stores only logistics fields and safe photo references',
     () async {
@@ -1324,4 +1418,17 @@ class _Session extends Fake implements SessionController {
     }
     return {'id': id, 'revision': revision};
   }
+}
+
+class _ReplyLayoutPhotos extends ChangeNotifier
+    implements ReceiptPhotoController {
+  @override
+  Future<List<ReceiptPhoto>> list({
+    String? operationId,
+    String? orderId,
+  }) async => [];
+  @override
+  Future<ReceiptEvidenceManifest?> evidence(String receiptId) async => null;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
