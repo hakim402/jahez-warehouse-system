@@ -1053,5 +1053,12 @@
         "format": "decimalPattern"
       }
     }
-  }
+  },
+  "alertSettings": "الإشعارات",
+  "alertSound": "الصوت",
+  "alertTest": "تجربة الصوت",
+  "alertSystemSettings": "إعدادات إشعارات الهاتف",
+  "alertForegroundOnly": "التنبيهات أثناء فتح التطبيق فقط",
+  "alertNewReceiving": "طلب استلام جديد",
+  "alertNewOffice": "طلب جديد من المكتب"
 }

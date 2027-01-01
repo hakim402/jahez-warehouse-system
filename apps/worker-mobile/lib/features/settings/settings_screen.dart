@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../app/worker_theme.dart';
+import '../office_requests/worker_alerts.dart';
+import 'worker_notification_settings.dart';
 import '../../app/session/quick_pin_screen.dart';
 import '../../app/session/session_controller.dart';
 import '../../l10n/generated/worker_strings.dart';
@@ -19,6 +21,7 @@ class SettingsScreen extends StatelessWidget {
     this.session,
     this.lastChecked,
     this.connected,
+    this.alerts,
   });
 
   final String warehouseName;
@@ -30,6 +33,7 @@ class SettingsScreen extends StatelessWidget {
   final SessionController? session;
   final Future<DateTime?> Function()? lastChecked;
   final bool? connected;
+  final WorkerAlerts? alerts;
 
   Future<void> _confirmSignOut(BuildContext context) async {
     int? drafts;
@@ -52,6 +56,10 @@ class SettingsScreen extends StatelessWidget {
       children: [
         const SizedBox(height: 16),
         _WarehouseCard(name: warehouseName),
+        if (alerts case final value?) ...[
+          const SizedBox(height: 22),
+          WorkerNotificationSettings(alerts: value),
+        ],
         const SizedBox(height: 22),
         Semantics(
           header: true,

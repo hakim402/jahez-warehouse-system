@@ -360,8 +360,9 @@ class WorkerApi {
     String provider,
     String installation,
     String? target,
-    String token,
-  ) async {
+    String token, {
+    bool sound = true,
+  }) async {
     if (target == null) {
       await _request<void>(
         'DELETE',
@@ -377,7 +378,7 @@ class WorkerApi {
       body: {
         'provider': provider,
         'installationId': installation,
-        'target': {'token': target},
+        'target': {'token': target, 'sound': sound},
       },
     );
     if (ack['installationId'] != installation || ack['provider'] != provider) {

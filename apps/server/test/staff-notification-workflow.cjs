@@ -44,7 +44,31 @@ async function checkStaffNotifications(api, fixture, staff) {
   const peerSignals = [];
   reviewSocket.on('staff.inbox', event => reviewSignals.push(event));
   peerSocket.on('staff.inbox', event => peerSignals.push(event));
+  const rollbackOrder = await api('/orders', { token: trader, status: 201, json: {
+    warehouseId: warehouse, supplierId: supplier, customerId: customer,
+    lines: [{ productId: product, cartons: 2, qtyPerCarton: 3 }],
+  } });
+  staff.rejectNextEnqueue();
+  await api('/orders/' + rollbackOrder.id + '/confirm', { token: trader, method: 'POST', status: 500 });
+  assert.equal((await api('/orders/' + rollbackOrder.id, { token: trader })).status, 'draft');
+  assert.equal((await getInbox(worker, '?limit=100')).items.filter(n => n.orderId === rollbackOrder.id).length, 0);
+  const cancelledOrder = await createOrder('NOTIFICATION-CANCELLED');
+  const cancelledNotice = (await getInbox(worker, '?limit=100')).items.find(n => n.orderId === cancelledOrder.id);
+  await api('/orders/' + cancelledOrder.id + '/cancel', { token: trader, method: 'POST' });
+  assert.equal(await staff.isCurrent(cancelledNotice.id), false);
   const order = await createOrder('NOTIFICATION-ROLLBACK');
+  const receivingNotices = (await getInbox(worker, '?limit=100')).items.filter(n => n.kind === 'receiving' && n.orderId === order.id);
+  assert.equal(receivingNotices.length, 1, 'one receiving notice per worker/order');
+  const receivingNotice = receivingNotices[0];
+  assert.equal(receivingNotice.reviewId, null);
+  assert.equal(await staff.isCurrent(receivingNotice.id), true);
+  await api('/staff/inbox/' + receivingNotice.id, { token: trader, status: 404 });
+  await api('/staff/inbox/' + receivingNotice.id, { token: other, status: 404 });
+  assert.equal((await getInbox(peer.accessToken, '?limit=100')).items.filter(n => n.kind === 'receiving' && n.orderId === order.id).length, 1);
+  await api('/orders/' + order.id + '/confirm', { token: trader, method: 'POST', status: 400 });
+  assert.equal((await getInbox(worker, '?limit=100')).items.filter(n => n.kind === 'receiving' && n.orderId === order.id).length, 1);
+  await api('/staff/inbox/' + receivingNotice.id + '/open', { token: worker, method: 'PATCH' });
+  assert.equal(await staff.isCurrent(receivingNotice.id), false);
   const payload = receiptCommand(order);
   const before = await staff.count(order.id, payload.clientOperationId);
   staff.rejectNextEnqueue();
@@ -141,7 +165,15 @@ async function checkStaffNotifications(api, fixture, staff) {
   await bind(second.accessToken, 'web', secondInstall, secondBrowser);
   await bind(mobile.accessToken, 'apns', workerInstall, { token: 'a'.repeat(64) });
   await bind(mobile.accessToken, 'xiaomi', workerInstall, { token: 'synthetic-xiaomi-token' });
+  const soundGeneration = await staff.bindingGeneration('apns', workerInstall);
+  await bind(mobile.accessToken, 'apns', workerInstall, { token: 'a'.repeat(64), sound: false });
+  assert.equal(await staff.bindingGeneration('apns', workerInstall), soundGeneration, 'sound change preserves delivery deduplication');
+  await bind(mobile.accessToken, 'apns', workerInstall, { token: 'a'.repeat(64), sound: 'invalid' }, 400);
+  await bind(mobile.accessToken, 'apns', workerInstall, { token: 'a'.repeat(64), sound: true });
   const deliveryOrder = await createOrder('NOTIFICATION-RETRY');
+  const readyPush = (await getInbox(worker, '?limit=100')).items.find(n => n.orderId === deliveryOrder.id);
+  await staff.until(() => Promise.resolve(staff.attempts(readyPush.id).length === 2), 'new receiving push reaches both mobile routes');
+  assert.equal(staff.audible(readyPush.id), true, 'new receiving order is audible');
   staff.failOnce(firstBrowser.endpoint);
   const delivery = await submit(receiptCommand(deliveryOrder));
   const [deliveryNotice] = await inboxTask(trader, delivery.reviewId, 'submitted');
@@ -149,12 +181,14 @@ async function checkStaffNotifications(api, fixture, staff) {
   await staff.until(() => Promise.resolve(staff.attempts(deliveryNotice.id).length === 3), 'browser provider retry', 40_000);
   assert.equal(staff.attempts(deliveryNotice.id).filter(call => call === firstBrowser.endpoint).length, 2);
   assert.equal(staff.attempts(deliveryNotice.id).filter(call => call === secondBrowser.endpoint).length, 1);
+  assert.equal(staff.audible(deliveryNotice.id), false, 'routine Office submission is silent');
 
   const beforeRevoke = await submit(receiptCommand(await createOrder('NOTIFICATION-VENDOR')));
   await reviewCommand(beforeRevoke.reviewId, 'return', trader, 1, { note: 'Verify packing on both mobile providers.' });
   const [vendorNotice] = await inboxTask(worker, beforeRevoke.reviewId, 'returned');
   await staff.until(() => Promise.resolve(staff.attempts(vendorNotice.id).length === 2), 'both mobile push providers');
   assert.deepEqual(staff.attempts(vendorNotice.id).sort(), ['a'.repeat(64), 'synthetic-xiaomi-token']);
+  assert.equal(staff.audible(vendorNotice.id), true, 'returned worker request is audible');
   await api('/auth/sessions/' + mobile.sessionId, { token: owner, method: 'DELETE' });
   await api('/staff/push', { token: mobile.accessToken, status: 401 });
   const replacement = await login('0005', workerInstall);

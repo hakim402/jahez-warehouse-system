@@ -5,10 +5,10 @@ import { sign } from 'jsonwebtoken';
 import { sendNotification } from 'web-push';
 
 export type PushProvider = 'apns' | 'xiaomi' | 'web';
-export type PushTarget = { token: string } | { endpoint: string; keys: { p256dh: string; auth: string } };
+export type PushTarget = { token: string; sound?: boolean } | { endpoint: string; keys: { p256dh: string; auth: string } };
 export type PushOutcome = 'accepted' | 'expired' | 'failed';
 const alert = { title: 'Jahez', body: 'You have a warehouse update.' };
-const ttl = 300;
+const ttl = 24 * 60 * 60;
 
 @Injectable()
 export class StaffPushProviders {
@@ -22,9 +22,9 @@ export class StaffPushProviders {
     return { apns: Boolean(this.apns), xiaomi: Boolean(this.xiaomi), web: Boolean(this.web), vapidPublicKey: this.web?.PUBLIC_KEY ?? null };
   }
 
-  async send(provider: PushProvider, target: PushTarget, id: string): Promise<PushOutcome | 'disabled'> {
-    if (provider === 'apns' && this.apns && 'token' in target) return this.sendApns(target.token, id);
-    if (provider === 'xiaomi' && this.xiaomi && 'token' in target) return this.sendXiaomi(target.token, id);
+  async send(provider: PushProvider, target: PushTarget, id: string, audible = true): Promise<PushOutcome | 'disabled'> {
+    if (provider === 'apns' && this.apns && 'token' in target) return this.sendApns(target.token, id, audible && target.sound !== false);
+    if (provider === 'xiaomi' && this.xiaomi && 'token' in target) return this.sendXiaomi(target.token, id, audible && target.sound !== false);
     if (provider === 'web' && this.web && 'endpoint' in target && allowedWebEndpoint(target.endpoint)) {
       try {
         await sendNotification(target, JSON.stringify({ ...alert, notificationId: id }), {
@@ -42,7 +42,7 @@ export class StaffPushProviders {
     return 'disabled';
   }
 
-  private async sendApns(device: string, id: string): Promise<PushOutcome> {
+  private async sendApns(device: string, id: string, audible: boolean): Promise<PushOutcome> {
     const config = this.apns!;
     if (!this.token || this.token.validUntil <= Date.now()) {
       const key = createPrivateKey(config.PRIVATE_KEY.replaceAll('\\n', '\n'));
@@ -71,7 +71,7 @@ export class StaffPushProviders {
         stream.once('error', reject);
         stream.once('end', () => resolve({ status, body }));
         stream.setTimeout(8000, () => { stream.close(); reject(new Error('APNs timed out')); });
-        stream.end(JSON.stringify({ aps: { alert, sound: 'default' }, notificationId: id }));
+        stream.end(JSON.stringify({ aps: { alert, ...(audible ? { sound: 'default' } : {}) }, notificationId: id }));
       });
       if (response.status === 200) return 'accepted';
       if (response.status === 410 || (response.status === 400 && /BadDeviceToken|DeviceTokenNotForTopic/.test(response.body))) return 'expired';
@@ -84,7 +84,7 @@ export class StaffPushProviders {
     }
   }
 
-  private async sendXiaomi(device: string, id: string): Promise<PushOutcome> {
+  private async sendXiaomi(device: string, id: string, audible: boolean): Promise<PushOutcome> {
     const config = this.xiaomi!;
     try {
       const response = await fetch('https://api.xmpush.xiaomi.com/v3/message/regid', {
@@ -93,11 +93,13 @@ export class StaffPushProviders {
         body: new URLSearchParams({
           registration_id: device, restricted_package_name: config.PACKAGE, pass_through: '0',
           title: alert.title, description: alert.body, payload: JSON.stringify({ notificationId: id }),
-          time_to_live: String(ttl * 1000), 'extra.channel_id': config.CHANNEL_ID,
+          time_to_live: String(ttl * 1000), 'extra.channel_id': audible ? config.CHANNEL_ID : config.CHANNEL_ID + '_silent',
           'extra.template_id': config.TEMPLATE_ID, 'extra.template_param': '{}',
           'extra.notify_effect': '2',
           'extra.intent_uri': `intent:#Intent;action=${config.PACKAGE}.STAFF_NOTIFICATION;package=${config.PACKAGE};S.notificationId=${id};end`,
-          'extra.jobkey': id,
+          'extra.jobkey': id, 'extra.notify_foreground': '0',
+          notify_type: audible ? '1' : '0',
+          notify_id: String(parseInt(id.replaceAll('-', '').slice(0, 7), 16)),
         }),
       });
       if (transient(response.status)) throw new Error('Mi Push temporarily unavailable');

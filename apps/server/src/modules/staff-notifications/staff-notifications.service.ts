@@ -9,7 +9,7 @@ import { AuthenticatedUser, isOfficeRole, isUuid } from '../tenancy/types';
 import { allowedWebEndpoint, PushProvider, PushTarget, StaffPushProviders } from './staff-push.providers';
 
 const queue = 'staff.notifications';
-const inboxFields = `id, review_id AS "reviewId", file_id AS "fileId", dispatch_id AS "dispatchId", warehouse_id AS "warehouseId", issue_id AS "issueId",
+const inboxFields = `id, order_id AS "orderId", review_id AS "reviewId", file_id AS "fileId", dispatch_id AS "dispatchId", warehouse_id AS "warehouseId", issue_id AS "issueId",
   revision, kind, created_at AS "createdAt", opened_at AS "openedAt", subject, message, sender_name AS "senderName"`;
 const attentionCategory = `CASE WHEN kind = 'dispatch' THEN 'dispatch' WHEN kind = 'worker_document' THEN 'imports'
   WHEN review_id IS NOT NULL AND recipient_role IN ('owner','trader') THEN 'receiving' END`;
@@ -23,6 +23,7 @@ interface Notice {
 }
 
 interface Delivery {
+  audible: boolean;
   provider: PushProvider;
   generation: string;
   target: PushTarget;
@@ -54,6 +55,11 @@ export class StaffNotificationsService implements OnModuleInit {
     await this.queueNotices(client, notices.rows);
   }
 
+  async receivingOrder(client: PoolClient, orderId: string) {
+    const notices = await client.query<Notice>('SELECT * FROM staff_receiving_order($1)', [orderId]);
+    await this.queueNotices(client, notices.rows);
+  }
+
   async workerDocument(client: PoolClient, fileId: string) {
     const notices = await client.query<Notice>('SELECT * FROM staff_worker_document($1)', [fileId]);
     await this.queueNotices(client, notices.rows);
@@ -81,14 +87,14 @@ export class StaffNotificationsService implements OnModuleInit {
   }
 
   async deliver(notificationId: string) {
-    const targets = await this.database.query<Delivery>('SELECT * FROM staff_push_targets($1)', [notificationId]);
+    const targets = await this.database.query<Delivery>('SELECT *, staff_push_audible($1) AS audible FROM staff_push_targets($1)', [notificationId]);
     let retry = false;
     for (const { generation } of targets.rows) {
-      const current = await this.database.query<Delivery>('SELECT * FROM staff_push_targets($1, $2)', [notificationId, generation]);
+      const current = await this.database.query<Delivery>('SELECT *, staff_push_audible($1) AS audible FROM staff_push_targets($1, $2)', [notificationId, generation]);
       const target = current.rows[0];
       if (!target) continue;
       try {
-        const outcome = await this.providers.send(target.provider, target.target, notificationId);
+        const outcome = await this.providers.send(target.provider, target.target, notificationId, target.audible);
         if (outcome !== 'disabled') {
           await this.database.query('SELECT staff_finish_push($1, $2, $3)', [notificationId, generation, outcome]);
         }
@@ -359,7 +365,8 @@ function destination(provider: PushProvider, value: unknown): PushTarget {
   const token = input?.token;
   const pattern = provider === 'apns' ? /^(?:[\da-fA-F]{2}){16,256}$/ : /^[\w+=/-]{16,512}$/;
   if (typeof token !== 'string' || !pattern.test(token)) throw new BadRequestException('Invalid device push token');
-  return { token: provider === 'apns' ? token.toLowerCase() : token };
+  if (input && 'sound' in input && typeof (input as { sound?: unknown }).sound !== 'boolean') throw new BadRequestException('Invalid sound preference');
+  return { token: provider === 'apns' ? token.toLowerCase() : token, sound: (input as { sound?: boolean }).sound !== false };
 }
 
 function encoded(value: unknown, bytes: number) {

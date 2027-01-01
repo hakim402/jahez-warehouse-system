@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { StaffNotificationsService } from '../staff-notifications/staff-notifications.service';
 import { randomBytes } from 'node:crypto';
 import { PoolClient } from 'pg';
 import { DatabaseService } from '../../platform/database.service';
@@ -93,6 +94,7 @@ export class OrdersService {
     private readonly database: DatabaseService,
     private readonly tenancy: TenancyService,
     private readonly realtime: RealtimeService,
+    private readonly staff: StaffNotificationsService,
   ) {}
 
   async createDraft(user: AuthenticatedUser, input: Record<string, unknown>) {
@@ -288,6 +290,7 @@ export class OrdersService {
         payload: { id: orderId, warehouseId: before.warehouse_id, status: next },
       };
       await recordWarehouseChange(client, change);
+      if (event === 'order.confirmed') await this.staff.receivingOrder(client, orderId);
       return { order: toFullOrder(updated.rows[0], lines), change };
     });
     this.realtime.publish(change);

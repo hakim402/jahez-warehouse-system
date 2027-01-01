@@ -68,6 +68,7 @@ class WorkerInboxItem {
     : id = json['id'] as String,
       warehouseId = json['warehouseId'] as String,
       reviewId = json['reviewId'] as String?,
+      orderId = json['orderId'] as String?,
       issueId = json['issueId'] as String?,
       kind = json['kind'] as String,
       subject = json['subject'] as String?,
@@ -79,6 +80,7 @@ class WorkerInboxItem {
   final String id;
   final String warehouseId;
   final String? reviewId;
+  final String? orderId;
   final String? issueId;
   final String kind;
   final DateTime createdAt;
@@ -101,6 +103,7 @@ class WorkerInboxItem {
     'id': id,
     'warehouseId': warehouseId,
     'reviewId': reviewId,
+    'orderId': orderId,
     'issueId': issueId,
     'kind': kind,
     'subject': subject,

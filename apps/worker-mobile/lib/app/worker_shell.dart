@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+import '../features/receiving/screens/receipt/receipt_order_editor.dart';
 import 'package:flutter/material.dart';
 
 import '../features/activity/activity_repository.dart';
@@ -25,7 +28,6 @@ import '../offline/receiving_store.dart';
 import '../offline/receipt_sync_controller.dart';
 import '../shared/widgets/worker_workflow.dart';
 import 'session/session_controller.dart';
-import 'worker_config.dart';
 import 'worker_theme.dart';
 
 class WorkerShell extends StatefulWidget {
@@ -71,14 +73,23 @@ class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
       _alerts = WorkerAlerts(
         _requests!,
         (id) {
-          if (mounted) _openOfficeInbox(fromAlert: true, notificationId: id);
+          if (mounted) unawaited(_openAlert(id));
+        },
+        onReceiving: _openReceivingAlert,
+        onQueueChanged: () => widget.sync.sync(refreshQueue: true).then((_) {}),
+        receivingBody: switch (widget.locale.languageCode) {
+          'ar' => 'طلب استلام جديد',
+          'zh' => '新收货任务',
+          _ => 'New receiving order',
+        },
+        officeBody: switch (widget.locale.languageCode) {
+          'ar' => 'طلب جديد من المكتب',
+          'zh' => '新的办公室请求',
+          _ => 'New office request',
         },
         provider: switch (defaultTargetPlatform) {
           TargetPlatform.iOS => 'apns',
-          TargetPlatform.android
-              when widget.session.config.warehouseId ==
-                  WorkerConfig.yiwuWarehouseId =>
-            'xiaomi',
+          TargetPlatform.android => 'xiaomi',
           _ => null,
         },
       );
@@ -122,10 +133,79 @@ class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
     super.dispose();
   }
 
+  Future<void> _openAlert(String? id) async {
+    final requests = _requests;
+    if (requests == null || !requests.active || !mounted) return;
+    if (id != null) {
+      try {
+        final item = await requests.resolveAlert(id);
+        if (!mounted || !requests.active) return;
+        if (item?.kind == 'receiving' && item?.orderId != null) {
+          await requests.open(item!);
+          if (mounted && requests.active) {
+            await _openReceivingAlert(item.orderId!);
+          }
+          return;
+        }
+      } catch (_) {
+        /* Stale alerts fall back to authenticated inbox. */
+      }
+    }
+    if (mounted && requests.active) _openOfficeInbox(notificationId: id);
+  }
+
+  Future<void> _openReceivingAlert(String id) async {
+    final scope = widget.session.receivingScope;
+    if (scope == null || !mounted) return;
+    final repository = ReceivingRepository(
+      widget.session,
+      widget.receivingStore,
+      scope,
+      widget.sync,
+    );
+    try {
+      final order = await repository.readyOrder(id);
+      final data = await repository.read();
+      if (!mounted || !repository.active) return;
+      if (order != null) {
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (context) => ReceiptOrderEditor(
+              order: order,
+              data: data,
+              repository: repository,
+              photos: widget.photos,
+              onOpenOffice: _openOfficeInbox,
+              onDone: () => Navigator.of(context).pop(),
+            ),
+          ),
+        );
+      } else {
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => ReceivingQueueScreen(
+              repository: repository,
+              warehouseName: repository.warehouseName ?? '',
+              photos: widget.photos,
+              notes: widget.notes,
+              onOpenOffice: _openOfficeInbox,
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted && repository.active) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(WorkerStrings.of(context).queueUnavailable)),
+        );
+      }
+    }
+  }
+
   void _openOfficeInbox({bool fromAlert = false, String? notificationId}) {
     final requests = _requests;
     if (requests == null || !requests.active) return;
-    if (fromAlert) Navigator.of(context).popUntil((route) => route.isFirst);
+    // Keep any receiving draft underneath a worker-initiated alert route.
     Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => OfficeInboxScreen(
@@ -134,6 +214,7 @@ class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
           photos: widget.photos,
           alerts: _alerts,
           notificationId: notificationId,
+          onReceiving: _openReceivingAlert,
           onOpenSync: _openSync,
         ),
       ),
@@ -275,6 +356,8 @@ class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final strings = WorkerStrings.of(context);
+    _alerts?.receivingBody = strings.alertNewReceiving;
+    _alerts?.officeBody = strings.alertNewOffice;
     final session = widget.session;
     final warehouse = session.warehouse!;
     final dispatch = _dispatch;
@@ -365,6 +448,7 @@ class _WorkerShellState extends State<WorkerShell> with WidgetsBindingObserver {
                           ),
                       ] else ...[
                         SettingsScreen(
+                          alerts: _alerts,
                           session: session,
                           lastChecked: widget.sync.lastChecked,
                           connected: widget.sync.lastCheckSucceeded,

@@ -10,7 +10,13 @@ public final class StaffMessageReceiver extends PushMessageReceiver {
         }
     }
     @Override public void onNotificationMessageArrived(Context context, MiPushMessage message) {
-        MainActivity.signal("received");
+        String id = null;
+        try {
+            String content = message.getContent();
+            if (content != null) id = new org.json.JSONObject(content).optString("notificationId", null);
+        }
+        catch (org.json.JSONException ignored) { }
+        MainActivity.received(id);
     }
     // The configured template opens MainActivity through the package-scoped intent.
 }

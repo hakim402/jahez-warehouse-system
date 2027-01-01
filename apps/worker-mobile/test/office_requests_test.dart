@@ -468,6 +468,8 @@ void main() {
         var token = 'token-a';
         String? tap = _notificationId;
         var clears = 0;
+        final presented = <Map>[];
+        var soundPreference = true;
         messenger.setMockMethodCallHandler(WorkerAlerts.channel, (call) async {
           if (call.method == 'takeTap') {
             final id = tap;
@@ -476,6 +478,15 @@ void main() {
           }
           if (call.method == 'clear') {
             clears++;
+            return null;
+          }
+          if (call.method == 'configure') return {'sound': soundPreference};
+          if (call.method == 'sound') {
+            soundPreference = (call.arguments as Map)['enabled'] as bool;
+            return null;
+          }
+          if (call.method == 'present') {
+            presented.add(call.arguments as Map);
             return null;
           }
           expect(call.method, 'register');
@@ -515,10 +526,16 @@ void main() {
         final requests = OfficeRequests(session, drafts);
         addTearDown(requests.dispose);
         final taps = <String?>[];
-        final alerts = WorkerAlerts(requests, taps.add, provider: provider);
+        final receivingTaps = <String>[];
+        final alerts = WorkerAlerts(
+          requests,
+          taps.add,
+          provider: provider,
+          onReceiving: (id) async => receivingTaps.add(id),
+        );
         alerts.start();
         await _until(
-          () => alerts.permission == 'unasked' && fixture.inboxReads > 0,
+          () => alerts.permission == 'allowed' && fixture.inboxReads > 0,
         );
         expect(taps, [_notificationId]);
         final item = await requests.resolveAlert(taps.single!);
@@ -533,13 +550,40 @@ void main() {
         expect(fixture.bindings.single, {
           'provider': provider,
           'installationId': installation,
-          'target': {'token': 'token-a'},
+          'target': {'token': 'token-a', 'sound': true},
         });
         await alerts.refresh();
         expect(fixture.bindings, hasLength(1));
         token = 'token-b';
         await signal('tokenChanged');
-        expect(fixture.bindings.last['target'], {'token': 'token-b'});
+        expect(fixture.bindings.last['target'], {
+          'token': 'token-b',
+          'sound': true,
+        });
+        expect(presented, isEmpty); // Historical inbox restoration is silent.
+        await alerts.setSound(false);
+        expect(alerts.sound, isFalse);
+        expect((fixture.bindings.last['target'] as Map)['sound'], isFalse);
+        await alerts.setSound(true);
+        expect(alerts.sound, isTrue);
+        final newItem = WorkerInboxItem({
+          'id': 'new-office',
+          'kind': 'returned',
+          'warehouseId': _warehouse,
+          'reviewId': 'review',
+          'createdAt':
+              '2026-12-18T08:32:01Z', // Server clock can lag the phone.
+        });
+        requests.items[newItem.id] = newItem;
+        // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+        requests.notifyListeners();
+        await _until(() => presented.length == 1);
+        expect(presented.single['sound'], isTrue);
+        expect(presented.single['owner'], requests.owner);
+        // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+        requests.notifyListeners();
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        expect(presented, hasLength(1));
         permission = 'denied';
         await alerts.refresh();
         expect(fixture.unbinds.last, provider);
@@ -558,6 +602,9 @@ void main() {
         await _until(
           () => fixture.inboxReads > onResume && sockets.length == 3,
         );
+        tap = 'order:$_notificationId';
+        await signal('tap');
+        expect(receivingTaps, [_notificationId]);
         tap = 'invalid';
         await signal('tap');
         expect(taps.last, isNull);

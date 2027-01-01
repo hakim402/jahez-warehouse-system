@@ -484,6 +484,8 @@ async function runWorkflows(origin, fixture, clients, hooks) {
   const login = async phone => (await auth(phone)).accessToken;
   const [owner, trader, worker, other] = await Promise.all(['0001', '0002', '0003', '0004'].map(login));
   const scope = '?warehouseId=' + warehouse;
+
+
   await checkOfficeProfiles(api, { owner, trader, worker, other });
   await checkCatalogPhotos(api, { owner, trader, worker, other, warehouse, unassigned });
   await checkTrash(api, { owner, trader, other, trash: hooks.trash });
@@ -988,6 +990,7 @@ async function main() {
   const profile = process.argv[2] ?? 'international';
   assert.ok(['international', 'cn-mainland'].includes(profile), 'Choose international or cn-mainland');
   const previousVersion = {
+    '--upgrade-worker-notifications': '0055_bulk_customer_deliveries',
     '--upgrade-customer-deliveries': '0050_unexpected_receipt_products',
     '--upgrade-unexpected-products': '0049_worker_session_week',
     '--upgrade-sign-in-protection': '0046_office_attention',
@@ -1185,7 +1188,7 @@ async function main() {
         '0042_managed_user_profile_photos',
         '0043_manual_trash_purge',
         '0044_staff_direct_notifications', '0045_hostinger_receipt_email', '0046_office_attention', '0047_sign_in_protection',
-        '0048_worker_catalog_photo_access', '0049_worker_session_week', '0050_unexpected_receipt_products', '0051_customer_deliveries', '0052_customer_delivery_reminders', '0053_customer_evidence_targets', '0054_customer_delivery_excel', '0055_bulk_customer_deliveries',
+        '0048_worker_catalog_photo_access', '0049_worker_session_week', '0050_unexpected_receipt_products', '0051_customer_deliveries', '0052_customer_delivery_reminders', '0053_customer_evidence_targets', '0054_customer_delivery_excel', '0055_bulk_customer_deliveries', '0056_worker_receiving_notifications',
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);
@@ -1298,12 +1301,14 @@ async function main() {
     catalog.loadCatalogPhoto = (url, signal) => url === fixture.productPhoto
       ? Promise.resolve({ buffer: syntheticPhoto, extension: 'png' }) : originalCatalogPhoto(url, signal);
     const pushes = new Map();
+    const pushSounds = new Map();
     const simulatedFailures = new Map();
     const simulatedExpirations = new Map();
     let failNextNoticeTo, expireNextNoticeTo;
     const vapidPublicKey = staffBrowser ? server('web-push').generateVAPIDKeys().publicKey : 'synthetic';
     api.get(StaffPushProviders).availability = () => ({ apns: true, xiaomi: true, web: true, vapidPublicKey });
-    worker.get(StaffPushProviders).send = async (provider, target, id) => {
+    worker.get(StaffPushProviders).send = async (provider, target, id, audible) => {
+      pushSounds.set(id, audible);
       const destination = target.token ?? target.endpoint;
       const seen = pushes.get(id) ?? [];
       pushes.set(id, [...seen, destination]);
@@ -1443,6 +1448,8 @@ async function main() {
            AND released_at IS NULL ORDER BY created_at LIMIT 1`, [fixture.warehouse])).rows[0],
       },
       staff: {
+        audible: id => pushSounds.get(id),
+        bindingGeneration: async (provider, installation) => (await pool.query('SELECT generation FROM staff_push_bindings WHERE provider=$1 AND installation_id=$2', [provider, installation])).rows[0]?.generation,
         rejectNextEnqueue: () => { failStaffEnqueue = true; },
         count: async (order, operation) => (await pool.query(
           `SELECT (SELECT count(*) FROM receipts WHERE order_id = $1) AS receipts,
@@ -1650,6 +1657,16 @@ async function main() {
     }
     if (process.argv.includes('--worker-product-photos')) {
       await checkWorkerProductPhotos(makeApi(await api.getUrl()), fixture, hooks.enableReceiptReview);
+      return;
+    }
+    if (process.argv.includes('--worker-alerts-only')) {
+      const request = makeApi(await api.getUrl());
+      const login = phone => request('/auth/login', { json: { phone, password: fixture.password }, status: 201 });
+      const [owner, trader, workerSession, other] = await Promise.all(['0001','0002','0003','0004'].map(login));
+      await hooks.enableReceiptReview();
+      await checkStaffNotifications(request, { ...fixture, owner: owner.accessToken, trader: trader.accessToken,
+        worker: workerSession.accessToken, other: other.accessToken, reviewOwnerId: owner.user.id }, hooks.staff);
+      console.log(`PASS ${profile} worker notifications (${upgrade ? 'populated upgrade' : 'fresh'}): receiving rollback, cancelled-order suppression, scoped inbox, audible receiving and office requests, token rotation and sound-change deduplication.`);
       return;
     }
     await require('./expense-category-checks.cjs').checkCategoryTrash(makeApi(await api.getUrl()), fixture, pool);

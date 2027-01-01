@@ -1,10 +1,14 @@
 package online.jahez.worker_mobile
 
 import android.Manifest
+import android.app.Notification
+import android.app.PendingIntent
+import android.provider.Settings
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -20,6 +24,9 @@ class MainActivity : FlutterActivity() {
     companion object {
         private var channel: MethodChannel? = null
         private const val requestCode = 950
+        @JvmStatic fun received(id: String?) {
+            Handler(Looper.getMainLooper()).post { channel?.invokeMethod("received", id) }
+        }
         @JvmStatic fun signal(event: String) {
             Handler(Looper.getMainLooper()).post { channel?.invokeMethod(event, null) }
         }
@@ -31,6 +38,7 @@ class MainActivity : FlutterActivity() {
         listOf(Build.MANUFACTURER, Build.BRAND).any { it.lowercase() in setOf("xiaomi","redmi","poco") }
     private var lastRegistration: Long? = null
     private var pending: MethodChannel.Result? = null
+    private var alertOwner: String? = null
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
@@ -63,10 +71,31 @@ class MainActivity : FlutterActivity() {
         channel = MethodChannel(engine.dartExecutor.binaryMessenger, "online.jahez.worker/staff-alerts")
         channel?.setMethodCallHandler { call, result ->
             when (call.method) {
+                "configure" -> {
+                    alertOwner = call.argument<String>("owner")
+                    result.success(mapOf("sound" to settings.getBoolean("sound.$alertOwner", true)))
+                }
+                "sound" -> {
+                    if (call.argument<String>("owner") == alertOwner) settings.edit().putBoolean("sound.$alertOwner", call.argument<Boolean>("enabled") != false).apply()
+                    result.success(null)
+                }
+                "settings" -> {
+                    val intent = if (Build.VERSION.SDK_INT >= 26) Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                        else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                    startActivity(intent)
+                    result.success(null)
+                }
+                "present" -> { present(call.arguments as? Map<*, *> ?: emptyMap<Any, Any>()); result.success(null) }
                 "register" -> register(call.argument<Boolean>("ask") == true, result)
                 "takeTap" -> {
                     val id = if (intent?.action == "${packageName}.STAFF_NOTIFICATION")
                         intent?.getStringExtra("notificationId") else null
+                    if (id != null && alertOwner != null) {
+                        val key = "seen.$alertOwner"
+                        val seen = settings.getStringSet(key, emptySet())!!.toMutableSet()
+                        seen.add(id)
+                        settings.edit().putStringSet(key, seen.toList().takeLast(512).toSet()).apply()
+                    }
                     intent?.removeExtra("notificationId")
                     result.success(id)
                 }
@@ -74,7 +103,8 @@ class MainActivity : FlutterActivity() {
                     pending?.success(null)
                     pending = null
                     if (supported && settings.getBoolean("opted", false)) XiaomiRoute.clear(this)
-                    settings.edit().clear().apply()
+                    alertOwner = null
+                    settings.edit().remove("opted").apply()
                     lastRegistration = null
                     if (intent?.hasExtra("notificationId") == true) intent?.putExtra("notificationId", "")
                     manager.cancelAll()
@@ -124,7 +154,6 @@ class MainActivity : FlutterActivity() {
 
     private fun register(ask: Boolean, result: MethodChannel.Result) {
         fun status(value: String) = result.success(mapOf("permission" to value))
-        if (!supported) return status("unavailable")
         if (ask) settings.edit().putBoolean("opted", true).apply()
         if (!settings.getBoolean("opted", false)) return status("unasked")
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -137,11 +166,13 @@ class MainActivity : FlutterActivity() {
         }
         if (Build.VERSION.SDK_INT >= 24 && !manager.areNotificationsEnabled()) return status("denied")
         if (Build.VERSION.SDK_INT >= 26) {
-            val id = getString(R.string.jahez_xiaomi_channel_id)
+            val id = getString(R.string.jahez_xiaomi_channel_id).ifBlank { "staff_alerts" }
             manager.createNotificationChannel(NotificationChannel(id, applicationInfo.loadLabel(packageManager),
                 NotificationManager.IMPORTANCE_DEFAULT))
+            manager.createNotificationChannel(NotificationChannel(id + "_silent", "Jahez updates (silent)", NotificationManager.IMPORTANCE_LOW).apply { setSound(null, null) })
             if (manager.getNotificationChannel(id)?.importance == NotificationManager.IMPORTANCE_NONE) return status("denied")
         }
+        if (!supported) return status("foreground")
         val now = SystemClock.elapsedRealtime()
         val token = XiaomiRoute.token(this)?.takeIf { it.isNotBlank() }
         if (lastRegistration == null || (token == null && now - lastRegistration!! >= 30000)) {
@@ -149,6 +180,36 @@ class MainActivity : FlutterActivity() {
             XiaomiRoute.register(this)
         }
         result.success(mapOf("permission" to "allowed", "token" to token))
+    }
+
+    private fun present(args: Map<*, *>) {
+        val owner = alertOwner ?: return
+        if (args["owner"] != owner) return
+        val id = args["id"] as? String ?: return
+        val dedupe = args["dedupe"] as? String ?: id
+        val seen = settings.getStringSet("seen.$owner", emptySet())!!.toMutableSet()
+        if (seen.contains(dedupe) || seen.contains(id)) return
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        if (Build.VERSION.SDK_INT >= 24 && !manager.areNotificationsEnabled()) return
+        if (Build.VERSION.SDK_INT >= 23 && manager.activeNotifications.any { it.tag == id }) return
+        val audible = settings.getBoolean("sound.$owner", true) && args["sound"] != false
+        val base = getString(R.string.jahez_xiaomi_channel_id).ifBlank { "staff_alerts" }
+        val channelId = if (audible) base else base + "_silent"
+        if (Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(NotificationChannel(base, "Jahez work alerts", NotificationManager.IMPORTANCE_DEFAULT))
+            manager.createNotificationChannel(NotificationChannel(base + "_silent", "Jahez updates (silent)", NotificationManager.IMPORTANCE_LOW).apply { setSound(null, null) })
+        }
+        val tap = Intent(this, MainActivity::class.java).setAction("${packageName}.STAFF_NOTIFICATION")
+            .putExtra("notificationId", id).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val pendingTap = PendingIntent.getActivity(this, id.hashCode(), tap, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channelId) else Notification.Builder(this)
+        builder.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(args["title"] as? String ?: "Jahez")
+            .setContentText(args["body"] as? String ?: "You have a warehouse update.").setAutoCancel(true)
+            .setContentIntent(pendingTap).setOnlyAlertOnce(true)
+        if (Build.VERSION.SDK_INT < 26 && audible) builder.setDefaults(Notification.DEFAULT_SOUND)
+        manager.notify(id, id.hashCode(), builder.build())
+        seen.add(dedupe)
+        settings.edit().putStringSet("seen.$owner", seen.toList().takeLast(512).toSet()).apply()
     }
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {

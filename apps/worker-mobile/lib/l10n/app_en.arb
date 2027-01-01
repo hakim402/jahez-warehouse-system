@@ -1196,5 +1196,12 @@
         "format": "decimalPattern"
       }
     }
-  }
+  },
+  "alertSettings": "Notifications",
+  "alertSound": "Sound",
+  "alertTest": "Test sound",
+  "alertSystemSettings": "Phone notification settings",
+  "alertForegroundOnly": "Alerts while app is open only",
+  "alertNewReceiving": "New receiving order",
+  "alertNewOffice": "New office request"
 }

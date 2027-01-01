@@ -10,6 +10,9 @@ import UserNotifications
   private var pendingTap: String?
   private var registering = false
   private var generation = 0
+  private var alertOwner: String?
+  private var presenting = Set<String>()
+  private var openedAlertIds = Set<String>()
 
   override func application(
     _ application: UIApplication,
@@ -38,6 +41,24 @@ import UserNotifications
     channel.setMethodCallHandler { [weak self] call, result in
       guard let self else { result(nil); return }
       switch call.method {
+      case "configure":
+        let args = call.arguments as? [String: Any]
+        self.alertOwner = args?["owner"] as? String
+        if let owner = self.alertOwner, !self.openedAlertIds.isEmpty {
+          let key = "staff.seen." + owner
+          let seen = UserDefaults.standard.stringArray(forKey: key) ?? []
+          UserDefaults.standard.set(Array((seen + Array(self.openedAlertIds)).suffix(512)), forKey: key)
+        }
+        result(["sound": self.soundEnabled])
+      case "sound":
+        let args = call.arguments as? [String: Any]
+        guard let owner = self.alertOwner, args?["owner"] as? String == owner else { result(nil); return }
+        UserDefaults.standard.set(args?["enabled"] as? Bool != false, forKey: "staff.sound." + owner)
+        result(nil)
+      case "settings":
+        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+        result(nil)
+      case "present": self.presentAlert(call.arguments as? [String: Any] ?? [:], result)
       case "register":
         let args = call.arguments as? [String: Any]
         self.registration(ask: args?["ask"] as? Bool == true, generation: self.generation, result)
@@ -47,6 +68,9 @@ import UserNotifications
         result(id)
       case "clear":
         self.generation += 1
+        self.alertOwner = nil
+        self.presenting.removeAll()
+        self.openedAlertIds.removeAll()
         if self.pendingTap != nil { self.pendingTap = "" }
         self.deviceToken = nil
         self.registering = false
@@ -55,6 +79,56 @@ import UserNotifications
         UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
         result(nil)
       default: result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  private var soundEnabled: Bool {
+    guard let owner = alertOwner else { return false }
+    return UserDefaults.standard.object(forKey: "staff.sound." + owner) as? Bool ?? true
+  }
+
+  private func presentAlert(_ args: [String: Any], _ result: @escaping FlutterResult) {
+    guard let owner = alertOwner, args["owner"] as? String == owner,
+          let id = args["id"] as? String, id.count < 160 else { result(nil); return }
+    let key = args["dedupe"] as? String ?? id
+    let storageKey = "staff.seen." + owner
+    var seen = UserDefaults.standard.stringArray(forKey: storageKey) ?? []
+    if seen.contains(key) || seen.contains(id) || openedAlertIds.contains(id) || presenting.contains(key) { result(nil); return }
+    presenting.insert(key)
+    let epoch = generation
+    let center = UNUserNotificationCenter.current()
+    center.getNotificationSettings { settings in
+      center.getDeliveredNotifications { delivered in
+        DispatchQueue.main.async {
+          guard self.generation == epoch, self.alertOwner == owner else {
+            self.presenting.remove(key); result(nil); return
+          }
+          guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
+            self.presenting.remove(key); result(nil); return
+          }
+          if delivered.contains(where: { $0.request.content.userInfo["notificationId"] as? String == id }) {
+            seen.append(key)
+            UserDefaults.standard.set(Array(seen.suffix(512)), forKey: storageKey)
+            self.presenting.remove(key); result(nil); return
+          }
+          let content = UNMutableNotificationContent()
+          content.title = args["title"] as? String ?? "Jahez"
+          content.body = args["body"] as? String ?? "You have a warehouse update."
+          if self.soundEnabled && args["sound"] as? Bool != false { content.sound = .default }
+          content.userInfo = ["notificationId": id, "staffLocalOwner": owner]
+          let request = UNNotificationRequest(identifier: "staff." + id, content: content, trigger: nil)
+          center.add(request) { error in
+            DispatchQueue.main.async {
+              self.presenting.remove(key)
+              if error == nil && self.generation == epoch && self.alertOwner == owner {
+                seen.append(key)
+                UserDefaults.standard.set(Array(seen.suffix(512)), forKey: storageKey)
+              }
+              result(nil)
+            }
+          }
+        }
       }
     }
   }
@@ -103,6 +177,10 @@ import UserNotifications
             self.registration(ask: false, generation: generation, result)
           }
         case .authorized, .provisional, .ephemeral:
+#if JAHEZ_PUSH_PREVIEW
+          result(["permission": "foreground"])
+          return
+#else
           if self.deviceToken == nil && !self.registering {
             self.registering = true
             UIApplication.shared.registerForRemoteNotifications()
@@ -110,6 +188,7 @@ import UserNotifications
           var state = ["permission": "allowed"]
           state["token"] = self.deviceToken
           result(state)
+#endif
         case .notDetermined: result(["permission": "unasked"])
         default:
           self.deviceToken = nil
@@ -143,7 +222,14 @@ import UserNotifications
   func recordTap(_ response: UNNotificationResponse) {
     guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
           let id = response.notification.request.content.userInfo["notificationId"] as? String,
-          UUID(uuidString: id) != nil else { return }
+          (UUID(uuidString: id) != nil || (id.hasPrefix("order:") && UUID(uuidString: String(id.dropFirst(6))) != nil)) else { return }
+    openedAlertIds.insert(id)
+    if let owner = alertOwner {
+      let key = "staff.seen." + owner
+      var seen = UserDefaults.standard.stringArray(forKey: key) ?? []
+      seen.append(id)
+      UserDefaults.standard.set(Array(seen.suffix(512)), forKey: key)
+    }
     pendingTap = id
     alerts?.invokeMethod("tap", arguments: nil)
   }
@@ -156,7 +242,14 @@ import UserNotifications
 
   override func userNotificationCenter(_ center: UNUserNotificationCenter,
     willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-    alerts?.invokeMethod("received", arguments: nil)
-    completionHandler([])
+    if let owner = notification.request.content.userInfo["staffLocalOwner"] as? String {
+      guard owner == alertOwner else { completionHandler([]); return }
+      if #available(iOS 14.0, *) {
+        completionHandler(soundEnabled ? [.banner, .list, .sound] : [.banner, .list])
+      } else { completionHandler(soundEnabled ? [.alert, .sound] : [.alert]) }
+    } else {
+      alerts?.invokeMethod("received", arguments: notification.request.content.userInfo["notificationId"])
+      completionHandler([])
+    }
   }
 }

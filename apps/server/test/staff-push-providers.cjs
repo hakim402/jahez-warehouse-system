@@ -24,6 +24,8 @@ test('staff push adapters serialize generic alerts and classify provider respons
   const id = randomUUID();
   const alert = { title: 'Jahez', body: 'You have a warehouse update.' };
   let apnsStatus = 200;
+  let expectedSound = true;
+  let expectedChannel = 'test-channel';
   t.mock.method(http2, 'connect', authority => {
     assert.equal(authority, 'https://api.sandbox.push.apple.com');
     const client = new EventEmitter();
@@ -36,7 +38,7 @@ test('staff push adapters serialize generic alerts and classify provider respons
       const stream = new EventEmitter();
       stream.setEncoding = stream.setTimeout = () => {};
       stream.end = body => {
-        assert.deepEqual(JSON.parse(body), { aps: { alert, sound: 'default' }, notificationId: id });
+        assert.deepEqual(JSON.parse(body), { aps: { alert, ...(expectedSound ? { sound: 'default' } : {}) }, notificationId: id });
         stream.emit('response', { ':status': apnsStatus });
         stream.emit('end');
       };
@@ -49,8 +51,11 @@ test('staff push adapters serialize generic alerts and classify provider respons
     assert.equal(url, 'https://api.xmpush.xiaomi.com/v3/message/regid');
     assert.equal(args.redirect, 'error');
     assert.equal(args.body.get('extra.template_id'), 'test-template');
-    assert.equal(args.body.get('extra.channel_id'), 'test-channel');
+    assert.equal(args.body.get('extra.channel_id'), expectedChannel);
     assert.equal(args.body.get('extra.jobkey'), id);
+    assert.equal(args.body.get('extra.notify_foreground'), '0');
+    assert.equal(args.body.get('notify_type'), expectedChannel.endsWith('_silent') ? '0' : '1');
+    assert.match(args.body.get('notify_id'), /^\d+$/);
     assert.match(args.body.get('extra.intent_uri'), new RegExp('S.notificationId=' + id));
     assert.deepEqual(JSON.parse(args.body.get('payload')), { notificationId: id });
     return { ok: true, status: 200, json: async () => ({ code: xiaomiCode }) };
@@ -60,7 +65,7 @@ test('staff push adapters serialize generic alerts and classify provider respons
   const browser = t.mock.method(webPush, 'sendNotification', async (subscription, body, options) => {
     assert.deepEqual(subscription, target);
     assert.deepEqual(JSON.parse(body), { ...alert, notificationId: id });
-    assert.equal(options.TTL, 300);
+    assert.equal(options.TTL, 86400);
     if (webStatus !== 201) throw { statusCode: webStatus };
   });
 
@@ -68,12 +73,20 @@ test('staff push adapters serialize generic alerts and classify provider respons
   const providers = new StaffPushProviders();
   const mobile = { token: 'synthetic-provider-token' };
   assert.equal(await providers.send('apns', mobile, id), 'accepted');
+  expectedSound = false;
+  assert.equal(await providers.send('apns', { ...mobile, sound: false }, id), 'accepted');
+  assert.equal(await providers.send('apns', mobile, id, false), 'accepted');
+  expectedSound = true;
   apnsStatus = 429;
   await assert.rejects(providers.send('apns', mobile, id), /temporarily unavailable/);
   apnsStatus = 410;
   assert.equal(await providers.send('apns', mobile, id), 'expired');
 
   assert.equal(await providers.send('xiaomi', mobile, id), 'accepted');
+  expectedChannel = 'test-channel_silent';
+  assert.equal(await providers.send('xiaomi', { ...mobile, sound: false }, id), 'accepted');
+  assert.equal(await providers.send('xiaomi', mobile, id, false), 'accepted');
+  expectedChannel = 'test-channel';
   xiaomiCode = 10001;
   await assert.rejects(providers.send('xiaomi', mobile, id), /temporarily unavailable/);
   xiaomiCode = 66007;

@@ -24,12 +24,14 @@ class OfficeInboxScreen extends StatefulWidget {
     this.onOpenSync,
     this.notificationId,
     this.receiptHistory,
+    this.onReceiving,
   });
   final Future<List<LocalReceipt>> Function()? receiptHistory;
   final WorkerAlerts? alerts;
   final VoidCallback? onOpenSync;
   final String? notificationId;
   final OfficeRequests requests;
+  final Future<void> Function(String)? onReceiving;
   final ReceiptPhotoController? photos;
 
   @override
@@ -48,7 +50,7 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen>
   final _previewErrors = <String>{};
 
   bool _needsReply(WorkerInboxItem item) {
-    if (item.isMessage) return false;
+    if (item.isMessage || item.kind == 'receiving') return false;
     final review = _resolved[item.id]?.$1;
     if (review == null) {
       return !const {'approved', 'resolved', 'replied'}.contains(item.kind);
@@ -181,6 +183,12 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen>
   }
 
   Future<void> _open(WorkerInboxItem item) async {
+    if (item.kind == 'receiving' && item.orderId != null) {
+      if (widget.onReceiving == null) return;
+      await requests.open(item);
+      if (mounted && requests.active) await widget.onReceiving!(item.orderId!);
+      return;
+    }
     if (item.isMessage) {
       try {
         await requests.open(item);
@@ -292,6 +300,7 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen>
                   'signin' => s.pushSignIn,
                   'allowed' => s.pushEnabled,
                   'pending' => s.pushPending,
+                  'foreground' => s.alertForegroundOnly,
                   _ => s.pushEnable,
                 };
                 return IconButton(
@@ -513,12 +522,14 @@ class _OfficeInboxScreenState extends State<OfficeInboxScreen>
                       Card.outlined(
                         margin: const EdgeInsets.only(bottom: 6),
                         color: Colors.white,
-                        child: item.isMessage
+                        child: (item.isMessage || item.kind == 'receiving')
                             ? ListTile(
                                 onTap: () => _open(item),
                                 leading: const WorkflowIcon(Icons.mail_outline),
                                 title: Text(
-                                  item.subject ?? s.officeRequests,
+                                  item.kind == 'receiving'
+                                      ? s.alertNewReceiving
+                                      : item.subject ?? s.officeRequests,
                                   style: TextStyle(
                                     fontWeight: item.opened
                                         ? FontWeight.w500

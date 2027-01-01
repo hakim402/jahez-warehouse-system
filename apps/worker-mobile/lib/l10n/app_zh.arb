@@ -1053,5 +1053,12 @@
         "format": "decimalPattern"
       }
     }
-  }
+  },
+  "alertSettings": "通知",
+  "alertSound": "声音",
+  "alertTest": "测试声音",
+  "alertSystemSettings": "手机通知设置",
+  "alertForegroundOnly": "仅在应用打开时提醒",
+  "alertNewReceiving": "新收货任务",
+  "alertNewOffice": "新的办公室请求"
 }

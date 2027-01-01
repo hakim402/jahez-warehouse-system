@@ -595,12 +595,18 @@ class SessionController extends ChangeNotifier {
         revokeWarehouse: false,
       );
 
-  Future<void> updatePush(String scope, String provider, String? target) {
+  Future<void> updatePush(
+    String scope,
+    String provider,
+    String? target, {
+    bool sound = true,
+  }) {
     final installation = pushInstallationId;
     if (installation == null) throw const ApiFailure(409);
     return _warehouseRequest(
       scope,
-      (token) => _api.updatePush(provider, installation, target, token),
+      (token) =>
+          _api.updatePush(provider, installation, target, token, sound: sound),
       revokeWarehouse: false,
     );
   }
