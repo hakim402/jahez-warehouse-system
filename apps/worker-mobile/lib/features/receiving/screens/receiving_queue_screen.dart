@@ -42,7 +42,7 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
   bool _refreshFailed = false;
   bool _storageFailed = false;
   String _search = '';
-  ReceivingOrderStatus? _filter;
+  String _filter = 'todo';
   WorkerOrder? _selected;
 
   bool get _active => widget.repository.active;
@@ -185,8 +185,19 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
     for (final receipt in _data.receipts.values) {
       byId.putIfAbsent(receipt.order.id, () => receipt.order);
     }
+    String state(WorkerOrder order) {
+      final receipt = _data.receipts[order.id];
+      if (receipt != null) {
+        return receipt.acknowledgment == null ||
+                receipt.acknowledgment?.stockState == 'held'
+            ? 'pending'
+            : 'history';
+      }
+      return _data.drafts.containsKey(order.id) ? 'draft' : 'todo';
+    }
+
     final shown = byId.values.where((order) {
-      return (_filter == null || _filter == order.status) &&
+      return (_filter == state(order)) &&
           [
             order.number,
             order.supplier,
@@ -201,10 +212,16 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
       emptyState:
           !_refreshing && !_storageFailed && !_refreshFailed && shown.isEmpty
           ? WorkflowEmpty(
-              title: byId.isEmpty ? strings.noOrders : strings.noMatchingOrders,
+              title: byId.isEmpty
+                  ? strings.noOrders
+                  : query.isNotEmpty
+                  ? strings.noMatchingOrders
+                  : strings.receiveEmpty,
               message: byId.isEmpty
                   ? strings.workflowReceivingHelp
-                  : strings.workflowReceivingSearchHelp,
+                  : query.isNotEmpty
+                  ? strings.workflowReceivingSearchHelp
+                  : strings.receiveEmptyHelp,
               illustration: WorkerEmptyIllustration.receiving,
             )
           : null,
@@ -228,50 +245,22 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
         ),
         const SizedBox(height: 8),
         if (byId.isNotEmpty)
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final options = <Widget>[
-                for (final (status, label) in [
-                  (null, strings.allOrders),
-                  (ReceivingOrderStatus.ready, strings.readyOrder),
-                  (ReceivingOrderStatus.partlyReceived, strings.partlyReceived),
-                ])
-                  ChoiceChip(
-                    label: SizedBox(
-                      width: double.infinity,
-                      child: Text(label, textAlign: TextAlign.center),
-                    ),
-                    labelPadding: EdgeInsets.zero,
-                    labelStyle: TextStyle(
-                      color: _filter == status ? Colors.white : JahezColors.ink,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    selected: _filter == status,
-                    selectedColor: JahezColors.deep,
-                    backgroundColor: JahezColors.lavender,
-                    side: BorderSide.none,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    showCheckmark: false,
-                    onSelected: (_) => setState(() => _filter = status),
-                  ),
-              ];
-              if (constraints.maxWidth < 290 ||
-                  MediaQuery.textScalerOf(context).scale(14) > 20) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: options,
-                );
-              }
-              return Row(
-                spacing: 8,
-                children: [
-                  for (var i = 0; i < options.length; i++)
-                    Expanded(flex: i == 2 ? 4 : 3, child: options[i]),
-                ],
-              );
-            },
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final option in [
+                ('todo', strings.receiveTasks),
+                ('draft', strings.receiveDrafts),
+                ('pending', strings.receivePending),
+                ('history', strings.receiveHistory),
+              ])
+                ChoiceChip(
+                  label: Text(option.$2),
+                  selected: _filter == option.$1,
+                  onSelected: (_) => setState(() => _filter = option.$1),
+                ),
+            ],
           ),
         const SizedBox(height: 12),
         if (_refreshing) const LinearProgressIndicator(),
@@ -286,12 +275,6 @@ class _ReceivingQueueScreenState extends State<ReceivingQueueScreen> {
                   : strings.cachedQueue,
             ),
           ),
-        if (!_refreshing &&
-            !_storageFailed &&
-            !_refreshFailed &&
-            shown.isEmpty) ...[
-          WorkflowSection(strings.workflowAwaitingReceipt),
-        ],
         for (final order in shown)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),

@@ -1001,5 +1001,19 @@
   "workerUnavailable": "غير متاح",
   "workerCopySupport": "نسخ تفاصيل التطبيق",
   "workerSupportCopied": "تم نسخ تفاصيل التطبيق",
-  "workerOrderReceipts": "إيصالات أوامر الشراء"
+  "workerOrderReceipts": "إيصالات أوامر الشراء",
+  "receiveUnchecked": "لم يتم التحقق من العدد",
+  "receiveChecked": "تم التحقق من العدد",
+  "receiveAccept": "تأكيد العدد",
+  "receiveAbsent": "لم يتم التسليم",
+  "receiveCheckAll": "تحقق من عدد كل منتج قبل التأكيد.",
+  "receiveDetails": "الحالة والتفاصيل",
+  "receiveTasks": "بانتظار الاستلام",
+  "receiveDrafts": "متابعة المسودة",
+  "receivePending": "معلق / يحتاج انتباهاً",
+  "receiveHistory": "السجل",
+  "receiveDamagePhoto": "إضافة صورة التلف",
+  "receiveEditItem": "تعديل المنتج",
+  "receiveEmpty": "لا توجد عناصر في هذه القائمة",
+  "receiveEmptyHelp": "اختر تصنيفاً آخر للعثور على المسودات أو الإيصالات المعلقة أو السجل."
 }

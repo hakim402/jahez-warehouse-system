@@ -267,6 +267,14 @@ void main() {
         'session',
         order.id,
       )).single;
+      await receiving.saveCartons(
+        'session',
+        order,
+        order.lines.single,
+        order.lines.single.remainingCartons,
+        () => true,
+        ownerScope: 'worker-a',
+      );
       final receipt = (await receiving.confirm(
         'session',
         'worker-a',
@@ -337,6 +345,14 @@ void main() {
       final initial = WorkerDatabase(NativeDatabase(file));
       final initialStore = ReceivingStore(initial);
       await initialStore.replaceQueue('session', [order], () => true);
+      await initialStore.saveCartons(
+        'session',
+        order,
+        order.lines.single,
+        order.lines.single.remainingCartons,
+        () => true,
+        ownerScope: 'worker-a',
+      );
       final draft = (await initialStore.confirm(
         'session',
         'worker-a',

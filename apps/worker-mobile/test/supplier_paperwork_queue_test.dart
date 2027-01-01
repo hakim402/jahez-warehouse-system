@@ -59,6 +59,16 @@ void main() {
           active: () => true,
         );
       }
+      for (final line in order.lines) {
+        await ReceivingStore(db).saveCartons(
+          'session-a',
+          order,
+          line,
+          line.remainingCartons,
+          () => true,
+          ownerScope: 'worker-a',
+        );
+      }
       final local = (await ReceivingStore(
         db,
       ).confirm('session-a', 'worker-a', 'yiwu', order, () => true))!;

@@ -7,7 +7,7 @@ import '../../../../l10n/generated/worker_strings.dart';
 import '../../../../offline/receiving_receipt.dart';
 import '../../../photos/receipt_photo_controller.dart';
 import '../../../photos/receipt_photo_evidence.dart';
-import '../receiving_header.dart';
+import 'receiving_editor_drawer.dart';
 import 'receipt_item_photo.dart';
 import 'receipt_item_strip.dart';
 import '../../../../shared/widgets/worker_workflow.dart';
@@ -15,6 +15,7 @@ import '../../../../shared/widgets/worker_workflow.dart';
 class ReceiptProblemScreen extends StatefulWidget {
   const ReceiptProblemScreen({
     super.key,
+    this.drawer = false,
     required this.delivery,
     required this.order,
     this.photos,
@@ -24,6 +25,7 @@ class ReceiptProblemScreen extends StatefulWidget {
   final WorkerOrder order;
   final ReceiptPhotoController? photos;
 
+  final bool drawer;
   @override
   State<ReceiptProblemScreen> createState() => _ReceiptProblemScreenState();
 }
@@ -38,13 +40,12 @@ class _ReceiptProblemScreenState extends State<ReceiptProblemScreen> {
     final strings = WorkerStrings.of(context);
     final text = Theme.of(context).textTheme;
     final line = widget.delivery.orderLine;
-    return Scaffold(
-      backgroundColor: workerWorkflowBackground,
-      appBar: const ReceivingAppBar(
-        step: 2,
-        centerTitle: true,
-        backgroundColor: workerWorkflowBackground,
-      ),
+    return ReceivingEditorFrame(
+      drawer: widget.drawer,
+      title: strings.receiveDetails,
+      product:
+          line.nameFor(Localizations.localeOf(context).languageCode) ??
+          strings.stockProduct,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -58,32 +59,34 @@ class _ReceiptProblemScreenState extends State<ReceiptProblemScreen> {
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
                     children: [
-                      WorkflowHero(
-                        title: strings.reportProblem,
-                        subtitle: strings.detailProblemHint,
-                        illustration: 'assets/brand/receiving-problem.png',
-                        illustrationSize: const Size(65, 58),
-                      ),
-                      const SizedBox(height: 12),
-                      ReceiptItemStrip(
-                        itemName:
-                            line.nameFor(
-                              Localizations.localeOf(context).languageCode,
-                            ) ??
-                            strings.checkGoods,
-                        model: line.modelNumber == null
-                            ? null
-                            : strings.receivingModel(line.modelNumber!),
-                        cartonCount: strings.dispatchCartons(
-                          widget.delivery.cartons,
+                      if (!widget.drawer) ...[
+                        WorkflowHero(
+                          title: strings.receiveDetails,
+                          subtitle: strings.detailProblemHint,
+                          illustration: 'assets/brand/receiving-problem.png',
+                          illustrationSize: const Size(65, 58),
                         ),
-                        itemPhoto: ReceiptItemPhoto(
-                          line: line,
-                          orderId: widget.order.id,
-                          photos: widget.photos,
+                        const SizedBox(height: 12),
+                        ReceiptItemStrip(
+                          itemName:
+                              line.nameFor(
+                                Localizations.localeOf(context).languageCode,
+                              ) ??
+                              strings.checkGoods,
+                          model: line.modelNumber == null
+                              ? null
+                              : strings.receivingModel(line.modelNumber!),
+                          cartonCount: strings.dispatchCartons(
+                            widget.delivery.cartons,
+                          ),
+                          itemPhoto: ReceiptItemPhoto(
+                            line: line,
+                            orderId: widget.order.id,
+                            photos: widget.photos,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 12),
+                        const SizedBox(height: 12),
+                      ],
                       WorkflowPanel(
                         padding: EdgeInsets.zero,
                         child: SwitchListTile.adaptive(
@@ -99,13 +102,15 @@ class _ReceiptProblemScreenState extends State<ReceiptProblemScreen> {
                             strings.damagedGoods,
                             style: text.titleSmall?.copyWith(fontSize: 15),
                           ),
-                          subtitle: Text(
-                            strings.detailDamageHint,
-                            style: text.bodySmall?.copyWith(
-                              fontSize: 11,
-                              color: JahezColors.muted,
-                            ),
-                          ),
+                          subtitle: widget.drawer
+                              ? null
+                              : Text(
+                                  strings.detailDamageHint,
+                                  style: text.bodySmall?.copyWith(
+                                    fontSize: 11,
+                                    color: JahezColors.muted,
+                                  ),
+                                ),
                           activeTrackColor: JahezColors.deep,
                           value: _damaged,
                           onChanged: (value) =>
@@ -186,6 +191,7 @@ class _ReceiptProblemScreenState extends State<ReceiptProblemScreen> {
                   ),
                 ),
                 ReceiptDetailFooter(
+                  drawer: widget.drawer,
                   label: strings.saveProblem,
                   onSave: () => Navigator.pop(
                     context,

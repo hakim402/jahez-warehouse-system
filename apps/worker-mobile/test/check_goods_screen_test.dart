@@ -75,22 +75,15 @@ void main() {
           final s = WorkerStrings.of(
             tester.element(find.byType(ReceiptDraftScreen)),
           );
-          await tester.scrollUntilVisible(
-            find.byTooltip(s.increaseCartons),
-            120,
-          );
-          await tester.pumpAndSettle();
-          await tester.tap(find.byTooltip(s.increaseCartons));
-          await tester.pumpAndSettle();
-          expect(draft.cartons['line-one'], 5);
-          expect(find.text(s.checkExtraCartons(1)), findsOneWidget);
+          await tester.scrollUntilVisible(find.text(s.receiveChecked), 120);
+          expect(find.text(s.receiveChecked), findsOneWidget);
           final next = find.widgetWithText(FilledButton, s.nextItem);
           expect(next.hitTestable(), findsOneWidget);
           expect(tester.widget<FilledButton>(next).onPressed, isNotNull);
           await tester.tap(next);
           await tester.pumpAndSettle();
           expect(
-            find.widgetWithText(FilledButton, s.photosAndConfirm),
+            find.widgetWithText(FilledButton, s.reviewReceipt),
             findsOneWidget,
           );
           await tester.scrollUntilVisible(find.text('Paper bags'), 120);
@@ -104,11 +97,11 @@ void main() {
           );
           await tester.tap(back);
           await tester.pumpAndSettle();
-          expect(draft.cartons['line-one'], 5);
-          await tester.scrollUntilVisible(find.text(s.reportProblem), 120);
+          expect(draft.cartons['line-one'], 4);
+          await tester.scrollUntilVisible(find.text(s.receiveDetails), 120);
           expect(
             tester.getTopLeft(find.byType(ReceiptPhotoEvidence)).dy,
-            lessThan(tester.getTopLeft(find.text(s.reportProblem)).dy),
+            lessThan(tester.getTopLeft(find.text(s.receiveDetails)).dy),
           );
           await tester.ensureVisible(find.text(s.linePhotos));
           await tester.pumpAndSettle();
@@ -123,7 +116,7 @@ void main() {
     }
   }
 
-  testWidgets('zero cartons preserves the guard on measurements and problems', (
+  testWidgets('zero cartons still allows measurements and condition entry', (
     tester,
   ) async {
     final order = fixtureOrder();
@@ -151,11 +144,11 @@ void main() {
     );
     expect(
       rows.singleWhere((row) => row.title == s.sizeAndWeight).onTap,
-      isNull,
+      isNotNull,
     );
     expect(
-      rows.singleWhere((row) => row.title == s.reportProblem).onTap,
-      isNull,
+      rows.singleWhere((row) => row.title == s.receiveDetails).onTap,
+      isNotNull,
     );
     expect(tester.takeException(), isNull);
   });

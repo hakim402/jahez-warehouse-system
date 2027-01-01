@@ -1,3 +1,4 @@
+import 'receiving_editor_drawer.dart';
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
@@ -119,22 +120,22 @@ class _UnexpectedProductScreenState extends State<UnexpectedProductScreen> {
         'photoUrl': product['photoUrl'],
       },
     });
-    final packs = await Navigator.of(context).push<List<ReceiptPack>>(
-      MaterialPageRoute(
-        builder: (_) => ReceiptPackingScreen(
-          delivery: ReceiptDeliveryLine(
-            line,
-            pack.cartons,
-            ReceiptLineDetails(packs: [pack]),
-          ),
-          orderLabel: widget.order.number,
-          allowSplit: false,
-          itemPhoto: ProductThumbnail(
-            reference: product['photoUrl'] as String?,
-            size: 56,
-            catalog: true,
-            fallback: const SizedBox.shrink(),
-          ),
+    final packs = await openReceivingEditor<List<ReceiptPack>>(
+      context,
+      ReceiptPackingScreen(
+        drawer: true,
+        delivery: ReceiptDeliveryLine(
+          line,
+          pack.cartons,
+          ReceiptLineDetails(packs: [pack]),
+        ),
+        orderLabel: widget.order.number,
+        allowSplit: false,
+        itemPhoto: ProductThumbnail(
+          reference: product['photoUrl'] as String?,
+          size: 56,
+          catalog: true,
+          fallback: const SizedBox.shrink(),
         ),
       ),
     );
@@ -142,13 +143,13 @@ class _UnexpectedProductScreenState extends State<UnexpectedProductScreen> {
   }
 
   Future<void> measure() async {
-    final measurements = await Navigator.of(context).push<ReceiptMeasurements>(
-      MaterialPageRoute(
-        builder: (_) => ReceiptMeasurementsScreen(
-          itemName: name.text.trim(),
-          cartons: pack.cartons,
-          initial: pack.actual.measurements,
-        ),
+    final measurements = await openReceivingEditor<ReceiptMeasurements>(
+      context,
+      ReceiptMeasurementsScreen(
+        drawer: true,
+        itemName: name.text.trim(),
+        cartons: pack.cartons,
+        initial: pack.actual.measurements,
       ),
     );
     if (mounted && measurements != null) {

@@ -1,3 +1,4 @@
+import 'receiving_editor_drawer.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../api/worker_order.dart';
@@ -6,7 +7,6 @@ import '../../../../app/worker_theme.dart';
 import '../../../../l10n/generated/worker_strings.dart';
 import '../../../../offline/receiving_receipt.dart';
 import '../../../../offline/receipt_sync_controller.dart';
-import '../../../../shared/widgets/carton_quantity_dialog.dart';
 import '../../../../shared/widgets/worker_workflow.dart';
 import 'check_goods_widgets.dart';
 import 'receipt_measurements_screen.dart';
@@ -66,6 +66,7 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
   late ReceiptDraft? _draft = widget.draft;
   late LocalReceipt? _confirmed = widget.confirmed;
   var _reviewing = false;
+  bool _returnToReview = false;
   var _index = 0;
   var _saving = false;
   var _failed = false;
@@ -105,13 +106,29 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
 
   Future<void> _save(WorkerOrderLine line, int cartons) => _persist(() async {
     final saved = await widget.onSave(line, cartons);
-    if (mounted && saved != null) setState(() => _draft = saved);
+    if (mounted) {
+      setState(() {
+        if (saved != null) {
+          _draft = saved;
+        } else {
+          _failed = true;
+        }
+      });
+    }
   });
 
   Future<void> _saveDetails(WorkerOrderLine line, ReceiptLineDetails details) =>
       _persist(() async {
         final saved = await widget.onSaveDetails(line, details);
-        if (mounted && saved != null) setState(() => _draft = saved);
+        if (mounted) {
+          setState(() {
+            if (saved != null) {
+              _draft = saved;
+            } else {
+              _failed = true;
+            }
+          });
+        }
       });
 
   Future<void> _confirm() => _persist(() async {
@@ -120,16 +137,16 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
   });
 
   Future<void> _packing(ReceiptDeliveryLine delivery, String orderLabel) async {
-    final packs = await Navigator.of(context).push<List<ReceiptPack>>(
-      MaterialPageRoute(
-        builder: (_) => ReceiptPackingScreen(
-          delivery: delivery,
-          orderLabel: orderLabel,
-          itemPhoto: ReceiptItemPhoto(
-            line: delivery.orderLine,
-            orderId: widget.order.id,
-            photos: widget.photos,
-          ),
+    final packs = await openReceivingEditor<List<ReceiptPack>>(
+      context,
+      ReceiptPackingScreen(
+        drawer: true,
+        delivery: delivery,
+        orderLabel: orderLabel,
+        itemPhoto: ReceiptItemPhoto(
+          line: delivery.orderLine,
+          orderId: widget.order.id,
+          photos: widget.photos,
         ),
       ),
     );
@@ -175,20 +192,20 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
     );
     ReceiptObservation? next;
     if (measure) {
-      final updated = await Navigator.of(context).push<ReceiptMeasurements>(
-        MaterialPageRoute(
-          builder: (context) => ReceiptMeasurementsScreen(
-            itemName:
-                line.nameFor(Localizations.localeOf(context).languageCode) ??
-                WorkerStrings.of(context).checkGoods,
-            orderLine: line,
-            cartons: pack.cartons,
-            initial: actual.measurements,
-            itemPhoto: ReceiptItemPhoto(
-              line: line,
-              orderId: widget.order.id,
-              photos: widget.photos,
-            ),
+      final updated = await openReceivingEditor<ReceiptMeasurements>(
+        context,
+        ReceiptMeasurementsScreen(
+          drawer: true,
+          itemName:
+              line.nameFor(Localizations.localeOf(context).languageCode) ??
+              WorkerStrings.of(context).checkGoods,
+          orderLine: line,
+          cartons: pack.cartons,
+          initial: actual.measurements,
+          itemPhoto: ReceiptItemPhoto(
+            line: line,
+            orderId: widget.order.id,
+            photos: widget.photos,
           ),
         ),
       );
@@ -201,13 +218,13 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
         );
       }
     } else {
-      next = await Navigator.of(context).push<ReceiptLineDetails>(
-        MaterialPageRoute(
-          builder: (_) => ReceiptProblemScreen(
-            delivery: ReceiptDeliveryLine(line, pack.cartons, initial),
-            order: widget.order,
-            photos: widget.photos,
-          ),
+      next = await openReceivingEditor<ReceiptLineDetails>(
+        context,
+        ReceiptProblemScreen(
+          drawer: true,
+          delivery: ReceiptDeliveryLine(line, pack.cartons, initial),
+          order: widget.order,
+          photos: widget.photos,
         ),
       );
     }
@@ -251,7 +268,15 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
         items[i] = updated;
       }
       final saved = await widget.onSaveUnexpected!(items);
-      if (mounted && saved != null) setState(() => _draft = saved);
+      if (mounted) {
+        setState(() {
+          if (saved != null) {
+            _draft = saved;
+          } else {
+            _failed = true;
+          }
+        });
+      }
     });
   }
 
@@ -274,7 +299,15 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
           final saved = await widget.onSaveUnexpected!(
             (_draft?.unexpected ?? []).where((v) => v.id != item.id).toList(),
           );
-          if (mounted && saved != null) setState(() => _draft = saved);
+          if (mounted) {
+            setState(() {
+              if (saved != null) {
+                _draft = saved;
+              } else {
+                _failed = true;
+              }
+            });
+          }
         }),
       ),
     ),
@@ -310,20 +343,17 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
     if (mounted && note != null) {
       await _persist(() async {
         final saved = await widget.onSaveNote!(note);
-        if (mounted && saved != null) setState(() => _draft = saved);
+        if (mounted) {
+          setState(() {
+            if (saved != null) {
+              _draft = saved;
+            } else {
+              _failed = true;
+            }
+          });
+        }
       });
     }
-  }
-
-  Future<void> _edit(WorkerOrderLine line, int cartons) async {
-    final updated = await showDialog<int>(
-      context: context,
-      builder: (_) => CartonQuantityDialog(
-        initial: cartons,
-        maximum: line.maximumReceiptCartons,
-      ),
-    );
-    if (mounted && updated != null) await _save(line, updated);
   }
 
   @override
@@ -383,7 +413,7 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
     }
     if (_reviewing) return _review(context, lines, orderLabel);
     final itemProgress = strings.itemProgress(_index + 1, lines.length);
-    final canEditDetails = !_saving && cartons > 0;
+    final canEditDetails = !_saving;
     return _withActions(
       compact: true,
       body: ListView(
@@ -413,39 +443,35 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
             progress: itemProgress,
           ),
           const SizedBox(height: 12),
-          CheckGoodsCounter(
-            cartons: cartons,
-            due: line.remainingCartons,
-            onDecrease: _saving || cartons <= 0
-                ? null
-                : () => delivery.packs.length > 1
-                      ? _packing(delivery, orderLabel)
-                      : _save(line, cartons - 1),
-            onEdit: _saving
-                ? null
-                : () => delivery.packs.length > 1
-                      ? _packing(delivery, orderLabel)
-                      : _edit(line, cartons),
-            onIncrease: _saving || cartons >= line.maximumReceiptCartons
-                ? null
-                : () => delivery.packs.length > 1
-                      ? _packing(delivery, orderLabel)
-                      : _save(line, cartons + 1),
+          WorkflowPanel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('${strings.receivingDueLabel}: ${line.remainingCartons}'),
+                Text(
+                  _draft?.cartons.containsKey(line.id) == true
+                      ? strings.receiveChecked
+                      : strings.receiveUnchecked,
+                  style: theme.textTheme.titleSmall,
+                ),
+                if (_draft?.cartons.containsKey(line.id) == true)
+                  Text('${strings.arrivedCartons}: $cartons'),
+                TextButton.icon(
+                  onPressed: _saving
+                      ? null
+                      : () => _packing(delivery, orderLabel),
+                  icon: const Icon(Icons.edit_outlined),
+                  label: Text(strings.packingDetails),
+                ),
+                TextButton(
+                  onPressed: _saving ? null : () => _save(line, 0),
+                  child: Text(strings.receiveAbsent),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 12),
           _checkPanel([
-            CheckGoodsDetailRow(
-              title: strings.packingDetails,
-              icon: Icons.inventory_2_outlined,
-              subtitle: delivery.details.packs.isEmpty
-                  ? strings.officeMissing
-                  : delivery.packs.length > 1
-                  ? strings.packSizes(delivery.packs.length)
-                  : delivery.packs.first.pieces != null
-                  ? strings.packCount(cartons, delivery.packs.first.pieces!)
-                  : strings.piecesCount(delivery.packs.first.units!),
-              onTap: _saving ? null : () => _packing(delivery, orderLabel),
-            ),
             CheckGoodsDetailRow(
               title: strings.sizeAndWeight,
               icon: Icons.straighten_outlined,
@@ -475,7 +501,7 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
           const SizedBox(height: 12),
           _checkPanel([
             CheckGoodsDetailRow(
-              title: strings.reportProblem,
+              title: strings.receiveDetails,
               icon: Icons.warning_amber_rounded,
               warning: true,
               subtitle:
@@ -526,18 +552,29 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
           ),
           onPressed: _saving || _failed
               ? null
-              : hasNext
-              ? () => _showItem(_index + 1)
-              : () => setState(() => _reviewing = true),
+              : () async {
+                  await _save(line, cartons);
+                  if (!mounted || _failed) return;
+                  if (!(_returnToReview || !hasNext)) {
+                    _showItem(_index + 1);
+                    return;
+                  }
+                  setState(() {
+                    _reviewing = true;
+                    _returnToReview = false;
+                  });
+                },
           child: Row(
             children: [
               Expanded(
                 child: Text(
-                  hasNext
-                      ? strings.nextItem
-                      : widget.photos == null
-                      ? strings.reviewReceipt
-                      : strings.photosAndConfirm,
+                  _returnToReview || !hasNext
+                      ? (_draft?.cartons.containsKey(line.id) == true
+                            ? strings.reviewReceipt
+                            : '${strings.receiveAccept} · ${strings.reviewReceipt}')
+                      : (_draft?.cartons.containsKey(line.id) == true
+                            ? strings.nextItem
+                            : '${strings.receiveAccept} · ${strings.nextItem}'),
                   style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
@@ -568,6 +605,11 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
         lines.every((line) => line.cartons == 0) &&
             (_draft?.unexpected.isEmpty ?? true)
         ? strings.noCartonsToConfirm
+        : lines.any(
+            (line) =>
+                !(_draft?.cartons.containsKey(line.orderLine.id) ?? false),
+          )
+        ? strings.receiveCheckAll
         : lines.any((line) => !line.isValid)
         ? strings.invalidReceipt
         : null;
@@ -602,6 +644,11 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
           ReceiptSummary(
             lines: lines,
             reviewStyle: true,
+            onEdit: (line) => setState(() {
+              _index = lines.indexOf(line);
+              _reviewing = false;
+              _returnToReview = true;
+            }),
             itemPhoto: (line) => ReceiptItemPhoto(
               line: line.orderLine,
               orderId: widget.order.id,
@@ -694,6 +741,7 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
               ? null
               : () => setState(() {
                   _failed = false;
+                  _returnToReview = false;
                   _index = 0;
                   _reviewing = false;
                 }),
@@ -745,7 +793,42 @@ class _ReceiptDraftScreenState extends State<ReceiptDraftScreen> {
                 return damaged.any(
                       (line) => !covered.contains(line.orderLine.id),
                     )
-                    ? Text(strings.damagePhotoMissing)
+                    ? Column(
+                        children: [
+                          Text(strings.damagePhotoMissing),
+                          for (final line in damaged.where(
+                            (line) => !covered.contains(line.orderLine.id),
+                          ))
+                            TextButton.icon(
+                              icon: const Icon(Icons.add_a_photo_outlined),
+                              label: Text(
+                                '${strings.receiveDamagePhoto} · ${line.orderLine.nameFor(Localizations.localeOf(context).languageCode) ?? strings.stockProduct}',
+                              ),
+                              onPressed: _saving
+                                  ? null
+                                  : () => showModalBottomSheet<void>(
+                                      context: context,
+                                      isScrollControlled: true,
+                                      useSafeArea: true,
+                                      showDragHandle: true,
+                                      builder: (context) => SafeArea(
+                                        child: SingleChildScrollView(
+                                          padding: const EdgeInsets.all(20),
+                                          child: ReceiptPhotoEvidence(
+                                            controller: photos,
+                                            order: widget.order,
+                                            orderLineId: line.orderLine.id,
+                                            kinds: const [
+                                              ReceiptPhotoKind.damage,
+                                            ],
+                                            damageReport: true,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                            ),
+                        ],
+                      )
                     : const SizedBox.shrink();
               },
             ),

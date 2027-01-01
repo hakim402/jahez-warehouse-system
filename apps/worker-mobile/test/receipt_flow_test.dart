@@ -129,7 +129,14 @@ void main() {
             onSaveDetails: (line, details) async => draft = ReceiptDraft(
               draft.id,
               order,
-              draft.cartons,
+              {
+                ...draft.cartons,
+                if (details.packs.isNotEmpty)
+                  line.id: details.packs.fold<int>(
+                    0,
+                    (sum, p) => sum + p.cartons,
+                  ),
+              },
               details: {line.id: details},
             ),
             onConfirm: () async => receipt = LocalReceipt(order, {
@@ -149,24 +156,30 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await tapVisible(find.widgetWithText(FilledButton, 'Review and confirm'));
+    await tapVisible(
+      find.widgetWithText(FilledButton, 'Confirm count · Review and confirm'),
+    );
     await tapVisible(find.text('Edit items'));
-    await tapVisible(find.byTooltip('Remove one carton'));
+    await tester.scrollUntilVisible(find.text('Packing details'), 120);
+    await tapVisible(find.text('Packing details'));
+    await tester.enterText(find.byType(TextField).first, '3');
+    await tester.pumpAndSettle();
+    await tapVisible(find.widgetWithText(FilledButton, 'Save'));
     await tapVisible(find.text('Size and weight'));
     for (final (index, value) in ['60', '45', '9', '12,5'].indexed) {
       await tester.enterText(find.byType(TextFormField).at(index), value);
     }
     await tester.pumpAndSettle();
     expect(find.text('0.0729 CBM'), findsOneWidget);
-    await tapVisible(find.widgetWithText(FilledButton, 'Save measurements'));
-    await tapVisible(find.text('Report a problem'));
+    await tapVisible(find.widgetWithText(FilledButton, 'Save'));
+    await tapVisible(find.text('Condition & details'));
     await tapVisible(find.text('Damaged goods'));
-    await tester.pageBack();
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Cancel'));
     await tester.pumpAndSettle();
     expect(draft.delivery.single.details.damaged, isFalse);
-    await tapVisible(find.text('Report a problem'));
+    await tapVisible(find.text('Condition & details'));
     await tapVisible(find.text('Damaged goods'));
-    await tapVisible(find.widgetWithText(FilledButton, 'Save problem'));
+    await tapVisible(find.widgetWithText(FilledButton, 'Save'));
     await tapVisible(find.widgetWithText(FilledButton, 'Review and confirm'));
     expect(find.text('Missing'), findsOneWidget);
     await tapVisible(find.byType(ExpansionTile).first);

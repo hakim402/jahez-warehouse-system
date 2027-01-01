@@ -571,6 +571,9 @@ class ReceivingStore {
         await _draft(scope, order.id) ??
         ReceiptDraft(const Uuid().v4(), order, const {});
     if (!active()) return null;
+    if (order.lines.any((line) => !draft.cartons.containsKey(line.id))) {
+      throw StateError('Every product count must be checked');
+    }
     final lines = draft.delivery;
     final delivered = lines.where((line) => line.cartons > 0).toList();
     if (delivered.isEmpty && draft.unexpected.isEmpty ||

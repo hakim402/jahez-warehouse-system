@@ -15,10 +15,12 @@ class ReceiptSummary extends StatelessWidget {
     this.itemPhoto,
     this.itemEvidence,
     this.reviewStyle = false,
+    this.onEdit,
   });
 
   final List<ReceiptDeliveryLine> lines;
   final bool reviewStyle;
+  final ValueChanged<ReceiptDeliveryLine>? onEdit;
   final Widget? afterTotals;
   final Widget? beforeItems;
   final Widget Function(ReceiptDeliveryLine)? itemEvidence;
@@ -142,6 +144,15 @@ class ReceiptSummary extends StatelessWidget {
           const SizedBox(height: 8),
           for (final (index, line) in lines.indexed) ...[
             _itemRow(context, line, index),
+            if (onEdit != null)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton.icon(
+                  onPressed: () => onEdit!(line),
+                  icon: const Icon(Icons.edit_outlined),
+                  label: Text(WorkerStrings.of(context).receiveEditItem),
+                ),
+              ),
             const SizedBox(height: 10),
           ],
           if (afterTotals case final details?) ...[

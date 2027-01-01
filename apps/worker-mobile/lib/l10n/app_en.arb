@@ -1144,5 +1144,19 @@
   "workerUnavailable": "Unavailable",
   "workerCopySupport": "Copy app details",
   "workerSupportCopied": "App details copied",
-  "workerOrderReceipts": "Order receipts"
+  "workerOrderReceipts": "Order receipts",
+  "receiveUnchecked": "Count not checked",
+  "receiveChecked": "Count checked",
+  "receiveAccept": "Confirm count",
+  "receiveAbsent": "Not delivered",
+  "receiveCheckAll": "Check the count for every product before confirming.",
+  "receiveDetails": "Condition & details",
+  "receiveTasks": "To receive",
+  "receiveDrafts": "Continue draft",
+  "receivePending": "Pending / attention",
+  "receiveHistory": "History",
+  "receiveDamagePhoto": "Add damage photo",
+  "receiveEditItem": "Edit product",
+  "receiveEmpty": "Nothing in this list",
+  "receiveEmptyHelp": "Choose another task filter to find saved drafts, pending receipts or history."
 }

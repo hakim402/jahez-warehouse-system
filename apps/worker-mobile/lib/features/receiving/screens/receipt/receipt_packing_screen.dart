@@ -5,13 +5,14 @@ import '../../../../app/worker_theme.dart';
 import '../../../../l10n/generated/worker_strings.dart';
 import '../../../../offline/receiving_receipt.dart';
 import '../../../../shared/widgets/carton_quantity_dialog.dart';
-import '../receiving_header.dart';
+import 'receiving_editor_drawer.dart';
 import '../../../../shared/widgets/worker_workflow.dart';
 import 'receipt_item_strip.dart';
 
 class ReceiptPackingScreen extends StatefulWidget {
   const ReceiptPackingScreen({
     super.key,
+    this.drawer = false,
     required this.delivery,
     required this.orderLabel,
     required this.itemPhoto,
@@ -21,6 +22,7 @@ class ReceiptPackingScreen extends StatefulWidget {
   final String orderLabel;
   final Widget itemPhoto;
   final bool allowSplit;
+  final bool drawer;
   @override
   State<ReceiptPackingScreen> createState() => _ReceiptPackingScreenState();
 }
@@ -42,9 +44,11 @@ class _PackEntry {
       int.tryParse(asciiWorkerDigits(field.text)) ?? 0;
   ReceiptPack get value => ReceiptPack(
     number(cartons),
-    totalOnly ? null : number(count),
+    totalOnly || count.text.trim().isEmpty ? null : number(count),
     actual,
-    countedUnits: totalOnly ? number(count) : null,
+    countedUnits: totalOnly && count.text.trim().isNotEmpty
+        ? number(count)
+        : null,
   );
   void dispose() {
     cartons.dispose();
@@ -87,13 +91,12 @@ class _ReceiptPackingScreenState extends State<ReceiptPackingScreen> {
             ? pieceDifference(s, packs.first.pieces! - line.piecesPerCarton!)
             : s.sizeDiffers,
     ];
-    return Scaffold(
-      backgroundColor: workerWorkflowBackground,
-      appBar: const ReceivingAppBar(
-        step: 2,
-        centerTitle: true,
-        backgroundColor: workerWorkflowBackground,
-      ),
+    return ReceivingEditorFrame(
+      drawer: widget.drawer,
+      title: s.packingDetails,
+      product:
+          line.nameFor(Localizations.localeOf(context).languageCode) ??
+          s.stockProduct,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -105,54 +108,58 @@ class _ReceiptPackingScreenState extends State<ReceiptPackingScreen> {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
                     children: [
-                      WorkflowHero(
-                        title: s.packingDetails,
-                        subtitle: widget.orderLabel,
-                        illustration: 'assets/brand/stock-cartons.png',
-                        illustrationSize: const Size(70, 62),
-                      ),
-                      const SizedBox(height: 12),
-                      ReceiptItemStrip(
-                        itemName:
-                            line.nameFor(
-                              Localizations.localeOf(context).languageCode,
-                            ) ??
-                            s.checkGoods,
-                        model: line.modelNumber == null
-                            ? null
-                            : s.receivingModel(line.modelNumber!),
-                        cartonCount: s.dispatchCartons(widget.delivery.cartons),
-                        itemPhoto: widget.itemPhoto,
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                s.detailOrderedPacking,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: JahezColors.muted,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: Text(
-                                line.orderedCartons != null &&
-                                        line.piecesPerCarton != null
-                                    ? s.packCount(
-                                        line.orderedCartons!,
-                                        line.piecesPerCarton!,
-                                      )
-                                    : s.expectedMissing,
-                                textAlign: TextAlign.end,
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
-                          ],
+                      if (!widget.drawer) ...[
+                        WorkflowHero(
+                          title: s.packingDetails,
+                          subtitle: widget.orderLabel,
+                          illustration: 'assets/brand/stock-cartons.png',
+                          illustrationSize: const Size(70, 62),
                         ),
-                      ),
-                      const SizedBox(height: 12),
+                        const SizedBox(height: 12),
+                        ReceiptItemStrip(
+                          itemName:
+                              line.nameFor(
+                                Localizations.localeOf(context).languageCode,
+                              ) ??
+                              s.checkGoods,
+                          model: line.modelNumber == null
+                              ? null
+                              : s.receivingModel(line.modelNumber!),
+                          cartonCount: s.dispatchCartons(
+                            widget.delivery.cartons,
+                          ),
+                          itemPhoto: widget.itemPhoto,
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  s.detailOrderedPacking,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: JahezColors.muted,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  line.orderedCartons != null &&
+                                          line.piecesPerCarton != null
+                                      ? s.packCount(
+                                          line.orderedCartons!,
+                                          line.piecesPerCarton!,
+                                        )
+                                      : s.expectedMissing,
+                                  textAlign: TextAlign.end,
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       WorkflowPanel(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -229,21 +236,24 @@ class _ReceiptPackingScreenState extends State<ReceiptPackingScreen> {
                                               CrossAxisAlignment.end,
                                           children: [
                                             Expanded(child: fields[0]),
-                                            const Padding(
+                                            Padding(
                                               padding: EdgeInsets.fromLTRB(
                                                 8,
                                                 0,
                                                 8,
                                                 16,
                                               ),
-                                              child: Text('×'),
+                                              child: Text(
+                                                entry.totalOnly ? '·' : '×',
+                                              ),
                                             ),
                                             Expanded(child: fields[1]),
                                           ],
                                         );
                                       },
                                     ),
-                                    if (entry.value.valid) ...[
+                                    if (entry.value.valid &&
+                                        entry.value.units != null) ...[
                                       const SizedBox(height: 10),
                                       Container(
                                         padding: const EdgeInsets.all(10),
@@ -320,7 +330,9 @@ class _ReceiptPackingScreenState extends State<ReceiptPackingScreen> {
                             ),
                             Expanded(
                               child: _total(
-                                valid ? workerNumber(context, units) : '—',
+                                valid && packs.every((p) => p.units != null)
+                                    ? workerNumber(context, units)
+                                    : '—',
                                 s.detailTotalPieces,
                               ),
                             ),
@@ -328,26 +340,29 @@ class _ReceiptPackingScreenState extends State<ReceiptPackingScreen> {
                         ),
                       ),
                       const SizedBox(height: 10),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Icon(
-                            Icons.info_outline,
-                            size: 17,
-                            color: JahezColors.muted,
-                          ),
-                          const SizedBox(width: 7),
-                          Expanded(
-                            child: Text(
-                              s.detailPackHint,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: JahezColors.muted,
+                      if (!widget.drawer)
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Icon(
+                              Icons.info_outline,
+                              size: 17,
+                              color: JahezColors.muted,
+                            ),
+                            const SizedBox(width: 7),
+                            Expanded(
+                              child: Text(
+                                s.detailPackHint,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: JahezColors.muted,
+                                ),
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                      if (valid) ...[
+                          ],
+                        ),
+                      if (!widget.drawer &&
+                          valid &&
+                          packs.every((p) => p.units != null)) ...[
                         const SizedBox(height: 12),
                         WorkflowNotice(
                           icon: Icons.info_outline,
@@ -368,30 +383,35 @@ class _ReceiptPackingScreenState extends State<ReceiptPackingScreen> {
                   ),
                 ),
                 ReceiptDetailFooter(
+                  drawer: widget.drawer,
                   label: s.savePacking,
                   onSave: valid ? () => Navigator.pop(context, packs) : null,
-                  summary: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          s.receivedTotal,
-                          style: theme.textTheme.bodyMedium,
-                        ),
-                      ),
-                      Flexible(
-                        child: Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: Text(
-                            valid ? s.piecesCount(units) : '—',
-                            textAlign: TextAlign.end,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              color: JahezColors.deep,
+                  summary: widget.drawer
+                      ? null
+                      : Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                s.receivedTotal,
+                                style: theme.textTheme.bodyMedium,
+                              ),
                             ),
-                          ),
+                            Flexible(
+                              child: Align(
+                                alignment: AlignmentDirectional.centerEnd,
+                                child: Text(
+                                  valid && packs.every((p) => p.units != null)
+                                      ? s.piecesCount(units)
+                                      : '—',
+                                  textAlign: TextAlign.end,
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    color: JahezColors.deep,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                    ],
-                  ),
                 ),
               ],
             ),

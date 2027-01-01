@@ -1,3 +1,4 @@
+import '../../../../l10n/generated/worker_strings.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../app/worker_theme.dart';
@@ -99,11 +100,13 @@ class ReceiptItemStrip extends StatelessWidget {
 class ReceiptDetailFooter extends StatelessWidget {
   const ReceiptDetailFooter({
     super.key,
+    this.drawer = false,
     required this.label,
     required this.onSave,
     this.summary,
     this.error,
   });
+  final bool drawer;
   final String label;
   final VoidCallback? onSave;
   final Widget? summary;
@@ -117,26 +120,47 @@ class ReceiptDetailFooter extends StatelessWidget {
       children: [
         if (summary case final value?) ...[value, const SizedBox(height: 10)],
         if (error case final value?) ...[value, const SizedBox(height: 6)],
-        FilledButton(
-          style: FilledButton.styleFrom(
-            minimumSize: const Size.fromHeight(48),
-            textStyle: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-            ),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-          ),
-          onPressed: onSave,
-          child: Row(
+        if (drawer)
+          Row(
+            spacing: 12,
             children: [
-              Expanded(child: Text(label, textAlign: TextAlign.center)),
-              const SizedBox(width: 8),
-              const Icon(Icons.check_rounded, size: 20),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(
+                    MaterialLocalizations.of(context).cancelButtonLabel,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: FilledButton(
+                  onPressed: onSave,
+                  child: Text(WorkerStrings.of(context).save),
+                ),
+              ),
             ],
+          )
+        else
+          FilledButton(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+              textStyle: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+            onPressed: onSave,
+            child: Row(
+              children: [
+                Expanded(child: Text(label, textAlign: TextAlign.center)),
+                const SizedBox(width: 8),
+                const Icon(Icons.check_rounded, size: 20),
+              ],
+            ),
           ),
-        ),
       ],
     ),
   );

@@ -5,7 +5,7 @@ import '../../../../app/worker_theme.dart';
 import '../../../../l10n/generated/worker_strings.dart';
 import '../../../../shared/widgets/carton_quantity_dialog.dart';
 import '../../../../offline/receiving_receipt.dart';
-import '../receiving_header.dart';
+import 'receiving_editor_drawer.dart';
 import '../../../../api/worker_order.dart';
 import 'receipt_item_strip.dart';
 import '../../../../shared/widgets/worker_workflow.dart';
@@ -13,6 +13,7 @@ import '../../../../shared/widgets/worker_workflow.dart';
 class ReceiptMeasurementsScreen extends StatefulWidget {
   const ReceiptMeasurementsScreen({
     super.key,
+    this.drawer = false,
     required this.itemName,
     required this.cartons,
     required this.initial,
@@ -26,6 +27,7 @@ class ReceiptMeasurementsScreen extends StatefulWidget {
   final Widget? itemPhoto;
   final WorkerOrderLine? orderLine;
 
+  final bool drawer;
   @override
   State<ReceiptMeasurementsScreen> createState() =>
       _ReceiptMeasurementsScreenState();
@@ -107,13 +109,10 @@ class _ReceiptMeasurementsScreenState extends State<ReceiptMeasurementsScreen> {
           ],
         ),
     ];
-    return Scaffold(
-      backgroundColor: workerWorkflowBackground,
-      appBar: const ReceivingAppBar(
-        step: 2,
-        centerTitle: true,
-        backgroundColor: workerWorkflowBackground,
-      ),
+    return ReceivingEditorFrame(
+      drawer: widget.drawer,
+      title: strings.sizeAndWeight,
+      product: widget.itemName,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -131,25 +130,27 @@ class _ReceiptMeasurementsScreenState extends State<ReceiptMeasurementsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          WorkflowHero(
-                            title: strings.sizeAndWeight,
-                            subtitle: strings.detailMeasureHint,
-                            illustration:
-                                'assets/brand/receiving-dimensions.png',
-                            illustrationSize: const Size(70, 62),
-                          ),
-                          const SizedBox(height: 12),
-                          ReceiptItemStrip(
-                            itemName: widget.itemName,
-                            cartonCount: cartonCount,
-                            itemPhoto: widget.itemPhoto,
-                            model: widget.orderLine?.modelNumber == null
-                                ? null
-                                : strings.receivingModel(
-                                    widget.orderLine!.modelNumber!,
-                                  ),
-                          ),
-                          const SizedBox(height: 12),
+                          if (!widget.drawer) ...[
+                            WorkflowHero(
+                              title: strings.sizeAndWeight,
+                              subtitle: strings.detailMeasureHint,
+                              illustration:
+                                  'assets/brand/receiving-dimensions.png',
+                              illustrationSize: const Size(70, 62),
+                            ),
+                            const SizedBox(height: 12),
+                            ReceiptItemStrip(
+                              itemName: widget.itemName,
+                              cartonCount: cartonCount,
+                              itemPhoto: widget.itemPhoto,
+                              model: widget.orderLine?.modelNumber == null
+                                  ? null
+                                  : strings.receivingModel(
+                                      widget.orderLine!.modelNumber!,
+                                    ),
+                            ),
+                            const SizedBox(height: 12),
+                          ],
                           WorkflowPanel(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -337,6 +338,7 @@ class _ReceiptMeasurementsScreenState extends State<ReceiptMeasurementsScreen> {
                     ),
                   ),
                   ReceiptDetailFooter(
+                    drawer: widget.drawer,
                     label: strings.saveMeasurements,
                     onSave: () => _save(strings),
                     error: _error == null
