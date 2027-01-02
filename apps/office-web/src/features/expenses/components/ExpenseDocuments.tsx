@@ -8,7 +8,7 @@ import styles from './ExpenseDocuments.module.css';
 
 export function ExpenseDocuments({ scope, expense }: { scope: WarehouseScope; expense: Expense }) {
   const { t } = useTranslation();
-  return <ExpensePdfDocument scope={scope} expenseId={expense.id} layout={pdf =>
+  return <ExpensePdfDocument scope={scope} expenseId={expense.id} expenseVersion={expense.version} layout={pdf =>
     <section className={styles.documents} aria-labelledby="expense-documents">
       <header className={styles.heading}>
         <div className={styles.title}><FileText size={22} aria-hidden="true" /><div>

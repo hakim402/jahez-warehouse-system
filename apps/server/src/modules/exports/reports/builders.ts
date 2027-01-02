@@ -323,7 +323,7 @@ export async function expenses(client: PoolClient, warehouseId: string, filters:
     LEFT JOIN parties c ON c.id = e.customer_id
     LEFT JOIN orders o ON o.id = e.order_id
     LEFT JOIN users u ON u.id = e.recorded_by
-    ${q.where()}
+    ${q.where()} AND e.deleted_at IS NULL
     ORDER BY e.expense_date, e.expense_no`, q.params);
   const mapped = rows.map((r) => ({
     expenseNo: r.expense_no, expenseDate: dateOnly(r.expense_date), category: text(r.category),

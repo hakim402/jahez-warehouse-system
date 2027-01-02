@@ -64,10 +64,11 @@ node apps/server/test/expense-pdf.cjs
 node apps/server/test/purchase-order-email.cjs
 OFFICE_BROWSER_DIST="$test_dist" node apps/office-web/test/pilot-smoke.cjs international --expense-documents-browser
 node apps/office-web/test/pilot-smoke.cjs international --upgrade-expense-pdf --document-email-only
+node apps/office-web/test/pilot-smoke.cjs international --upgrade-expense-actions --document-email-only
 node apps/office-web/test/pilot-smoke.cjs international --hostinger-receipt-email-only
 ```
 
-Expense checks verify a landscape summary and two embedded image-evidence pages, calendar dates/amounts, documented no-invoice exceptions, private access gates, customer/order contact fallback, preview/focus, direct WhatsApp and exact PDF downloads, email recipient locking/one-off inputs and EN/AR/ZH narrow layouts. The upgrade applies migration 0058 to a populated 0057 database and checks historical records. SMTP and Resend-style tests remain simulated; no real recipient is contacted. Non-image PDF/XLSX evidence is listed in the generated document and remains separately downloadable.
+Expense checks verify a landscape summary with the first embedded image beside the details and a second image on a landscape appendix page, calendar dates/amounts, documented no-invoice exceptions, private access gates, customer/order contact fallback, preview/focus, direct WhatsApp and exact PDF downloads, email recipient locking/one-off inputs and EN/AR/ZH narrow layouts. The browser suite also checks owner-only prefilled edit/delete, retained invoice evidence, stale-revision conflicts, stale PDF/email denial, tenant/warehouse RLS, queued-email guards, concurrent correction/deletion and report/audit retention. The PDF upgrade applies migration 0058 to a populated 0057 database; the expense-actions upgrade applies 0059 to a populated 0058 database and verifies existing PDF revision backfill. Both check historical records and migration reruns. SMTP and Resend-style tests remain simulated; no real recipient is contacted. Non-image PDF/XLSX evidence is listed in the generated document and remains separately downloadable.
 
 ### Customer-owned deliveries
 

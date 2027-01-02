@@ -45,7 +45,7 @@ export class ExportJobRunner implements OnModuleInit {
     try {
       await this.database.withTenant(tenantId, requestedBy, async (client) => {
         const existing = await client.query(
-          'SELECT id, kind, warehouse_id, filters, status, approval_receipt_id FROM export_jobs WHERE id = $1 FOR UPDATE',
+          'SELECT id, kind, warehouse_id, filters, status, approval_receipt_id, expense_version FROM export_jobs WHERE id = $1 FOR UPDATE',
           [exportJobId],
         );
         if (existing.rowCount === 0) return;
@@ -67,7 +67,7 @@ export class ExportJobRunner implements OnModuleInit {
           contentType = 'application/pdf';
           extension = 'pdf';
         } else if (job.kind === 'expense_pdf') {
-          buffer = await renderExpensePdf(client, this.storage, job.warehouse_id, job.filters.expenseId);
+          buffer = await renderExpensePdf(client, this.storage, job.warehouse_id, job.filters.expenseId, job.expense_version);
           extension = 'pdf'; contentType = 'application/pdf'; fileName = `expense-${exportJobId.slice(0,8)}.pdf`;
         } else {
           const definition = REPORTS[job.kind as ReportKind];
@@ -90,7 +90,8 @@ export class ExportJobRunner implements OnModuleInit {
         await client.query(
           `UPDATE export_jobs
              SET status = 'completed', storage_provider = $1, object_key = $2, file_name = $3,
-                 size_bytes = $4, error = NULL, completed_at = now()
+                 size_bytes = $4, error = NULL, completed_at = now(),
+                 expense_pdf_layout_version = CASE WHEN kind='expense_pdf' THEN 2 ELSE expense_pdf_layout_version END
            WHERE id = $5`,
           [provider.driver, objectKey, fileName, buffer.length, exportJobId],
         );

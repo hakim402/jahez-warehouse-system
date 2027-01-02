@@ -990,6 +990,7 @@ async function main() {
   const profile = process.argv[2] ?? 'international';
   assert.ok(['international', 'cn-mainland'].includes(profile), 'Choose international or cn-mainland');
   const previousVersion = {
+    '--upgrade-expense-actions': '0058_expense_pdf',
     '--upgrade-expense-pdf': '0057_purchase_order_pdf',
     '--upgrade-purchase-order-pdf': '0056_worker_receiving_notifications',
     '--upgrade-worker-notifications': '0055_bulk_customer_deliveries',
@@ -1180,6 +1181,15 @@ async function main() {
       if (previousVersion === '0050_unexpected_receipt_products') {
         fixture.previousApproval = await require('../../server/test/customer-delivery-upgrade.cjs').seedPreviousApproval(pool, fixture);
       }
+      if (previousVersion === '0058_expense_pdf') {
+        const { rows:[legacy] } = await pool.query(`INSERT INTO expenses(tenant_id,warehouse_id,expense_no,amount,currency,expense_date,category_id,no_invoice_note,recorded_by,created_by)
+          SELECT u.tenant_id,$1,'EXP-LEGACY-0058',17.60,'CNY','2026-12-19',c.id,'Legacy documented exception',u.id,u.id
+          FROM users u JOIN expense_categories c ON c.tenant_id=u.tenant_id WHERE u.phone='0001' LIMIT 1 RETURNING id`,[fixture.warehouse]);
+        const { rows:[job] } = await pool.query(`INSERT INTO export_jobs(tenant_id,warehouse_id,kind,filters,status,requested_by,storage_provider,object_key,file_name)
+          SELECT tenant_id,$1,'expense_pdf',$2,'completed',id,'local','legacy-expense.pdf','legacy-expense.pdf' FROM users WHERE phone='0001' RETURNING id`,
+          [fixture.warehouse,JSON.stringify({expenseId:legacy.id})]);
+        fixture.legacyExpense={id:legacy.id,jobId:job.id};
+      }
       const before = await historicalRecords(pool);
       const applied = await runMigrations(pool, role);
       const expected = [
@@ -1192,10 +1202,17 @@ async function main() {
         '0042_managed_user_profile_photos',
         '0043_manual_trash_purge',
         '0044_staff_direct_notifications', '0045_hostinger_receipt_email', '0046_office_attention', '0047_sign_in_protection',
-        '0048_worker_catalog_photo_access', '0049_worker_session_week', '0050_unexpected_receipt_products', '0051_customer_deliveries', '0052_customer_delivery_reminders', '0053_customer_evidence_targets', '0054_customer_delivery_excel', '0055_bulk_customer_deliveries', '0056_worker_receiving_notifications', '0057_purchase_order_pdf', '0058_expense_pdf',
+        '0048_worker_catalog_photo_access', '0049_worker_session_week', '0050_unexpected_receipt_products', '0051_customer_deliveries', '0052_customer_delivery_reminders', '0053_customer_evidence_targets', '0054_customer_delivery_excel', '0055_bulk_customer_deliveries', '0056_worker_receiving_notifications', '0057_purchase_order_pdf', '0058_expense_pdf', '0059_expense_owner_actions',
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);
+      if (fixture.legacyExpense) {
+        const {rows:[row]}=await pool.query(`SELECT e.amount::text,e.expense_date::text,e.version,e.deleted_at,j.expense_version,j.expense_pdf_layout_version
+          FROM expenses e JOIN export_jobs j ON j.id=$2 WHERE e.id=$1`,[fixture.legacyExpense.id,fixture.legacyExpense.jobId]);
+        assert.deepEqual(row,{amount:'17.60',expense_date:'2026-12-19',version:1,deleted_at:null,expense_version:1,expense_pdf_layout_version:1});
+        console.log('PASS 0058 to 0059 upgrade retains expense values and pins the existing PDF revision.');
+      }
+
       if (previousPhoto) {
         assert.deepEqual((await pool.query('SELECT image_bytes FROM office_profile_photos')).rows, [{ image_bytes: previousPhoto }]);
       }
@@ -1632,7 +1649,7 @@ async function main() {
         require('./unexpected-products-browser.cjs').checkUnexpectedProductsBrowser(request, fixture, accounts, browser) : undefined;
       if (directDocumentsBrowser || orderPdfBrowser) emailHooks.enable();
       const checkOrderPdf = orderPdfBrowser ? (accounts, browser) =>
-        expensePdfBrowser ? require('./expense-documents-browser.cjs').checkExpenseDocuments(request, fixture, accounts, browser, emailHooks) :
+        expensePdfBrowser ? require('./expense-documents-browser.cjs').checkExpenseDocuments(request, fixture, accounts, browser, emailHooks, { pool, role }) :
         require('./purchase-order-documents-browser.cjs').checkPurchaseOrderDocuments(request, fixture, accounts, browser, emailHooks) : undefined;
       const checkDirect = directBrowser ? (accounts, browser) =>
         require('./customer-delivery-browser.cjs').checkCustomerDeliveryBrowser(request, fixture, accounts, browser, hooks, directDocumentsBrowser ? { mail: emailHooks, Workbook } : undefined) : undefined;

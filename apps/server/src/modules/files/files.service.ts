@@ -323,7 +323,7 @@ export class FilesService {
       const found = await client.query('SELECT id FROM stock_adjustments WHERE id = $1 AND warehouse_id = $2', [entityId, warehouseId]);
       if (found.rowCount === 0) throw new NotFoundException('Linked adjustment not found in this warehouse');
     } else if (entityType === 'expense') {
-      const found = await client.query('SELECT id FROM expenses WHERE id = $1 AND warehouse_id = $2', [entityId, warehouseId]);
+      const found = await client.query('SELECT id FROM expenses WHERE id = $1 AND warehouse_id = $2 AND deleted_at IS NULL', [entityId, warehouseId]);
       if (found.rowCount === 0) throw new NotFoundException('Linked expense not found in this warehouse');
     } else if (entityType === 'import') {
       const found = await client.query('SELECT id FROM invoice_imports WHERE id = $1 AND warehouse_id = $2', [entityId, warehouseId]);

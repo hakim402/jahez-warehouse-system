@@ -1,3 +1,4 @@
+import { lockExpenseRevision } from './expense-lock';
 import {
   BadRequestException,
   ConflictException,
@@ -111,18 +112,7 @@ export class ExpensesService {
   async recordExpense(user: AuthenticatedUser, input: Record<string, unknown>) {
     this.requireOffice(user);
     const operationId = requireUuid(input.clientOperationId, 'Client operation id');
-    const warehouseId = requireUuid(input.warehouseId, 'Warehouse id');
-    const amount = requireAmount(input.amount);
-    const currency = requireCurrency(input.currency);
-    const expenseDate = requireDate(input.expenseDate);
-    const categoryId = requireUuid(input.categoryId, 'Category id');
-    const customerId = optionalUuid(input.customerId);
-    const orderId = optionalUuid(input.orderId);
-    const invoiceFileId = optionalUuid(input.invoiceFileId);
-    const noInvoiceNote = optionalText(input.noInvoiceNote);
-    if ((invoiceFileId === null) === (noInvoiceNote === null)) {
-      throw new BadRequestException('Provide exactly one of invoiceFileId or noInvoiceNote');
-    }
+    const { warehouseId, amount, currency, expenseDate, categoryId, customerId, orderId, invoiceFileId, noInvoiceNote } = parseExpenseInput(input);
     const requestHash = createHash('sha256')
       .update(JSON.stringify({ warehouseId, amount, currency, expenseDate, categoryId, customerId, orderId, invoiceFileId, noInvoiceNote }))
       .digest('hex');
@@ -150,24 +140,7 @@ export class ExpensesService {
         return { response, change: null };
       }
 
-      const category = await client.query('SELECT id, active FROM expense_categories WHERE id = $1', [categoryId]);
-      if (category.rowCount === 0) throw new NotFoundException('Category not found');
-      if (!category.rows[0].active) throw new ConflictException('Category is not active');
-      if (customerId) {
-        const customer = await client.query("SELECT id FROM parties WHERE id = $1 AND type = 'customer'", [customerId]);
-        if (customer.rowCount === 0) throw new NotFoundException('Customer not found');
-      }
-      if (orderId) {
-        const order = await client.query('SELECT id FROM orders WHERE id = $1 AND warehouse_id = $2', [orderId, warehouseId]);
-        if (order.rowCount === 0) throw new NotFoundException('Order not found in this warehouse');
-      }
-      if (invoiceFileId) {
-        const file = await client.query(
-          "SELECT id FROM files WHERE id = $1 AND warehouse_id = $2 AND purpose = 'expense_invoice'",
-          [invoiceFileId, warehouseId],
-        );
-        if (file.rowCount === 0) throw new NotFoundException('Invoice file not found in this warehouse');
-      }
+      await this.validateReferences(client, { warehouseId, categoryId, customerId, orderId, invoiceFileId });
 
       const counter = await client.query<{ next_value: string }>(
         `INSERT INTO document_counters (tenant_id, kind, next_value)
@@ -213,6 +186,79 @@ export class ExpensesService {
     return response;
   }
 
+  async updateExpense(user: AuthenticatedUser, id: string, input: Record<string, unknown>) {
+    this.requireOwner(user);
+    const expenseId = requireUuid(id, 'Expense id');
+    const version = requireVersion(input.version);
+    return this.database.withTenant(user.tenantId, user.id, async client => {
+      const existing = await this.lockExpense(client, expenseId, version);
+      const values = parseExpenseInput({ ...input, warehouseId: existing.warehouse_id });
+      await this.validateReferences(client, values, existing.category_id);
+      const before = await this.loadExpenseResponse(client, expenseId);
+      await client.query(
+        `UPDATE expenses SET amount=$2, currency=$3, expense_date=$4, category_id=$5,
+          customer_id=$6, order_id=$7, invoice_file_id=$8, no_invoice_note=$9, version=version+1 WHERE id=$1`,
+        [expenseId, values.amount, values.currency, values.expenseDate, values.categoryId,
+          values.customerId, values.orderId, values.invoiceFileId, values.noInvoiceNote]);
+      const after = await this.loadExpenseResponse(client, expenseId);
+      await recordAudit(client, { tenantId:user.tenantId, userId:user.id, warehouseId:existing.warehouse_id,
+        entity:'expense', entityId:expenseId, action:'expense.updated', before, after });
+      this.database.afterCommit(() => this.realtime.publish({ tenantId:user.tenantId, warehouseId:existing.warehouse_id,
+        entity:'expense', entityId:expenseId, action:'expense.updated', payload:after }));
+      return after;
+    });
+  }
+
+  async deleteExpense(user: AuthenticatedUser, id: string, input: Record<string, unknown>) {
+    this.requireOwner(user);
+    const expenseId = requireUuid(id, 'Expense id');
+    const version = requireVersion(input.version);
+    await this.database.withTenant(user.tenantId, user.id, async client => {
+      const existing = await this.lockExpense(client, expenseId, version);
+      const before = await this.loadExpenseResponse(client, expenseId);
+      await client.query('UPDATE expenses SET deleted_at=now(), deleted_by=$2, version=version+1 WHERE id=$1', [expenseId,user.id]);
+      await recordAudit(client, { tenantId:user.tenantId, userId:user.id, warehouseId:existing.warehouse_id,
+        entity:'expense', entityId:expenseId, action:'expense.deleted', before });
+      this.database.afterCommit(() => this.realtime.publish({ tenantId:user.tenantId, warehouseId:existing.warehouse_id,
+        entity:'expense', entityId:expenseId, action:'expense.deleted', payload:{ id:expenseId } }));
+    });
+  }
+
+  private async lockExpense(client: PoolClient, id: string, version: number) {
+    await lockExpenseRevision(client, id, 'write');
+    const { rows: [expense] } = await client.query('SELECT * FROM expenses WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [id]);
+    if (!expense) throw new NotFoundException('Expense not found');
+    if (expense.version !== version) throw new ConflictException('Expense changed. Close this dialog and reopen the latest expense.');
+    // Email requests share the revision lock, so a queued delivery cannot race a correction.
+    const pending = await client.query(`SELECT 1 FROM document_email_deliveries d JOIN export_jobs j ON j.id=d.document_job_id
+      WHERE j.kind='expense_pdf' AND j.filters->>'expenseId'=$1 AND d.status='queued' LIMIT 1`, [id]);
+    if (pending.rowCount) throw new ConflictException('An expense email is queued. Wait for its delivery status before changing this expense.');
+    return expense;
+  }
+
+  private async validateReferences(client: PoolClient,
+    { warehouseId, categoryId, customerId, orderId, invoiceFileId }: Pick<ReturnType<typeof parseExpenseInput>, 'warehouseId' | 'categoryId' | 'customerId' | 'orderId' | 'invoiceFileId'>,
+    existingCategoryId?: string) {
+    const category = await client.query('SELECT id, active FROM expense_categories WHERE id = $1', [categoryId]);
+    if (category.rowCount === 0) throw new NotFoundException('Category not found');
+    if (!category.rows[0].active && categoryId !== existingCategoryId) throw new ConflictException('Category is not active');
+    if (customerId) {
+      const customer = await client.query("SELECT id FROM parties WHERE id = $1 AND type = 'customer'", [customerId]);
+      if (customer.rowCount === 0) throw new NotFoundException('Customer not found');
+    }
+    if (orderId) {
+      const order = await client.query('SELECT id FROM orders WHERE id = $1 AND warehouse_id = $2', [orderId, warehouseId]);
+      if (order.rowCount === 0) throw new NotFoundException('Order not found in this warehouse');
+    }
+    if (invoiceFileId) {
+      const file = await client.query(
+        "SELECT id FROM files WHERE id = $1 AND warehouse_id = $2 AND purpose = 'expense_invoice'",
+        [invoiceFileId, warehouseId],
+      );
+      if (file.rowCount === 0) throw new NotFoundException('Invoice file not found in this warehouse');
+    }
+  }
+
   async listExpenses(user: AuthenticatedUser, warehouseId: string, query: Record<string, unknown>) {
     this.requireOffice(user);
     const warehouse = requireUuid(warehouseId, 'Warehouse id');
@@ -222,7 +268,7 @@ export class ExpensesService {
     const membership = await this.tenancy.findWarehouseAccess(user.id, warehouse, user.tenantId);
     if (!membership) throw new ForbiddenException('Warehouse access denied');
     return this.database.withTenant(user.tenantId, user.id, async (client) => {
-      const clauses = ['e.warehouse_id = $1'];
+      const clauses = ['e.warehouse_id = $1', 'e.deleted_at IS NULL'];
       const params: unknown[] = [warehouse];
       if (categoryId) { params.push(categoryId); clauses.push(`e.category_id = $${params.length}`); }
       if (customerId) { params.push(customerId); clauses.push(`e.customer_id = $${params.length}`); }
@@ -255,7 +301,7 @@ export class ExpensesService {
        JOIN expense_categories ec ON ec.id = e.category_id
        LEFT JOIN orders o ON o.id = e.order_id
        LEFT JOIN parties c ON c.id = COALESCE(e.customer_id,o.customer_id) AND c.tenant_id=e.tenant_id
-       WHERE e.id = $1`,
+       WHERE e.id = $1 AND e.deleted_at IS NULL`,
       [expenseId],
     );
     if (result.rowCount === 0) throw new NotFoundException('Expense not found');
@@ -267,7 +313,7 @@ export class ExpensesService {
   }
 
   private requireOwner(user: AuthenticatedUser) {
-    if (user.role !== 'owner') throw new ForbiddenException('Only the owner can manage expense categories');
+    if (user.role !== 'owner') throw new ForbiddenException('Only the owner can manage expenses and expense categories');
   }
 }
 
@@ -294,6 +340,7 @@ function toExpense(row: any) {
     orderNo: row.order_no,
     invoiceFileId: row.invoice_file_id,
     noInvoiceNote: row.no_invoice_note,
+    version: row.version,
     recordedBy: row.recorded_by,
     createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
   };
@@ -350,5 +397,25 @@ function requireDate(value: unknown): string {
   if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
     throw new BadRequestException('Expense date must be a valid calendar date');
   }
+  return value;
+}
+function parseExpenseInput(input: Record<string, unknown>) {
+  const warehouseId = requireUuid(input.warehouseId, 'Warehouse id');
+  const amount = requireAmount(input.amount);
+  const currency = requireCurrency(input.currency);
+  const expenseDate = requireDate(input.expenseDate);
+  const categoryId = requireUuid(input.categoryId, 'Category id');
+  const customerId = optionalUuid(input.customerId);
+  const orderId = optionalUuid(input.orderId);
+  const invoiceFileId = optionalUuid(input.invoiceFileId);
+  const noInvoiceNote = optionalText(input.noInvoiceNote);
+  if ((invoiceFileId === null) === (noInvoiceNote === null)) {
+    throw new BadRequestException('Provide exactly one of invoiceFileId or noInvoiceNote');
+  }
+  return { warehouseId, amount, currency, expenseDate, categoryId, customerId, orderId, invoiceFileId, noInvoiceNote };
+}
+
+function requireVersion(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) throw new BadRequestException('Current expense version is required');
   return value;
 }

@@ -9,7 +9,7 @@ import { useRecordFormat } from '../../../shared/format-record';
 import { partyName, useCatalog } from '../../catalog/catalog-api';
 import { uploadOfficeFile, type OfficeFile } from '../../files/files-api';
 import { useOrders } from '../../orders/order-api';
-import { categoryName, recordExpense, useExpenseCategories, type ExpenseInput } from '../expenses-api';
+import { categoryName, recordExpense, updateExpense, useExpenseCategories, type Expense, type ExpenseInput } from '../expenses-api';
 import { expenseAmount, validExpenseDate } from '../expense-validation';
 import { InvoiceField, validInvoiceFile } from '../../files/components/InvoiceField';
 import styles from './ExpenseDialog.module.css';
@@ -18,15 +18,15 @@ function today() {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
-export function ExpenseDialog({ scope, onClose }: { scope: WarehouseScope; onClose: () => void }) {
+export function ExpenseDialog({ scope, expense, onClose }: { scope: WarehouseScope; expense?: Expense; onClose: () => void }) {
   const { t } = useTranslation();
   const format = useRecordFormat();
   const cache = useQueryClient();
   const categories = useExpenseCategories();
   const catalog = useCatalog();
   const orders = useOrders(scope);
-  const [form, setForm] = useState({ amount: '', currency: 'CNY', expenseDate: today(), categoryId: '', customerId: '', orderId: '', noInvoiceNote: '' });
-  const [mode, setMode] = useState<'invoice' | 'exception'>('invoice');
+  const [form, setForm] = useState({ amount: expense ? String(expense.amount) : '', currency: expense?.currency ?? 'CNY', expenseDate: expense?.expenseDate ?? today(), categoryId: expense?.categoryId ?? '', customerId: expense?.customerId ?? '', orderId: expense?.orderId ?? '', noInvoiceNote: expense?.noInvoiceNote ?? '' });
+  const [mode, setMode] = useState<'invoice' | 'exception'>(expense?.noInvoiceNote ? 'exception' : 'invoice');
   const [file, setFile] = useState<File | null>(null);
   const [uploaded, setUploaded] = useState<OfficeFile>();
   const uploadId = useRef(crypto.randomUUID());
@@ -54,8 +54,8 @@ export function ExpenseDialog({ scope, onClose }: { scope: WarehouseScope; onClo
     if (!amount) validation.amount = t('expenseAmountInvalid');
     if (!/^[A-Z]{3}$/.test(form.currency)) validation.currency = t('currencyInvalid');
     if (!validExpenseDate(form.expenseDate)) validation.expenseDate = t('expenseDateInvalid');
-    if (!categories.data?.some((category) => category.id === form.categoryId && category.active)) validation.categoryId = t('chooseCategory');
-    if (mode === 'invoice' && !file) validation.file = t('invoiceRequired');
+    if (!categories.data?.some((category) => category.id === form.categoryId && (category.active || category.id === expense?.categoryId))) validation.categoryId = t('chooseCategory');
+    if (mode === 'invoice' && !file && !expense?.invoiceFileId) validation.file = t('invoiceRequired');
     if (mode === 'exception' && !form.noInvoiceNote.trim()) validation.noInvoiceNote = t('exceptionRequired');
     setErrors(validation); setFailure(undefined);
     if (!unknown && Object.keys(validation).length) { requestAnimationFrame(() => element.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()); return; }
@@ -63,14 +63,14 @@ export function ExpenseDialog({ scope, onClose }: { scope: WarehouseScope; onClo
     let posting = false;
     try {
       let evidence = uploaded;
-      if (mode === 'invoice' && !evidence) {
+      if (mode === 'invoice' && file && !evidence) {
         evidence = await uploadOfficeFile({ warehouseId: scope.warehouseId!, uploadId: uploadId.current, purpose: 'expense_invoice', file: file! });
         setUploaded(evidence);
       }
       const body = {
         warehouseId: scope.warehouseId!, amount: amount!, currency: form.currency, expenseDate: form.expenseDate,
         categoryId: form.categoryId, customerId: form.customerId || null, orderId: form.orderId || null,
-        invoiceFileId: mode === 'invoice' ? evidence!.id : null, noInvoiceNote: mode === 'exception' ? form.noInvoiceNote.trim() : null,
+        invoiceFileId: mode === 'invoice' ? evidence?.id ?? expense?.invoiceFileId ?? null : null, noInvoiceNote: mode === 'exception' ? form.noInvoiceNote.trim() : null,
       };
       const fingerprint = JSON.stringify(body);
       // A retry after a lost response must claim the same server operation and evidence upload.
@@ -78,13 +78,14 @@ export function ExpenseDialog({ scope, onClose }: { scope: WarehouseScope; onClo
       operation.current.fingerprint = fingerprint;
       const payload: ExpenseInput = { ...body, clientOperationId: operation.current.id };
       posting = true;
-      await recordExpense(payload);
+      if (expense) await updateExpense(expense.id, { ...body, version: expense.version });
+      else await recordExpense(payload);
       await cache.invalidateQueries({ queryKey: scope.queryKey('expenses') });
       onClose();
     } catch (error) {
       const ambiguous = posting && (!(error instanceof ApiError) || error.status >= 500);
-      setUnknown(ambiguous);
-      setFailure(ambiguous ? t('expenseResultUnknown') : !posting ? t('invoiceUploadFailed') :
+      setUnknown(ambiguous && !expense);
+      setFailure(ambiguous ? t(expense ? 'expenseEditUnknown' : 'expenseResultUnknown') : !posting ? t('invoiceUploadFailed') :
         error instanceof ApiError && error.status === 403 ? t('restricted') : error instanceof ApiError && error.validationMessage || t('saveFailed'));
     } finally { setBusy(false); }
   }
@@ -93,7 +94,7 @@ export function ExpenseDialog({ scope, onClose }: { scope: WarehouseScope; onClo
       dir={key === 'expenseDate' ? undefined : 'ltr'} value={form[key]}
       onChange={(event) => update(key, event.currentTarget.value)} />}
   </LabeledField>;
-  return <OfficeDialog title={t('recordExpense')} onClose={onClose} busy={busy} closeDisabled={unknown}>
+  return <OfficeDialog title={t(expense ? 'editExpense' : 'recordExpense')} onClose={onClose} busy={busy} closeDisabled={unknown}>
     <form onSubmit={submit} noValidate>
       <fieldset className={'office-dialog-body ' + styles.fields} disabled={busy || unknown}>
         <div className={styles.grid}>{field('amount', 'amount')}
@@ -101,14 +102,14 @@ export function ExpenseDialog({ scope, onClose }: { scope: WarehouseScope; onClo
             {Intl.supportedValuesOf('currency').map((currency) => <option key={currency} value={currency}>{currency}</option>)}
           </select>}</LabeledField>
           <LabeledField control="native" label={t('category')} error={errors.categoryId}>{(attributes) => <select {...attributes} value={form.categoryId} onChange={(event) => update('categoryId', event.target.value)}>
-            <option value="">{t('chooseCategory')}</option>{categories.data?.filter((item) => item.active).map((item) => <option key={item.id} value={item.id}>{categoryName(item, format.language)}</option>)}
+            <option value="">{t('chooseCategory')}</option>{categories.data?.filter((item) => item.active || item.id === expense?.categoryId).map((item) => <option key={item.id} value={item.id}>{categoryName(item, format.language)}</option>)}
           </select>}</LabeledField>
           {field('expenseDate', 'expenseDate')}
           <LabeledField control="native" label={t('customer')} hint={t('optional')}>{(attributes) => <select {...attributes} value={form.customerId} onChange={(event) => update('customerId', event.target.value)}>
-            <option value="">{t('none')}</option>{catalog.data?.parties.filter((party) => party.type === 'customer').map((party) => <option key={party.id} value={party.id}>{partyName(party, format.language)}</option>)}
+            <option value="">{t('none')}</option>{expense?.customerId && !catalog.data?.parties.some(item => item.id === expense.customerId) && <option value={expense.customerId}>{expense.customerName}</option>}{catalog.data?.parties.filter((party) => party.type === 'customer').map((party) => <option key={party.id} value={party.id}>{partyName(party, format.language)}</option>)}
           </select>}</LabeledField>
           <LabeledField control="native" label={t('purchaseOrder')} hint={t('optional')}>{(attributes) => <select {...attributes} value={form.orderId} onChange={(event) => update('orderId', event.target.value)}>
-            <option value="">{t('none')}</option>{orders.data?.map((order) => <option key={order.id} value={order.id}>{order.orderNo}</option>)}
+            <option value="">{t('none')}</option>{expense?.orderId && !orders.data?.some(item => item.id === expense.orderId) && <option value={expense.orderId}>{expense.orderNo}</option>}{orders.data?.map((order) => <option key={order.id} value={order.id}>{order.orderNo}</option>)}
           </select>}</LabeledField>
         </div>
         {(categories.isError || catalog.isError || orders.isError) && <p className="field-error" role="alert">{t('expenseOptionsFailed')} <button type="button" className="button" onClick={() => { void categories.refetch(); void catalog.refetch(); void orders.refetch(); }}>{t('retry')}</button></p>}
@@ -116,12 +117,12 @@ export function ExpenseDialog({ scope, onClose }: { scope: WarehouseScope; onClo
           <button type="button" aria-pressed={mode === 'invoice'} onClick={() => setMode('invoice')}>{t('attachInvoice')}</button>
           <button type="button" aria-pressed={mode === 'exception'} onClick={() => setMode('exception')}>{t('addException')}</button>
         </div>
-        {mode === 'invoice' ? <InvoiceField file={file} error={errors.file} onChange={chooseFile} /> :
+        {mode === 'invoice' ? <div>{expense?.invoiceFileId && !file && <p>{t('expenseKeepInvoice')}</p>}<InvoiceField file={file} error={errors.file} onChange={chooseFile} /></div> :
           <LabeledField label={t('noInvoiceNote')} error={errors.noInvoiceNote}>{(attributes) => <textarea {...attributes} rows={3} maxLength={2000} value={form.noInvoiceNote} onChange={(event) => update('noInvoiceNote', event.target.value)} />}</LabeledField>}
         {failure && <p className="field-error" role="alert">{failure}</p>}
       </fieldset>
       <div className="office-dialog-actions"><button type="button" className="button" disabled={busy || unknown} onClick={onClose}>{t('cancel')}</button>
-        <button type="submit" className="button button-primary" disabled={busy || !categories.data}>{t(busy ? 'saving' : unknown ? 'retryExpense' : 'recordExpense')}</button></div>
+        <button type="submit" className="button button-primary" disabled={busy || !categories.data}>{t(busy ? 'saving' : unknown ? 'retryExpense' : expense ? 'save' : 'recordExpense')}</button></div>
     </form>
   </OfficeDialog>;
 }

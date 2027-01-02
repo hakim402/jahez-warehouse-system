@@ -23,6 +23,8 @@ export const exportStatuses = ['queued', 'processing', 'completed', 'failed'] as
 export type ExportStatus = typeof exportStatuses[number];
 
 export type ExportJob = {
+  expenseVersion?: number | null;
+  expensePdfLayoutVersion?: number | null;
   id: string;
   warehouseId: string;
   kind: ReportKind;

@@ -1,3 +1,4 @@
+import { lockExpenseRevision } from '../expenses/expense-lock';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Readable } from 'node:stream';
 import { PoolClient } from 'pg';
@@ -64,18 +65,21 @@ export class ExportsService {
     }
 
     const job = await this.database.withTenant(user.tenantId, user.id, async (client) => {
+      let expenseVersion: number | null = null;
       if (kind === 'purchase_order' || kind === 'purchase_order_pdf') {
         const order = await client.query('SELECT 1 FROM orders WHERE id = $1 AND warehouse_id = $2', [filters.orderId, warehouseId]);
         if (!order.rowCount) throw new NotFoundException('Purchase order not found');
       }
       if (kind === 'expense_pdf') {
-        const expense = await client.query('SELECT 1 FROM expenses WHERE id=$1 AND warehouse_id=$2', [filters.expenseId,warehouseId]);
+        await lockExpenseRevision(client, filters.expenseId!, 'read');
+        const expense = await client.query('SELECT version FROM expenses WHERE id=$1 AND warehouse_id=$2 AND deleted_at IS NULL', [filters.expenseId,warehouseId]);
         if (!expense.rowCount) throw new NotFoundException('Expense not found in this warehouse');
+        expenseVersion = expense.rows[0].version;
       }
       const inserted = await client.query(
-        `INSERT INTO export_jobs (tenant_id, warehouse_id, kind, filters, requested_by, created_by)
-         VALUES ($1, $2, $3, $4, $5, $5) RETURNING *`,
-        [user.tenantId, warehouseId, kind, JSON.stringify(filters), user.id],
+        `INSERT INTO export_jobs (tenant_id, warehouse_id, kind, filters, requested_by, created_by, expense_version, expense_pdf_layout_version)
+         VALUES ($1, $2, $3, $4, $5, $5, $6, $7) RETURNING *`,
+        [user.tenantId, warehouseId, kind, JSON.stringify(filters), user.id, expenseVersion, kind === 'expense_pdf' ? 2 : null],
       );
       const row = toExport(inserted.rows[0]);
       await recordAudit(client, {
@@ -181,7 +185,14 @@ export class ExportsService {
   private async loadExport(client: import('pg').PoolClient, exportId: string) {
     const result = await client.query('SELECT * FROM export_jobs WHERE id = $1', [exportId]);
     if (result.rowCount === 0) throw new NotFoundException('Export not found');
-    return toExport(result.rows[0]);
+    const row = result.rows[0];
+    if (row.kind === 'expense_pdf') {
+      if (row.expense_pdf_layout_version !== 2) throw new ConflictException('Expense PDF layout changed. Generate a new PDF.');
+      const expense = await client.query('SELECT 1 FROM expenses WHERE id=$1 AND warehouse_id=$2 AND deleted_at IS NULL AND version=$3',
+        [row.filters.expenseId, row.warehouse_id, row.expense_version]);
+      if (!expense.rowCount) throw new ConflictException('Expense changed or was deleted. Generate a new PDF.');
+    }
+    return toExport(row);
   }
 
   private async markUnsendable(user: AuthenticatedUser, exportId: string) {
@@ -209,6 +220,8 @@ function toExport(row: any) {
     storageProvider: row.storage_provider ?? null,
     objectKey: row.object_key ?? null,
     error: row.error ?? null,
+    expenseVersion: row.expense_version ?? null,
+    expensePdfLayoutVersion: row.expense_pdf_layout_version ?? null,
     completedAt: row.completed_at instanceof Date ? row.completed_at.toISOString() : row.completed_at ?? null,
     createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
   };

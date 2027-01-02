@@ -1,4 +1,10 @@
 const copy = {
+  expenseEditUnknown: ['The save result is unknown. Close this dialog and reopen the expense to check the latest values before editing again.', 'نتيجة الحفظ غير معروفة. أغلق النافذة وأعد فتح المصروف للتحقق من أحدث القيم قبل التعديل مجدداً.', '保存结果未知。请关闭此窗口并重新打开费用，确认最新数据后再编辑。'],
+  editExpense: ['Edit expense', 'تعديل المصروف', '编辑费用'],
+  deleteExpense: ['Delete expense', 'حذف المصروف', '删除费用'],
+  deleteExpenseConfirm: ['Delete {{name}}? It will be removed from active expenses and totals. Its record and evidence are retained for audit.', 'حذف {{name}}؟ سيُزال من المصروفات النشطة والإجماليات مع الاحتفاظ بالسجل والإثباتات للتدقيق.', '删除 {{name}}？此费用将从有效费用和合计中移除，记录与凭证仍保留供审计。'],
+  expenseKeepInvoice: ['The current invoice will be kept. Choose a file to replace it.', 'سيتم الاحتفاظ بالفاتورة الحالية. اختر ملفاً لاستبدالها.', '将保留当前发票。选择文件可替换。'],
+
   confirmSessionSignOut: ['Sign out of this device?', 'تسجيل الخروج من هذا الجهاز؟', '退出此设备上的登录？'],
   manageCategories: ['Categories', 'الفئات', '类别'],
   expenseCategory: ['Expense category', 'فئة المصروف', '费用类别'],

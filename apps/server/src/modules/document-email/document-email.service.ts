@@ -1,3 +1,4 @@
+import { lockExpenseRevision } from '../expenses/expense-lock';
 import { approvedVoucher } from '../exports/approved-voucher';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
 import type { PoolClient } from 'pg';
@@ -211,13 +212,15 @@ export class DocumentEmailService implements OnModuleInit {
   }
 
   private async expenseDocument(client: PoolClient, warehouse: string, expense: string, job: string) {
+    await lockExpenseRevision(client, expense, 'read');
     if (!isUuid(job)) throw new BadRequestException('Invalid document');
     const { rows: [document] } = await client.query<{ status: string; email: string | null; kind: 'expense_pdf' }>(
       `SELECT j.status,j.kind,c.email FROM export_jobs j
        JOIN expenses e ON e.id=$2 AND e.warehouse_id=j.warehouse_id AND e.tenant_id=j.tenant_id
        LEFT JOIN orders o ON o.id=e.order_id AND o.tenant_id=e.tenant_id
        LEFT JOIN parties c ON c.id=COALESCE(e.customer_id,o.customer_id) AND c.tenant_id=e.tenant_id
-       WHERE j.id=$3 AND j.warehouse_id=$1 AND j.kind='expense_pdf' AND j.filters->>'expenseId'=e.id::text`,
+       WHERE j.id=$3 AND j.warehouse_id=$1 AND j.kind='expense_pdf' AND j.filters->>'expenseId'=e.id::text
+         AND e.deleted_at IS NULL AND e.version=j.expense_version AND j.expense_pdf_layout_version=2`,
       [warehouse,expense,job]);
     if (!document) throw new NotFoundException('Expense document not found');
     return document;

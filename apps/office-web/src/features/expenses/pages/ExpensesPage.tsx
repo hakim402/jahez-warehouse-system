@@ -1,6 +1,7 @@
+import { DeleteExpenseDialog } from '../components/DeleteExpenseDialog';
 import { ExpenseDocuments } from '../components/ExpenseDocuments';
 import { ExportLink } from '../../reports/components/ExportLink';
-import { ArrowDown, ArrowUp, ClipboardList, Tags, UsersRound, Eye, FileText, MessageSquareText, Plus, SlidersHorizontal } from 'lucide-react';
+import { ArrowDown, ArrowUp, ClipboardList, Tags, UsersRound, Eye, FileText, MessageSquareText, Plus, Pencil, Trash2, SlidersHorizontal } from 'lucide-react';
 import { useId, useMemo, useRef, useState } from 'react';
 import { RowMenu } from '../../../shared/ui/RowMenu';
 import { DropdownMenu } from 'radix-ui';
@@ -35,10 +36,10 @@ export default function ExpensesPage() {
   const [params, setParams] = useSearchParams();
   const importedId = params.get('expenseId');
   const [recording, setRecording] = useState(() => params.get('record') === '1');
-  const [selection, setSelection] = useState<{ item: Expense; view: 'details' | 'evidence' }>();
+  const [selection, setSelection] = useState<{ item: Expense; view: 'details' | 'evidence' | 'edit' | 'delete' }>();
   const dialogTrigger = useRef('');
   const returnFocus = () => document.getElementById(dialogTrigger.current);
-  const open = (item: Expense, view: 'details' | 'evidence', triggerId: string) => {
+  const open = (item: Expense, view: 'details' | 'evidence' | 'edit' | 'delete', triggerId: string) => {
     dialogTrigger.current = triggerId;
     setSelection({ item, view });
   };
@@ -113,6 +114,10 @@ export default function ExpensesPage() {
         {item.invoiceFileId ? <FileText size={16} aria-hidden="true" /> : <MessageSquareText size={16} aria-hidden="true" />}
         {t(item.invoiceFileId ? 'viewInvoice' : 'expenseViewException')}
       </DropdownMenu.Item>
+      {session?.user.role === 'owner' && <>
+        <DropdownMenu.Item className="menu-item" onSelect={() => open(item, 'edit', id)}><Pencil size={16} aria-hidden="true" />{t('editExpense')}</DropdownMenu.Item>
+        <DropdownMenu.Item className="menu-item menu-item-danger" onSelect={() => open(item, 'delete', id)}><Trash2 size={16} aria-hidden="true" />{t('deleteExpense')}</DropdownMenu.Item>
+      </>}
       {item.orderId && <DropdownMenu.Item asChild><Link className="menu-item" to={'/orders/' + item.orderId}>
         <ClipboardList size={16} aria-hidden="true" />{t('expenseOpenOrder')}
       </Link></DropdownMenu.Item>}
@@ -135,7 +140,7 @@ export default function ExpensesPage() {
       <div className={styles.cardEvidence}>{evidenceBadge(item)}</div>
     </li>)}
   </ul>;
-  const selected = selection?.item;
+  const selected = selection && (selection.view === 'details' ? rows.find(row => row.id === selection.item.id) : selection.item);
   return <>
     <div className={'workspace-heading ' + styles.heading}>
       <h1>{t('expenses')}</h1>
@@ -179,6 +184,8 @@ export default function ExpensesPage() {
         <RecordState state={hasFilters ? 'noResults' : 'empty'} action={hasFilters ? clear : undefined} />}
       <p className={styles.limit}>{t('expenseLimit')}</p>
     </QueryState></WarehouseGate></section>
+    {selected && selection.view === 'edit' && session?.user.role === 'owner' && <ExpenseDialog key={selected.id} scope={scope} expense={selected} onClose={close} />}
+    {selected && selection.view === 'delete' && session?.user.role === 'owner' && <DeleteExpenseDialog scope={scope} expense={selected} onClose={close} />}
     {recording && <ExpenseDialog scope={scope} onClose={() => { setRecording(false); if (params.has('record')) setParams({}, { replace: true }); }} />}
     {selected && selection.view === 'evidence' && (selected.invoiceFileId
       ? <PrivateFileDialog scope={scope} fileId={selected.invoiceFileId} name={selected.expenseNo + '-invoice'}

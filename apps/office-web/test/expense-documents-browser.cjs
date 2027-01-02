@@ -6,7 +6,7 @@ const { resolve, join } = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { writeFile } = require('node:fs/promises');
 
-async function checkExpenseDocuments(api, fixture, accounts, browser, mail) {
+async function checkExpenseDocuments(api, fixture, accounts, browser, mail, db) {
   const { owner, trader, worker, otherTrader } = accounts;
   const { warehouse, unassigned, customer, supplier, product } = fixture;
   const { pageFor, path, click, present, capture } = browser;
@@ -48,13 +48,13 @@ async function checkExpenseDocuments(api, fixture, accounts, browser, mail) {
   const job=await waitJob(expense.id);await present(page,'Preview PDF','[role=dialog]');
   const bytes=await api('/exports/'+job.id+'/file',{token,binary:true});assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
   const task=getDocument({data:new Uint8Array(bytes)});const pdf=await task.promise;
-  assert.equal(pdf.numPages,3,'Summary plus both evidence images');
+  assert.equal(pdf.numPages,2,'First evidence beside summary, second on landscape appendix');
   let text='';for(let i=1;i<=pdf.numPages;i++){
     const p=await pdf.getPage(i);const v=p.getViewport({scale:1});assert.ok(v.width>v.height);
     text+=(await p.getTextContent()).items.map(t=>t.str).join(' ');
-    if(i>1)assert.ok((await p.getOperatorList()).fnArray.includes(OPS.paintImageXObject),'Evidence image must be embedded');
+    assert.ok((await p.getOperatorList()).fnArray.includes(OPS.paintImageXObject),'Evidence image must be embedded');
   }
-  for(const label of [expense.expenseNo,'2027-01-02','2,999.48','CNY','invoice-payment-proof.png','additional-bank-proof.png'])assert.ok(text.includes(label),label);
+  for(const label of [expense.expenseNo,'02 Jan 2027','2,999.48','CNY','invoice-payment-proof.png','additional-bank-proof.png'])assert.ok(text.includes(label),label);
   await task.destroy();
   if(process.env.OFFICE_BROWSER_ARTIFACTS)await writeFile(join(process.env.OFFICE_BROWSER_ARTIFACTS,'verified-expense-evidence.pdf'),bytes);
   await capture(page,'expense-documents-desktop',true);
@@ -99,6 +99,54 @@ async function checkExpenseDocuments(api, fixture, accounts, browser, mail) {
   await click(page,'Email expense');assert.equal(await page.$eval('[role=dialog] input[type=email]',e=>e.readOnly),false);
   await page.type('[role=dialog] input[type=email]','manual-expense@example.test');await click(page,'Queue email','[role=dialog] button');
   await page.waitForSelector('[role=dialog] input[type=email]',{hidden:true});await mail.sweep();assert.equal(mail.sent.length,2);assert.deepEqual(mail.sent[1].bytes,noBytes);
+  await path(page,route);await present(page,expense.expenseNo);
+  await page.click('#expense-actions-'+expense.id);
+  assert.equal(await page.$$eval('[role=menuitem]', items=>items.some(i=>i.textContent==='Edit expense'||i.textContent==='Delete expense')),false,'Trader has no expense mutation controls');
+  const patch = {version:expense.version,amount:'3001.25',currency:'CNY',expenseDate:'2027-01-01',categoryId:category.id,
+    customerId:null,orderId:order.id,invoiceFileId:invoice.id,noInvoiceNote:null};
+  for(const actor of [trader,worker,otherTrader]) {
+    await api('/expenses/'+expense.id,{token:actor.accessToken,method:'PATCH',json:patch,status:403});
+    await api('/expenses/'+expense.id,{token:actor.accessToken,method:'DELETE',json:{version:expense.version},status:403});
+  }
+  const ownerToken=owner.accessToken;
+  await api('/expenses/'+expense.id,{token:ownerToken,method:'PATCH',json:{...patch,amount:'-1'},status:400});
+  await api('/expenses/'+expense.id,{token:ownerToken,method:'PATCH',json:{...patch,invoiceFileId:null},status:400});
+  await api('/expenses/'+expense.id,{token:ownerToken,method:'PATCH',json:{...patch,version:undefined},status:400});
+  const ownerPage=await pageFor(owner);
+  await ownerPage.evaluateOnNewDocument((sessionId,id)=>sessionStorage.setItem('jahez.office.warehouse',JSON.stringify({sessionId,id})),owner.sessionId,warehouse);
+  await path(ownerPage,route);await present(ownerPage,expense.expenseNo);
+  await ownerPage.click('#expense-actions-'+expense.id);await click(ownerPage,'Edit expense','[role=menuitem]');
+  await present(ownerPage,'The current invoice will be kept. Choose a file to replace it.','[role=dialog]');
+  const amountInput='[role=dialog] input[inputmode=decimal]';
+  assert.equal(await ownerPage.$eval(amountInput,e=>e.value),'2999.48');
+  await ownerPage.$eval(amountInput,e=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'3001.25');e.dispatchEvent(new Event('input',{bubbles:true}));});
+  await click(ownerPage,'Save','[role=dialog] button');await ownerPage.waitForSelector('[role=dialog]',{hidden:true});
+  const changed=await api('/expenses/'+expense.id,{token:ownerToken});assert.equal(changed.amount,3001.25);assert.equal(changed.version,expense.version+1);
+  assert.equal(changed.invoiceFileId,invoice.id);
+  await api('/expenses/'+expense.id,{token:ownerToken,method:'PATCH',json:patch,status:409});
+  await api('/expenses/'+expense.id,{token:ownerToken,method:'DELETE',json:{version:expense.version},status:409});
+  await api('/exports/'+job.id+'/file',{token:ownerToken,status:409});
+  await api(emailPath,{token:ownerToken,json:{recipient:'expense-customer@example.test'},status:404});
+  await ownerPage.click('#expense-actions-'+expense.id);await click(ownerPage,'View expense','[role=menuitem]');
+  await present(ownerPage,'Generate expense PDF','[role=dialog]');
+  await ownerPage.keyboard.press('Escape');
+  await capture(ownerPage,'owner-expense-edited',true);
+  await ownerPage.click('#expense-actions-'+expense.id);await click(ownerPage,'Delete expense','[role=menuitem]');
+  await present(ownerPage,'Its record and evidence are retained for audit.','[role=dialog]');
+  await click(ownerPage,'Cancel','[role=dialog] button');
+  assert.equal((await api('/expenses/'+expense.id,{token:ownerToken})).id,expense.id,'Cancel leaves expense active');
+  await ownerPage.click('#expense-actions-'+expense.id);await click(ownerPage,'Delete expense','[role=menuitem]');
+  await click(ownerPage,'Delete expense','[role=dialog] button');await ownerPage.waitForSelector('[role=dialog]',{hidden:true});
+  for(const actor of [owner,trader]) {
+    await api('/expenses/'+expense.id,{token:actor.accessToken,status:404});
+    const active=(await api('/expenses?warehouseId='+warehouse,{token:actor.accessToken})).expenses;
+    assert.ok(!active.some(e=>e.id===expense.id));
+  }
+  await api('/exports',{token:ownerToken,status:404,json:{warehouseId:warehouse,kind:'expense_pdf',filters:{expenseId:expense.id}}});
+  await api('/expenses/'+expense.id,{token:ownerToken,method:'DELETE',json:{version:changed.version},status:404});
+  await ownerPage.browserContext().close();
+  await require('./expense-owner-actions.cjs').checkExpenseOwnerActions(api,fixture,accounts,db,expense.id,category.id,job.id);
+  console.log('PASS owner-only expense edit/delete: API role gates, validation, prefilled form and retained invoice, version conflicts, stale PDF/email denied, confirmation/cancel, and deleted record exclusion.');
   await page.browserContext().close();
   console.log('PASS expenses: landscape PDF with two embedded evidence images, no-invoice statement, private/role/warehouse gates, customer fallback, preview/focus, direct WhatsApp, exact PDF email/idempotency, missing contacts, EN/AR/ZH mobile.');
 }

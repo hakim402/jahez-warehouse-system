@@ -121,14 +121,14 @@ export function ExportDocument({ scope, kind, recordId, title, reference, job, l
 
 type RecordDocumentProps = {
   scope: WarehouseScope; recordId: string; kind: 'purchase_order' | 'purchase_order_pdf' | 'expense_pdf';
-  layout: ExportDocumentLayout; primaryDownload: boolean; compact?: boolean;
+  layout: ExportDocumentLayout; primaryDownload: boolean; compact?: boolean; expenseVersion?: number;
 };
 
-function RecordDocument({ scope, recordId, kind, layout, primaryDownload, compact = false }: RecordDocumentProps) {
+function RecordDocument({ scope, recordId, kind, layout, primaryDownload, compact = false, expenseVersion }: RecordDocumentProps) {
   const { t } = useTranslation();
   const jobs = useExportHistory(scope);
   const field = kind === 'expense_pdf' ? 'expenseId' : 'orderId';
-  const job = jobs.isError ? undefined : jobs.data?.exports.find(item => item.kind === kind && item.filters[field] === recordId);
+  const job = jobs.isError ? undefined : jobs.data?.exports.find(item => item.kind === kind && item.filters[field] === recordId && (kind !== 'expense_pdf' || item.expenseVersion === expenseVersion && item.expensePdfLayoutVersion === 2));
   const denied = jobs.error instanceof ApiError && [401, 403, 404].includes(jobs.error.status);
   if (!scope.warehouseId) return layout({});
   return <ExportDocument scope={scope} kind={kind} recordId={recordId}

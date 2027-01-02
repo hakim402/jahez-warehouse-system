@@ -39,6 +39,17 @@ export class ExpensesController {
     return this.expenses.listExpenses(request.user!, query.warehouseId as string, query);
   }
 
+  @Patch('expenses/:id')
+  update(@Req() request: AuthenticatedRequest, @Param('id') id: string, @Body() body: Record<string, unknown>) {
+    return this.expenses.updateExpense(request.user!, id, body ?? {});
+  }
+
+  @Delete('expenses/:id')
+  @HttpCode(204)
+  remove(@Req() request: AuthenticatedRequest, @Param('id') id: string, @Body() body: Record<string, unknown>) {
+    return this.expenses.deleteExpense(request.user!, id, body ?? {});
+  }
+
   @Get('expenses/:id')
   get(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
     return this.expenses.getExpense(request.user!, id);

@@ -6,7 +6,7 @@ import type { Language } from '../../app/i18n';
 
 export type ExpenseCategory = { id: string; name: string; nameCn: string | null; active: boolean };
 export type Expense = {
-  id: string; expenseNo: string; warehouseId: string; amount: number; currency: string; expenseDate: string;
+  id: string; version: number; expenseNo: string; warehouseId: string; amount: number; currency: string; expenseDate: string;
   categoryId: string; categoryName: string; customerId: string | null; customerName: string | null;
   customerMark: string | null; customerEmail: string | null; customerWhatsAppNumber: string | null; orderId: string | null; orderNo: string | null;
   invoiceFileId: string | null; noInvoiceNote: string | null; recordedBy: string; createdAt: string;
@@ -48,4 +48,11 @@ export function saveExpenseCategory(input: { name?: string; nameCn?: string | nu
 
 export function trashExpenseCategory(id: string) {
   return authenticatedJson<void>('/expense-categories/' + encodeURIComponent(id), { method: 'DELETE' });
+}
+
+export function updateExpense(id: string, input: Omit<ExpenseInput, 'clientOperationId'> & { version: number }) {
+  return authenticatedJson<Expense>('/expenses/' + encodeURIComponent(id), { method: 'PATCH', json: input });
+}
+export function deleteExpense(id: string, version: number) {
+  return authenticatedJson<void>('/expenses/' + encodeURIComponent(id), { method: 'DELETE', json: { version } });
 }

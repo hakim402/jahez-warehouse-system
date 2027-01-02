@@ -56,6 +56,8 @@ export function useWarehouseLive(warehouseId: string | undefined) {
       "dispatch.confirmed",
       "adjustment.recorded",
       "expense.recorded",
+      "expense.updated",
+      "expense.deleted",
     ];
     for (const event of events) socket.on(event, refresh);
     const refreshInbox = () => void cache.invalidateQueries({ queryKey: inboxKey(session.sessionId) });

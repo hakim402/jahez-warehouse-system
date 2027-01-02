@@ -5,7 +5,7 @@ export interface WarehouseChange {
   warehouseId: string;
   entity: 'order' | 'receipt' | 'finding' | 'dispatch' | 'adjustment' | 'expense';
   entityId: string;
-  action: 'order.confirmed' | 'order.cancelled' | 'receipt.submitted' | 'receipt.confirmed' | 'finding.resolved' | 'dispatch.confirmed' | 'adjustment.recorded' | 'expense.recorded';
+  action: 'order.confirmed' | 'order.cancelled' | 'receipt.submitted' | 'receipt.confirmed' | 'finding.resolved' | 'dispatch.confirmed' | 'adjustment.recorded' | 'expense.recorded' | 'expense.updated' | 'expense.deleted';
   payload: Record<string, unknown>;
 }
 
