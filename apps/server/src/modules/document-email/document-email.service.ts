@@ -70,7 +70,7 @@ export class DocumentEmailService implements OnModuleInit {
     } catch {
       return { status: 'queued', reason: 'document_unavailable' };
     }
-    const valid = job.kind === 'receipt_voucher' ? attachment.subarray(0, 5).toString() === '%PDF-' :
+    const valid = job.kind !== 'purchase_order' ? attachment.subarray(0, 5).toString() === '%PDF-' :
       attachment.subarray(0, 2).toString() === 'PK';
     if (!valid) return { status: 'failed', reason: 'document_invalid' };
     if (transport !== this.provider.transport || !this.provider.supports(job.kind)) {
@@ -139,14 +139,24 @@ export class DocumentEmailService implements OnModuleInit {
   sendSupplier(actor: AuthenticatedUser, warehouse: string, order: string, job: string, value: unknown) {
     const recipient = this.recipient(value);
     return this.office(actor, warehouse, order, async client => {
-      this.requireSending('purchase_order');
       const document = await this.supplierJob(client, warehouse, order, job);
-      if (document.status !== 'completed') throw new ConflictException('Purchase order workbook is not ready');
+      this.requireSending(document.kind);
+      if (document.status !== 'completed') throw new ConflictException('Purchase order document is not ready');
       if (recipient !== normalizeSignInEmail(document.email)) throw new ConflictException('Confirm the current supplier email in Catalog');
       const before = await this.status(client, job);
-      if (before.status === 'not_requested' && await this.insert(client, actor, warehouse, job, recipient, 'purchase_order')) {
+      if (before.status === 'not_requested' && await this.insert(client, actor, warehouse, job, recipient, document.kind)) {
         await recordAudit(client, { tenantId: actor.tenantId, userId: actor.id, entity: 'order',
           entityId: order, action: 'document_email.requested' });
+      }
+      if (document.kind === 'purchase_order_pdf' && before.canRecover && before.recipient === recipient) {
+        const recovered = await client.query(
+          `UPDATE document_email_deliveries SET status = 'queued', reason = NULL,
+             first_attempt_at = NULL, transport = NULL, lease = NULL, send_key = gen_random_uuid(), due_at = now(), updated_at = now()
+           WHERE document_job_id = $1 AND recipient = $2 AND status IN ('held','failed') AND provider_id IS NULL
+             AND (first_attempt_at IS NULL OR reason = 'provider_rejected') RETURNING id`, [job, recipient],
+        );
+        if (recovered.rowCount) await recordAudit(client, { tenantId: actor.tenantId, userId: actor.id, entity: 'order',
+          entityId: order, action: 'document_email.requeued' });
       }
       const delivery = await this.status(client, job);
       if (delivery.recipient !== recipient) {
@@ -170,10 +180,10 @@ export class DocumentEmailService implements OnModuleInit {
 
   private async supplierJob(client: PoolClient, warehouse: string, order: string, job: string) {
     if (!isUuid(job)) throw new BadRequestException('Invalid workbook');
-    const { rows: [document] } = await client.query<{ status: string; email: string | null }>(
-      `SELECT j.status, p.email FROM export_jobs j JOIN orders o ON o.id = $2 AND o.warehouse_id = j.warehouse_id
+    const { rows: [document] } = await client.query<{ status: string; email: string | null; kind: 'purchase_order' | 'purchase_order_pdf' }>(
+      `SELECT j.status, j.kind, p.email FROM export_jobs j JOIN orders o ON o.id = $2 AND o.warehouse_id = j.warehouse_id
        JOIN parties p ON p.id = o.supplier_id AND p.tenant_id = j.tenant_id
-       WHERE j.id = $3 AND j.warehouse_id = $1 AND j.kind = 'purchase_order'
+       WHERE j.id = $3 AND j.warehouse_id = $1 AND j.kind IN ('purchase_order','purchase_order_pdf')
          AND j.filters->>'orderId' = o.id::text AND o.status IN ('ready','partly_received','received')`,
       [warehouse, order, job],
     );

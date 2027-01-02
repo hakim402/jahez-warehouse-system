@@ -14,6 +14,7 @@
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(240px, 27%);
+  grid-template-rows: min-content 1fr;
   grid-template-areas:
     "details summary"
     "lines summary";
@@ -71,6 +72,7 @@
 @media (max-width: 920px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
     grid-template-areas: "details" "summary" "lines";
   }
 }

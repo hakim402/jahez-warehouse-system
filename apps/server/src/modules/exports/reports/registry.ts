@@ -16,6 +16,7 @@ export type ReportKind =
   | 'order_vs_received'
   | 'expenses'
   | 'purchase_order'
+  | 'purchase_order_pdf'
   | 'approved_receipt'
   | 'customer_delivery_excel';
 
@@ -36,6 +37,7 @@ export const REPORTS: Record<ReportKind, ReportDefinition> = {
   customer_delivery_excel: { kind: 'customer_delivery_excel', label: 'Customer Delivery', build: customerDeliveryExcel },
   approved_receipt: { kind: 'approved_receipt', label: 'Approved Receipt', build: approvedReceipt },
   purchase_order: { kind: 'purchase_order', label: 'Purchase Order', build: purchaseOrder },
+  purchase_order_pdf: { kind: 'purchase_order_pdf', label: 'Purchase Order PDF', build: purchaseOrder },
 };
 
 export const REPORT_KINDS = Object.keys(REPORTS) as ReportKind[];

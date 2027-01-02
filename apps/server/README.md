@@ -68,6 +68,12 @@ pnpm --dir apps/server start:worker
 
 Rebuild and restart the worker after changing its code. Both processes read `apps/server/.env`. The API enqueues jobs and the worker consumes them.
 
+### Purchase-order PDF sharing
+
+Migration `0057_purchase_order_pdf` enables PDF exports and supplier PDF email through the existing document queue. The worker prints the populated Jahez Excel template with LibreOffice Calc; the workbook layout and XLSX export stay unchanged. Install LibreOffice Calc for local worker development and make `soffice` available on `PATH`, or set `LIBREOFFICE_EXECUTABLE` to its executable. The server Docker image includes Calc and Noto fonts. On macOS, the isolated converter uses installed TrueType fallbacks to retain Chinese labels.
+
+Office users explicitly generate, preview and share the PDF. Email uses the supplier's current Catalog email and the configured document transport, including Hostinger SMTP. Duplicate requests for the same document retain one email delivery. WhatsApp reuses the receiving PDF share sheet or download-and-open-chat flow. A page visit does not send a document.
+
 ### Create test accounts
 
 Account provisioning currently uses administrator-managed database records. Create a synthetic company, warehouse, users, and warehouse memberships. Users have `owner`, `trader`, or `worker` roles. Set `users.password_hash` using the server's scrypt helper.

@@ -4,7 +4,7 @@ import { normalizeSignInEmail } from '../auth/sign-in-email';
 import { isUuid } from '../tenancy/types';
 
 export type EmailTransport = 'resend' | 'hostinger';
-export type DocumentEmailKind = 'receipt_voucher' | 'purchase_order';
+export type DocumentEmailKind = 'receipt_voucher' | 'purchase_order' | 'purchase_order_pdf';
 export type EmailOutcome =
   | { status: 'accepted'; id: string | null }
   | { status: 'queued' | 'failed' | 'uncertain'; reason: string };
@@ -31,12 +31,12 @@ export class DocumentEmailProvider {
   }
 
   supports(kind: DocumentEmailKind) {
-    return this.available && (kind === 'receipt_voucher' || this.transport === 'resend');
+    return this.available && (kind === 'receipt_voucher' || kind === 'purchase_order_pdf' || this.transport === 'resend');
   }
 
   async send(to: string, kind: DocumentEmailKind, fileName: string, bytes: Buffer, key: string): Promise<EmailOutcome> {
     if (!this.supports(kind)) return { status: 'queued', reason: 'sending_disabled' };
-    const purchaseOrder = kind === 'purchase_order';
+    const purchaseOrder = kind === 'purchase_order' || kind === 'purchase_order_pdf';
     const subject = purchaseOrder ? 'Jahez purchase order' : 'Jahez goods receipt';
     const text = purchaseOrder ? 'Please find your purchase order attached.\n\nJahez' :
       'Please find the approved goods receipt for your delivery attached.\n\nJahez';

@@ -42,7 +42,12 @@ export class ExportsService {
       throw new BadRequestException('Receipt documents require filters.receiptId only');
     }
     if (!receiptDocument && filters.receiptId) throw new BadRequestException('This export does not use filters.receiptId');
-    if (kind === 'purchase_order' && !filters.orderId) throw new BadRequestException('Purchase Order requires filters.orderId');
+    if ((kind === 'purchase_order' || kind === 'purchase_order_pdf') && !filters.orderId) {
+      throw new BadRequestException('Purchase Order requires filters.orderId');
+    }
+    if (kind === 'purchase_order_pdf' && Object.keys(filters).length !== 1) {
+      throw new BadRequestException('Purchase order PDF requires filters.orderId only');
+    }
     const membership = await this.tenancy.findWarehouseAccess(user.id, warehouseId, user.tenantId);
     if (!membership) throw new ForbiddenException('Warehouse access denied');
 
@@ -55,7 +60,7 @@ export class ExportsService {
     }
 
     const job = await this.database.withTenant(user.tenantId, user.id, async (client) => {
-      if (kind === 'purchase_order') {
+      if (kind === 'purchase_order' || kind === 'purchase_order_pdf') {
         const order = await client.query('SELECT 1 FROM orders WHERE id = $1 AND warehouse_id = $2', [filters.orderId, warehouseId]);
         if (!order.rowCount) throw new NotFoundException('Purchase order not found');
       }
@@ -158,7 +163,7 @@ export class ExportsService {
       throw new ConflictException(job.status === 'failed' ? 'Export failed' : 'Export is not ready yet');
     }
     const stream = await this.storage.providerFor(job.storageProvider).get(job.objectKey);
-    const voucher = job.kind === 'receipt_voucher';
+    const voucher = job.kind === 'receipt_voucher' || job.kind === 'purchase_order_pdf';
     return {
       stream, fileName: job.fileName ?? `${exportId}.${voucher ? 'pdf' : 'xlsx'}`,
       contentType: voucher ? 'application/pdf' : XLSX_CONTENT_TYPE,

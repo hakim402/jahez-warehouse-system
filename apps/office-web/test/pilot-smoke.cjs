@@ -990,6 +990,7 @@ async function main() {
   const profile = process.argv[2] ?? 'international';
   assert.ok(['international', 'cn-mainland'].includes(profile), 'Choose international or cn-mainland');
   const previousVersion = {
+    '--upgrade-purchase-order-pdf': '0056_worker_receiving_notifications',
     '--upgrade-worker-notifications': '0055_bulk_customer_deliveries',
     '--upgrade-customer-deliveries': '0050_unexpected_receipt_products',
     '--upgrade-unexpected-products': '0049_worker_session_week',
@@ -1030,6 +1031,7 @@ async function main() {
   const upgrade = Boolean(previousVersion);
   const invitationsOnly = process.argv.includes('--staff-invitations-only');
   const documentEmailOnly = process.argv.includes('--document-email-only');
+  const orderPdfBrowser = process.argv[3] === '--purchase-order-documents-browser';
   const hostingerEmailOnly = process.argv.includes('--hostinger-receipt-email-only');
   const managedSignInOnly = process.argv.includes('--managed-sign-in-only') || process.argv.includes('--worker-email-only');
   const mfaOnly = process.argv.includes('--owner-mfa-only');
@@ -1099,7 +1101,7 @@ async function main() {
       GRANT UPDATE ON companies, users, parties, products, orders, order_lines, auth_sessions, findings, expense_categories TO "${role}";
       GRANT DELETE ON order_lines TO "${role}";
       GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO "${role}"`);
-    const fixture = await seed(pool, reviewsBrowser || staffBrowser || deliveryBrowser || attentionBrowser || reconciliationBrowser || settingsBrowser || mfaBrowser || signInBrowser
+    const fixture = await seed(pool, reviewsBrowser || orderPdfBrowser || staffBrowser || deliveryBrowser || attentionBrowser || reconciliationBrowser || settingsBrowser || mfaBrowser || signInBrowser
       ? '11111111-1111-4111-8111-111111111111' : undefined);
     if (upgrade) {
       const previousPhoto = previousVersion === '0041_optional_invitation_phone' ? await catalogPhoto() : undefined;
@@ -1188,7 +1190,7 @@ async function main() {
         '0042_managed_user_profile_photos',
         '0043_manual_trash_purge',
         '0044_staff_direct_notifications', '0045_hostinger_receipt_email', '0046_office_attention', '0047_sign_in_protection',
-        '0048_worker_catalog_photo_access', '0049_worker_session_week', '0050_unexpected_receipt_products', '0051_customer_deliveries', '0052_customer_delivery_reminders', '0053_customer_evidence_targets', '0054_customer_delivery_excel', '0055_bulk_customer_deliveries', '0056_worker_receiving_notifications',
+        '0048_worker_catalog_photo_access', '0049_worker_session_week', '0050_unexpected_receipt_products', '0051_customer_deliveries', '0052_customer_delivery_reminders', '0053_customer_evidence_targets', '0054_customer_delivery_excel', '0055_bulk_customer_deliveries', '0056_worker_receiving_notifications', '0057_purchase_order_pdf',
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);
@@ -1379,7 +1381,7 @@ async function main() {
       return;
     }
     let emailHooks;
-    if (documentEmailOnly || directDocumentsBrowser || process.argv.includes('--customer-deliveries')) {
+    if (documentEmailOnly || orderPdfBrowser || directDocumentsBrowser || process.argv.includes('--customer-deliveries')) {
       const { checkDocumentEmail, simulatedEmail } = require('./document-email-checks.cjs');
       const { DocumentEmailProvider } = server('./dist/modules/document-email/document-email.provider');
       const { DocumentEmailService } = server('./dist/modules/document-email/document-email.service');
@@ -1600,7 +1602,7 @@ async function main() {
       await require('./worker-email-checks.cjs').checkManagedSignIn(makeApi(await api.getUrl()), fixture, pool, delivery);
       return;
     }
-    if (reviewsBrowser || deliveryBrowser || attentionBrowser || reconciliationBrowser || settingsBrowser || mfaBrowser || signInBrowser) {
+    if (reviewsBrowser || orderPdfBrowser || deliveryBrowser || attentionBrowser || reconciliationBrowser || settingsBrowser || mfaBrowser || signInBrowser) {
       const { checkReviewQueueBrowser } = require('./review-queue-browser.cjs');
       const origin = await api.getUrl();
       const request = makeApi(origin);
@@ -1626,10 +1628,12 @@ async function main() {
         }) : undefined;
       const checkUnexpected = unexpectedBrowser ? (accounts, browser) =>
         require('./unexpected-products-browser.cjs').checkUnexpectedProductsBrowser(request, fixture, accounts, browser) : undefined;
-      if (directDocumentsBrowser) emailHooks.enable();
+      if (directDocumentsBrowser || orderPdfBrowser) emailHooks.enable();
+      const checkOrderPdf = orderPdfBrowser ? (accounts, browser) =>
+        require('./purchase-order-documents-browser.cjs').checkPurchaseOrderDocuments(request, fixture, accounts, browser, emailHooks) : undefined;
       const checkDirect = directBrowser ? (accounts, browser) =>
         require('./customer-delivery-browser.cjs').checkCustomerDeliveryBrowser(request, fixture, accounts, browser, hooks, directDocumentsBrowser ? { mail: emailHooks, Workbook } : undefined) : undefined;
-      await checkReviewQueueBrowser(request, origin, fixture, pool, checkDirect ?? testDelivery ?? checkSettings ?? checkMfa ?? checkSignIn ?? checkReconciliation ?? checkAttention ?? checkUnexpected);
+      await checkReviewQueueBrowser(request, origin, fixture, pool, checkOrderPdf ?? checkDirect ?? testDelivery ?? checkSettings ?? checkMfa ?? checkSignIn ?? checkReconciliation ?? checkAttention ?? checkUnexpected);
       return;
     }
     if (process.argv.includes('--customer-deliveries')) {

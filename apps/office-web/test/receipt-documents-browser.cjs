@@ -181,7 +181,10 @@ async function checkReceiptDocumentsBrowser(api, fixture, accounts, browser, Wor
   const orderDownload = traderPage.waitForResponse(result => result.url().endsWith('/exports/' + orderJob.id + '/file') && result.ok());
   await click(traderPage, 'Download Excel');
   await orderDownload;
+  await click(traderPage, 'Generate PDF');
+  await history('purchase_order_pdf');
   await click(traderPage, 'Share on WhatsApp');
+  await traderPage.waitForSelector('[role=dialog] a[href^="https://wa.me/"]');
   const supplierChat = new URL(await traderPage.$eval('[role=dialog] a[href^="https://wa.me/"]', link => link.href));
   assert.equal(supplierChat.pathname, '/12025550192');
   assert.ok(supplierChat.searchParams.get('text').includes(order.orderNo));

@@ -43,6 +43,18 @@ OFFICE_BROWSER_DIST="$test_dist" node apps/office-web/test/pilot-smoke.cjs inter
 
 This mode uses the same disposable database, restricted runtime role, API, and job worker as the pilot smoke. Chrome serves the synthetic Office bundle and forwards its REST traffic to that API. The fixture covers owner and trader scoping, held and released quantities, unavailable assignees, stale reassignment, server cursors, loading and empty states, and narrow Arabic RTL and Simplified Chinese. It also covers the 400-piece packing dispute, split and inferred packs, correction and stale draft recovery, exact retry, private paperwork in receipts and dispatches, legacy findings, and keyboard navigation. Approval checks cover warehouse and assignment denial, missing evidence and CBM, priced and unpriced snapshots, documented consent, customer-only preview, stale and lost-response retries, partial stock release, historical receipts, and narrow layouts in all three languages. Set `OFFICE_BROWSER_ARTIFACTS` to an existing directory to keep local screenshots.
 
+### Purchase-order PDF sharing
+
+The worker needs LibreOffice Calc (`soffice` on `PATH`, or `LIBREOFFICE_EXECUTABLE`). Using the disposable database and synthetic Office bundle above:
+
+```bash
+OFFICE_BROWSER_DIST="$test_dist" node apps/office-web/test/pilot-smoke.cjs international --purchase-order-documents-browser
+node apps/office-web/test/pilot-smoke.cjs international --document-email-only
+node apps/office-web/test/pilot-smoke.cjs international --upgrade-purchase-order-pdf --hostinger-receipt-email-only
+```
+
+These checks cover PDF template text, private downloads, supplier/role/tenant restrictions, preview and focus, desktop and narrow EN/AR/ZH, native WhatsApp file sharing, explicit email with byte-matched attachments, duplicate requests and definitive rejection recovery. Email and WhatsApp interactions are simulated; no real recipient is contacted. The upgrade mode applies migration 0057 to a populated 0056 database and verifies migration rerun safety.
+
 ### Customer-owned deliveries
 
 Use the disposable PostgreSQL and synthetic Office bundle above. These modes use synthetic identities, restrict network traffic to the local API, and capture document delivery with a simulated email provider.

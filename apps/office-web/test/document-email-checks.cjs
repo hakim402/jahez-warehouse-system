@@ -39,7 +39,7 @@ async function prepareDocumentEmail(api, fixture, pool) {
   }
 
   async function waitForJob(read) {
-    for (let index = 0; index < 240; index += 1) {
+    for (let index = 0; index < 800; index += 1) {
       const job = await read();
       if (job.status === 'completed') return job;
       if (job.status === 'failed') throw new Error('Document job failed: ' + job.error);
@@ -120,6 +120,36 @@ async function checkDocumentEmail(api, fixture, pool, hooks) {
   const supplierMessages = hooks.sent.filter(row => row.to === 'supplier@example.test');
   assert.equal(supplierMessages.length, 1);
   assert.deepEqual(supplierMessages[0].bytes, await api('/exports/' + workbook.id + '/file', { token, binary: true }));
+  const pdfJob = await api('/exports', { token, status: 201, json: {
+    warehouseId: warehouse, kind: 'purchase_order_pdf', filters: { orderId: order.id },
+  } });
+  const readyPdf = await waitForJob(() => api('/exports/' + pdfJob.id, { token }));
+  const pdfBytes = await api('/exports/' + pdfJob.id + '/file', { token, binary: true });
+  assert.equal(pdfBytes.subarray(0, 5).toString(), '%PDF-');
+  assert.match(readyPdf.fileName, /\.pdf$/);
+  for (const account of [worker, other]) {
+    await api('/exports/' + pdfJob.id + '/file', { token: account.accessToken, status: account === worker ? 403 : 404 });
+  }
+  await api('/exports', { token, status: 400, json: { warehouseId: warehouse, kind: 'purchase_order_pdf', filters: {} } });
+  await api('/exports', { token, status: 400, json: { warehouseId: warehouse, kind: 'purchase_order_pdf',
+    filters: { orderId: order.id, from: '2027-01-01' } } });
+  await api('/exports', { token: worker.accessToken, status: 403, json: {
+    warehouseId: warehouse, kind: 'purchase_order_pdf', filters: { orderId: order.id },
+  } });
+  const pdfPath = root + '/orders/' + order.id + '/workbooks/' + pdfJob.id + '/email';
+  await api(pdfPath, { token, status: 409, json: { recipient: 'wrong@example.test' } });
+  await api(pdfPath, { token: worker.accessToken, status: 403 });
+  await api(pdfPath, { token: other.accessToken, status: [403, 404] });
+  await Promise.all([1, 2].map(() => api(pdfPath, { token, status: 200, json: { recipient: 'supplier@example.test' } })));
+  await hooks.sweep();
+  const pdfMessages = hooks.sent.filter(row => row.kind === 'purchase_order_pdf');
+  assert.equal(pdfMessages.length, 1);
+  assert.equal(pdfMessages[0].fileName, readyPdf.fileName);
+  assert.deepEqual(pdfMessages[0].bytes, pdfBytes);
+  await api(pdfPath, { token, status: 200, json: { recipient: 'supplier@example.test' } });
+  await hooks.sweep();
+  assert.equal(hooks.sent.filter(row => row.kind === 'purchase_order_pdf').length, 1);
+  console.log('PASS purchase-order PDF generation, private download, supplier/role/tenant/filter gates and one byte-matched email.');
   console.log('PASS automatic partial receipts, exact PDF, signed callbacks, lost-response idempotency, tenant and worker denial, and supplier workbook email.');
 }
 

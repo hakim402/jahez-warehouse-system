@@ -1,4 +1,8 @@
 const copy = {
+  documentOrderPdf: ['Purchase order PDF', 'ملف PDF لأمر الشراء', '采购订单 PDF'],
+  documentGenerateOrderPdf: ['Generate PDF', 'إنشاء PDF', '生成 PDF'],
+  documentRetryOrderPdf: ['Retry PDF generation', 'إعادة إنشاء PDF', '重试生成 PDF'],
+  documentOrderPdfFailed: ['The purchase order PDF could not be generated. Try again.', 'تعذّر إنشاء ملف PDF لأمر الشراء. حاول مرة أخرى.', '无法生成采购订单 PDF。请重试。'],
   shareWhatsApp: ['Share on WhatsApp', 'مشاركة عبر واتساب', '通过 WhatsApp 分享'],
   openWhatsApp: ['Open WhatsApp', 'فتح واتساب', '打开 WhatsApp'],
   shareWhatsAppHelp: ['Download the document, then open the chat in the company WhatsApp Business session. Attach the file and press Send.', 'نزّل المستند ثم افتح المحادثة في حساب واتساب للأعمال الخاص بالشركة. أرفق الملف واضغط إرسال.', '下载文件，然后用公司 WhatsApp Business 账号打开聊天，附上文件并点击发送。'],

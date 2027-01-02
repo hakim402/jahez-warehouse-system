@@ -36,7 +36,7 @@ export function VoucherFileDialog({ scope, job, reference, close }: {
   scope: WarehouseScope; job: ExportJob; reference: string; close: () => void;
 }) {
   const { t } = useTranslation();
-  const title = t('approvalVoucher') + ' · ' + reference;
+  const title = t(job.kind === 'purchase_order_pdf' ? 'documentOrderPdf' : 'approvalVoucher') + ' · ' + reference;
   const query = useQuery({
     queryKey: scope.queryKey('export-pdf-preview', job.id), gcTime: 0, staleTime: 0,
     queryFn: ({ signal }) => getExportFile(job, signal),
@@ -57,15 +57,15 @@ export function VoucherFileDialog({ scope, job, reference, close }: {
 type ExportDocumentLayout = (parts: { details?: ReactNode; actions?: ReactNode; feedback?: ReactNode; job?: ExportJob }) => ReactNode;
 
 export function ExportDocument({ scope, kind, recordId, title, reference, job, loading, unavailable, reload, layout, primaryDownload }: {
-  scope: WarehouseScope; kind: Extract<ReportKind, 'approved_receipt' | 'purchase_order' | 'receipt_voucher' | 'customer_delivery_excel'>;
+  scope: WarehouseScope; kind: Extract<ReportKind, 'approved_receipt' | 'purchase_order' | 'purchase_order_pdf' | 'receipt_voucher' | 'customer_delivery_excel'>;
   recordId: string; title: string; reference?: string; job?: ExportJob; loading?: boolean;
   unavailable?: boolean; reload?: () => void; layout?: ExportDocumentLayout; primaryDownload?: boolean;
 }) {
   const { t } = useTranslation();
-  const pdf = kind === 'receipt_voucher';
+  const pdf = kind === 'receipt_voucher' || kind === 'purchase_order_pdf';
   const customerExcel = kind === 'customer_delivery_excel';
   const downloadLabel = pdf ? 'documentDownloadPdf' : customerExcel ? 'documentDownloadCustomerExcel' : 'documentDownloadExcel';
-  const generateLabel = pdf ? 'documentGenerateVoucher' : customerExcel ? 'documentGenerateCustomerExcel'
+  const generateLabel = kind === 'purchase_order_pdf' ? 'documentGenerateOrderPdf' : pdf ? 'documentGenerateVoucher' : customerExcel ? 'documentGenerateCustomerExcel'
     : layout && kind === 'purchase_order' ? 'reportOrderExcel' : 'reportGenerate';
   const writer = useEnqueueExport(scope);
   const download = useDownloadExport();
@@ -73,7 +73,7 @@ export function ExportDocument({ scope, kind, recordId, title, reference, job, l
   const status = unavailable ? undefined : job?.status;
   const Icon = pdf ? FileText : FileSpreadsheet;
   const enqueue = () => writer.mutate({
-    kind, filters: kind === 'purchase_order' ? { orderId: recordId } : { receiptId: recordId },
+    kind, filters: kind === 'purchase_order' || kind === 'purchase_order_pdf' ? { orderId: recordId } : { receiptId: recordId },
   });
   const details = <div className={styles.heading}>
     <div className={styles.identity}>
@@ -96,12 +96,12 @@ export function ExportDocument({ scope, kind, recordId, title, reference, job, l
       {reload && <button type="button" className="button" onClick={reload}>{t('reportRefresh')}</button>}
       {!unavailable && (status === 'failed' || !job && !loading) && <button type="button" className="button" onClick={enqueue} disabled={writer.isPending}>
         <RefreshCw size={16} aria-hidden="true" />{t(writer.isPending ? 'reportSubmitting' : status === 'failed'
-          ? pdf ? 'documentRetryVoucher' : 'documentRetryExport' : generateLabel)}
+          ? kind === 'purchase_order_pdf' ? 'documentRetryOrderPdf' : pdf ? 'documentRetryVoucher' : 'documentRetryExport' : generateLabel)}
       </button>}
     </div> : undefined;
   const feedback = <>
     {loading && !job && <span className="secondary-line" role="status">{t('loadingRecords')}</span>}
-    {status === 'failed' && <p className="secondary-line">{t(pdf ? 'documentVoucherFailed' : 'reportJobFailed')}</p>}
+    {status === 'failed' && <p className="secondary-line">{t(kind === 'purchase_order_pdf' ? 'documentOrderPdfFailed' : pdf ? 'documentVoucherFailed' : 'reportJobFailed')}</p>}
     {(writer.isError || download.error || unavailable) && <p className="field-error" role="alert">{t(unavailable
       ? 'loadFailed' : download.error ? 'documentDownloadError' : 'reportSubmitError')}</p>}
   </>;
@@ -112,15 +112,16 @@ export function ExportDocument({ scope, kind, recordId, title, reference, job, l
   </>;
 }
 
-export function PurchaseOrderExcel({ scope, orderId, layout, primaryDownload }: {
-  scope: WarehouseScope; orderId: string; layout: ExportDocumentLayout; primaryDownload: boolean;
+export function PurchaseOrderDocument({ scope, orderId, layout, primaryDownload, pdf = false }: {
+  scope: WarehouseScope; orderId: string; layout: ExportDocumentLayout; primaryDownload: boolean; pdf?: boolean;
 }) {
   const { t } = useTranslation();
   const jobs = useExportHistory(scope);
-  const job = jobs.isError ? undefined : jobs.data?.exports.find(item => item.kind === 'purchase_order' && item.filters.orderId === orderId);
+  const kind = pdf ? 'purchase_order_pdf' : 'purchase_order';
+  const job = jobs.isError ? undefined : jobs.data?.exports.find(item => item.kind === kind && item.filters.orderId === orderId);
   const denied = jobs.error instanceof ApiError && [401, 403, 404].includes(jobs.error.status);
   if (!scope.warehouseId) return layout({});
-  return <ExportDocument scope={scope} kind="purchase_order" recordId={orderId} title={t('reportOrderExcel')} job={job}
+  return <ExportDocument scope={scope} kind={kind} recordId={orderId} title={t(pdf ? 'documentOrderPdf' : 'reportOrderExcel')} job={job}
     reference={job?.fileName ?? undefined} loading={jobs.isPending} unavailable={jobs.isError}
     reload={jobs.isError && !denied ? () => { void jobs.refetch(); } : undefined} layout={layout} primaryDownload={primaryDownload} />;
 }

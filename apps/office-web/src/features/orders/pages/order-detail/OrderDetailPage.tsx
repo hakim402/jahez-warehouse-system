@@ -1,5 +1,5 @@
 import { DocumentSharing } from '../../../reports/components/DocumentSharing';
-import { PurchaseOrderExcel } from '../../../reports/components/ExportDocuments';
+import { PurchaseOrderDocument } from '../../../reports/components/ExportDocuments';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, Pencil, XCircle } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
@@ -79,7 +79,7 @@ export default function OrderDetailPage() {
   }
 
   return (
-    <PurchaseOrderExcel key={JSON.stringify(recordScope.queryKey('order-excel', id))}
+    <PurchaseOrderDocument key={JSON.stringify(recordScope.queryKey('order-excel', id))}
       scope={recordScope} orderId={order.id} primaryDownload={readOnly || order.status !== 'draft'}
       layout={workbook => <div className={styles.page}>
         <OrderBackLink />
@@ -118,10 +118,15 @@ export default function OrderDetailPage() {
               deposit={<OrderAmount currency={order.currency} amount={order.deposit} />} total={order.totalAmount} currency={order.currency} />
             {workbook.details && <section className={'surface workspace-panel ' + styles.workbook} aria-label={t('reportOrderExcel')}>
               {workbook.details}{workbook.feedback}
-              {workbook.job && order.status !== 'draft' && order.status !== 'cancelled' &&
-                <DocumentSharing key={workbook.job.id} scope={recordScope} kind="order" recordId={id}
-                  reference={order.orderNo} job={workbook.job} number={supplier?.defaultWhatsAppNumber} email={supplier?.email} />}
             </section>}
+            <PurchaseOrderDocument scope={recordScope} orderId={order.id} pdf primaryDownload={false}
+              layout={pdf => <section className={'surface workspace-panel ' + styles.workbook} aria-label={t('documentOrderPdf')}>
+                {pdf.details}{pdf.feedback}
+                {pdf.job && order.status !== 'draft' && order.status !== 'cancelled' ?
+                  <DocumentSharing key={pdf.job.id} scope={recordScope} kind="order" recordId={id}
+                    reference={order.orderNo} job={pdf.job} number={supplier?.defaultWhatsAppNumber} email={supplier?.email}
+                    documentActions={pdf.actions} /> : pdf.actions}
+              </section>} />
           </aside>
           <OrderLineItems lines={order.lines} products={products} />
         </div>
