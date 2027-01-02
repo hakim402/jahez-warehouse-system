@@ -9,7 +9,7 @@ import { useRecordFormat } from '../../../shared/format-record';
 import { partyName, useCatalog } from '../../catalog/catalog-api';
 import { uploadOfficeFile, type OfficeFile } from '../../files/files-api';
 import { useOrders } from '../../orders/order-api';
-import { categoryName, recordExpense, updateExpense, useExpenseCategories, type Expense, type ExpenseInput } from '../expenses-api';
+import { categoryName, recordExpense, recordOrderExpense, updateExpense, useExpenseCategories, type Expense, type ExpenseInput } from '../expenses-api';
 import { expenseAmount, validExpenseDate } from '../expense-validation';
 import { InvoiceField, validInvoiceFile } from '../../files/components/InvoiceField';
 import styles from './ExpenseDialog.module.css';
@@ -18,14 +18,14 @@ function today() {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
-export function ExpenseDialog({ scope, expense, onClose, returnFocus }: { scope: WarehouseScope; expense?: Expense; onClose: () => void; returnFocus?: () => HTMLElement | null }) {
+export function ExpenseDialog({ scope, expense, orderContext, onClose, returnFocus }: { scope: WarehouseScope; expense?: Expense; orderContext?: { id: string; orderNo: string; customerId: string | null; customerName: string; currency: string | null }; onClose: () => void; returnFocus?: () => HTMLElement | null }) {
   const { t } = useTranslation();
   const format = useRecordFormat();
   const cache = useQueryClient();
   const categories = useExpenseCategories();
   const catalog = useCatalog();
   const orders = useOrders(scope);
-  const [form, setForm] = useState({ amount: expense ? String(expense.amount) : '', currency: expense?.currency ?? 'CNY', expenseDate: expense?.expenseDate ?? today(), categoryId: expense?.categoryId ?? '', customerId: expense?.customerId ?? '', orderId: expense?.orderId ?? '', noInvoiceNote: expense?.noInvoiceNote ?? '' });
+  const [form, setForm] = useState({ amount: expense ? String(expense.amount) : '', currency: expense?.currency ?? orderContext?.currency ?? 'CNY', expenseDate: expense?.expenseDate ?? today(), categoryId: expense?.categoryId ?? '', customerId: expense?.customerId ?? orderContext?.customerId ?? '', orderId: expense?.orderId ?? orderContext?.id ?? '', noInvoiceNote: expense?.noInvoiceNote ?? '' });
   const [mode, setMode] = useState<'invoice' | 'exception'>(expense?.noInvoiceNote ? 'exception' : 'invoice');
   const [file, setFile] = useState<File | null>(null);
   const [uploaded, setUploaded] = useState<OfficeFile>();
@@ -69,7 +69,7 @@ export function ExpenseDialog({ scope, expense, onClose, returnFocus }: { scope:
       }
       const body = {
         warehouseId: scope.warehouseId!, amount: amount!, currency: form.currency, expenseDate: form.expenseDate,
-        categoryId: form.categoryId, customerId: form.customerId || null, orderId: form.orderId || null,
+        categoryId: form.categoryId, customerId: orderContext ? orderContext.customerId : form.customerId || null, orderId: orderContext?.id ?? (form.orderId || null),
         invoiceFileId: mode === 'invoice' ? evidence?.id ?? expense?.invoiceFileId ?? null : null, noInvoiceNote: mode === 'exception' ? form.noInvoiceNote.trim() : null,
       };
       const fingerprint = JSON.stringify(body);
@@ -79,8 +79,9 @@ export function ExpenseDialog({ scope, expense, onClose, returnFocus }: { scope:
       const payload: ExpenseInput = { ...body, clientOperationId: operation.current.id };
       posting = true;
       if (expense) await updateExpense(expense.id, { ...body, version: expense.version });
+      else if (orderContext) await recordOrderExpense(orderContext.id, payload);
       else await recordExpense(payload);
-      await cache.invalidateQueries({ queryKey: scope.queryKey('expenses') });
+      await Promise.all(['expenses','exports','order-expense-packet'].map(resource => cache.invalidateQueries({ queryKey:scope.queryKey(resource) })));
       onClose();
     } catch (error) {
       const ambiguous = posting && (!(error instanceof ApiError) || error.status >= 500);
@@ -105,14 +106,14 @@ export function ExpenseDialog({ scope, expense, onClose, returnFocus }: { scope:
             <option value="">{t('chooseCategory')}</option>{categories.data?.filter((item) => item.active || item.id === expense?.categoryId).map((item) => <option key={item.id} value={item.id}>{categoryName(item, format.language)}</option>)}
           </select>}</LabeledField>
           {field('expenseDate', 'expenseDate')}
-          <LabeledField control="native" label={t('customer')} hint={t('optional')}>{(attributes) => <select {...attributes} value={form.customerId} onChange={(event) => update('customerId', event.target.value)}>
-            <option value="">{t('none')}</option>{expense?.customerId && !catalog.data?.parties.some(item => item.id === expense.customerId) && <option value={expense.customerId}>{expense.customerName}</option>}{catalog.data?.parties.filter((party) => party.type === 'customer').map((party) => <option key={party.id} value={party.id}>{partyName(party, format.language)}</option>)}
+          <LabeledField control="native" label={t('customer')} hint={t(orderContext ? 'orderExpenseLinkedHelp' : 'optional')}>{(attributes) => <select {...attributes} disabled={Boolean(orderContext)} value={orderContext ? orderContext.customerId ?? '' : form.customerId} onChange={(event) => update('customerId', event.target.value)}>
+            {orderContext && <option value={orderContext.customerId ?? ''}>{orderContext.customerName || t('none')}</option>}<option value="">{t('none')}</option>{expense?.customerId && !catalog.data?.parties.some(item => item.id === expense.customerId) && <option value={expense.customerId}>{expense.customerName}</option>}{catalog.data?.parties.filter((party) => party.type === 'customer').map((party) => <option key={party.id} value={party.id}>{partyName(party, format.language)}</option>)}
           </select>}</LabeledField>
-          <LabeledField control="native" label={t('purchaseOrder')} hint={t('optional')}>{(attributes) => <select {...attributes} value={form.orderId} onChange={(event) => update('orderId', event.target.value)}>
-            <option value="">{t('none')}</option>{expense?.orderId && !orders.data?.some(item => item.id === expense.orderId) && <option value={expense.orderId}>{expense.orderNo}</option>}{orders.data?.map((order) => <option key={order.id} value={order.id}>{order.orderNo}</option>)}
+          <LabeledField control="native" label={t('purchaseOrder')} hint={t(orderContext ? 'orderExpenseLinkedHelp' : 'optional')}>{(attributes) => <select {...attributes} disabled={Boolean(orderContext)} value={orderContext?.id ?? form.orderId} onChange={(event) => update('orderId', event.target.value)}>
+            {orderContext && <option value={orderContext.id}>{orderContext.orderNo}</option>}<option value="">{t('none')}</option>{expense?.orderId && !orders.data?.some(item => item.id === expense.orderId) && <option value={expense.orderId}>{expense.orderNo}</option>}{orders.data?.map((order) => <option key={order.id} value={order.id}>{order.orderNo}</option>)}
           </select>}</LabeledField>
         </div>
-        {(categories.isError || catalog.isError || orders.isError) && <p className="field-error" role="alert">{t('expenseOptionsFailed')} <button type="button" className="button" onClick={() => { void categories.refetch(); void catalog.refetch(); void orders.refetch(); }}>{t('retry')}</button></p>}
+        {(categories.isError || !orderContext && (catalog.isError || orders.isError)) && <p className="field-error" role="alert">{t('expenseOptionsFailed')} <button type="button" className="button" onClick={() => { void categories.refetch(); void catalog.refetch(); void orders.refetch(); }}>{t('retry')}</button></p>}
         <div className={styles.modes} role="group" aria-label={t('invoiceEvidence')}>
           <button type="button" aria-pressed={mode === 'invoice'} onClick={() => setMode('invoice')}>{t('attachInvoice')}</button>
           <button type="button" aria-pressed={mode === 'exception'} onClick={() => setMode('exception')}>{t('addException')}</button>

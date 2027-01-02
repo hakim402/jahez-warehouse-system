@@ -38,7 +38,7 @@ export function useWarehouseLive(warehouseId: string | undefined) {
             "dispatch-detail",
             "dispatch-files",
             "stock-lots",
-            "expenses", "trash",
+            "expenses", "trash", "order-expense-packet",
             "imports", "import-counts", "delivery-notes", "import-files",
           ].includes(String(query.queryKey[0])) &&
           query.queryKey[1] === session.user.tenantId &&

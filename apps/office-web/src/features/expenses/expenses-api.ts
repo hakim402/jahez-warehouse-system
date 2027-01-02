@@ -56,3 +56,7 @@ export function updateExpense(id: string, input: Omit<ExpenseInput, 'clientOpera
 export function deleteExpense(id: string, version: number) {
   return authenticatedJson<void>('/expenses/' + encodeURIComponent(id), { method: 'DELETE', json: { version } });
 }
+
+export function recordOrderExpense(orderId: string, input: ExpenseInput) {
+  return authenticatedJson<Expense>('/orders/' + encodeURIComponent(orderId) + '/expenses', { method:'POST', json:input });
+}

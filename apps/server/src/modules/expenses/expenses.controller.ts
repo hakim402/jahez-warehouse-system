@@ -29,6 +29,11 @@ export class ExpensesController {
     return this.expenses.deleteCategory(request.user!, id);
   }
 
+  @Post('orders/:id/expenses')
+  recordForOrder(@Req() request: AuthenticatedRequest, @Param('id') id: string, @Body() body: Record<string, unknown>) {
+    return this.expenses.recordOrderExpense(request.user!, id, body ?? {});
+  }
+
   @Post('expenses')
   record(@Req() request: AuthenticatedRequest, @Body() body: Record<string, unknown>) {
     return this.expenses.recordExpense(request.user!, body ?? {});

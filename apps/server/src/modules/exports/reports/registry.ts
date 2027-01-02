@@ -16,6 +16,7 @@ export type ReportKind =
   | 'order_vs_received'
   | 'expenses'
   | 'expense_pdf'
+  | 'order_expenses_pdf'
   | 'purchase_order'
   | 'purchase_order_pdf'
   | 'approved_receipt'
@@ -34,6 +35,7 @@ export const REPORTS: Record<ReportKind, ReportDefinition> = {
   inventory: { kind: 'inventory', label: 'Current Inventory', build: builders.inventory },
   stock_movements: { kind: 'stock_movements', label: 'Stock Movements', build: builders.stockMovements },
   order_vs_received: { kind: 'order_vs_received', label: 'Order vs Received', build: builders.orderVsReceived },
+  order_expenses_pdf: { kind: 'order_expenses_pdf', label: 'Order Expense Invoices' },
   expense_pdf: { kind: 'expense_pdf', label: 'Expense PDF' },
   expenses: { kind: 'expenses', label: 'Expenses', build: builders.expenses },
   customer_delivery_excel: { kind: 'customer_delivery_excel', label: 'Customer Delivery', build: customerDeliveryExcel },

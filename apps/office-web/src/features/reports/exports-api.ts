@@ -21,7 +21,7 @@ export function useExportHistory(scope: WarehouseScope, enabled = true) {
   });
 }
 
-function createExport(warehouseId: string, kind: ReportKind, filters: ReportFilters) {
+export function createExport(warehouseId: string, kind: ReportKind, filters: ReportFilters) {
   return authenticatedJson<ExportJob>('/exports', { method: 'POST', json: { warehouseId, kind, filters } });
 }
 
@@ -30,7 +30,7 @@ export function getExportFile(job: ExportJob, signal: AbortSignal) {
 }
 
 export function exportFileName(job: ExportJob) {
-  return job.fileName?.replace(/[\\/]/g, '_') || job.id + (job.kind === 'receipt_voucher' || job.kind === 'purchase_order_pdf' || job.kind === 'expense_pdf' ? '.pdf' : '.xlsx');
+  return job.fileName?.replace(/[\\/]/g, '_') || job.id + (job.kind === 'receipt_voucher' || job.kind === 'purchase_order_pdf' || job.kind === 'expense_pdf' || job.kind === 'order_expenses_pdf' ? '.pdf' : '.xlsx');
 }
 
 export async function downloadExport(job: ExportJob, signal: AbortSignal) {

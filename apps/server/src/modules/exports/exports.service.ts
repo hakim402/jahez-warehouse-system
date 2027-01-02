@@ -1,3 +1,4 @@
+import { loadOrderExpenseSnapshot } from './order-expense-snapshot';
 import { lockExpenseRevision } from '../expenses/expense-lock';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Readable } from 'node:stream';
@@ -46,7 +47,7 @@ export class ExportsService {
     if ((kind === 'purchase_order' || kind === 'purchase_order_pdf') && !filters.orderId) {
       throw new BadRequestException('Purchase Order requires filters.orderId');
     }
-    if (kind === 'purchase_order_pdf' && Object.keys(filters).length !== 1) {
+    if ((kind === 'purchase_order_pdf' || kind === 'order_expenses_pdf') && (!filters.orderId || Object.keys(filters).length !== 1)) {
       throw new BadRequestException('Purchase order PDF requires filters.orderId only');
     }
     if (kind === 'expense_pdf' && (!filters.expenseId || Object.keys(filters).length !== 1)) {
@@ -64,8 +65,18 @@ export class ExportsService {
       });
     }
 
+    let reused = false;
     const job = await this.database.withTenant(user.tenantId, user.id, async (client) => {
       let expenseVersion: number | null = null;
+      let snapshot: unknown = null;
+      if (kind === 'order_expenses_pdf') {
+        await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", ['jahez.order-expenses.prepare:' + filters.orderId]);
+        snapshot = (await loadOrderExpenseSnapshot(client, warehouseId, filters.orderId!)).expenses;
+        const { rows: [existing] } = await client.query(`SELECT * FROM export_jobs WHERE warehouse_id=$1 AND kind='order_expenses_pdf'
+          AND filters->>'orderId'=$2 AND expense_snapshot=$3::jsonb AND expense_pdf_layout_version=2 AND status IN ('queued','processing','completed')
+          ORDER BY created_at DESC,id DESC LIMIT 1`, [warehouseId,filters.orderId,JSON.stringify(snapshot)]);
+        if (existing) { reused = true; return toExport(existing); }
+      }
       if (kind === 'purchase_order' || kind === 'purchase_order_pdf') {
         const order = await client.query('SELECT 1 FROM orders WHERE id = $1 AND warehouse_id = $2', [filters.orderId, warehouseId]);
         if (!order.rowCount) throw new NotFoundException('Purchase order not found');
@@ -77,9 +88,9 @@ export class ExportsService {
         expenseVersion = expense.rows[0].version;
       }
       const inserted = await client.query(
-        `INSERT INTO export_jobs (tenant_id, warehouse_id, kind, filters, requested_by, created_by, expense_version, expense_pdf_layout_version)
-         VALUES ($1, $2, $3, $4, $5, $5, $6, $7) RETURNING *`,
-        [user.tenantId, warehouseId, kind, JSON.stringify(filters), user.id, expenseVersion, kind === 'expense_pdf' ? 2 : null],
+        `INSERT INTO export_jobs (tenant_id, warehouse_id, kind, filters, requested_by, created_by, expense_version, expense_pdf_layout_version, expense_snapshot)
+         VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $8) RETURNING *`,
+        [user.tenantId, warehouseId, kind, JSON.stringify(filters), user.id, expenseVersion, kind === 'expense_pdf' || kind === 'order_expenses_pdf' ? 2 : null, JSON.stringify(snapshot)],
       );
       const row = toExport(inserted.rows[0]);
       await recordAudit(client, {
@@ -89,6 +100,7 @@ export class ExportsService {
       return row;
     });
 
+    if (reused) return job;
     // Enqueue after commit so the worker only ever sees a persisted job row.
     try {
       await this.jobs.send(EXPORT_QUEUE, { exportJobId: job.id, tenantId: user.tenantId, requestedBy: user.id }, job.id);
@@ -175,7 +187,7 @@ export class ExportsService {
       throw new ConflictException(job.status === 'failed' ? 'Export failed' : 'Export is not ready yet');
     }
     const stream = await this.storage.providerFor(job.storageProvider).get(job.objectKey);
-    const voucher = job.kind === 'receipt_voucher' || job.kind === 'purchase_order_pdf' || job.kind === 'expense_pdf';
+    const voucher = job.kind === 'receipt_voucher' || job.kind === 'purchase_order_pdf' || job.kind === 'expense_pdf' || job.kind === 'order_expenses_pdf';
     return {
       stream, fileName: job.fileName ?? `${exportId}.${voucher ? 'pdf' : 'xlsx'}`,
       contentType: voucher ? 'application/pdf' : XLSX_CONTENT_TYPE,
@@ -186,6 +198,9 @@ export class ExportsService {
     const result = await client.query('SELECT * FROM export_jobs WHERE id = $1', [exportId]);
     if (result.rowCount === 0) throw new NotFoundException('Export not found');
     const row = result.rows[0];
+    if (row.kind === 'order_expenses_pdf') {
+      await loadOrderExpenseSnapshot(client, row.warehouse_id, row.filters.orderId, row.expense_snapshot);
+    }
     if (row.kind === 'expense_pdf') {
       if (row.expense_pdf_layout_version !== 2) throw new ConflictException('Expense PDF layout changed. Generate a new PDF.');
       const expense = await client.query('SELECT 1 FROM expenses WHERE id=$1 AND warehouse_id=$2 AND deleted_at IS NULL AND version=$3',
@@ -220,6 +235,7 @@ function toExport(row: any) {
     storageProvider: row.storage_provider ?? null,
     objectKey: row.object_key ?? null,
     error: row.error ?? null,
+    expenseCount: Array.isArray(row.expense_snapshot) ? row.expense_snapshot.length : undefined,
     expenseVersion: row.expense_version ?? null,
     expensePdfLayoutVersion: row.expense_pdf_layout_version ?? null,
     completedAt: row.completed_at instanceof Date ? row.completed_at.toISOString() : row.completed_at ?? null,

@@ -73,6 +73,18 @@ Expense checks verify a landscape summary with the first embedded image beside t
 
 Expense Trash regression runs within `--expense-documents-browser`: portrait screenshot thumbnails remain within row/card bounds; preview/edit/cancel restore keyboard focus; document controls wrap in EN/AR/ZH; unsent email is labelled correctly. Owner deletion creates warehouse-scoped Trash, browser restore recovers values/totals with a new revision/PDF requirement, permanent removal and expiry preserve financial records/evidence/audit, and restore/purge races have one winner. Existing catalog restore/cleanup is checked too. The `--upgrade-expense-trash` mode applies 0060 to populated 0059 and verifies that previously deleted expenses retain their original deletion date and remaining 30-day window.
 
+### Purchase-order expense recording and all-invoice sharing
+
+After the same builds, run with a disposable local PostgreSQL administrator URL:
+
+```bash
+node apps/server/test/order-expense-snapshot.cjs
+OFFICE_BROWSER_DIST="$test_dist" node apps/office-web/test/pilot-smoke.cjs international --order-expenses-browser
+node apps/office-web/test/pilot-smoke.cjs international --upgrade-order-expenses --document-email-only
+```
+
+The browser mode includes existing expense/PDF/owner/Trash regressions and verifies locked order/customer prefill, actual invoice upload, automatic linkage, a combined landscape PDF containing all and only active linked expenses with images, exact email/WhatsApp bytes, missing contacts without catalog edits, recipient locking, concurrent job reuse, Hostinger claim support, stale additions/evidence/edits/deletes/restores, queued-email mutation denial, warehouse/role boundaries and EN/AR/ZH narrow controls. `--order-expenses-only-browser` runs just the new workflow for diagnosis. The upgrade applies 0061 to the previous 0060 schema and checks the existing document email lifecycle and migration rerun. All contacts, messages and invoice fixtures are synthetic. Multipart browser requests use a loopback HTTP proxy to preserve binary upload bytes.
+
 ### Customer-owned deliveries
 
 Use the disposable PostgreSQL and synthetic Office bundle above. These modes use synthetic identities, restrict network traffic to the local API, and capture document delivery with a simulated email provider.

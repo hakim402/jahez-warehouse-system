@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Download, Mail, MessageCircle, Phone } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -25,9 +25,9 @@ type ManualShare = {
   confirmedAt: string | null; confirmedBy: string | null;
 };
 
-export function DocumentSharing({ scope, kind, recordId, reference, job, number, email, documentActions, customerDelivery = false, compact = false }: {
+export function DocumentSharing({ scope, kind, recordId, reference, job, number, email, documentActions, customerDelivery = false, compact = false, initialAction }: {
   scope: WarehouseScope;
-  kind: 'receipt' | 'order' | 'expense';
+  kind: 'receipt' | 'order' | 'expense' | 'order_expenses';
   recordId: string;
   reference: string;
   job: ExportJob;
@@ -36,6 +36,7 @@ export function DocumentSharing({ scope, kind, recordId, reference, job, number,
   documentActions?: ReactNode;
   customerDelivery?: boolean;
   compact?: boolean;
+  initialAction?: 'email' | 'whatsapp';
 }) {
   const { t } = useTranslation();
   const format = useRecordFormat();
@@ -45,9 +46,9 @@ export function DocumentSharing({ scope, kind, recordId, reference, job, number,
   const [sendInitial, setSendInitial] = useState(false);
   const download = useDownloadExport();
   const ready = job.status === 'completed';
-  const recordPdf = kind === 'order' && job.kind === 'purchase_order_pdf' || kind === 'expense' && job.kind === 'expense_pdf';
+  const recordPdf = kind === 'order' && job.kind === 'purchase_order_pdf' || kind === 'expense' && job.kind === 'expense_pdf' || kind === 'order_expenses';
   const base = '/warehouses/' + encodeURIComponent(scope.warehouseId ?? '');
-  const path = kind === 'expense' ? base + '/expenses/' + encodeURIComponent(recordId) + '/documents/' + encodeURIComponent(job.id) + '/email' : kind === 'receipt' ? base + '/receipts/' + encodeURIComponent(recordId) + '/email' :
+  const path = kind === 'order_expenses' ? base + '/orders/' + encodeURIComponent(recordId) + '/expense-documents/' + encodeURIComponent(job.id) + '/email' : kind === 'expense' ? base + '/expenses/' + encodeURIComponent(recordId) + '/documents/' + encodeURIComponent(job.id) + '/email' : kind === 'receipt' ? base + '/receipts/' + encodeURIComponent(recordId) + '/email' :
     base + '/orders/' + encodeURIComponent(recordId) + '/workbooks/' + encodeURIComponent(job.id) + '/email';
   const query = useQuery({
     enabled: Boolean(scope.warehouseId),
@@ -78,17 +79,25 @@ export function DocumentSharing({ scope, kind, recordId, reference, job, number,
   const state = query.data;
   const initialSend = customerDelivery && state?.status === 'not_requested';
   const emailAction = (open === 'email' ? sendInitial : initialSend)
-    ? 'documentEmailVoucher' : kind === 'receipt' ? 'documentEmailRecover' : kind === 'expense' ? 'documentEmailExpense' : 'documentEmailOrder';
+    ? 'documentEmailVoucher' : kind === 'receipt' ? 'documentEmailRecover' : kind === 'order_expenses' ? 'orderExpenseEmailButton' : kind === 'expense' ? 'documentEmailExpense' : 'documentEmailOrder';
   const canRequestEmail = customerDelivery ? Boolean(email) && (initialSend || state?.canRecover)
     : kind === 'receipt' ? state?.canRecover : (state?.status === 'not_requested' || recordPdf && state?.canRecover) && (recordPdf || Boolean(email));
   const canEmail = ready && state?.sendingEnabled && canRequestEmail;
   const whatsapp = number && internationalNumber.test(number) ? 'https://wa.me/' + number.slice(1) + '?' +
-    new URLSearchParams({ text: t(kind === 'receipt' ? 'shareReceiptText' : kind === 'expense' ? 'shareExpenseText' : 'shareOrderText', { reference }) }) : undefined;
+    new URLSearchParams({ text: t(kind === 'receipt' ? 'shareReceiptText' : kind === 'order_expenses' ? 'shareOrderExpensesText' : kind === 'expense' ? 'shareExpenseText' : 'shareOrderText', { reference }) }) : undefined;
   const canConfirm = customerDelivery && manualState?.documentJobId === job.id &&
     manualState.documentStatus === 'completed' && manualState.recipient === number && manualState.status === 'not_confirmed';
   const canOpenSharing = ready && (recordPdf || (customerDelivery ? Boolean(whatsapp) : whatsapp || kind === 'receipt' && supportsPdfShare()));
   const emailStatus = state?.status === 'accepted' && state.transport === 'hostinger'
     ? 'documentEmailHostingerAccepted' : 'documentEmail_' + state?.status;
+
+  const openedInitially = useRef(false);
+  useEffect(() => {
+    if (!initialAction || openedInitially.current || !ready || !state) return;
+    openedInitially.current = true;
+    if (initialAction === 'email' && canEmail) { setRecipient(state.recipient ?? email ?? ''); setOpen('email'); }
+    if (initialAction === 'whatsapp') { setPhone(number ?? ''); setOpen('number'); }
+  }, [initialAction, ready, state, canEmail, email, number]);
 
   const emailSummary = <div className={styles.emailSummary}>
     <p className="secondary-line" role="status">{compact && <Mail size={13} aria-hidden="true" />} {query.isError ? t('loadFailed') :
@@ -121,7 +130,7 @@ export function DocumentSharing({ scope, kind, recordId, reference, job, number,
         setSendInitial(initialSend);
         setRecipient(customerDelivery ? email ?? '' : state?.recipient ?? email ?? '');
         setOpen('email');
-      }}><Mail size={16} aria-hidden="true" />{t(compact && kind !== 'expense' ? 'documentEmailOrderShort' : emailAction)}</button>}
+      }}><Mail size={16} aria-hidden="true" />{t(compact && kind !== 'expense' && kind !== 'order_expenses' ? 'documentEmailOrderShort' : emailAction)}</button>}
     </div>
 
     {documentActions && emailSummary}
@@ -137,7 +146,7 @@ export function DocumentSharing({ scope, kind, recordId, reference, job, number,
       <form onSubmit={event => {
         event.preventDefault();
         if (!internationalNumber.test(phone)) return;
-        const url = 'https://wa.me/' + phone.slice(1) + '?' + new URLSearchParams({ text: t(kind === 'expense' ? 'shareExpenseText' : 'shareOrderText', { reference }) });
+        const url = 'https://wa.me/' + phone.slice(1) + '?' + new URLSearchParams({ text: t(kind === 'order_expenses' ? 'shareOrderExpensesText' : kind === 'expense' ? 'shareExpenseText' : 'shareOrderText', { reference }) });
         window.open(url, '_blank', 'noopener,noreferrer');
         void download.download(job);
         setOpen(undefined);
@@ -150,6 +159,7 @@ export function DocumentSharing({ scope, kind, recordId, reference, job, number,
           </LabeledField>
           <p className="secondary-line">{t('approvalNumberError')}</p>
           <p className="secondary-line">{t('documentOneOffContact')}</p>
+          <p className="secondary-line">{t('shareWhatsAppHelp')}</p>
         </div>
         <div className="office-dialog-actions">
           <button type="button" className="button" onClick={() => setOpen(undefined)}>{t('cancel')}</button>
@@ -182,7 +192,7 @@ export function DocumentSharing({ scope, kind, recordId, reference, job, number,
         <div className="office-dialog-body">
           <LabeledField label={t('documentEmailRecipient')} icon={Mail}>
             {attrs => <input {...attrs} type="email" dir="ltr" required maxLength={254} disabled={send.isPending}
-              readOnly={customerDelivery || (kind === 'order' || kind === 'expense') && (!recordPdf || Boolean(email) || state?.status !== 'not_requested')} value={recipient} onChange={event => setRecipient(event.target.value)} />}
+              readOnly={customerDelivery || (kind === 'order' || kind === 'expense' || kind === 'order_expenses') && (!recordPdf || Boolean(email) || state?.status !== 'not_requested')} value={recipient} onChange={event => setRecipient(event.target.value)} />}
           </LabeledField>
           {recordPdf && !email && state?.status === 'not_requested' && <p className="secondary-line">{t('documentOneOffContact')}</p>}
           <p className="secondary-line"><bdi>{job.fileName ?? reference}</bdi></p>
@@ -190,7 +200,7 @@ export function DocumentSharing({ scope, kind, recordId, reference, job, number,
         </div>
         <div className="office-dialog-actions">
           <button type="button" className="button" disabled={send.isPending} onClick={() => setOpen(undefined)}>{t('cancel')}</button>
-          <button type="submit" className="button button-primary" disabled={send.isPending}>{t(sendInitial ? 'documentEmailSend' : 'documentEmailQueue')}</button>
+          <button type="submit" className="button button-primary" disabled={send.isPending || !canEmail}>{t(sendInitial ? 'documentEmailSend' : 'documentEmailQueue')}</button>
         </div>
       </form>
     </OfficeDialog>}

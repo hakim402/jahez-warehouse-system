@@ -1,3 +1,4 @@
+import { loadOrderExpenseSnapshot } from '../exports/order-expense-snapshot';
 import { lockExpenseRevision } from '../expenses/expense-lock';
 import { approvedVoucher } from '../exports/approved-voucher';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
@@ -152,10 +153,32 @@ export class DocumentEmailService implements OnModuleInit {
     return this.sendDocument(actor,warehouse,expense,job,value,'expense');
   }
 
-  private sendDocument(actor: AuthenticatedUser, warehouse: string, record: string, job: string, value: unknown, entity: 'order' | 'expense') {
+  orderExpenseStatus(actor: AuthenticatedUser, warehouse: string, order: string, job: string) {
+    return this.office(actor,warehouse,order,async client => {
+      await this.orderExpenseDocument(client,warehouse,order,job);
+      return this.status(client,job);
+    });
+  }
+
+  sendOrderExpenses(actor: AuthenticatedUser, warehouse: string, order: string, job: string, recipient: unknown) {
+    return this.sendDocument(actor,warehouse,order,job,recipient,'order_expenses');
+  }
+
+  private async orderExpenseDocument(client: PoolClient, warehouse: string, order: string, job: string) {
+    if (!isUuid(job)) throw new BadRequestException('Invalid expense document');
+    const { rows: [document] } = await client.query(`SELECT j.status,j.kind,j.expense_snapshot,c.email FROM export_jobs j
+      JOIN orders o ON o.id=$2 AND o.warehouse_id=j.warehouse_id AND o.tenant_id=j.tenant_id
+      LEFT JOIN parties c ON c.id=o.customer_id AND c.tenant_id=o.tenant_id
+      WHERE j.id=$3 AND j.warehouse_id=$1 AND j.kind='order_expenses_pdf' AND j.filters->>'orderId'=o.id::text`, [warehouse,order,job]);
+    if (!document) throw new NotFoundException('Order expense document not found');
+    await loadOrderExpenseSnapshot(client,warehouse,order,document.expense_snapshot);
+    return document;
+  }
+
+  private sendDocument(actor: AuthenticatedUser, warehouse: string, record: string, job: string, value: unknown, entity: 'order' | 'expense' | 'order_expenses') {
     const recipient = this.recipient(value);
     return this.office(actor, warehouse, record, async client => {
-      const document = entity === 'order' ? await this.orderDocument(client,warehouse,record,job) : await this.expenseDocument(client,warehouse,record,job);
+      const document = entity === 'order' ? await this.orderDocument(client,warehouse,record,job) : entity === 'order_expenses' ? await this.orderExpenseDocument(client,warehouse,record,job) : await this.expenseDocument(client,warehouse,record,job);
       this.requireSending(document.kind);
       if (document.status !== 'completed') throw new ConflictException('Document is not ready');
       const contactEmail = normalizeSignInEmail(document.email);

@@ -159,6 +159,7 @@ async function checkExpenseDocuments(api, fixture, accounts, browser, mail, db) 
   await ownerPage.browserContext().close();
   await require('./expense-owner-actions.cjs').checkExpenseOwnerActions(api,fixture,accounts,db,expense.id,category.id,job.id);
   await require('./expense-trash-browser.cjs').checkExpenseTrash(api,fixture,accounts,browser,db,expense.id,job.id);
+  if (db.orderExpensesBrowser) await require('./order-expenses-browser.cjs').checkOrderExpenses(api,fixture,accounts,browser,mail,db);
   console.log('PASS owner-only expense edit/delete: API role gates, validation, prefilled form and retained invoice, version conflicts, stale PDF/email denied, confirmation/cancel, and deleted record exclusion.');
   await page.browserContext().close();
   console.log('PASS expenses: landscape PDF with two embedded evidence images, no-invoice statement, private/role/warehouse gates, customer fallback, preview/focus, direct WhatsApp, exact PDF email/idempotency, missing contacts, EN/AR/ZH mobile.');

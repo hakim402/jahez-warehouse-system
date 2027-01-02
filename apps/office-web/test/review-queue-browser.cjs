@@ -67,7 +67,7 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
   });
   // Let Chrome handle Office cookies and Origin headers over a real same-origin connection.
   const gateway = createServer((incoming, outgoing) => {
-    if (!incoming.url?.startsWith('/api/v1/auth/office/')) return outgoing.writeHead(404).end();
+    if (!incoming.url?.startsWith('/api/v1/')) return outgoing.writeHead(404).end();
     const upstream = proxyRequest(origin + incoming.url, { method: incoming.method, headers: incoming.headers }, response => {
       outgoing.writeHead(response.statusCode, response.headers);
       response.pipe(outgoing);
@@ -100,6 +100,8 @@ async function checkReviewQueueBrowser(api, origin, fixture, pool, browserChecks
       if (url.origin !== browserOrigin || url.pathname.startsWith('/socket.io/')) return request.abort();
       if (url.pathname.startsWith('/api/v1/auth/office/')) return request.continue();
       if (url.pathname.startsWith('/api/v1/')) {
+        // Preserve binary file bytes through Chrome's real HTTP connection.
+        if (request.headers()['content-type']?.startsWith('multipart/form-data')) return request.continue();
         const dashboard = url.pathname.endsWith('/receipt-reviews/dashboard');
         if (dashboard && url.searchParams.has('after')) dashboardCursors += 1;
         if (dashboard && account === trader) unauthorizedDashboard = true;

@@ -1,4 +1,4 @@
-import { lockExpenseRevision } from './expense-lock';
+import { lockExpenseRevision, lockOrderExpenseSets } from './expense-lock';
 import {
   BadRequestException,
   ConflictException,
@@ -109,6 +109,21 @@ export class ExpensesService {
     }
   }
 
+  async recordOrderExpense(user: AuthenticatedUser, id: string, input: Record<string, unknown>) {
+    this.requireOffice(user);
+    const orderId = requireUuid(id, 'Order id');
+    const warehouseId = requireUuid(input.warehouseId, 'Warehouse id');
+    return this.database.withTenant(user.tenantId, user.id, async client => {
+      await lockOrderExpenseSets(client, [orderId], 'write');
+      const { rows: [order] } = await client.query('SELECT id,customer_id FROM orders WHERE id=$1 AND warehouse_id=$2', [orderId,warehouseId]);
+      if (!order) throw new NotFoundException('Order not found in this warehouse');
+      if (input.orderId !== undefined && optionalUuid(input.orderId) !== orderId || input.customerId !== undefined && optionalUuid(input.customerId) !== order.customer_id) {
+        throw new ConflictException('Use the current order and its customer');
+      }
+      return this.recordExpense(user, { ...input, warehouseId, orderId, customerId:order.customer_id });
+    });
+  }
+
   async recordExpense(user: AuthenticatedUser, input: Record<string, unknown>) {
     this.requireOffice(user);
     const operationId = requireUuid(input.clientOperationId, 'Client operation id');
@@ -121,6 +136,7 @@ export class ExpensesService {
     if (!membership) throw new ForbiddenException('Warehouse access denied');
 
     const { response, change } = await this.database.withTenant(user.tenantId, user.id, async (client) => {
+      await lockOrderExpenseSets(client, [orderId], 'write');
       const claimed = await client.query(
         `INSERT INTO client_operations (tenant_id, operation_id, user_id, warehouse_id, kind, request_hash, created_by)
          VALUES ($1, $2, $3, $4, 'expense.create', $5, $3)
@@ -182,7 +198,7 @@ export class ExpensesService {
       };
       return { response, change };
     });
-    if (change) this.realtime.publish(change);
+    if (change) this.database.afterCommit(() => this.realtime.publish(change));
     return response;
   }
 
@@ -191,7 +207,7 @@ export class ExpensesService {
     const expenseId = requireUuid(id, 'Expense id');
     const version = requireVersion(input.version);
     return this.database.withTenant(user.tenantId, user.id, async client => {
-      const existing = await this.lockExpense(client, expenseId, version);
+      const existing = await this.lockExpense(client, expenseId, version, optionalUuid(input.orderId));
       const values = parseExpenseInput({ ...input, warehouseId: existing.warehouse_id });
       await this.validateReferences(client, values, existing.category_id);
       const before = await this.loadExpenseResponse(client, expenseId);
@@ -226,14 +242,19 @@ export class ExpensesService {
     });
   }
 
-  private async lockExpense(client: PoolClient, id: string, version: number) {
+  private async lockExpense(client: PoolClient, id: string, version: number, nextOrder?: string | null) {
+    const { rows: [scope] } = await client.query('SELECT order_id FROM expenses WHERE id=$1 AND deleted_at IS NULL', [id]);
+    if (!scope) throw new NotFoundException('Expense not found');
+    await lockOrderExpenseSets(client, [scope.order_id, nextOrder], 'write');
     await lockExpenseRevision(client, id, 'write');
     const { rows: [expense] } = await client.query('SELECT * FROM expenses WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [id]);
     if (!expense) throw new NotFoundException('Expense not found');
+    if (expense.order_id !== scope.order_id) throw new ConflictException('Expense order changed. Reopen the expense.');
     if (expense.version !== version) throw new ConflictException('Expense changed. Close this dialog and reopen the latest expense.');
     // Email requests share the revision lock, so a queued delivery cannot race a correction.
     const pending = await client.query(`SELECT 1 FROM document_email_deliveries d JOIN export_jobs j ON j.id=d.document_job_id
-      WHERE j.kind='expense_pdf' AND j.filters->>'expenseId'=$1 AND d.status='queued' LIMIT 1`, [id]);
+      WHERE d.status='queued' AND ((j.kind='expense_pdf' AND j.filters->>'expenseId'=$1)
+        OR (j.kind='order_expenses_pdf' AND j.expense_snapshot @> jsonb_build_array(jsonb_build_object('id',$1::text)))) LIMIT 1`, [id]);
     if (pending.rowCount) throw new ConflictException('An expense email is queued. Wait for its delivery status before changing this expense.');
     return expense;
   }

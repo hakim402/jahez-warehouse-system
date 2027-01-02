@@ -5,7 +5,7 @@ import { normalizeSignInEmail } from '../auth/sign-in-email';
 import { isUuid } from '../tenancy/types';
 
 export type EmailTransport = 'resend' | 'hostinger';
-export type DocumentEmailKind = 'receipt_voucher' | 'purchase_order' | 'purchase_order_pdf' | 'expense_pdf';
+export type DocumentEmailKind = 'receipt_voucher' | 'purchase_order' | 'purchase_order_pdf' | 'expense_pdf' | 'order_expenses_pdf';
 export type EmailOutcome =
   | { status: 'accepted'; id: string | null }
   | { status: 'queued' | 'failed' | 'uncertain'; reason: string };
@@ -32,13 +32,13 @@ export class DocumentEmailProvider {
   }
 
   supports(kind: DocumentEmailKind) {
-    return this.available && (kind === 'receipt_voucher' || kind === 'purchase_order_pdf' || kind === 'expense_pdf' || this.transport === 'resend');
+    return this.available && (kind === 'receipt_voucher' || kind === 'purchase_order_pdf' || kind === 'expense_pdf' || kind === 'order_expenses_pdf' || this.transport === 'resend');
   }
 
   async send(to: string, kind: DocumentEmailKind, fileName: string, bytes: Buffer, key: string): Promise<EmailOutcome> {
     if (!this.supports(kind)) return { status: 'queued', reason: 'sending_disabled' };
     const purchaseOrder = kind === 'purchase_order' || kind === 'purchase_order_pdf';
-    const expense = kind === 'expense_pdf';
+    const expense = kind === 'expense_pdf' || kind === 'order_expenses_pdf';
     const subject = expense ? 'Jahez expense statement' : purchaseOrder ? 'Jahez purchase order' : 'Jahez goods receipt';
     let markup: Awaited<ReturnType<typeof renderPurchaseOrderEmail>> | undefined;
     try { if (purchaseOrder || expense) markup = await renderPurchaseOrderEmail(fileName,expense); }

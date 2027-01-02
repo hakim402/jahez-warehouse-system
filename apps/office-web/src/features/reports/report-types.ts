@@ -7,6 +7,7 @@ export const reportDefinitions = {
   inventory: { label: 'reportInventory', fields: ['customerId', 'supplierId'] },
   stock_movements: { label: 'reportMovements', fields: ['from', 'to', 'customerId', 'supplierId'] },
   order_vs_received: { label: 'reportComparison', fields: ['from', 'to', 'customerId', 'supplierId', 'orderId'] },
+  order_expenses_pdf: { label: 'orderExpenseInvoices', fields: ['orderId'] },
   expense_pdf: { label: 'documentExpensePdf', fields: ['expenseId'] },
   expenses: { label: 'expenses', fields: ['from', 'to', 'customerId', 'orderId'] },
   purchase_order: { label: 'reportOrderExcel', fields: ['orderId'] },
@@ -17,12 +18,13 @@ export const reportDefinitions = {
 } as const satisfies Record<string, { label: string; fields: readonly (keyof ReportFilters)[] }>;
 
 export type ReportKind = keyof typeof reportDefinitions;
-export const reportKinds = Object.keys(reportDefinitions) as ReportKind[];
+export const reportKinds = (Object.keys(reportDefinitions) as ReportKind[]).filter(kind => kind !== 'order_expenses_pdf');
 export const builderReportKinds = reportKinds.filter(kind => kind !== 'receipt_voucher' && kind !== 'customer_delivery_excel' && kind !== 'purchase_order_pdf' && kind !== 'expense_pdf');
 export const exportStatuses = ['queued', 'processing', 'completed', 'failed'] as const;
 export type ExportStatus = typeof exportStatuses[number];
 
 export type ExportJob = {
+  expenseCount?: number;
   expenseVersion?: number | null;
   expensePdfLayoutVersion?: number | null;
   id: string;

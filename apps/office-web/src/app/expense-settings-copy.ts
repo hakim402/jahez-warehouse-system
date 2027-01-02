@@ -1,4 +1,14 @@
 const copy = {
+  orderExpenseInvoices: ['Order expense invoices', 'فواتير مصروفات أمر الشراء', '订单费用发票'],
+  orderExpenseLinkedHelp: ['Linked to this purchase order', 'مرتبط بأمر الشراء الحالي', '已关联此采购订单'],
+  orderExpenseEmailButton: ['Email expense invoices', 'إرسال فواتير المصروفات بالبريد', '邮件发送费用发票'],
+  orderExpenseWhatsAppButton: ['WhatsApp expense invoices', 'فواتير المصروفات عبر واتساب', 'WhatsApp 费用发票'],
+  orderExpensePacketHelp: ['One PDF contains every active expense linked to this order and its invoice image evidence. Confirm the recipient before sharing.', 'يحتوي ملف PDF واحد على جميع المصروفات النشطة المرتبطة بهذا الأمر وإثباتاتها. أكّد المستلم قبل المشاركة.', '一个 PDF 包含此订单关联的全部有效费用及凭证。分享前请确认收件人。'],
+  orderExpensePreparing: ['Preparing all linked expense invoices…', 'جارٍ تجهيز جميع فواتير المصروفات المرتبطة…', '正在准备全部关联费用发票…'],
+  orderExpensePacketFailed: ['Could not prepare the invoices. Check that the order has active expenses and try again. No partial packet was shared.', 'تعذر تجهيز الفواتير. تحقق من وجود مصروفات نشطة للأمر ثم أعد المحاولة. لم تتم مشاركة ملف جزئي.', '无法准备发票。请确认订单有有效费用后重试。未分享不完整的文件。'],
+  orderExpenseCount: ['Expenses included: {{count}}', 'عدد المصروفات المرفقة: {{count}}', '包含费用：{{count}}'],
+  shareOrderExpensesText: ['Expense invoices for order {{reference}} — please see the attached PDF and evidence.', 'فواتير مصروفات أمر الشراء {{reference}} — يرجى الاطلاع على ملف PDF والإثباتات المرفقة.', '订单 {{reference}} 的费用发票，请查收所附 PDF 和凭证。'],
+
   expenseEditUnknown: ['The save result is unknown. Close this dialog and reopen the expense to check the latest values before editing again.', 'نتيجة الحفظ غير معروفة. أغلق النافذة وأعد فتح المصروف للتحقق من أحدث القيم قبل التعديل مجدداً.', '保存结果未知。请关闭此窗口并重新打开费用，确认最新数据后再编辑。'],
   editExpense: ['Edit expense', 'تعديل المصروف', '编辑费用'],
   deleteExpense: ['Move expense to Trash', 'نقل المصروف إلى سلة المحذوفات', '将费用移到回收站'],

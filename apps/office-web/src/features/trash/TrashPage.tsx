@@ -68,7 +68,7 @@ export default function TrashPage() {
     onSuccess: async (_, { item, command }) => {
       await cache.invalidateQueries({ queryKey });
       if (command === 'restore') {
-        const related = item.kind === 'expense' ? ['expenses', 'exports'] : item.kind === 'expense_category' ? ['expense-categories'] :
+        const related = item.kind === 'expense' ? ['expenses', 'exports', 'order-expense-packet'] : item.kind === 'expense_category' ? ['expense-categories'] :
           item.kind === 'invoice_import' ? ['imports', 'import-counts', 'delivery-notes', 'staff-inbox'] : ['catalog'];
         await Promise.all(related.map(key => cache.invalidateQueries({ queryKey: [key] })));
         heading.current?.focus();

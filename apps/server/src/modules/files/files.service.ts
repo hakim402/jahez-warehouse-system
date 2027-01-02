@@ -1,3 +1,4 @@
+import { lockOrderExpenseSets } from '../expenses/expense-lock';
 import { StaffNotificationsService } from '../staff-notifications/staff-notifications.service';
 import {
   BadRequestException,
@@ -323,8 +324,11 @@ export class FilesService {
       const found = await client.query('SELECT id FROM stock_adjustments WHERE id = $1 AND warehouse_id = $2', [entityId, warehouseId]);
       if (found.rowCount === 0) throw new NotFoundException('Linked adjustment not found in this warehouse');
     } else if (entityType === 'expense') {
-      const found = await client.query('SELECT id FROM expenses WHERE id = $1 AND warehouse_id = $2 AND deleted_at IS NULL', [entityId, warehouseId]);
+      const found = await client.query('SELECT id,order_id FROM expenses WHERE id = $1 AND warehouse_id = $2 AND deleted_at IS NULL', [entityId, warehouseId]);
       if (found.rowCount === 0) throw new NotFoundException('Linked expense not found in this warehouse');
+      await lockOrderExpenseSets(client, [found.rows[0].order_id], 'write');
+      const current = await client.query('SELECT 1 FROM expenses WHERE id=$1 AND warehouse_id=$2 AND order_id IS NOT DISTINCT FROM $3 AND deleted_at IS NULL', [entityId,warehouseId,found.rows[0].order_id]);
+      if (!current.rowCount) throw new ConflictException('Expense order changed; retry the attachment');
     } else if (entityType === 'import') {
       const found = await client.query('SELECT id FROM invoice_imports WHERE id = $1 AND warehouse_id = $2', [entityId, warehouseId]);
       if (found.rowCount === 0) throw new NotFoundException('Linked import not found in this warehouse');

@@ -1,3 +1,4 @@
+import { renderOrderExpensePdf } from './order-expense-pdf';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { DatabaseService } from '../../platform/database.service';
 import { StorageService } from '../../platform/storage.service';
@@ -45,7 +46,7 @@ export class ExportJobRunner implements OnModuleInit {
     try {
       await this.database.withTenant(tenantId, requestedBy, async (client) => {
         const existing = await client.query(
-          'SELECT id, kind, warehouse_id, filters, status, approval_receipt_id, expense_version FROM export_jobs WHERE id = $1 FOR UPDATE',
+          'SELECT id, kind, warehouse_id, filters, status, approval_receipt_id, expense_version, expense_snapshot FROM export_jobs WHERE id = $1 FOR UPDATE',
           [exportJobId],
         );
         if (existing.rowCount === 0) return;
@@ -66,6 +67,9 @@ export class ExportJobRunner implements OnModuleInit {
           fileName = `goods-receipt-${reference}.pdf`;
           contentType = 'application/pdf';
           extension = 'pdf';
+        } else if (job.kind === 'order_expenses_pdf') {
+          buffer = await renderOrderExpensePdf(client, this.storage, job.warehouse_id, job.filters.orderId, job.expense_snapshot);
+          extension='pdf'; contentType='application/pdf'; fileName=`order-expenses-${exportJobId.slice(0,8)}.pdf`;
         } else if (job.kind === 'expense_pdf') {
           buffer = await renderExpensePdf(client, this.storage, job.warehouse_id, job.filters.expenseId, job.expense_version);
           extension = 'pdf'; contentType = 'application/pdf'; fileName = `expense-${exportJobId.slice(0,8)}.pdf`;
@@ -91,7 +95,7 @@ export class ExportJobRunner implements OnModuleInit {
           `UPDATE export_jobs
              SET status = 'completed', storage_provider = $1, object_key = $2, file_name = $3,
                  size_bytes = $4, error = NULL, completed_at = now(),
-                 expense_pdf_layout_version = CASE WHEN kind='expense_pdf' THEN 2 ELSE expense_pdf_layout_version END
+                 expense_pdf_layout_version = CASE WHEN kind IN ('expense_pdf','order_expenses_pdf') THEN 2 ELSE expense_pdf_layout_version END
            WHERE id = $5`,
           [provider.driver, objectKey, fileName, buffer.length, exportJobId],
         );

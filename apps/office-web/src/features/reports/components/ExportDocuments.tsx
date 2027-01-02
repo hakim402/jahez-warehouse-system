@@ -36,7 +36,7 @@ export function VoucherFileDialog({ scope, job, reference, close }: {
   scope: WarehouseScope; job: ExportJob; reference: string; close: () => void;
 }) {
   const { t } = useTranslation();
-  const title = t(job.kind === 'expense_pdf' ? 'documentExpensePdf' : job.kind === 'purchase_order_pdf' ? 'documentOrderPdf' : 'approvalVoucher') + ' · ' + reference;
+  const title = t(job.kind === 'order_expenses_pdf' ? 'orderExpenseInvoices' : job.kind === 'expense_pdf' ? 'documentExpensePdf' : job.kind === 'purchase_order_pdf' ? 'documentOrderPdf' : 'approvalVoucher') + ' · ' + reference;
   const query = useQuery({
     queryKey: scope.queryKey('export-pdf-preview', job.id), gcTime: 0, staleTime: 0,
     queryFn: ({ signal }) => getExportFile(job, signal),

@@ -1,3 +1,4 @@
+import { OrderExpenseActions } from './OrderExpenseActions';
 import { DocumentSharing } from '../../../reports/components/DocumentSharing';
 import { PurchaseOrderDocument } from '../../../reports/components/ExportDocuments';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -88,6 +89,7 @@ export default function OrderDetailPage() {
             <h1><bdi>{order.orderNo}</bdi></h1><OrderStatusBadge status={order.status} />
           </div>
           <div className={'workspace-actions ' + styles.actions}>
+            <OrderExpenseActions key={JSON.stringify(recordScope.queryKey('order-expenses', order.id))} scope={recordScope} order={order} customerName={partyName(customer, format.language)} email={customer?.email} number={customer?.defaultWhatsAppNumber} readOnly={readOnly} />
             {!readOnly && order.status === 'draft' && <>
               <Link className="button" to={'/orders/' + encodeURIComponent(id) + '/edit'}>
                 <Pencil size={15} aria-hidden="true" />{t('editDraft')}

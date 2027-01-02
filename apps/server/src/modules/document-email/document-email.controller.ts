@@ -45,6 +45,17 @@ export class DocumentEmailController {
     return this.mail.sendExpense(req.user!,warehouse,id,job,recipient);
   }
 
+  @Get('orders/:id/expense-documents/:job/email')
+  orderExpenseStatus(@Req() req: AuthenticatedRequest, @Param('warehouseId') warehouse: string, @Param('id') id: string, @Param('job') job: string) {
+    return this.mail.orderExpenseStatus(req.user!,warehouse,id,job);
+  }
+
+  @Post('orders/:id/expense-documents/:job/email')
+  @HttpCode(200)
+  sendOrderExpenses(@Req() req: AuthenticatedRequest, @Param('warehouseId') warehouse: string, @Param('id') id: string, @Param('job') job: string, @Body('recipient') recipient: unknown) {
+    return this.mail.sendOrderExpenses(req.user!,warehouse,id,job,recipient);
+  }
+
   @Get('orders/:id/workbooks/:job/email')
   @Header('Cache-Control', 'private, no-store')
   orderStatus(@Req() req: AuthenticatedRequest, @Param('warehouseId') warehouse: string, @Param('id') id: string,

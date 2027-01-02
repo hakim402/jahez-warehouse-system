@@ -9,7 +9,7 @@ import { renderPrivatePdf } from '../../platform/private-pdf';
 import type { StorageService } from '../../platform/storage.service';
 import type { StorageDriver } from '../../platform/server-config';
 
-export async function renderExpensePdf(client: PoolClient, storage: StorageService, warehouse: string, id: string, version?: number) {
+export async function expensePdfSource(client: PoolClient, storage: StorageService, warehouse: string, id: string, version?: number, budget = { sourceBytes: 0, files: 0 }) {
   await lockExpenseRevision(client, id, 'read');
   const { rows: [expense] } = await client.query(
     `SELECT e.*, e.expense_date::text AS document_date, ec.name AS category, c.name AS customer, c.shipping_mark, o.order_no
@@ -27,15 +27,16 @@ export async function renderExpensePdf(client: PoolClient, storage: StorageServi
     throw new UnprocessableEntityException('Expense invoice is unavailable');
   }
   if (files.length > 25) throw new UnprocessableEntityException('Too many expense evidence files for one PDF');
-  let sourceBytes = 0;
+  budget.files += files.length;
+  if (budget.files > 25) throw new UnprocessableEntityException('The invoice packet exceeds 25 evidence files; no partial PDF was generated');
   const images: { name: string; source: string }[] = [];
   for (const file of files) {
     if (!file.content_type.startsWith('image/')) continue;
     const stream = await storage.providerFor(file.provider).get(file.object_key);
     const chunks: Buffer[] = [];
     for await (const chunk of stream) {
-      const bytes = Buffer.from(chunk); sourceBytes += bytes.length;
-      if (sourceBytes > 64 * 1024 * 1024) { stream.destroy(); throw new UnprocessableEntityException('Expense evidence exceeds PDF limits'); }
+      const bytes = Buffer.from(chunk); budget.sourceBytes += bytes.length;
+      if (budget.sourceBytes > 64 * 1024 * 1024) { stream.destroy(); throw new UnprocessableEntityException('Expense evidence exceeds PDF limits'); }
       chunks.push(bytes);
     }
     const bytes = Buffer.concat(chunks);
@@ -53,5 +54,9 @@ export async function renderExpensePdf(client: PoolClient, storage: StorageServi
     readFile(resolve(assets, 'expense-documents/cairo-arabic.woff2'), 'base64'),
   ]);
   const html = expensePdfHtml(expense, images, files.filter(file => !file.content_type.startsWith('image/')).map(file => file.original_name || file.id), { css, logo, roboto, cairo });
-  return renderPrivatePdf(html);
+  return html;
+}
+
+export async function renderExpensePdf(client: PoolClient, storage: StorageService, warehouse: string, id: string, version?: number) {
+  return renderPrivatePdf(await expensePdfSource(client, storage, warehouse, id, version));
 }
