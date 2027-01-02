@@ -32,4 +32,7 @@
   .compactSharing > .emailSummary p { font-size: 11px; }
 }
 
-.regenerate:global(.button) { padding: 5px; min-block-size: 28px; min-inline-size: 28px; border: 0; background: transparent; color: var(--jahez-muted); }
+.regenerate:global(.button) { padding: 6px 8px; gap: 5px; font-size: 11px; min-block-size: 30px; min-inline-size: 28px; border: 0; background: transparent; color: var(--jahez-muted); }
+
+.orderPdfDialog:global(.office-dialog[data-wide="true"]) { inline-size: min(1440px, calc(100% - 32px)); }
+.orderPdfDialog .pdf { block-size: min(72dvh, 56rem); }

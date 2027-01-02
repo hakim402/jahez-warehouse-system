@@ -58,6 +58,9 @@ async function checkPurchaseOrderDocuments(api, fixture, accounts, browser, mail
   if (process.env.OFFICE_BROWSER_ARTIFACTS) await writeFile(join(process.env.OFFICE_BROWSER_ARTIFACTS, 'verified-purchase-order.pdf'), bytes);
   await click(page, 'Preview PDF');
   await page.waitForSelector('[role=dialog] iframe[src^="blob:"]');
+  assert.ok((await page.$eval('[role=dialog] iframe', el => el.src)).endsWith('#view=FitH&zoom=page-width'));
+  assert.ok(await page.$eval('[role=dialog]', el => el.getBoundingClientRect().width > 1200), 'Landscape PDF preview must use the desktop width');
+  await capture(page, 'order-pdf-preview-landscape', true);
   await present(page, 'Purchase order PDF', '[role=dialog]');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.activeElement?.textContent.trim() === 'Preview PDF');

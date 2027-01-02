@@ -172,6 +172,9 @@ async function checkHostingerReceiptEmail(api, fixture, pool, sweep, nodemailer)
     assert.equal((await api(orderPdfPath, { token })).status, 'accepted');
     const orderMessages = attempts.filter(row => row.recipient === 'customer-pdf@example.test');
     assert.equal(orderMessages.length, 2);
+    assert.match(orderMessages[1].contents, /Content-Type: text\/html/);
+    assert.ok(orderMessages[1].contents.includes('Content-ID: <purchase-order-mark@jahez.online>'));
+    assert.ok(orderMessages[1].contents.includes('jahez-mark.png'));
     const orderAttachment = orderMessages[1].contents.split(/\r\n--/).find(part => part.includes('Content-Type: application/pdf'));
     assert.ok(orderAttachment.includes(readyOrderPdf.fileName));
     assert.deepEqual(Buffer.from(orderAttachment.split('\r\n\r\n')[1], 'base64'),

@@ -42,9 +42,9 @@ export function VoucherFileDialog({ scope, job, reference, close }: {
     queryFn: ({ signal }) => getExportFile(job, signal),
   });
   const url = useBlobUrl(query.isError ? undefined : query.data);
-  return <OfficeDialog title={title} onClose={close} wide>
+  return <OfficeDialog title={title} onClose={close} wide className={job.kind === 'purchase_order_pdf' ? styles.orderPdfDialog : undefined}>
     <div className="office-dialog-body"><QueryState query={query}>
-      {url && query.data?.type === 'application/pdf' && <iframe className={styles.pdf} src={url} title={title} />}
+      {url && query.data?.type === 'application/pdf' && <iframe className={styles.pdf} src={url + (job.kind === 'purchase_order_pdf' ? '#view=FitH&zoom=page-width' : '')} title={title} />}
     </QueryState></div>
     <div className="office-dialog-actions">
       {url && <a className="button button-primary" href={url} download={exportFileName(job)}>
@@ -112,7 +112,7 @@ export function ExportDocument({ scope, kind, recordId, title, reference, job, l
     </span>, regenerate: compact && kind === 'purchase_order_pdf' && status === 'completed' && <button
       type="button" className={'button ' + styles.regenerate} title={t('documentRegenerateOrderPdf')}
       aria-label={t('documentRegenerateOrderPdf')} disabled={writer.isPending} onClick={enqueue}>
-      <RefreshCw size={14} aria-hidden="true" />
+      <RefreshCw size={14} aria-hidden="true" />{t('documentRegenerateOrderPdf')}
     </button>, job: unavailable ? undefined : job }) : <div className={styles.document}>{details}{actions}{feedback}</div>}
     {preview && pdf && job && status === 'completed' && <VoucherFileDialog scope={scope} job={job}
       reference={reference ?? job.fileName ?? title} close={() => setPreview(false)} />}

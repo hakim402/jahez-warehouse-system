@@ -1,3 +1,4 @@
+import { renderPurchaseOrderEmail } from './purchase-order-email';
 import { Injectable } from '@nestjs/common';
 import { createHostingerTransport, type HostingerSmtpConfig } from '../../platform/hostinger-smtp';
 import { normalizeSignInEmail } from '../auth/sign-in-email';
@@ -38,17 +39,20 @@ export class DocumentEmailProvider {
     if (!this.supports(kind)) return { status: 'queued', reason: 'sending_disabled' };
     const purchaseOrder = kind === 'purchase_order' || kind === 'purchase_order_pdf';
     const subject = purchaseOrder ? 'Jahez purchase order' : 'Jahez goods receipt';
-    const text = purchaseOrder ? 'Please find your purchase order attached.\n\nJahez' :
-      'Please find the approved goods receipt for your delivery attached.\n\nJahez';
+    let markup: Awaited<ReturnType<typeof renderPurchaseOrderEmail>> | undefined;
+    try { if (purchaseOrder) markup = await renderPurchaseOrderEmail(fileName); }
+    catch { return { status: 'queued', reason: 'document_unavailable' }; }
+    const text = markup?.text ?? (purchaseOrder ? 'Please find your purchase order attached.\n\nJahez' :
+      'Please find the approved goods receipt for your delivery attached.\n\nJahez');
     if (this.transport === 'hostinger') {
       const mailbox = hostingerMailbox();
       if (!mailbox) return { status: 'queued', reason: 'sending_disabled' };
       try {
         const smtp = createHostingerTransport(mailbox);
         const info = await smtp.sendMail({
-          from: { name: 'Jahez', address: mailbox.user }, to: { name: '', address: to }, subject, text,
+          from: { name: 'Jahez', address: mailbox.user }, to: { name: '', address: to }, subject, text, ...(markup && { html: markup.html }),
           messageId: `<jahez-receipt.${key}@${mailbox.user.split('@')[1]}>`,
-          attachments: [{ filename: fileName, content: bytes, contentType: 'application/pdf' }],
+          attachments: [{ filename: fileName, content: bytes, contentType: 'application/pdf' }, ...(markup?.inlineImages ?? [])],
         });
         if (info.accepted.length === 1) return { status: 'accepted', id: null };
         return { status: 'uncertain', reason: 'provider_response_unknown' };
@@ -74,8 +78,10 @@ export class DocumentEmailProvider {
         },
         body: JSON.stringify({
           from: process.env.ACCOUNT_EMAIL_FROM!.trim(), to: [to],
-          subject, text,
-          attachments: [{ filename: fileName, content: bytes.toString('base64') }],
+          subject, text, ...(markup && { html: markup.html }),
+          attachments: [{ filename: fileName, content: bytes.toString('base64') }, ...(markup?.inlineImages.map(image => ({
+            filename: image.filename, content: image.content.toString('base64'), content_type: image.contentType, content_id: image.cid,
+          })) ?? [])],
         }),
         signal: AbortSignal.timeout(12_000), redirect: 'error',
       });
