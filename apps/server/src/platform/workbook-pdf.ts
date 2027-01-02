@@ -4,15 +4,28 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
+import { Workbook } from 'exceljs';
 
 const execute = promisify(execFile);
 
-/** Print our generated workbook, preserving its template and print settings. Never accepts a path or URL from a caller. */
+/** Landscape print copy only: the original Excel export and template remain unchanged. */
 export async function renderWorkbookPdf(workbook: Buffer): Promise<Buffer> {
   const directory = await mkdtemp(join(tmpdir(), 'jahez-order-pdf-'));
   try {
     const input = join(directory, 'purchase-order.xlsx');
-    await writeFile(input, workbook, { mode: 0o600 });
+    const printCopy = new Workbook();
+    await printCopy.xlsx.load(Uint8Array.from(workbook).buffer);
+    for (const sheet of printCopy.worksheets) {
+      sheet.pageSetup = {
+        ...sheet.pageSetup, orientation: 'landscape', paperSize: 9,
+        fitToPage: true, fitToWidth: 1, fitToHeight: 0,
+        margins: { left: 0.2, right: 0.2, top: 0.2, bottom: 0.2, header: 0, footer: 0 },
+        // Calc requires absolute row references to honor ExcelJS's print area.
+        printArea: sheet.pageSetup.printArea?.replace(/\$?([A-Z]+)\$?(\d+)/g, (_, column, row) => `${column}$${row}`),
+      };
+      delete sheet.pageSetup.scale;
+    }
+    await writeFile(input, Buffer.from(await printCopy.xlsx.writeBuffer()), { mode: 0o600 });
     let fontConfig = process.env.FONTCONFIG_FILE;
     if (process.platform === 'darwin' && !fontConfig) {
       // Headless Calc's bundled fontconfig can choose invalid CJK collection faces on macOS.

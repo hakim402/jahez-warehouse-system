@@ -1,96 +1,94 @@
-.page { min-inline-size: 0; }
-.heading {
-  align-items: center;
-}
-.title {
-  min-inline-size: 0;
-  justify-content: flex-start;
-}
-.title h1 { overflow-wrap: anywhere; }
-.actions {
-  justify-content: flex-end;
-}
-
+.page { min-inline-size: 0; line-height: 1.45; }
+.page .heading { align-items: center; margin-block-end: 22px; }
+.title { min-inline-size: 0; justify-content: flex-start; }
+.page .title h1 { overflow-wrap: anywhere; font-size: 29px; letter-spacing: -0.7px; }
+.actions { justify-content: flex-end; }
 .layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(240px, 27%);
-  grid-template-rows: min-content 1fr;
-  grid-template-areas:
-    "details summary"
-    "lines summary";
-  align-items: start;
-  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr) 290px;
+  grid-template-areas: "details summary" "documents documents" "lines lines";
+  align-items: stretch;
+  gap: 20px 18px;
+}
+.page .layout > section, .page .summaryRail > section {
+  background: linear-gradient(125deg, #fff 0%, #fdfcff 100%);
+  border: 1px solid #fff;
+  border-radius: 16px;
+  box-shadow: 0 5px 24px #20123d06;
+  backdrop-filter: none;
 }
 .details { grid-area: details; }
-.details dl {
-  margin: 0;
-  min-inline-size: 0;
-}
-.details dt { margin-block-end: 2px; }
-.details dd { margin-inline-start: 0; }
-.summaryRail {
-  grid-area: summary;
-  display: grid;
-  min-inline-size: 0;
-  gap: var(--space-3);
-}
+.details, .summaryRail > section { padding: 24px; }
+.details h2, .summaryRail h2 { font-size: 16px; }
+.page .details h2 { margin-block-end: 23px; }
+.details dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 25px; margin: 0; min-inline-size: 0; }
+.page .details dt { font-size: 11px; margin-block-end: 6px; }
+.page .details dd { font-size: 13px; margin-inline-start: 0; }
+.summaryRail { grid-area: summary; display: grid; min-inline-size: 0; }
+.page .summaryRail h2 { margin-block-end: 20px; }
+.page .summaryRail dl { font-size: 12px; gap: 9px; }
 .summaryRail dl > div { flex-wrap: wrap; }
-.workbook {
-  min-inline-size: 0;
-  padding: var(--space-3) var(--space-4);
-  overflow-wrap: anywhere;
-  font-size: 13px;
-}
-.workbook p:empty { display: none; }
-.workbook [role="alert"] { margin-block-start: var(--space-2); }
-
-.lineItems { grid-area: lines; min-inline-size: 0; }
-.lineHeading {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-4) var(--space-6);
-  font-size: 1.125rem;
-}
-.lineHeading > span {
-  color: var(--jahez-muted);
-  background: var(--jahez-lavender);
-  border-radius: var(--radius-pill);
-  padding: 1px 8px;
-  font-size: 12px;
-}
+.summaryRail dl > div:nth-child(4) { border: 0; padding: 0; margin: 0; }
+.page .summaryRail dl > div:last-child { padding-block-start: 13px; margin-block-start: 5px; }
+.page .summaryRail dl > div:last-child dd { font-size: 25px; }
+.summaryRail dl > div:last-child dt { color: var(--jahez-ink); font-weight: 650; }
+.summaryRail dl > div:last-child dd span { font-size: 11px; }
+.documents { grid-area: documents; min-inline-size: 0; padding: 17px 22px; overflow-wrap: anywhere; font-size: 13px; }
+.documentHeading, .documentIdentity, .documentStatuses, .downloadActions { display: flex; align-items: center; gap: 10px; }
+.documentHeading { justify-content: space-between; gap: 16px; margin-block-end: 16px; }
+.documentIdentity { min-inline-size: 0; }
+.documentIdentity h2 { font-size: 14px; margin: 0 0 2px; }
+.documentIdentity p { color: var(--jahez-muted); font-size: 11px; margin: 0; }
+.documentIcon { display: grid; place-items: center; flex: none; inline-size: 34px; block-size: 34px; border: 1px solid var(--jahez-border); border-radius: 9px; background: var(--jahez-lavender); color: var(--jahez-brand-deep); }
+.documentStatuses { flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.documentStatuses > span { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; white-space: nowrap; }
+.downloadActions { flex-wrap: wrap; gap: 8px; }
+.downloadActions > div { display: contents; }
+.documentControls :global(.button) { min-block-size: 40px; padding: 9px 13px; font-size: 12px; border-radius: 9px; }
+.documents p:empty { display: none; }
+.documents [role="alert"] { margin-block-start: var(--space-2); }
+.lineItems { grid-area: lines; min-inline-size: 0; overflow: hidden; }
+.lineHeading { display: flex; align-items: center; gap: var(--space-2); padding: 20px 24px; font-size: 16px; }
+.lineHeading > span { color: var(--jahez-muted); background: var(--jahez-lavender); border-radius: 7px; padding: 1px 8px; font-size: 12px; }
 .lineItems :global(.product-identity) { min-inline-size: 0; overflow-wrap: anywhere; }
-.lineTable :global(.records-table) { min-inline-size: 620px; }
-.lineTable :global(.records-table) :is(th, td).numeric {
-  text-align: end;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
+.lineTable :global(.records-table) { min-inline-size: 620px; table-layout: fixed; }
+.page .lineTable th { padding: 12px 16px; font-size: 10px; }
+.page .lineTable td { padding: 17px 16px; font-size: 13px; }
+.page .lineTable :is(th, td):first-child { inline-size: 38%; padding-inline-start: 24px; }
+.lineTable :global(.records-table) :is(th, td).numeric { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .lineTable td.numeric:last-child { font-weight: 700; }
 .lineCards { display: none; }
+.itemsNote { display: flex; justify-content: space-between; gap: 12px; padding: 11px 24px; border-block-start: 1px solid var(--jahez-border); color: var(--jahez-muted); font-size: 10px; }
 
 @media (max-width: 920px) {
-  .layout {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto;
-    grid-template-areas: "details" "summary" "lines";
-  }
+  .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "details" "summary" "documents" "lines"; }
 }
 @media (max-width: 700px) {
+  .page .title h1 { font-size: 24px; }
   .actions { justify-content: flex-start; }
-  .details dl { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
-  .lineItems { background: transparent; box-shadow: none; border: 0; backdrop-filter: none; }
+  .details, .summaryRail > section { padding: 22px; }
+  .page .details dl { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
+  .summaryRail dl { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
+  .summaryRail dl > div:last-child { grid-column: 1 / -1; }
+  .documents { padding: 20px; }
+  .documentIdentity h2 { font-size: 13px; }
+  .documentStatuses { flex-direction: column; align-items: flex-end; }
+  .documentHeading { align-items: flex-start; gap: 10px; }
+  .documentControls .downloadActions { display: contents; }
+  .documentControls :global(.button) { inline-size: 100%; font-size: 11px; }
+  .documentControls > .downloadActions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .page .layout > .lineItems { background: transparent; box-shadow: none; border: 0; }
   .lineHeading { padding-inline: 0; }
   .lineTable { display: none; }
-  .lineCards { display: grid; margin-block-start: 0; }
-  .lineMetrics {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--space-3) var(--space-2);
-    margin: var(--space-3) 0 0;
-    padding-block-start: var(--space-2);
-    border-block-start: 1px solid var(--jahez-border);
-  }
+  .lineHeading { font-size: 15px; }
+  .lineCards { display: grid; margin-block-start: 0; gap: 12px; }
+  .lineCards > li { padding: 16px; border-radius: 14px; }
+  .lineCards :global(.product-identity) { font-size: 12px; }
+  .lineCards :global(.product-identity .secondary-line) { font-size: 10px; }
+  .lineCards .lineMetrics dt { font-size: 10px; }
+  .lineCards .lineMetrics dd { font-size: 12px; }
+  .lineMetrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3) var(--space-2); margin: var(--space-3) 0 0; padding-block-start: var(--space-2); border-block-start: 1px solid var(--jahez-border); }
   .lineMetrics dd { font-variant-numeric: tabular-nums; font-weight: 650; }
-  .lineMetrics > div:last-child { grid-column: span 2; }
+  .lineMetrics > div:last-child { grid-column: span 2; text-align: end; }
+  .itemsNote { padding-inline: 0; border: 0; }
 }

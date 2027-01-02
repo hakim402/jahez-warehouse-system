@@ -1,7 +1,7 @@
 import { DocumentSharing } from '../../../reports/components/DocumentSharing';
 import { PurchaseOrderDocument } from '../../../reports/components/ExportDocuments';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Check, Pencil, XCircle } from 'lucide-react';
+import { Check, FileText, Pencil, XCircle } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -80,7 +80,7 @@ export default function OrderDetailPage() {
 
   return (
     <PurchaseOrderDocument key={JSON.stringify(recordScope.queryKey('order-excel', id))}
-      scope={recordScope} orderId={order.id} primaryDownload={readOnly || order.status !== 'draft'}
+      scope={recordScope} orderId={order.id} primaryDownload={false} compact
       layout={workbook => <div className={styles.page}>
         <OrderBackLink />
         <div className={'workspace-heading ' + styles.heading}>
@@ -88,7 +88,6 @@ export default function OrderDetailPage() {
             <h1><bdi>{order.orderNo}</bdi></h1><OrderStatusBadge status={order.status} />
           </div>
           <div className={'workspace-actions ' + styles.actions}>
-            {workbook.actions}
             {!readOnly && order.status === 'draft' && <>
               <Link className="button" to={'/orders/' + encodeURIComponent(id) + '/edit'}>
                 <Pencil size={15} aria-hidden="true" />{t('editDraft')}
@@ -116,19 +115,26 @@ export default function OrderDetailPage() {
             <OrderSummary lineCount={order.lines.length} cartons={order.lines.reduce((sum, line) => sum + line.cartons, 0)}
               units={order.lines.reduce((sum, line) => sum + line.qty, 0)}
               deposit={<OrderAmount currency={order.currency} amount={order.deposit} />} total={order.totalAmount} currency={order.currency} />
-            {workbook.details && <section className={'surface workspace-panel ' + styles.workbook} aria-label={t('reportOrderExcel')}>
-              {workbook.details}{workbook.feedback}
-            </section>}
-            <PurchaseOrderDocument scope={recordScope} orderId={order.id} pdf primaryDownload={false}
-              layout={pdf => <section className={'surface workspace-panel ' + styles.workbook} aria-label={t('documentOrderPdf')}>
-                {pdf.details}{pdf.feedback}
-                {pdf.job && order.status !== 'draft' && order.status !== 'cancelled' ?
-                  <DocumentSharing key={pdf.job.id} scope={recordScope} kind="order" recordId={id}
-                    reference={order.orderNo} job={pdf.job} number={supplier?.defaultWhatsAppNumber} email={supplier?.email}
-                    documentActions={pdf.actions} /> : pdf.actions}
-              </section>} />
           </aside>
-          <OrderLineItems lines={order.lines} products={products} />
+          <PurchaseOrderDocument scope={recordScope} orderId={order.id} pdf primaryDownload={false} compact
+            layout={pdf => <section className={'surface workspace-panel ' + styles.documents} aria-labelledby="order-documents">
+              <div className={styles.documentHeading}>
+                <div className={styles.documentIdentity}>
+                  <span className={styles.documentIcon}><FileText size={18} aria-hidden="true" /></span>
+                  <div><h2 id="order-documents">{t('orderDocuments')}</h2><p>{t('orderDocumentsCustomerHelp')}</p></div>
+                </div>
+                <div className={styles.documentStatuses}>{pdf.status}{workbook.status}{pdf.regenerate}</div>
+              </div>
+              <div className={styles.documentControls}>
+                {pdf.job && order.status !== 'draft' && order.status !== 'cancelled' ?
+                  <DocumentSharing key={pdf.job.id} scope={recordScope} kind="order" recordId={id} compact
+                    reference={order.orderNo} job={pdf.job} number={customer?.defaultWhatsAppNumber} email={customer?.email}
+                    documentActions={<div className={styles.downloadActions}>{pdf.actions}{workbook.actions}</div>} /> :
+                  <div className={styles.downloadActions}>{pdf.actions}{workbook.actions}</div>}
+              </div>
+              {pdf.feedback}{workbook.feedback}
+            </section>} />
+          <OrderLineItems lines={order.lines} products={products} currency={order.currency} />
         </div>
         {!readOnly && action && <OfficeDialog title={t(action === 'confirm' ? 'confirmOrder' : 'cancelOrder')}
           onClose={() => setAction(undefined)} busy={mutation.isPending}

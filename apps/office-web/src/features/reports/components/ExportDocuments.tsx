@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Download, Eye, FileSpreadsheet, FileText, RefreshCw } from 'lucide-react';
+import { Check, Download, Eye, FileSpreadsheet, FileText, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../../api/client';
 import type { WarehouseScope } from '../../../app/use-warehouse-scope';
@@ -54,12 +54,12 @@ export function VoucherFileDialog({ scope, job, reference, close }: {
   </OfficeDialog>;
 }
 
-type ExportDocumentLayout = (parts: { details?: ReactNode; actions?: ReactNode; feedback?: ReactNode; job?: ExportJob }) => ReactNode;
+type ExportDocumentLayout = (parts: { details?: ReactNode; actions?: ReactNode; feedback?: ReactNode; status?: ReactNode; regenerate?: ReactNode; job?: ExportJob }) => ReactNode;
 
-export function ExportDocument({ scope, kind, recordId, title, reference, job, loading, unavailable, reload, layout, primaryDownload }: {
+export function ExportDocument({ scope, kind, recordId, title, reference, job, loading, unavailable, reload, layout, primaryDownload, compact = false }: {
   scope: WarehouseScope; kind: Extract<ReportKind, 'approved_receipt' | 'purchase_order' | 'purchase_order_pdf' | 'receipt_voucher' | 'customer_delivery_excel'>;
   recordId: string; title: string; reference?: string; job?: ExportJob; loading?: boolean;
-  unavailable?: boolean; reload?: () => void; layout?: ExportDocumentLayout; primaryDownload?: boolean;
+  unavailable?: boolean; reload?: () => void; layout?: ExportDocumentLayout; primaryDownload?: boolean; compact?: boolean;
 }) {
   const { t } = useTranslation();
   const pdf = kind === 'receipt_voucher' || kind === 'purchase_order_pdf';
@@ -87,7 +87,7 @@ export function ExportDocument({ scope, kind, recordId, title, reference, job, l
   const actionable = status === 'completed' || reload || !unavailable && (status === 'failed' || !job && !loading);
   const actions = actionable ? <div className={styles.actions}>
       {status === 'completed' && job && <>
-        {pdf && <button type="button" className="button" onClick={() => setPreview(true)}><Eye size={16} aria-hidden="true" />{t('documentPreviewPdf')}</button>}
+        {pdf && <button type="button" className={compact ? 'button button-primary' : 'button'} onClick={() => setPreview(true)}><Eye size={16} aria-hidden="true" />{t('documentPreviewPdf')}</button>}
         <button type="button" className={primaryDownload ? 'button button-primary' : 'button'} disabled={Boolean(download.downloading)}
           onClick={() => void download.download(job)}>
           <Download size={16} aria-hidden="true" />{t(download.downloading ? 'reportDownloading' : downloadLabel)}
@@ -106,14 +106,21 @@ export function ExportDocument({ scope, kind, recordId, title, reference, job, l
       ? 'loadFailed' : download.error ? 'documentDownloadError' : 'reportSubmitError')}</p>}
   </>;
   return <>
-    {layout ? layout({ details, actions, feedback, job: unavailable ? undefined : job }) : <div className={styles.document}>{details}{actions}{feedback}</div>}
+    {layout ? layout({ details, actions, feedback, status: status && <span className={styles.badge} data-status={status} role="status">
+      {status === 'completed' && <Check size={12} aria-hidden="true" />}{status === 'completed' ? t(pdf ? 'documentPdfReady' : 'documentExcelReady') :
+        t(pdf ? 'documentPdfLabel' : 'documentExcelLabel') + ' · ' + t('exportStatus.' + status)}
+    </span>, regenerate: compact && kind === 'purchase_order_pdf' && status === 'completed' && <button
+      type="button" className={'button ' + styles.regenerate} title={t('documentRegenerateOrderPdf')}
+      aria-label={t('documentRegenerateOrderPdf')} disabled={writer.isPending} onClick={enqueue}>
+      <RefreshCw size={14} aria-hidden="true" />
+    </button>, job: unavailable ? undefined : job }) : <div className={styles.document}>{details}{actions}{feedback}</div>}
     {preview && pdf && job && status === 'completed' && <VoucherFileDialog scope={scope} job={job}
       reference={reference ?? job.fileName ?? title} close={() => setPreview(false)} />}
   </>;
 }
 
-export function PurchaseOrderDocument({ scope, orderId, layout, primaryDownload, pdf = false }: {
-  scope: WarehouseScope; orderId: string; layout: ExportDocumentLayout; primaryDownload: boolean; pdf?: boolean;
+export function PurchaseOrderDocument({ scope, orderId, layout, primaryDownload, pdf = false, compact = false }: {
+  scope: WarehouseScope; orderId: string; layout: ExportDocumentLayout; primaryDownload: boolean; pdf?: boolean; compact?: boolean;
 }) {
   const { t } = useTranslation();
   const jobs = useExportHistory(scope);
@@ -123,5 +130,5 @@ export function PurchaseOrderDocument({ scope, orderId, layout, primaryDownload,
   if (!scope.warehouseId) return layout({});
   return <ExportDocument scope={scope} kind={kind} recordId={orderId} title={t(pdf ? 'documentOrderPdf' : 'reportOrderExcel')} job={job}
     reference={job?.fileName ?? undefined} loading={jobs.isPending} unavailable={jobs.isError}
-    reload={jobs.isError && !denied ? () => { void jobs.refetch(); } : undefined} layout={layout} primaryDownload={primaryDownload} />;
+    reload={jobs.isError && !denied ? () => { void jobs.refetch(); } : undefined} layout={layout} primaryDownload={primaryDownload} compact={compact} />;
 }

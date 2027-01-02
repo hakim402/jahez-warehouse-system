@@ -7,7 +7,7 @@ import type { Product } from '../../../catalog/catalog-api';
 import type { OrderLine } from '../../order-api';
 import styles from './OrderDetailPage.module.css';
 
-export function OrderLineItems({ lines, products }: { lines: OrderLine[]; products: ReadonlyMap<string, Product> }) {
+export function OrderLineItems({ lines, products, currency }: { lines: OrderLine[]; products: ReadonlyMap<string, Product>; currency: string | null }) {
   const { t } = useTranslation();
   const format = useRecordFormat();
   const identity = (line: OrderLine) => {
@@ -48,11 +48,17 @@ export function OrderLineItems({ lines, products }: { lines: OrderLine[]; produc
           {identity(line)}
           <dl className={styles.lineMetrics}>
             {metrics.map(({ label, value }) => <div key={label}>
-              <dt>{t(label === 'unitsPerCartonShort' ? 'unitsPerCarton' : label)}</dt><dd><bdi>{value(line)}</bdi></dd>
+              <dt>{t(label === 'unitsPerCartonShort' ? 'unitsPerCarton' : label)}</dt><dd><bdi>{label === 'amount' && currency ? currency + ' ' : ''}{value(line)}</bdi></dd>
             </div>)}
           </dl>
         </li>)}
       </ul>
+      <footer className={styles.itemsNote}>
+        <span>{currency && t('orderAmountsCurrency', { currency })}</span>
+        <span>{t('orderItemsTotals', { products: format.quantity(lines.length),
+          cartons: format.quantity(lines.reduce((sum, line) => sum + line.cartons, 0)),
+          units: format.quantity(lines.reduce((sum, line) => sum + line.qty, 0)) })}</span>
+      </footer>
     </> : <RecordState state="empty" />}
   </section>;
 }

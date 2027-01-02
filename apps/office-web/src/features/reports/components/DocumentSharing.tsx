@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Download, Mail, MessageCircle } from 'lucide-react';
+import { Download, Mail, MessageCircle, Phone } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { authenticatedJson } from '../../../app/session';
 import type { WarehouseScope } from '../../../app/use-warehouse-scope';
@@ -25,7 +25,7 @@ type ManualShare = {
   confirmedAt: string | null; confirmedBy: string | null;
 };
 
-export function DocumentSharing({ scope, kind, recordId, reference, job, number, email, documentActions, customerDelivery = false }: {
+export function DocumentSharing({ scope, kind, recordId, reference, job, number, email, documentActions, customerDelivery = false, compact = false }: {
   scope: WarehouseScope;
   kind: 'receipt' | 'order';
   recordId: string;
@@ -35,11 +35,13 @@ export function DocumentSharing({ scope, kind, recordId, reference, job, number,
   email?: string | null;
   documentActions?: ReactNode;
   customerDelivery?: boolean;
+  compact?: boolean;
 }) {
   const { t } = useTranslation();
   const format = useRecordFormat();
-  const [open, setOpen] = useState<'whatsapp' | 'email'>();
+  const [open, setOpen] = useState<'whatsapp' | 'number' | 'email'>();
   const [recipient, setRecipient] = useState('');
+  const [phone, setPhone] = useState('');
   const [sendInitial, setSendInitial] = useState(false);
   const download = useDownloadExport();
   const ready = job.status === 'completed';
@@ -78,18 +80,18 @@ export function DocumentSharing({ scope, kind, recordId, reference, job, number,
   const emailAction = (open === 'email' ? sendInitial : initialSend)
     ? 'documentEmailVoucher' : kind === 'receipt' ? 'documentEmailRecover' : 'documentEmailOrder';
   const canRequestEmail = customerDelivery ? Boolean(email) && (initialSend || state?.canRecover)
-    : kind === 'receipt' ? state?.canRecover : (state?.status === 'not_requested' || orderPdf && state?.canRecover) && Boolean(email);
+    : kind === 'receipt' ? state?.canRecover : (state?.status === 'not_requested' || orderPdf && state?.canRecover) && (orderPdf || Boolean(email));
   const canEmail = ready && state?.sendingEnabled && canRequestEmail;
   const whatsapp = number && internationalNumber.test(number) ? 'https://wa.me/' + number.slice(1) + '?' +
     new URLSearchParams({ text: t(kind === 'receipt' ? 'shareReceiptText' : 'shareOrderText', { reference }) }) : undefined;
   const canConfirm = customerDelivery && manualState?.documentJobId === job.id &&
     manualState.documentStatus === 'completed' && manualState.recipient === number && manualState.status === 'not_confirmed';
-  const canOpenSharing = ready && (customerDelivery ? Boolean(whatsapp) : whatsapp || (kind === 'receipt' || orderPdf) && supportsPdfShare());
+  const canOpenSharing = ready && (orderPdf || (customerDelivery ? Boolean(whatsapp) : whatsapp || kind === 'receipt' && supportsPdfShare()));
   const emailStatus = state?.status === 'accepted' && state.transport === 'hostinger'
     ? 'documentEmailHostingerAccepted' : 'documentEmail_' + state?.status;
 
   const emailSummary = <div className={styles.emailSummary}>
-    <p className="secondary-line" role="status">{query.isError ? t('loadFailed') :
+    <p className="secondary-line" role="status">{compact && <Mail size={13} aria-hidden="true" />} {query.isError ? t('loadFailed') :
       state ? t('documentEmailStatus', { value: t(emailStatus) }) : t('loadingRecords')}</p>
     {state && !state.sendingEnabled && <p className="secondary-line">{t('documentEmailDisabled')}</p>}
     {(state?.recipient || customerDelivery && email) && <p className="secondary-line"><bdi>{state?.recipient || email}</bdi></p>}
@@ -100,19 +102,26 @@ export function DocumentSharing({ scope, kind, recordId, reference, job, number,
     {state?.status === 'uncertain' && <p className="secondary-line">{t('documentEmailUncertainHelp')}</p>}
   </div>;
 
-  return <div className="record-details">
+  return <div className={compact ? styles.compactSharing : "record-details"}>
     {!documentActions && emailSummary}
     <div className="workspace-actions">
       {documentActions}
-      {canOpenSharing && <button type="button" className="button" onClick={() => setOpen('whatsapp')}>
-        <MessageCircle size={16} aria-hidden="true" />{t(whatsapp ? 'shareWhatsApp' : 'documentSharePdf')}
+      {orderPdf && ready && whatsapp ? <a className={compact ? 'button ' + styles.whatsapp : 'button'}
+        href={whatsapp} target="_blank" rel="noopener noreferrer" onClick={() => void download.download(job)}>
+        <MessageCircle size={16} aria-hidden="true" />{t(compact ? 'documentWhatsAppLabel' : 'shareWhatsApp')}
+      </a> : (canOpenSharing || compact) && <button type="button" className={compact ? 'button ' + styles.whatsapp : 'button'} disabled={!canOpenSharing}
+        title={compact && !canOpenSharing ? t('documentOrderWhatsAppUnavailable') : undefined} onClick={() => {
+          if (orderPdf) { setPhone(number ?? ''); setOpen('number'); } else setOpen('whatsapp');
+        }}>
+        <MessageCircle size={16} aria-hidden="true" />{t(compact ? 'documentWhatsAppLabel' : whatsapp ? 'shareWhatsApp' : 'documentSharePdf')}
       </button>}
-      {canEmail && <button type="button" className="button" onClick={() => {
+      {(canEmail || compact) && <button type="button" className="button" disabled={!canEmail}
+        title={compact && !canEmail ? t('documentOrderEmailUnavailable') : undefined} onClick={() => {
         send.reset();
         setSendInitial(initialSend);
-        setRecipient(customerDelivery ? email ?? '' : state.recipient ?? email ?? '');
+        setRecipient(customerDelivery ? email ?? '' : state?.recipient ?? email ?? '');
         setOpen('email');
-      }}><Mail size={16} aria-hidden="true" />{t(emailAction)}</button>}
+      }}><Mail size={16} aria-hidden="true" />{t(compact ? 'documentEmailOrderShort' : emailAction)}</button>}
     </div>
 
     {documentActions && emailSummary}
@@ -123,7 +132,32 @@ export function DocumentSharing({ scope, kind, recordId, reference, job, number,
       {manualState?.confirmedAt && <p className="secondary-line">{format.dateTime(manualState.confirmedAt)} · <bdi>{manualState.confirmedBy}</bdi></p>}
       {manual.isError && <button type="button" className="button" onClick={() => void manual.refetch()}>{t('reportRefresh')}</button>}
     </div>}
-    {open === 'whatsapp' && canOpenSharing && (kind === 'receipt' || orderPdf) && <ReceiptWhatsAppDialog
+    {orderPdf && download.error && <p className="field-error" role="alert">{t('documentDownloadError')}</p>}
+    {open === 'number' && orderPdf && <OfficeDialog title={t('shareWhatsApp')} onClose={() => setOpen(undefined)}>
+      <form onSubmit={event => {
+        event.preventDefault();
+        if (!internationalNumber.test(phone)) return;
+        const url = 'https://wa.me/' + phone.slice(1) + '?' + new URLSearchParams({ text: t('shareOrderText', { reference }) });
+        window.open(url, '_blank', 'noopener,noreferrer');
+        void download.download(job);
+        setOpen(undefined);
+      }}>
+        <div className="office-dialog-body">
+          <LabeledField label={t('documentCustomerWhatsApp')} icon={Phone}>
+            {attrs => <input {...attrs} type="tel" dir="ltr" required autoComplete="tel" maxLength={16}
+              pattern={internationalNumber.source} value={phone}
+              onChange={event => setPhone(event.target.value.replace(/[\s()-]/g, ''))} />}
+          </LabeledField>
+          <p className="secondary-line">{t('approvalNumberError')}</p>
+          <p className="secondary-line">{t('documentOneOffContact')}</p>
+        </div>
+        <div className="office-dialog-actions">
+          <button type="button" className="button" onClick={() => setOpen(undefined)}>{t('cancel')}</button>
+          <button type="submit" className="button button-primary">{t('documentDownloadPdfOpenWhatsApp')}</button>
+        </div>
+      </form>
+    </OfficeDialog>}
+    {open === 'whatsapp' && canOpenSharing && kind === 'receipt' && <ReceiptWhatsAppDialog
       key={job.id} scope={scope} job={job} number={number} whatsapp={whatsapp}
       manualConfirmation={customerDelivery && (canConfirm || manualState?.status === 'staff_confirmed') ? {
         pending: confirm.isPending, failed: confirm.isError && manualState?.status !== 'staff_confirmed',
@@ -148,8 +182,9 @@ export function DocumentSharing({ scope, kind, recordId, reference, job, number,
         <div className="office-dialog-body">
           <LabeledField label={t('documentEmailRecipient')} icon={Mail}>
             {attrs => <input {...attrs} type="email" dir="ltr" required maxLength={254} disabled={send.isPending}
-              readOnly={kind === 'order' || customerDelivery} value={recipient} onChange={event => setRecipient(event.target.value)} />}
+              readOnly={customerDelivery || kind === 'order' && (!orderPdf || Boolean(email) || state?.status !== 'not_requested')} value={recipient} onChange={event => setRecipient(event.target.value)} />}
           </LabeledField>
+          {orderPdf && !email && state?.status === 'not_requested' && <p className="secondary-line">{t('documentOneOffContact')}</p>}
           <p className="secondary-line"><bdi>{job.fileName ?? reference}</bdi></p>
           {send.isError && <p className="field-error" role="alert">{t('documentEmailRequestFailed')}</p>}
         </div>

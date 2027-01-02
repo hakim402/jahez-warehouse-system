@@ -129,20 +129,23 @@ export class DocumentEmailService implements OnModuleInit {
     });
   }
 
-  supplierStatus(actor: AuthenticatedUser, warehouse: string, order: string, job: string) {
+  orderStatus(actor: AuthenticatedUser, warehouse: string, order: string, job: string) {
     return this.office(actor, warehouse, order, async client => {
-      await this.supplierJob(client, warehouse, order, job);
+      await this.orderDocument(client, warehouse, order, job);
       return this.status(client, job);
     });
   }
 
-  sendSupplier(actor: AuthenticatedUser, warehouse: string, order: string, job: string, value: unknown) {
+  sendOrder(actor: AuthenticatedUser, warehouse: string, order: string, job: string, value: unknown) {
     const recipient = this.recipient(value);
     return this.office(actor, warehouse, order, async client => {
-      const document = await this.supplierJob(client, warehouse, order, job);
+      const document = await this.orderDocument(client, warehouse, order, job);
       this.requireSending(document.kind);
       if (document.status !== 'completed') throw new ConflictException('Purchase order document is not ready');
-      if (recipient !== normalizeSignInEmail(document.email)) throw new ConflictException('Confirm the current supplier email in Catalog');
+      const contactEmail = normalizeSignInEmail(document.email);
+      if ((document.kind === 'purchase_order' || contactEmail) && recipient !== contactEmail) {
+        throw new ConflictException('Use the current document contact email');
+      }
       const before = await this.status(client, job);
       if (before.status === 'not_requested' && await this.insert(client, actor, warehouse, job, recipient, document.kind)) {
         await recordAudit(client, { tenantId: actor.tenantId, userId: actor.id, entity: 'order',
@@ -178,11 +181,12 @@ export class DocumentEmailService implements OnModuleInit {
     return { ...status, sendingEnabled: this.provider.supports(kind) };
   }
 
-  private async supplierJob(client: PoolClient, warehouse: string, order: string, job: string) {
+  private async orderDocument(client: PoolClient, warehouse: string, order: string, job: string) {
     if (!isUuid(job)) throw new BadRequestException('Invalid workbook');
     const { rows: [document] } = await client.query<{ status: string; email: string | null; kind: 'purchase_order' | 'purchase_order_pdf' }>(
       `SELECT j.status, j.kind, p.email FROM export_jobs j JOIN orders o ON o.id = $2 AND o.warehouse_id = j.warehouse_id
-       JOIN parties p ON p.id = o.supplier_id AND p.tenant_id = j.tenant_id
+       JOIN parties p ON p.id = CASE WHEN j.kind = 'purchase_order_pdf' THEN o.customer_id ELSE o.supplier_id END
+         AND p.tenant_id = j.tenant_id
        WHERE j.id = $3 AND j.warehouse_id = $1 AND j.kind IN ('purchase_order','purchase_order_pdf')
          AND j.filters->>'orderId' = o.id::text AND o.status IN ('ready','partly_received','received')`,
       [warehouse, order, job],

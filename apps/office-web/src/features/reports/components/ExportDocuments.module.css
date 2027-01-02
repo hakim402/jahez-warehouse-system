@@ -17,3 +17,19 @@
 @media (max-width: 480px) {
   .sharingDialog :global(.office-dialog-actions .button) { inline-size: 100%; white-space: normal; }
 }
+
+.compactSharing { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-inline-size: 0; }
+.compactSharing > :global(.workspace-actions) { display: contents; }
+.compactSharing > :global(.workspace-actions) > div { padding-inline-end: 12px; margin-inline-end: 4px; border-inline-end: 1px solid var(--jahez-border); }
+.compactSharing .whatsapp { color: #087457; border-color: #aedccb; }
+.compactSharing > .emailSummary { margin: 0; margin-inline-start: auto; font-size: 12px; }
+.compactSharing > .emailSummary p { display: flex; align-items: center; gap: 6px; color: var(--jahez-muted); font-size: 11px; }
+@media (max-width: 700px) {
+  .compactSharing { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .compactSharing > :global(.workspace-actions) > div { border: 0; margin: 0; padding: 0; }
+  .compactSharing > :global(.workspace-actions) > button:last-child { grid-column: 1 / -1; }
+  .compactSharing > .emailSummary { grid-column: 1 / -1; margin: 4px 0 0; text-align: center; }
+  .compactSharing > .emailSummary p { font-size: 11px; }
+}
+
+.regenerate:global(.button) { padding: 5px; min-block-size: 28px; min-inline-size: 28px; border: 0; background: transparent; color: var(--jahez-muted); }

@@ -155,21 +155,22 @@ async function checkHostingerReceiptEmail(api, fixture, pool, sweep, nodemailer)
     const supplierPath = root + '/orders/' + order.id + '/workbooks/' + workbook.id + '/email';
     assert.equal((await api(supplierPath, { token })).sendingEnabled, false);
     await api(supplierPath, { token, status: 503, json: { recipient: 'supplier@example.test' } });
+    await pool.query("UPDATE parties SET email='customer-pdf@example.test' WHERE id=$1", [fixture.customer]);
     const orderPdf = await api('/exports', { token, status: 201, json: {
       warehouseId: warehouse, kind: 'purchase_order_pdf', filters: { orderId: order.id },
     } });
     const readyOrderPdf = await waitForJob(() => api('/exports/' + orderPdf.id, { token }));
     const orderPdfPath = root + '/orders/' + order.id + '/workbooks/' + orderPdf.id + '/email';
     assert.equal((await api(orderPdfPath, { token })).sendingEnabled, true);
-    const requestPdf = () => api(orderPdfPath, { token, status: 200, json: { recipient: 'supplier@example.test' } });
+    const requestPdf = () => api(orderPdfPath, { token, status: 200, json: { recipient: 'customer-pdf@example.test' } });
     await Promise.all([requestPdf(), requestPdf()]);
-    replies.set('supplier@example.test', ['550 Recipient rejected']);
+    replies.set('customer-pdf@example.test', ['550 Recipient rejected']);
     await sweep();
     assert.equal((await api(orderPdfPath, { token })).canRecover, true);
     await Promise.all([requestPdf(), requestPdf()]);
     await sweep();
     assert.equal((await api(orderPdfPath, { token })).status, 'accepted');
-    const orderMessages = attempts.filter(row => row.recipient === 'supplier@example.test');
+    const orderMessages = attempts.filter(row => row.recipient === 'customer-pdf@example.test');
     assert.equal(orderMessages.length, 2);
     const orderAttachment = orderMessages[1].contents.split(/\r\n--/).find(part => part.includes('Content-Type: application/pdf'));
     assert.ok(orderAttachment.includes(readyOrderPdf.fileName));
@@ -177,7 +178,7 @@ async function checkHostingerReceiptEmail(api, fixture, pool, sweep, nodemailer)
       await api('/exports/' + orderPdf.id + '/file', { token, binary: true }));
     await requestPdf();
     await sweep();
-    assert.equal(attempts.filter(row => row.recipient === 'supplier@example.test').length, 2);
+    assert.equal(attempts.filter(row => row.recipient === 'customer-pdf@example.test').length, 2);
     console.log('PASS Hostinger purchase-order PDF attachment, explicit queue, safe rejected-send recovery and duplicate prevention.');
   });
   process.env.DOCUMENT_EMAIL_ENABLED = 'false';

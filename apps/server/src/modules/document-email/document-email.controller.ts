@@ -34,17 +34,17 @@ export class DocumentEmailController {
 
   @Get('orders/:id/workbooks/:job/email')
   @Header('Cache-Control', 'private, no-store')
-  supplierStatus(@Req() req: AuthenticatedRequest, @Param('warehouseId') warehouse: string, @Param('id') id: string,
+  orderStatus(@Req() req: AuthenticatedRequest, @Param('warehouseId') warehouse: string, @Param('id') id: string,
     @Param('job') job: string) {
-    return this.mail.supplierStatus(req.user!, warehouse, id, job);
+    return this.mail.orderStatus(req.user!, warehouse, id, job);
   }
 
   @Post('orders/:id/workbooks/:job/email')
   @HttpCode(200)
   @Header('Cache-Control', 'private, no-store')
-  sendSupplier(@Req() req: AuthenticatedRequest, @Param('warehouseId') warehouse: string, @Param('id') id: string,
+  sendOrder(@Req() req: AuthenticatedRequest, @Param('warehouseId') warehouse: string, @Param('id') id: string,
     @Param('job') job: string, @Body('recipient') recipient: unknown) {
-    return this.mail.sendSupplier(req.user!, warehouse, id, job, recipient);
+    return this.mail.sendOrder(req.user!, warehouse, id, job, recipient);
   }
 }
 
