@@ -13,5 +13,5 @@ export async function renderOrderExpensePdf(client: PoolClient, storage: Storage
     if (!head) head = source.slice(0, source.indexOf('<body>'));
     pages += source.slice(source.indexOf('<body>') + 6, source.lastIndexOf('</body>'));
   }
-  return renderPrivatePdf(head + '<body>' + pages + '</body></html>');
+  return renderPrivatePdf(head + '<body>' + pages + '</body></html>', { validateExpenseSheets: true });
 }

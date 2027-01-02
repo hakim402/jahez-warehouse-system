@@ -15,3 +15,23 @@ body{background:#fff}.sheet{margin:0;box-shadow:none;break-after:page}.sheet:las
 .continuation h2{font-size:13px;line-height:1.6;margin:0 0 12px;color:#60586b}.continuation p{margin:0}
 
 [dir=auto]{font-family:Jahez,JahezArabic,'Noto Sans',sans-serif}
+
+/* Each expense owns exactly one landscape sheet, including all of its evidence. */
+.masthead,.document-title,.footer{flex-shrink:0}
+.field dd,.description strong{height:auto;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+.fields{margin-top:0}.field{min-width:0}.content{align-items:stretch}.details{min-height:0}
+.proof-gallery{flex:1;min-height:0;display:grid;gap:10px;padding:11px}
+.proof-gallery figure{margin:0;min-width:0;min-height:0;display:flex;flex-direction:column;gap:5px}
+.gallery-image{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+.gallery-image img{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;border:1px solid #ececf0}
+.proof-gallery figcaption{font-size:8px;line-height:1.25;color:#85798e;overflow-wrap:anywhere;flex-shrink:0}
+.original-files{margin-top:10px;font-size:9px;line-height:1.4;overflow-wrap:anywhere}
+.dense .field{padding:6px 10px;min-height:45px}.dense .field dd{font-size:10px;line-height:1.3}
+.dense .fields{margin-bottom:6px}.dense .expense-table td{padding:8px 10px}.dense .description strong{font-size:10px}
+.dense .description .ar{display:none}.dense .attachment-note{padding:6px 0;font-size:9px}
+.dense .exception-note{font-size:9px;line-height:1.35;margin-top:8px}
+.dense .field dt{margin-bottom:3px}.dense .section-heading{margin-bottom:6px}
+.dense .expense-table th{padding:6px 10px}.dense .expense-table td{padding:6px 10px}
+.dense .exception-note{font-size:8px;line-height:1.2}.dense .original-files{font-size:8px;line-height:1.2}
+
+.dense.no-images .content{grid-template-columns:minmax(0,1fr)}.dense.no-images .evidence{display:none}

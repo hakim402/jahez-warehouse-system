@@ -56,7 +56,7 @@ async function checkExpenseDocuments(api, fixture, accounts, browser, mail, db) 
   const job=await waitJob(expense.id);await present(page,'Preview PDF','[role=dialog]');await present(page,'Not sent','[role=dialog]');
   const bytes=await api('/exports/'+job.id+'/file',{token,binary:true});assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
   const task=getDocument({data:new Uint8Array(bytes)});const pdf=await task.promise;
-  assert.equal(pdf.numPages,2,'First evidence beside summary, second on landscape appendix');
+  assert.equal(pdf.numPages,1,'All evidence stays beside its expense on one landscape page');
   let text='';for(let i=1;i<=pdf.numPages;i++){
     const p=await pdf.getPage(i);const v=p.getViewport({scale:1});assert.ok(v.width>v.height);
     text+=(await p.getTextContent()).items.map(t=>t.str).join(' ');

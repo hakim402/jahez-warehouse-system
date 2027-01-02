@@ -1,3 +1,4 @@
+import { EXPENSE_PDF_LAYOUT_VERSION } from './expense-pdf-template';
 import { renderOrderExpensePdf } from './order-expense-pdf';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { DatabaseService } from '../../platform/database.service';
@@ -95,7 +96,7 @@ export class ExportJobRunner implements OnModuleInit {
           `UPDATE export_jobs
              SET status = 'completed', storage_provider = $1, object_key = $2, file_name = $3,
                  size_bytes = $4, error = NULL, completed_at = now(),
-                 expense_pdf_layout_version = CASE WHEN kind IN ('expense_pdf','order_expenses_pdf') THEN 2 ELSE expense_pdf_layout_version END
+                 expense_pdf_layout_version = CASE WHEN kind IN ('expense_pdf','order_expenses_pdf') THEN ${EXPENSE_PDF_LAYOUT_VERSION} ELSE expense_pdf_layout_version END
            WHERE id = $5`,
           [provider.driver, objectKey, fileName, buffer.length, exportJobId],
         );

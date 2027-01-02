@@ -1,3 +1,4 @@
+import { EXPENSE_PDF_LAYOUT_VERSION } from './expense-pdf-template';
 import { loadOrderExpenseSnapshot } from './order-expense-snapshot';
 import { lockExpenseRevision } from '../expenses/expense-lock';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
@@ -73,7 +74,7 @@ export class ExportsService {
         await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", ['jahez.order-expenses.prepare:' + filters.orderId]);
         snapshot = (await loadOrderExpenseSnapshot(client, warehouseId, filters.orderId!)).expenses;
         const { rows: [existing] } = await client.query(`SELECT * FROM export_jobs WHERE warehouse_id=$1 AND kind='order_expenses_pdf'
-          AND filters->>'orderId'=$2 AND expense_snapshot=$3::jsonb AND expense_pdf_layout_version=2 AND status IN ('queued','processing','completed')
+          AND filters->>'orderId'=$2 AND expense_snapshot=$3::jsonb AND expense_pdf_layout_version=${EXPENSE_PDF_LAYOUT_VERSION} AND status IN ('queued','processing','completed')
           ORDER BY created_at DESC,id DESC LIMIT 1`, [warehouseId,filters.orderId,JSON.stringify(snapshot)]);
         if (existing) { reused = true; return toExport(existing); }
       }
@@ -90,7 +91,7 @@ export class ExportsService {
       const inserted = await client.query(
         `INSERT INTO export_jobs (tenant_id, warehouse_id, kind, filters, requested_by, created_by, expense_version, expense_pdf_layout_version, expense_snapshot)
          VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $8) RETURNING *`,
-        [user.tenantId, warehouseId, kind, JSON.stringify(filters), user.id, expenseVersion, kind === 'expense_pdf' || kind === 'order_expenses_pdf' ? 2 : null, JSON.stringify(snapshot)],
+        [user.tenantId, warehouseId, kind, JSON.stringify(filters), user.id, expenseVersion, kind === 'expense_pdf' || kind === 'order_expenses_pdf' ? EXPENSE_PDF_LAYOUT_VERSION : null, JSON.stringify(snapshot)],
       );
       const row = toExport(inserted.rows[0]);
       await recordAudit(client, {
@@ -199,10 +200,11 @@ export class ExportsService {
     if (result.rowCount === 0) throw new NotFoundException('Export not found');
     const row = result.rows[0];
     if (row.kind === 'order_expenses_pdf') {
+      if (row.expense_pdf_layout_version !== EXPENSE_PDF_LAYOUT_VERSION) throw new ConflictException('Expense PDF layout changed. Prepare a new invoice PDF.');
       await loadOrderExpenseSnapshot(client, row.warehouse_id, row.filters.orderId, row.expense_snapshot);
     }
     if (row.kind === 'expense_pdf') {
-      if (row.expense_pdf_layout_version !== 2) throw new ConflictException('Expense PDF layout changed. Generate a new PDF.');
+      if (row.expense_pdf_layout_version !== EXPENSE_PDF_LAYOUT_VERSION) throw new ConflictException('Expense PDF layout changed. Generate a new PDF.');
       const expense = await client.query('SELECT 1 FROM expenses WHERE id=$1 AND warehouse_id=$2 AND deleted_at IS NULL AND version=$3',
         [row.filters.expenseId, row.warehouse_id, row.expense_version]);
       if (!expense.rowCount) throw new ConflictException('Expense changed or was deleted. Generate a new PDF.');

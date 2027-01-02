@@ -1,3 +1,4 @@
+import { EXPENSE_PDF_LAYOUT_VERSION } from '../exports/expense-pdf-template';
 import { loadOrderExpenseSnapshot } from '../exports/order-expense-snapshot';
 import { lockExpenseRevision } from '../expenses/expense-lock';
 import { approvedVoucher } from '../exports/approved-voucher';
@@ -166,11 +167,12 @@ export class DocumentEmailService implements OnModuleInit {
 
   private async orderExpenseDocument(client: PoolClient, warehouse: string, order: string, job: string) {
     if (!isUuid(job)) throw new BadRequestException('Invalid expense document');
-    const { rows: [document] } = await client.query(`SELECT j.status,j.kind,j.expense_snapshot,c.email FROM export_jobs j
+    const { rows: [document] } = await client.query(`SELECT j.status,j.kind,j.expense_snapshot,j.expense_pdf_layout_version,c.email FROM export_jobs j
       JOIN orders o ON o.id=$2 AND o.warehouse_id=j.warehouse_id AND o.tenant_id=j.tenant_id
       LEFT JOIN parties c ON c.id=o.customer_id AND c.tenant_id=o.tenant_id
       WHERE j.id=$3 AND j.warehouse_id=$1 AND j.kind='order_expenses_pdf' AND j.filters->>'orderId'=o.id::text`, [warehouse,order,job]);
     if (!document) throw new NotFoundException('Order expense document not found');
+    if (document.expense_pdf_layout_version !== EXPENSE_PDF_LAYOUT_VERSION) throw new ConflictException('Expense PDF layout changed. Prepare a new invoice PDF.');
     await loadOrderExpenseSnapshot(client,warehouse,order,document.expense_snapshot);
     return document;
   }
@@ -243,7 +245,7 @@ export class DocumentEmailService implements OnModuleInit {
        LEFT JOIN orders o ON o.id=e.order_id AND o.tenant_id=e.tenant_id
        LEFT JOIN parties c ON c.id=COALESCE(e.customer_id,o.customer_id) AND c.tenant_id=e.tenant_id
        WHERE j.id=$3 AND j.warehouse_id=$1 AND j.kind='expense_pdf' AND j.filters->>'expenseId'=e.id::text
-         AND e.deleted_at IS NULL AND e.version=j.expense_version AND j.expense_pdf_layout_version=2`,
+         AND e.deleted_at IS NULL AND e.version=j.expense_version AND j.expense_pdf_layout_version=${EXPENSE_PDF_LAYOUT_VERSION}`,
       [warehouse,expense,job]);
     if (!document) throw new NotFoundException('Expense document not found');
     return document;

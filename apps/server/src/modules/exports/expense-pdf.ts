@@ -58,5 +58,5 @@ export async function expensePdfSource(client: PoolClient, storage: StorageServi
 }
 
 export async function renderExpensePdf(client: PoolClient, storage: StorageService, warehouse: string, id: string, version?: number) {
-  return renderPrivatePdf(await expensePdfSource(client, storage, warehouse, id, version));
+  return renderPrivatePdf(await expensePdfSource(client, storage, warehouse, id, version), { validateExpenseSheets: true });
 }
