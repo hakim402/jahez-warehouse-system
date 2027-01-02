@@ -38,13 +38,13 @@ export function useWarehouseLive(warehouseId: string | undefined) {
             "dispatch-detail",
             "dispatch-files",
             "stock-lots",
-            "expenses",
+            "expenses", "trash",
             "imports", "import-counts", "delivery-notes", "import-files",
           ].includes(String(query.queryKey[0])) &&
           query.queryKey[1] === session.user.tenantId &&
           query.queryKey[2] === session.user.id &&
           (query.queryKey[3] === warehouseId || query.queryKey[0] === 'receipt-review-dashboard' ||
-            query.queryKey[0] === 'receipt-review-rows'),
+            query.queryKey[0] === 'receipt-review-rows' || query.queryKey[0] === 'trash'),
       });
     };
     const events = [
@@ -58,6 +58,7 @@ export function useWarehouseLive(warehouseId: string | undefined) {
       "expense.recorded",
       "expense.updated",
       "expense.deleted",
+      "expense.restored",
     ];
     for (const event of events) socket.on(event, refresh);
     const refreshInbox = () => void cache.invalidateQueries({ queryKey: inboxKey(session.sessionId) });

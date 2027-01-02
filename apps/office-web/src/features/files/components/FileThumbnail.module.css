@@ -1,5 +1,6 @@
 .fileSlot {
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   flex: none;
   inline-size: var(--file-thumbnail-width, 32px);
@@ -11,7 +12,9 @@
 .thumbnail {
   display: block;
   inline-size: 100%;
-  block-size: 100%;
+  block-size: var(--file-thumbnail-height, 34px);
+  min-block-size: 0;
+  overflow: hidden;
   padding: 0;
   border: 0;
   border-radius: inherit;
@@ -22,6 +25,9 @@
   display: block;
   inline-size: 100%;
   block-size: 100%;
-  object-fit: cover;
+  max-block-size: 100%;
+  object-fit: contain;
   border-radius: inherit;
 }
+
+.thumbnail:focus-visible { outline: 2px solid var(--jahez-brand-deep); outline-offset: -2px; }

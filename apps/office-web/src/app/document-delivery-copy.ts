@@ -50,7 +50,7 @@ const copy = {
   approvalCustomerEmail: ['Customer email', 'بريد العميل', '客户邮箱'],
   approvalCustomerEmailHelp: ['The approved PDF is emailed to this address when ready. Leave it blank to hold email delivery.', 'يُرسل ملف PDF المعتمد إلى هذا البريد عند جاهزيته. اتركه فارغاً لتعليق الإرسال.', '核准后的 PDF 就绪时会发到此邮箱。留空将暂停发送。'],
   documentEmailStatus: ['Email · {{value}}', 'البريد الإلكتروني · {{value}}', '邮件 · {{value}}'],
-  documentEmail_not_requested: ['Pending request', 'بانتظار الطلب', '等待发送请求'],
+  documentEmail_not_requested: ['Not sent', 'لم يُرسل', '尚未发送'],
   documentEmail_queued: ['Queued', 'في قائمة الانتظار', '已排队'],
   documentEmail_held: ['On hold', 'معلق', '已暂停'],
   documentEmail_accepted: ['Accepted by email provider', 'قبله موفر البريد', '邮件服务商已接受'],

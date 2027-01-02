@@ -21,6 +21,7 @@ const definitions = {
   product_photo: { label: 'productPhoto', Icon: Image },
   party_photo: { label: 'contactPhoto', Icon: Image },
   invoice_import: { label: 'trashInvoiceImport', Icon: FileText },
+  expense: { label: 'expense', Icon: FileText },
   expense_category: { label: 'expenseCategory', Icon: Tag },
 } as const;
 
@@ -67,7 +68,7 @@ export default function TrashPage() {
     onSuccess: async (_, { item, command }) => {
       await cache.invalidateQueries({ queryKey });
       if (command === 'restore') {
-        const related = item.kind === 'expense_category' ? ['expense-categories'] :
+        const related = item.kind === 'expense' ? ['expenses', 'exports'] : item.kind === 'expense_category' ? ['expense-categories'] :
           item.kind === 'invoice_import' ? ['imports', 'import-counts', 'delivery-notes', 'staff-inbox'] : ['catalog'];
         await Promise.all(related.map(key => cache.invalidateQueries({ queryKey: [key] })));
         heading.current?.focus();
@@ -153,7 +154,7 @@ export default function TrashPage() {
       onClose={() => { resetFeedback(); setDeleting(undefined); }}>
       <div className={'office-dialog-body ' + styles.confirm}>
         <TrashIdentity item={deleting} />
-        <p>{t(deleting.kind === 'invoice_import' ? 'trashDeleteInvoiceHelp' : 'trashDeleteHelp')}</p>
+        <p>{t(deleting.kind === 'expense' ? 'trashDeleteExpenseHelp' : deleting.kind === 'invoice_import' ? 'trashDeleteInvoiceHelp' : 'trashDeleteHelp')}</p>
         {action.error && <p className="field-error" role="alert">{t(failure)}</p>}
       </div>
       <div className="office-dialog-actions">

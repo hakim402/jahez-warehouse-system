@@ -116,7 +116,7 @@ export default function ExpensesPage() {
       </DropdownMenu.Item>
       {session?.user.role === 'owner' && <>
         <DropdownMenu.Item className="menu-item" onSelect={() => open(item, 'edit', id)}><Pencil size={16} aria-hidden="true" />{t('editExpense')}</DropdownMenu.Item>
-        <DropdownMenu.Item className="menu-item menu-item-danger" onSelect={() => open(item, 'delete', id)}><Trash2 size={16} aria-hidden="true" />{t('deleteExpense')}</DropdownMenu.Item>
+        <DropdownMenu.Item className="menu-item" data-danger onSelect={() => open(item, 'delete', id)}><Trash2 size={16} aria-hidden="true" />{t('deleteExpense')}</DropdownMenu.Item>
       </>}
       {item.orderId && <DropdownMenu.Item asChild><Link className="menu-item" to={'/orders/' + item.orderId}>
         <ClipboardList size={16} aria-hidden="true" />{t('expenseOpenOrder')}
@@ -184,8 +184,8 @@ export default function ExpensesPage() {
         <RecordState state={hasFilters ? 'noResults' : 'empty'} action={hasFilters ? clear : undefined} />}
       <p className={styles.limit}>{t('expenseLimit')}</p>
     </QueryState></WarehouseGate></section>
-    {selected && selection.view === 'edit' && session?.user.role === 'owner' && <ExpenseDialog key={selected.id} scope={scope} expense={selected} onClose={close} />}
-    {selected && selection.view === 'delete' && session?.user.role === 'owner' && <DeleteExpenseDialog scope={scope} expense={selected} onClose={close} />}
+    {selected && selection.view === 'edit' && session?.user.role === 'owner' && <ExpenseDialog key={selected.id} scope={scope} expense={selected} onClose={close} returnFocus={returnFocus} />}
+    {selected && selection.view === 'delete' && session?.user.role === 'owner' && <DeleteExpenseDialog scope={scope} expense={selected} onClose={close} returnFocus={returnFocus} />}
     {recording && <ExpenseDialog scope={scope} onClose={() => { setRecording(false); if (params.has('record')) setParams({}, { replace: true }); }} />}
     {selected && selection.view === 'evidence' && (selected.invoiceFileId
       ? <PrivateFileDialog scope={scope} fileId={selected.invoiceFileId} name={selected.expenseNo + '-invoice'}

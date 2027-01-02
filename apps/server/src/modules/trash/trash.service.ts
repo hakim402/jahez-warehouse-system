@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException, 
 import { DatabaseError } from 'pg';
 import { recordAudit } from '../../platform/audit';
 import { DatabaseService } from '../../platform/database.service';
+import { RealtimeService } from '../realtime/realtime.service';
 import { JobsService } from '../jobs/jobs.service';
 import { AuthenticatedUser, isUuid } from '../tenancy/types';
 import { lockCatalog, trashKinds, type TrashKind } from './trash-store';
@@ -19,7 +20,7 @@ interface TrashRow {
 
 @Injectable()
 export class TrashService implements OnModuleInit {
-  constructor(private readonly database: DatabaseService, private readonly jobs: JobsService) {}
+  constructor(private readonly database: DatabaseService, private readonly jobs: JobsService, private readonly realtime: RealtimeService) {}
 
   onModuleInit() {
     this.jobs.register(queue, async () => {
@@ -69,6 +70,15 @@ export class TrashService implements OnModuleInit {
     try {
       return await this.database.withTenant(user.tenantId, user.id, async client => {
         await lockCatalog(client, user.tenantId);
+        const { rows: [expense] } = await client.query<{ expense_id: string; warehouse_id: string; version: number }>(
+          'SELECT * FROM restore_expense_from_trash($1)', [id]);
+        if (expense) {
+          await recordAudit(client, { tenantId:user.tenantId, userId:user.id, warehouseId:expense.warehouse_id,
+            entity:'expense', entityId:expense.expense_id, action:'expense.restored', after:{ version:expense.version } });
+          this.database.afterCommit(() => this.realtime.publish({ tenantId:user.tenantId, warehouseId:expense.warehouse_id,
+            entity:'expense', entityId:expense.expense_id, action:'expense.restored', payload:{ id:expense.expense_id, version:expense.version } }));
+          return { id, kind:'expense', recordId:expense.expense_id };
+        }
         const restored = await client.query('SELECT restore_invoice_import($1) AS id', [id]);
         if (restored.rows[0].id) {
           const recordId: string = restored.rows[0].id;
@@ -115,6 +125,7 @@ export class TrashService implements OnModuleInit {
         return { id, kind, recordId };
       });
     } catch (error) {
+      if (error instanceof DatabaseError && error.code === '23514') throw new ConflictException('Expense revision is unavailable for restore');
       if (error instanceof DatabaseError && error.code === '23505') {
         throw new ConflictException('A catalog record with this identity already exists');
       }

@@ -20,7 +20,7 @@ async function checkExpenseDocuments(api, fixture, accounts, browser, mail, db) 
   const order = await api('/orders', { token, status: 201, json: { warehouseId: warehouse, customerId: customer, supplierId: supplier,
     lines: [{ productId: product, cartons: 1, qtyPerCarton: 2 }] } });
   async function image(name, expenseId) {
-    const bytes = await sharp({ create: { width: 640, height: 480, channels: 3, background: name.startsWith('invoice') ? '#7350e9' : '#14b88a' } }).png().toBuffer();
+    const bytes = await sharp({ create: { width: name.startsWith('invoice') ? 524 : 640, height: name.startsWith('invoice') ? 1080 : 480, channels: 3, background: name.startsWith('invoice') ? '#7350e9' : '#14b88a' } }).png().toBuffer();
     const form = new FormData(); form.set('uploadId',randomUUID());form.set('purpose','expense_invoice');
     if (expenseId) { form.set('entityType','expense');form.set('entityId',expenseId); }
     form.set('file',new Blob([bytes],{type:'image/png'}),name);
@@ -34,6 +34,14 @@ async function checkExpenseDocuments(api, fixture, accounts, browser, mail, db) 
   await image('additional-bank-proof.png',expense.id);
   const route='/expenses?expenseId='+expense.id;
   await path(page,route);await present(page,expense.expenseNo);
+  const thumbnail='#expense-thumbnail-'+expense.id;
+  await page.waitForSelector(thumbnail+' img');
+  assert.ok(await page.$eval(thumbnail,button=>{
+    const image=button.querySelector('img');const b=button.getBoundingClientRect(),i=image.getBoundingClientRect(),row=button.closest('tr').getBoundingClientRect();
+    return image.naturalHeight>image.naturalWidth&&i.height<=b.height+1&&i.bottom<=row.bottom&&i.top>=row.top&&b.height<=44;
+  }),'Portrait invoice stays inside its fixed thumbnail and row');
+  await page.click(thumbnail);await page.waitForSelector('[role=dialog] img');await page.keyboard.press('Escape');
+  await page.waitForFunction(id=>document.activeElement?.id===id,{},'expense-thumbnail-'+expense.id);
   await page.click('#expense-actions-'+expense.id);await click(page,'View expense','[role=menuitem]');
   await present(page,'Generate expense PDF','[role=dialog]');
   assert.equal(mail.sent.length,0);await click(page,'Generate expense PDF');
@@ -45,7 +53,7 @@ async function checkExpenseDocuments(api, fixture, accounts, browser, mail, db) 
       assert.notEqual(job?.status,'failed');await delay(200);
     }throw Error('Expense PDF timed out');
   };
-  const job=await waitJob(expense.id);await present(page,'Preview PDF','[role=dialog]');
+  const job=await waitJob(expense.id);await present(page,'Preview PDF','[role=dialog]');await present(page,'Not sent','[role=dialog]');
   const bytes=await api('/exports/'+job.id+'/file',{token,binary:true});assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
   const task=getDocument({data:new Uint8Array(bytes)});const pdf=await task.promise;
   assert.equal(pdf.numPages,2,'First evidence beside summary, second on landscape appendix');
@@ -84,7 +92,9 @@ async function checkExpenseDocuments(api, fixture, accounts, browser, mail, db) 
   for(const language of ['en','ar','zh-Hans']){
     const phone=await pageFor(trader,language,true);await path(phone,route);await present(phone,expense.expenseNo);
     await phone.click('#expense-actions-'+expense.id);await click(phone,{en:'View expense',ar:'عرض المصروف','zh-Hans':'查看费用'}[language],'[role=menuitem]');
-    await phone.waitForSelector('#expense-documents');assert.ok(await phone.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),language);
+    await phone.waitForSelector('#expense-documents');
+    assert.ok(await phone.$eval('#expense-documents',title=>{const header=title.parentElement.parentElement.parentElement;const label=header.firstElementChild.getBoundingClientRect();const status=header.lastElementChild.getBoundingClientRect();return label.bottom<=status.top;}),'Narrow document status below title');
+    assert.ok(await phone.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),language);
     await capture(phone,'expense-documents-narrow-'+language,true);await phone.browserContext().close();
   }
   const exception=await api('/expenses',{token,status:201,json:{clientOperationId:randomUUID(),warehouseId:warehouse,categoryId:category.id,
@@ -101,7 +111,7 @@ async function checkExpenseDocuments(api, fixture, accounts, browser, mail, db) 
   await page.waitForSelector('[role=dialog] input[type=email]',{hidden:true});await mail.sweep();assert.equal(mail.sent.length,2);assert.deepEqual(mail.sent[1].bytes,noBytes);
   await path(page,route);await present(page,expense.expenseNo);
   await page.click('#expense-actions-'+expense.id);
-  assert.equal(await page.$$eval('[role=menuitem]', items=>items.some(i=>i.textContent==='Edit expense'||i.textContent==='Delete expense')),false,'Trader has no expense mutation controls');
+  assert.equal(await page.$$eval('[role=menuitem]', items=>items.some(i=>i.textContent==='Edit expense'||i.textContent==='Move expense to Trash')),false,'Trader has no expense mutation controls');
   const patch = {version:expense.version,amount:'3001.25',currency:'CNY',expenseDate:'2027-01-01',categoryId:category.id,
     customerId:null,orderId:order.id,invoiceFileId:invoice.id,noInvoiceNote:null};
   for(const actor of [trader,worker,otherTrader]) {
@@ -121,6 +131,7 @@ async function checkExpenseDocuments(api, fixture, accounts, browser, mail, db) 
   assert.equal(await ownerPage.$eval(amountInput,e=>e.value),'2999.48');
   await ownerPage.$eval(amountInput,e=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'3001.25');e.dispatchEvent(new Event('input',{bubbles:true}));});
   await click(ownerPage,'Save','[role=dialog] button');await ownerPage.waitForSelector('[role=dialog]',{hidden:true});
+  await ownerPage.waitForFunction(id=>document.activeElement?.id===id,{},'expense-actions-'+expense.id);
   const changed=await api('/expenses/'+expense.id,{token:ownerToken});assert.equal(changed.amount,3001.25);assert.equal(changed.version,expense.version+1);
   assert.equal(changed.invoiceFileId,invoice.id);
   await api('/expenses/'+expense.id,{token:ownerToken,method:'PATCH',json:patch,status:409});
@@ -131,12 +142,13 @@ async function checkExpenseDocuments(api, fixture, accounts, browser, mail, db) 
   await present(ownerPage,'Generate expense PDF','[role=dialog]');
   await ownerPage.keyboard.press('Escape');
   await capture(ownerPage,'owner-expense-edited',true);
-  await ownerPage.click('#expense-actions-'+expense.id);await click(ownerPage,'Delete expense','[role=menuitem]');
-  await present(ownerPage,'Its record and evidence are retained for audit.','[role=dialog]');
+  await ownerPage.click('#expense-actions-'+expense.id);await click(ownerPage,'Move expense to Trash','[role=menuitem]');
+  await present(ownerPage,'You can restore it within 30 days.','[role=dialog]');
   await click(ownerPage,'Cancel','[role=dialog] button');
+  await ownerPage.waitForFunction(id=>document.activeElement?.id===id,{},'expense-actions-'+expense.id);
   assert.equal((await api('/expenses/'+expense.id,{token:ownerToken})).id,expense.id,'Cancel leaves expense active');
-  await ownerPage.click('#expense-actions-'+expense.id);await click(ownerPage,'Delete expense','[role=menuitem]');
-  await click(ownerPage,'Delete expense','[role=dialog] button');await ownerPage.waitForSelector('[role=dialog]',{hidden:true});
+  await ownerPage.click('#expense-actions-'+expense.id);await click(ownerPage,'Move expense to Trash','[role=menuitem]');
+  await click(ownerPage,'Move expense to Trash','[role=dialog] button');await ownerPage.waitForSelector('[role=dialog]',{hidden:true});
   for(const actor of [owner,trader]) {
     await api('/expenses/'+expense.id,{token:actor.accessToken,status:404});
     const active=(await api('/expenses?warehouseId='+warehouse,{token:actor.accessToken})).expenses;
@@ -146,6 +158,7 @@ async function checkExpenseDocuments(api, fixture, accounts, browser, mail, db) 
   await api('/expenses/'+expense.id,{token:ownerToken,method:'DELETE',json:{version:changed.version},status:404});
   await ownerPage.browserContext().close();
   await require('./expense-owner-actions.cjs').checkExpenseOwnerActions(api,fixture,accounts,db,expense.id,category.id,job.id);
+  await require('./expense-trash-browser.cjs').checkExpenseTrash(api,fixture,accounts,browser,db,expense.id,job.id);
   console.log('PASS owner-only expense edit/delete: API role gates, validation, prefilled form and retained invoice, version conflicts, stale PDF/email denied, confirmation/cancel, and deleted record exclusion.');
   await page.browserContext().close();
   console.log('PASS expenses: landscape PDF with two embedded evidence images, no-invoice statement, private/role/warehouse gates, customer fallback, preview/focus, direct WhatsApp, exact PDF email/idempotency, missing contacts, EN/AR/ZH mobile.');

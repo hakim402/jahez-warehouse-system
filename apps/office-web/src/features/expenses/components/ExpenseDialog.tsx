@@ -18,7 +18,7 @@ function today() {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
-export function ExpenseDialog({ scope, expense, onClose }: { scope: WarehouseScope; expense?: Expense; onClose: () => void }) {
+export function ExpenseDialog({ scope, expense, onClose, returnFocus }: { scope: WarehouseScope; expense?: Expense; onClose: () => void; returnFocus?: () => HTMLElement | null }) {
   const { t } = useTranslation();
   const format = useRecordFormat();
   const cache = useQueryClient();
@@ -94,7 +94,7 @@ export function ExpenseDialog({ scope, expense, onClose }: { scope: WarehouseSco
       dir={key === 'expenseDate' ? undefined : 'ltr'} value={form[key]}
       onChange={(event) => update(key, event.currentTarget.value)} />}
   </LabeledField>;
-  return <OfficeDialog title={t(expense ? 'editExpense' : 'recordExpense')} onClose={onClose} busy={busy} closeDisabled={unknown}>
+  return <OfficeDialog title={t(expense ? 'editExpense' : 'recordExpense')} onClose={onClose} returnFocus={returnFocus} busy={busy} closeDisabled={unknown}>
     <form onSubmit={submit} noValidate>
       <fieldset className={'office-dialog-body ' + styles.fields} disabled={busy || unknown}>
         <div className={styles.grid}>{field('amount', 'amount')}

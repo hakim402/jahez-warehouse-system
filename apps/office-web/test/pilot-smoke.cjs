@@ -990,6 +990,7 @@ async function main() {
   const profile = process.argv[2] ?? 'international';
   assert.ok(['international', 'cn-mainland'].includes(profile), 'Choose international or cn-mainland');
   const previousVersion = {
+    '--upgrade-expense-trash': '0059_expense_owner_actions',
     '--upgrade-expense-actions': '0058_expense_pdf',
     '--upgrade-expense-pdf': '0057_purchase_order_pdf',
     '--upgrade-purchase-order-pdf': '0056_worker_receiving_notifications',
@@ -1190,6 +1191,12 @@ async function main() {
           [fixture.warehouse,JSON.stringify({expenseId:legacy.id})]);
         fixture.legacyExpense={id:legacy.id,jobId:job.id};
       }
+      if (previousVersion === '0059_expense_owner_actions') {
+        const {rows:[legacy]}=await pool.query(`INSERT INTO expenses(tenant_id,warehouse_id,expense_no,amount,currency,expense_date,category_id,no_invoice_note,recorded_by,created_by,deleted_at,deleted_by,version)
+          SELECT u.tenant_id,$1,'EXP-TRASH-LEGACY',29.95,'CNY','2027-01-01',c.id,'Legacy exception',u.id,u.id,now()-interval '5 days',u.id,3
+          FROM users u JOIN expense_categories c ON c.tenant_id=u.tenant_id WHERE u.phone='0001' LIMIT 1 RETURNING id,deleted_at`,[fixture.warehouse]);
+        fixture.legacyTrashedExpense=legacy;
+      }
       const before = await historicalRecords(pool);
       const applied = await runMigrations(pool, role);
       const expected = [
@@ -1202,10 +1209,17 @@ async function main() {
         '0042_managed_user_profile_photos',
         '0043_manual_trash_purge',
         '0044_staff_direct_notifications', '0045_hostinger_receipt_email', '0046_office_attention', '0047_sign_in_protection',
-        '0048_worker_catalog_photo_access', '0049_worker_session_week', '0050_unexpected_receipt_products', '0051_customer_deliveries', '0052_customer_delivery_reminders', '0053_customer_evidence_targets', '0054_customer_delivery_excel', '0055_bulk_customer_deliveries', '0056_worker_receiving_notifications', '0057_purchase_order_pdf', '0058_expense_pdf', '0059_expense_owner_actions',
+        '0048_worker_catalog_photo_access', '0049_worker_session_week', '0050_unexpected_receipt_products', '0051_customer_deliveries', '0052_customer_delivery_reminders', '0053_customer_evidence_targets', '0054_customer_delivery_excel', '0055_bulk_customer_deliveries', '0056_worker_receiving_notifications', '0057_purchase_order_pdf', '0058_expense_pdf', '0059_expense_owner_actions', '0060_expense_trash',
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);
+      if (fixture.legacyTrashedExpense) {
+        const {rows:[row]}=await pool.query(`SELECT t.kind,t.warehouse_id,t.deleted_at,t.record_data,
+          extract(epoch FROM t.expires_at-t.deleted_at)::integer AS retention FROM system_trash t WHERE t.record_id=$1`,[fixture.legacyTrashedExpense.id]);
+        assert.equal(row.kind,'expense');assert.equal(row.warehouse_id,fixture.warehouse);
+        assert.deepEqual(row.deleted_at,fixture.legacyTrashedExpense.deleted_at);assert.deepEqual(row.record_data,{version:3});assert.equal(row.retention,720*3600);
+        console.log('PASS 0059 to 0060 backfills previously deleted expense without resetting its 30-day retention window.');
+      }
       if (fixture.legacyExpense) {
         const {rows:[row]}=await pool.query(`SELECT e.amount::text,e.expense_date::text,e.version,e.deleted_at,j.expense_version,j.expense_pdf_layout_version
           FROM expenses e JOIN export_jobs j ON j.id=$2 WHERE e.id=$1`,[fixture.legacyExpense.id,fixture.legacyExpense.jobId]);

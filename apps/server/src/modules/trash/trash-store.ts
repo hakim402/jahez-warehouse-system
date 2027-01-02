@@ -1,7 +1,7 @@
 import type { PoolClient } from 'pg';
 import type { AuthenticatedUser } from '../tenancy/types';
 
-export const trashKinds = ['product', 'customer', 'supplier', 'product_photo', 'party_photo', 'invoice_import', 'expense_category'] as const;
+export const trashKinds = ['product', 'customer', 'supplier', 'product_photo', 'party_photo', 'invoice_import', 'expense_category', 'expense'] as const;
 export type TrashKind = typeof trashKinds[number];
 
 export async function lockCatalog(client: PoolClient, tenantId: string) {
@@ -10,11 +10,11 @@ export async function lockCatalog(client: PoolClient, tenantId: string) {
 
 export async function moveToTrash(
   client: PoolClient, user: AuthenticatedUser, kind: TrashKind, recordId: string,
-  name: string, snapshot: object,
+  name: string, snapshot: object, warehouseId: string | null = null,
 ) {
   await client.query(
-    `INSERT INTO system_trash (tenant_id, kind, record_id, name, record_data, deleted_by)
-     VALUES ($1, $2, $3, $4, $5, $6)`,
-    [user.tenantId, kind, recordId, name, snapshot, user.id],
+    `INSERT INTO system_trash (tenant_id, kind, record_id, name, record_data, deleted_by, warehouse_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [user.tenantId, kind, recordId, name, snapshot, user.id, warehouseId],
   );
 }

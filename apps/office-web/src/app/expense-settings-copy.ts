@@ -1,8 +1,10 @@
 const copy = {
   expenseEditUnknown: ['The save result is unknown. Close this dialog and reopen the expense to check the latest values before editing again.', 'نتيجة الحفظ غير معروفة. أغلق النافذة وأعد فتح المصروف للتحقق من أحدث القيم قبل التعديل مجدداً.', '保存结果未知。请关闭此窗口并重新打开费用，确认最新数据后再编辑。'],
   editExpense: ['Edit expense', 'تعديل المصروف', '编辑费用'],
-  deleteExpense: ['Delete expense', 'حذف المصروف', '删除费用'],
-  deleteExpenseConfirm: ['Delete {{name}}? It will be removed from active expenses and totals. Its record and evidence are retained for audit.', 'حذف {{name}}؟ سيُزال من المصروفات النشطة والإجماليات مع الاحتفاظ بالسجل والإثباتات للتدقيق.', '删除 {{name}}？此费用将从有效费用和合计中移除，记录与凭证仍保留供审计。'],
+  deleteExpense: ['Move expense to Trash', 'نقل المصروف إلى سلة المحذوفات', '将费用移到回收站'],
+  expense: ['Expense', 'مصروف', '费用'],
+  trashDeleteExpenseHelp: ['This expense will no longer be restorable. The financial record, evidence and audit history will be retained.', 'لن يمكن استعادة هذا المصروف. سيُحتفظ بالسجل المالي والإثباتات وسجل التدقيق.', '此费用将无法恢复。财务记录、凭证和审计历史仍将保留。'],
+  deleteExpenseConfirm: ['Move {{name}} to Trash? You can restore it within 30 days. It will be removed from active expenses and totals.', 'نقل {{name}} إلى سلة المحذوفات؟ يمكنك استعادته خلال ٣٠ يومًا. سيُزال من المصروفات النشطة والإجماليات.', '将 {{name}} 移到回收站？可在 30 天内恢复。此费用将从有效费用和合计中移除。'],
   expenseKeepInvoice: ['The current invoice will be kept. Choose a file to replace it.', 'سيتم الاحتفاظ بالفاتورة الحالية. اختر ملفاً لاستبدالها.', '将保留当前发票。选择文件可替换。'],
 
   confirmSessionSignOut: ['Sign out of this device?', 'تسجيل الخروج من هذا الجهاز؟', '退出此设备上的登录？'],

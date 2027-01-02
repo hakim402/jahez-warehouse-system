@@ -12,7 +12,7 @@ import { DatabaseService } from '../../platform/database.service';
 import { recordAudit } from '../../platform/audit';
 import { RealtimeService } from '../realtime/realtime.service';
 import { WarehouseChange } from '../sync/warehouse-change';
-import { moveToTrash } from '../trash/trash-store';
+import { lockCatalog, moveToTrash } from '../trash/trash-store';
 import { TenancyService } from '../tenancy/tenancy.service';
 import { AuthenticatedUser, isOfficeRole, isUuid } from '../tenancy/types';
 
@@ -214,9 +214,11 @@ export class ExpensesService {
     const expenseId = requireUuid(id, 'Expense id');
     const version = requireVersion(input.version);
     await this.database.withTenant(user.tenantId, user.id, async client => {
+      await lockCatalog(client, user.tenantId);
       const existing = await this.lockExpense(client, expenseId, version);
       const before = await this.loadExpenseResponse(client, expenseId);
       await client.query('UPDATE expenses SET deleted_at=now(), deleted_by=$2, version=version+1 WHERE id=$1', [expenseId,user.id]);
+      await moveToTrash(client, user, 'expense', expenseId, existing.expense_no, { version: existing.version + 1 }, existing.warehouse_id);
       await recordAudit(client, { tenantId:user.tenantId, userId:user.id, warehouseId:existing.warehouse_id,
         entity:'expense', entityId:expenseId, action:'expense.deleted', before });
       this.database.afterCommit(() => this.realtime.publish({ tenantId:user.tenantId, warehouseId:existing.warehouse_id,

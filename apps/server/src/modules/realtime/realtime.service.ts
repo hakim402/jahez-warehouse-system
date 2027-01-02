@@ -11,7 +11,7 @@ import { isUserRole, isUuid } from '../tenancy/types';
 type SubscriptionReply = { ok: true; warehouseId: string } | { ok: false; error: string };
 
 // Cost-bearing updates must not reach worker sockets sharing the warehouse room.
-const OFFICE_ONLY_ACTIONS = new Set<string>(['expense.recorded', 'expense.updated', 'expense.deleted']);
+const OFFICE_ONLY_ACTIONS = new Set<string>(['expense.recorded', 'expense.updated', 'expense.deleted', 'expense.restored']);
 
 @Injectable()
 export class RealtimeService implements OnModuleDestroy {

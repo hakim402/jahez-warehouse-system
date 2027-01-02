@@ -1,5 +1,6 @@
 import { Controller, Delete, Get, HttpCode, Module, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { PlatformModule } from '../../platform/platform.module';
+import { RealtimeModule } from '../realtime/realtime.module';
 import { JobsModule } from '../jobs/jobs.module';
 import { OwnerGuard } from '../settings/owner.guard';
 import { AuthGuard } from '../tenancy/auth.guard';
@@ -30,7 +31,7 @@ class TrashController {
 }
 
 @Module({
-  imports: [PlatformModule, TenancyModule, JobsModule],
+  imports: [PlatformModule, TenancyModule, JobsModule, RealtimeModule],
   controllers: [TrashController],
   providers: [TrashService, OwnerGuard],
 })
