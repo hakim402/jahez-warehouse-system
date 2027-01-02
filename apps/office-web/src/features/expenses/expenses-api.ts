@@ -8,7 +8,7 @@ export type ExpenseCategory = { id: string; name: string; nameCn: string | null;
 export type Expense = {
   id: string; expenseNo: string; warehouseId: string; amount: number; currency: string; expenseDate: string;
   categoryId: string; categoryName: string; customerId: string | null; customerName: string | null;
-  customerMark: string | null; orderId: string | null; orderNo: string | null;
+  customerMark: string | null; customerEmail: string | null; customerWhatsAppNumber: string | null; orderId: string | null; orderNo: string | null;
   invoiceFileId: string | null; noInvoiceNote: string | null; recordedBy: string; createdAt: string;
 };
 export type ExpenseInput = {

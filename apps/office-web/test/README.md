@@ -55,6 +55,20 @@ node apps/office-web/test/pilot-smoke.cjs international --upgrade-purchase-order
 
 These checks cover PDF template text, private downloads, supplier/role/tenant restrictions, preview and focus, desktop and narrow EN/AR/ZH, native WhatsApp file sharing, explicit email with byte-matched attachments, duplicate requests and definitive rejection recovery. Email and WhatsApp interactions are simulated; no real recipient is contacted. The upgrade mode applies migration 0057 to a populated 0056 database and verifies migration rerun safety.
 
+### Expense PDF and evidence sharing
+
+After building Server and Office Web, use the disposable PostgreSQL configuration above:
+
+```bash
+node apps/server/test/expense-pdf.cjs
+node apps/server/test/purchase-order-email.cjs
+OFFICE_BROWSER_DIST="$test_dist" node apps/office-web/test/pilot-smoke.cjs international --expense-documents-browser
+node apps/office-web/test/pilot-smoke.cjs international --upgrade-expense-pdf --document-email-only
+node apps/office-web/test/pilot-smoke.cjs international --hostinger-receipt-email-only
+```
+
+Expense checks verify a landscape summary and two embedded image-evidence pages, calendar dates/amounts, documented no-invoice exceptions, private access gates, customer/order contact fallback, preview/focus, direct WhatsApp and exact PDF downloads, email recipient locking/one-off inputs and EN/AR/ZH narrow layouts. The upgrade applies migration 0058 to a populated 0057 database and checks historical records. SMTP and Resend-style tests remain simulated; no real recipient is contacted. Non-image PDF/XLSX evidence is listed in the generated document and remains separately downloadable.
+
 ### Customer-owned deliveries
 
 Use the disposable PostgreSQL and synthetic Office bundle above. These modes use synthetic identities, restrict network traffic to the local API, and capture document delivery with a simulated email provider.

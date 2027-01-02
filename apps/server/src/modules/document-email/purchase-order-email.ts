@@ -7,13 +7,13 @@ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, char => ({
 })[char]!);
 
 /** Email-safe tables, inline styles and an embedded brand image; no private download URLs. */
-export async function renderPurchaseOrderEmail(fileName: string) {
-  const file = escapeHtml(fileName);
+export async function renderPurchaseOrderEmail(fileName: string, expense = false) {
+  const file = '__JAHEZ_DOCUMENT_FILENAME__';
   const text = [
-    'Your purchase order is attached.',
-    'Hello,\nPlease review the attached purchase order for the item details, quantities and totals. If anything needs clarification, simply reply to this email.',
+    expense ? 'Your expense statement is attached.' : 'Your purchase order is attached.',
+    expense ? 'Hello,\nPlease review the attached expense statement, amount, category and supporting evidence. If anything needs clarification, simply reply to this email.' : 'Hello,\nPlease review the attached purchase order for the item details, quantities and totals. If anything needs clarification, simply reply to this email.',
     `Attachment: ${fileName}`,
-    'يرجى مراجعة أمر الشراء المرفق للاطلاع على تفاصيل المنتجات والكميات والإجمالي. لأي استفسار، يُرجى الرد على هذا البريد.',
+    expense ? 'يرجى مراجعة بيان المصروف المرفق للاطلاع على المبلغ والفئة وصور الإثبات. لأي استفسار، يُرجى الرد على هذا البريد.' : 'يرجى مراجعة أمر الشراء المرفق للاطلاع على تفاصيل المنتجات والكميات والإجمالي. لأي استفسار، يُرجى الرد على هذا البريد.',
     'Thank you for choosing Jahez.\nYiwu Jahez Trade Co., Ltd.',
   ].join('\n\n');
   const html = `<!doctype html>
@@ -66,8 +66,14 @@ export async function renderPurchaseOrderEmail(fileName: string) {
 <p style="margin:18px 0 0;font-size:10px;line-height:1.6;color:#a097aa;">Please keep this email with your order records.</p>
 </td></tr></table>
 </body></html>`;
+  const expenseHtml = html.replaceAll('purchase order', 'expense statement').replaceAll('PURCHASE ORDER', 'EXPENSE STATEMENT')
+    .replaceAll('Purchase order', 'Expense statement').replace('Your order,<br>ready to review.', 'Your expense,<br>with the evidence.')
+    .replace('the item details, quantities and totals', 'the amount, category and supporting evidence')
+    .replace('أمر الشراء', 'بيان المصروف').replace('تفاصيل المنتجات والكميات والإجمالي', 'المبلغ والفئة وصور الإثبات')
+    .replace('order records', 'expense records');
   return {
-    html, text,
+    html: (expense ? expenseHtml : html).replace(file, escapeHtml(fileName)),
+    text,
     inlineImages: [{ filename: 'jahez-mark.png', content: await readFile(join(__dirname, '../../assets/staff-invitations/jahez-mark.png')),
       contentType: 'image/png', cid: markId }],
   };

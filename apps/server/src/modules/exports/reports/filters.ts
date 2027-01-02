@@ -9,6 +9,7 @@ export interface ReportFilters {
   supplierId?: string;
   orderId?: string;
   receiptId?: string;
+  expenseId?: string;
 }
 
 /** Parses and validates the shared filter set into a normalized object of present values only. */
@@ -36,6 +37,8 @@ export function parseFilters(raw: unknown): ReportFilters {
   if (orderId) filters.orderId = orderId;
   const receiptId = optionalUuid(input.receiptId, 'receiptId');
   if (receiptId) filters.receiptId = receiptId;
+  const expenseId = optionalUuid(input.expenseId, 'expenseId');
+  if (expenseId) filters.expenseId = expenseId;
   return filters;
 }
 

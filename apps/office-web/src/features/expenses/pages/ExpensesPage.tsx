@@ -1,3 +1,4 @@
+import { ExpenseDocuments } from '../components/ExpenseDocuments';
 import { ExportLink } from '../../reports/components/ExportLink';
 import { ArrowDown, ArrowUp, ClipboardList, Tags, UsersRound, Eye, FileText, MessageSquareText, Plus, SlidersHorizontal } from 'lucide-react';
 import { useId, useMemo, useRef, useState } from 'react';
@@ -185,13 +186,14 @@ export default function ExpensesPage() {
       : <OfficeDialog title={t('noInvoiceNote')} onClose={close} returnFocus={returnFocus}>
         <div className={'office-dialog-body ' + styles.note}><strong>{selected.expenseNo}</strong><p>{selected.noInvoiceNote}</p></div>
       </OfficeDialog>)}
-    {selected && selection.view === 'details' && <OfficeDialog title={selected.expenseNo} onClose={close} returnFocus={returnFocus}>
+    {selected && selection.view === 'details' && <OfficeDialog title={selected.expenseNo} onClose={close} returnFocus={returnFocus} wide>
       <dl className={'office-dialog-body ' + styles.detail}>
         <div><dt>{t('category')}</dt><dd>{categoryLabel(selected)}</dd></div>
         <div><dt>{t('amount')}</dt><dd>{figure(selected)}</dd></div>
         <div><dt>{t('expenseDate')}</dt><dd>{date(selected)}</dd></div>
         <div><dt>{t('expenseCustomerOrder')}</dt><dd>{buyer(selected)}</dd></div>
       </dl>
+      <ExpenseDocuments key={selected.id} scope={scope} expense={selected} />
     </OfficeDialog>}
   </>;
 }

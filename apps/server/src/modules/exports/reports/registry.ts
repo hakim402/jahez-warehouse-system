@@ -15,6 +15,7 @@ export type ReportKind =
   | 'stock_movements'
   | 'order_vs_received'
   | 'expenses'
+  | 'expense_pdf'
   | 'purchase_order'
   | 'purchase_order_pdf'
   | 'approved_receipt'
@@ -23,7 +24,7 @@ export type ReportKind =
 export interface ReportDefinition {
   kind: ReportKind;
   label: string;
-  build(client: PoolClient, warehouseId: string, filters: ReportFilters): Promise<ReportSheet | JahezWorksheet | CustomerDeliveryWorksheet | BulkDeliveries>;
+  build?(client: PoolClient, warehouseId: string, filters: ReportFilters): Promise<ReportSheet | JahezWorksheet | CustomerDeliveryWorksheet | BulkDeliveries>;
 }
 
 export const REPORTS: Record<ReportKind, ReportDefinition> = {
@@ -33,6 +34,7 @@ export const REPORTS: Record<ReportKind, ReportDefinition> = {
   inventory: { kind: 'inventory', label: 'Current Inventory', build: builders.inventory },
   stock_movements: { kind: 'stock_movements', label: 'Stock Movements', build: builders.stockMovements },
   order_vs_received: { kind: 'order_vs_received', label: 'Order vs Received', build: builders.orderVsReceived },
+  expense_pdf: { kind: 'expense_pdf', label: 'Expense PDF' },
   expenses: { kind: 'expenses', label: 'Expenses', build: builders.expenses },
   customer_delivery_excel: { kind: 'customer_delivery_excel', label: 'Customer Delivery', build: customerDeliveryExcel },
   approved_receipt: { kind: 'approved_receipt', label: 'Approved Receipt', build: approvedReceipt },

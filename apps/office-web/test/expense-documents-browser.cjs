@@ -1,0 +1,105 @@
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const { setTimeout: delay } = require('node:timers/promises');
+const { createRequire } = require('node:module');
+const { resolve, join } = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { writeFile } = require('node:fs/promises');
+
+async function checkExpenseDocuments(api, fixture, accounts, browser, mail) {
+  const { owner, trader, worker, otherTrader } = accounts;
+  const { warehouse, unassigned, customer, supplier, product } = fixture;
+  const { pageFor, path, click, present, capture } = browser;
+  const page = await pageFor(trader);
+  const token = trader.accessToken;
+  const server = createRequire(resolve(__dirname, '../../server/package.json'));
+  const sharp = server('sharp');
+  const { getDocument, OPS } = await import(pathToFileURL(server.resolve('pdfjs-dist/legacy/build/pdf.mjs')).href);
+  const category = await api('/expense-categories', { token: owner.accessToken, status: 201, json: { name: 'Expense PDF evidence' } });
+  await api('/parties/' + customer, { token, method: 'PATCH', json: { email: 'expense-customer@example.test', defaultWhatsAppNumber: '+12025550195' } });
+  const order = await api('/orders', { token, status: 201, json: { warehouseId: warehouse, customerId: customer, supplierId: supplier,
+    lines: [{ productId: product, cartons: 1, qtyPerCarton: 2 }] } });
+  async function image(name, expenseId) {
+    const bytes = await sharp({ create: { width: 640, height: 480, channels: 3, background: name.startsWith('invoice') ? '#7350e9' : '#14b88a' } }).png().toBuffer();
+    const form = new FormData(); form.set('uploadId',randomUUID());form.set('purpose','expense_invoice');
+    if (expenseId) { form.set('entityType','expense');form.set('entityId',expenseId); }
+    form.set('file',new Blob([bytes],{type:'image/png'}),name);
+    return api('/files?warehouseId='+warehouse,{token,form,status:201});
+  }
+  const invoice = await image('invoice-payment-proof.png');
+  const expense = await api('/expenses',{token,status:201,json:{clientOperationId:randomUUID(),warehouseId:warehouse,
+    categoryId:category.id,amount:'2999.48',currency:'CNY',expenseDate:'2027-01-02',orderId:order.id,invoiceFileId:invoice.id}});
+  assert.equal(expense.expenseDate, '2027-01-02', 'Calendar date survives timezone conversion');
+  assert.equal(expense.customerEmail,'expense-customer@example.test','Linked order supplies the customer contact');
+  await image('additional-bank-proof.png',expense.id);
+  const route='/expenses?expenseId='+expense.id;
+  await path(page,route);await present(page,expense.expenseNo);
+  await page.click('#expense-actions-'+expense.id);await click(page,'View expense','[role=menuitem]');
+  await present(page,'Generate expense PDF','[role=dialog]');
+  assert.equal(mail.sent.length,0);await click(page,'Generate expense PDF');
+  const waitJob=async id=>{
+    const deadline=Date.now()+120000;while(Date.now()<deadline){
+      const jobs=(await api('/exports?warehouseId='+warehouse,{token})).exports;
+      const job=jobs.find(j=>j.kind==='expense_pdf'&&j.filters.expenseId===id);
+      if(job?.status==='completed')return job;
+      assert.notEqual(job?.status,'failed');await delay(200);
+    }throw Error('Expense PDF timed out');
+  };
+  const job=await waitJob(expense.id);await present(page,'Preview PDF','[role=dialog]');
+  const bytes=await api('/exports/'+job.id+'/file',{token,binary:true});assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
+  const task=getDocument({data:new Uint8Array(bytes)});const pdf=await task.promise;
+  assert.equal(pdf.numPages,3,'Summary plus both evidence images');
+  let text='';for(let i=1;i<=pdf.numPages;i++){
+    const p=await pdf.getPage(i);const v=p.getViewport({scale:1});assert.ok(v.width>v.height);
+    text+=(await p.getTextContent()).items.map(t=>t.str).join(' ');
+    if(i>1)assert.ok((await p.getOperatorList()).fnArray.includes(OPS.paintImageXObject),'Evidence image must be embedded');
+  }
+  for(const label of [expense.expenseNo,'2027-01-02','2,999.48','CNY','invoice-payment-proof.png','additional-bank-proof.png'])assert.ok(text.includes(label),label);
+  await task.destroy();
+  if(process.env.OFFICE_BROWSER_ARTIFACTS)await writeFile(join(process.env.OFFICE_BROWSER_ARTIFACTS,'verified-expense-evidence.pdf'),bytes);
+  await capture(page,'expense-documents-desktop',true);
+  await click(page,'Preview PDF');await page.waitForSelector('[role=dialog] iframe[src^="blob:"]');await page.keyboard.press('Escape');
+  await page.waitForFunction(()=>document.activeElement?.textContent.trim()==='Preview PDF');
+  const chat='[role=dialog] a[href^="https://wa.me/"]';
+  await page.waitForSelector(chat);assert.equal(new URL(await page.$eval(chat,a=>a.href)).pathname,'/12025550195');
+  await page.$eval(chat,a=>a.addEventListener('click',e=>{e.preventDefault();window.expenseChat=a.href;}));
+  const download=page.waitForResponse(r=>r.url().endsWith('/exports/'+job.id+'/file'));
+  await click(page,'WhatsApp','a');assert.deepEqual(Buffer.from(await(await download).buffer()),bytes);
+  assert.ok((await page.evaluate(()=>window.expenseChat)).includes(encodeURIComponent(expense.expenseNo)));
+  assert.equal(mail.sent.length,0);
+  await click(page,'Email expense');assert.equal(await page.$eval('[role=dialog] input[type=email]',e=>e.value),'expense-customer@example.test');
+  await click(page,'Queue email','[role=dialog] button');await page.waitForSelector('[role=dialog] input[type=email]',{hidden:true});
+  await mail.sweep();assert.equal(mail.sent.length,1);assert.equal(mail.sent[0].kind,'expense_pdf');assert.deepEqual(mail.sent[0].bytes,bytes);
+  const emailPath='/warehouses/'+warehouse+'/expenses/'+expense.id+'/documents/'+job.id+'/email';
+  await api(emailPath,{token,status:200,json:{recipient:'expense-customer@example.test'}});await mail.sweep();assert.equal(mail.sent.length,1);
+  await api(emailPath,{token,status:409,json:{recipient:'wrong@example.test'}});
+  for(const account of [worker,otherTrader]){
+    await api('/exports/'+job.id+'/file',{token:account.accessToken,status:account===worker?403:404});
+    await api(emailPath,{token:account.accessToken,status:account===worker?403:[403,404]});
+  }
+  await api('/exports',{token,status:400,json:{warehouseId:warehouse,kind:'expense_pdf',filters:{}}});
+  await api('/exports',{token,status:400,json:{warehouseId:warehouse,kind:'expense_pdf',filters:{expenseId:expense.id,orderId:order.id}}});
+  await api('/exports',{token:worker.accessToken,status:403,json:{warehouseId:warehouse,kind:'expense_pdf',filters:{expenseId:expense.id}}});
+  await api('/exports',{token,status:[403,404],json:{warehouseId:unassigned,kind:'expense_pdf',filters:{expenseId:expense.id}}});
+  for(const language of ['en','ar','zh-Hans']){
+    const phone=await pageFor(trader,language,true);await path(phone,route);await present(phone,expense.expenseNo);
+    await phone.click('#expense-actions-'+expense.id);await click(phone,{en:'View expense',ar:'عرض المصروف','zh-Hans':'查看费用'}[language],'[role=menuitem]');
+    await phone.waitForSelector('#expense-documents');assert.ok(await phone.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),language);
+    await capture(phone,'expense-documents-narrow-'+language,true);await phone.browserContext().close();
+  }
+  const exception=await api('/expenses',{token,status:201,json:{clientOperationId:randomUUID(),warehouseId:warehouse,categoryId:category.id,
+    amount:'18.20',currency:'USD',expenseDate:'2027-01-02',noInvoiceNote:'Receipt unavailable - documented exception'}});
+  await path(page,'/expenses?expenseId='+exception.id);await present(page,exception.expenseNo);await page.click('#expense-actions-'+exception.id);await click(page,'View expense','[role=menuitem]');
+  await click(page,'Generate expense PDF');const noEvidence=await waitJob(exception.id);await present(page,'Preview PDF','[role=dialog]');
+  const noBytes=await api('/exports/'+noEvidence.id+'/file',{token,binary:true});const noTask=getDocument({data:new Uint8Array(noBytes)});const noPdf=await noTask.promise;
+  assert.equal(noPdf.numPages,1);assert.ok((await(await noPdf.getPage(1)).getTextContent()).items.map(t=>t.str).join(' ').includes('Receipt unavailable'));await noTask.destroy();
+  await page.evaluate(()=>{window.open=url=>{window.manualExpenseChat=url;return null;};});await click(page,'WhatsApp');
+  await page.type('[role=dialog] input[type=tel]','+12025550196');await click(page,'Download PDF & Open WhatsApp','[role=dialog] button');
+  await page.waitForSelector('[role=dialog] input[type=tel]',{hidden:true});assert.equal(new URL(await page.evaluate(()=>window.manualExpenseChat)).pathname,'/12025550196');
+  await click(page,'Email expense');assert.equal(await page.$eval('[role=dialog] input[type=email]',e=>e.readOnly),false);
+  await page.type('[role=dialog] input[type=email]','manual-expense@example.test');await click(page,'Queue email','[role=dialog] button');
+  await page.waitForSelector('[role=dialog] input[type=email]',{hidden:true});await mail.sweep();assert.equal(mail.sent.length,2);assert.deepEqual(mail.sent[1].bytes,noBytes);
+  await page.browserContext().close();
+  console.log('PASS expenses: landscape PDF with two embedded evidence images, no-invoice statement, private/role/warehouse gates, customer fallback, preview/focus, direct WhatsApp, exact PDF email/idempotency, missing contacts, EN/AR/ZH mobile.');
+}
+module.exports={checkExpenseDocuments};

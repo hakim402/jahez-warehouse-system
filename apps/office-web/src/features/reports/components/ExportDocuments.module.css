@@ -36,3 +36,7 @@
 
 .orderPdfDialog:global(.office-dialog[data-wide="true"]) { inline-size: min(1440px, calc(100% - 32px)); }
 .orderPdfDialog .pdf { block-size: min(72dvh, 56rem); }
+
+@media (max-width: 700px) {
+  .compactSharing[data-document-kind="expense"] > :global(.workspace-actions) > button:last-child { grid-column: auto; }
+}

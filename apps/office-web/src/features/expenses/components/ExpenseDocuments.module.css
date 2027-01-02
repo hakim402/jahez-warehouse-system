@@ -1,0 +1,18 @@
+.documents { border-block-start: 1px solid var(--jahez-border); padding: 20px 24px; min-inline-size: 0; }
+.heading, .title, .status { display: flex; align-items: center; gap: 10px; }
+.heading { justify-content: space-between; margin-block-end: 16px; }
+.title { min-inline-size: 0; }
+.title > svg { color: var(--jahez-brand-deep); flex: none; }
+.title h2 { font-size: 15px; margin: 0 0 4px; }
+.title p { color: var(--jahez-muted); font-size: 12px; margin: 0; }
+.status { flex-wrap: wrap; justify-content: flex-end; }
+.status > span { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; white-space: nowrap; }
+.actions, .actions > div { display: contents; }
+.documents :global(.button) { font-size: 12px; }
+@media (max-width:700px) {
+  .documents { padding: 16px; }
+  .heading { align-items: flex-start; }
+  .title p { font-size: 11px; }
+  .status { flex-direction: column; align-items: flex-end; }
+  .documents :global(.button) { min-inline-size: 0; white-space: normal; }
+}

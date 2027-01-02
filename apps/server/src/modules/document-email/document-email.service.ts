@@ -137,33 +137,48 @@ export class DocumentEmailService implements OnModuleInit {
   }
 
   sendOrder(actor: AuthenticatedUser, warehouse: string, order: string, job: string, value: unknown) {
+    return this.sendDocument(actor,warehouse,order,job,value,'order');
+  }
+
+  expenseStatus(actor: AuthenticatedUser, warehouse: string, expense: string, job: string) {
+    return this.office(actor,warehouse,expense,async client => {
+      await this.expenseDocument(client,warehouse,expense,job);
+      return this.status(client,job);
+    });
+  }
+
+  sendExpense(actor: AuthenticatedUser, warehouse: string, expense: string, job: string, value: unknown) {
+    return this.sendDocument(actor,warehouse,expense,job,value,'expense');
+  }
+
+  private sendDocument(actor: AuthenticatedUser, warehouse: string, record: string, job: string, value: unknown, entity: 'order' | 'expense') {
     const recipient = this.recipient(value);
-    return this.office(actor, warehouse, order, async client => {
-      const document = await this.orderDocument(client, warehouse, order, job);
+    return this.office(actor, warehouse, record, async client => {
+      const document = entity === 'order' ? await this.orderDocument(client,warehouse,record,job) : await this.expenseDocument(client,warehouse,record,job);
       this.requireSending(document.kind);
-      if (document.status !== 'completed') throw new ConflictException('Purchase order document is not ready');
+      if (document.status !== 'completed') throw new ConflictException('Document is not ready');
       const contactEmail = normalizeSignInEmail(document.email);
       if ((document.kind === 'purchase_order' || contactEmail) && recipient !== contactEmail) {
         throw new ConflictException('Use the current document contact email');
       }
       const before = await this.status(client, job);
       if (before.status === 'not_requested' && await this.insert(client, actor, warehouse, job, recipient, document.kind)) {
-        await recordAudit(client, { tenantId: actor.tenantId, userId: actor.id, entity: 'order',
-          entityId: order, action: 'document_email.requested' });
+        await recordAudit(client, { tenantId: actor.tenantId, userId: actor.id, entity,
+          entityId: record, action: 'document_email.requested' });
       }
-      if (document.kind === 'purchase_order_pdf' && before.canRecover && before.recipient === recipient) {
+      if (document.kind !== 'purchase_order' && before.canRecover && before.recipient === recipient) {
         const recovered = await client.query(
           `UPDATE document_email_deliveries SET status = 'queued', reason = NULL,
              first_attempt_at = NULL, transport = NULL, lease = NULL, send_key = gen_random_uuid(), due_at = now(), updated_at = now()
            WHERE document_job_id = $1 AND recipient = $2 AND status IN ('held','failed') AND provider_id IS NULL
              AND (first_attempt_at IS NULL OR reason = 'provider_rejected') RETURNING id`, [job, recipient],
         );
-        if (recovered.rowCount) await recordAudit(client, { tenantId: actor.tenantId, userId: actor.id, entity: 'order',
-          entityId: order, action: 'document_email.requeued' });
+        if (recovered.rowCount) await recordAudit(client, { tenantId: actor.tenantId, userId: actor.id, entity,
+          entityId: record, action: 'document_email.requeued' });
       }
       const delivery = await this.status(client, job);
       if (delivery.recipient !== recipient) {
-        throw new ConflictException('This workbook already has a delivery recipient');
+        throw new ConflictException('This document already has a delivery recipient');
       }
       return delivery;
     });
@@ -192,6 +207,19 @@ export class DocumentEmailService implements OnModuleInit {
       [warehouse, order, job],
     );
     if (!document) throw new NotFoundException('Purchase order workbook not found');
+    return document;
+  }
+
+  private async expenseDocument(client: PoolClient, warehouse: string, expense: string, job: string) {
+    if (!isUuid(job)) throw new BadRequestException('Invalid document');
+    const { rows: [document] } = await client.query<{ status: string; email: string | null; kind: 'expense_pdf' }>(
+      `SELECT j.status,j.kind,c.email FROM export_jobs j
+       JOIN expenses e ON e.id=$2 AND e.warehouse_id=j.warehouse_id AND e.tenant_id=j.tenant_id
+       LEFT JOIN orders o ON o.id=e.order_id AND o.tenant_id=e.tenant_id
+       LEFT JOIN parties c ON c.id=COALESCE(e.customer_id,o.customer_id) AND c.tenant_id=e.tenant_id
+       WHERE j.id=$3 AND j.warehouse_id=$1 AND j.kind='expense_pdf' AND j.filters->>'expenseId'=e.id::text`,
+      [warehouse,expense,job]);
+    if (!document) throw new NotFoundException('Expense document not found');
     return document;
   }
 

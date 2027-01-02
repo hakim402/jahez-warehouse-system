@@ -1,4 +1,11 @@
 const copy = {
+  documentExpensePdf: ['Expense PDF', 'ملف PDF للمصروف', '费用 PDF'],
+  documentExpensePdfHelp: ['Expense details and attached evidence images. Preview, download or send.', 'تفاصيل المصروف وصور الإثبات المرفقة. عاين أو نزّل أو أرسل.', '费用明细及所附凭证图片。可预览、下载或发送。'],
+  documentGenerateExpensePdf: ['Generate expense PDF', 'إنشاء PDF للمصروف', '生成费用 PDF'],
+  documentRetryExpensePdf: ['Retry PDF generation', 'إعادة إنشاء PDF', '重试生成 PDF'],
+  documentExpensePdfFailed: ['The expense PDF could not be generated. Check the attached evidence and retry.', 'تعذر إنشاء ملف المصروف. تحقق من الإثباتات المرفقة وحاول مجددًا.', '无法生成费用 PDF，请检查凭证后重试。'],
+  documentEmailExpense: ['Email expense', 'إرسال المصروف بالبريد', '发送费用邮件'],
+  shareExpenseText: ['Expense {{reference}} — please see the attached expense PDF and evidence.', 'المصروف {{reference}} — يرجى الاطلاع على ملف المصروف والإثباتات المرفقة.', '费用 {{reference}} — 请查看所附费用 PDF 和凭证。'],
   orderDocumentsCustomerHelp: ['Preview, download or send to your customer.', 'عاين المستندات أو نزّلها أو أرسلها إلى العميل.', '预览、下载或发送给客户。'],
   documentCustomerWhatsApp: ['Customer WhatsApp number', 'رقم واتساب العميل', '客户 WhatsApp 号码'],
   documentOneOffContact: ['Used for this send only. Saved customer details stay unchanged.', 'يُستخدم لهذا الإرسال فقط، دون تغيير بيانات العميل المحفوظة.', '仅用于本次发送，不更改已保存的客户信息。'],

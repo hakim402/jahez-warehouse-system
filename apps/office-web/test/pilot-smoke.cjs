@@ -990,6 +990,7 @@ async function main() {
   const profile = process.argv[2] ?? 'international';
   assert.ok(['international', 'cn-mainland'].includes(profile), 'Choose international or cn-mainland');
   const previousVersion = {
+    '--upgrade-expense-pdf': '0057_purchase_order_pdf',
     '--upgrade-purchase-order-pdf': '0056_worker_receiving_notifications',
     '--upgrade-worker-notifications': '0055_bulk_customer_deliveries',
     '--upgrade-customer-deliveries': '0050_unexpected_receipt_products',
@@ -1031,7 +1032,8 @@ async function main() {
   const upgrade = Boolean(previousVersion);
   const invitationsOnly = process.argv.includes('--staff-invitations-only');
   const documentEmailOnly = process.argv.includes('--document-email-only');
-  const orderPdfBrowser = process.argv[3] === '--purchase-order-documents-browser';
+  const expensePdfBrowser = process.argv[3] === '--expense-documents-browser';
+  const orderPdfBrowser = expensePdfBrowser || process.argv[3] === '--purchase-order-documents-browser';
   const hostingerEmailOnly = process.argv.includes('--hostinger-receipt-email-only');
   const managedSignInOnly = process.argv.includes('--managed-sign-in-only') || process.argv.includes('--worker-email-only');
   const mfaOnly = process.argv.includes('--owner-mfa-only');
@@ -1190,7 +1192,7 @@ async function main() {
         '0042_managed_user_profile_photos',
         '0043_manual_trash_purge',
         '0044_staff_direct_notifications', '0045_hostinger_receipt_email', '0046_office_attention', '0047_sign_in_protection',
-        '0048_worker_catalog_photo_access', '0049_worker_session_week', '0050_unexpected_receipt_products', '0051_customer_deliveries', '0052_customer_delivery_reminders', '0053_customer_evidence_targets', '0054_customer_delivery_excel', '0055_bulk_customer_deliveries', '0056_worker_receiving_notifications', '0057_purchase_order_pdf',
+        '0048_worker_catalog_photo_access', '0049_worker_session_week', '0050_unexpected_receipt_products', '0051_customer_deliveries', '0052_customer_delivery_reminders', '0053_customer_evidence_targets', '0054_customer_delivery_excel', '0055_bulk_customer_deliveries', '0056_worker_receiving_notifications', '0057_purchase_order_pdf', '0058_expense_pdf',
       ];
       assert.deepEqual(applied, expected.filter(migration => migration > previousVersion));
       assert.deepEqual(await historicalRecords(pool), before);
@@ -1630,6 +1632,7 @@ async function main() {
         require('./unexpected-products-browser.cjs').checkUnexpectedProductsBrowser(request, fixture, accounts, browser) : undefined;
       if (directDocumentsBrowser || orderPdfBrowser) emailHooks.enable();
       const checkOrderPdf = orderPdfBrowser ? (accounts, browser) =>
+        expensePdfBrowser ? require('./expense-documents-browser.cjs').checkExpenseDocuments(request, fixture, accounts, browser, emailHooks) :
         require('./purchase-order-documents-browser.cjs').checkPurchaseOrderDocuments(request, fixture, accounts, browser, emailHooks) : undefined;
       const checkDirect = directBrowser ? (accounts, browser) =>
         require('./customer-delivery-browser.cjs').checkCustomerDeliveryBrowser(request, fixture, accounts, browser, hooks, directDocumentsBrowser ? { mail: emailHooks, Workbook } : undefined) : undefined;

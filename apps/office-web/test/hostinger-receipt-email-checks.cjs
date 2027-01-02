@@ -182,6 +182,29 @@ async function checkHostingerReceiptEmail(api, fixture, pool, sweep, nodemailer)
     await requestPdf();
     await sweep();
     assert.equal(attempts.filter(row => row.recipient === 'customer-pdf@example.test').length, 2);
+    const categories = (await api('/expense-categories', { token })).categories;
+    const expense = await api('/expenses', { token, status: 201, json: {
+      clientOperationId: require('node:crypto').randomUUID(), warehouseId: warehouse, categoryId: categories[0].id,
+      amount: '75.50', currency: 'CNY', expenseDate: '2027-01-02', noInvoiceNote: 'Synthetic expense statement',
+    } });
+    const expenseJob = await api('/exports', { token, status: 201, json: {
+      warehouseId: warehouse, kind: 'expense_pdf', filters: { expenseId: expense.id },
+    } });
+    const readyExpense = await waitForJob(() => api('/exports/' + expenseJob.id, { token }));
+    const expensePath = root + '/expenses/' + expense.id + '/documents/' + expenseJob.id + '/email';
+    await api(expensePath, { token, status: 200, json: { recipient: 'expense@example.test' } });
+    await sweep();
+    assert.equal((await api(expensePath, { token })).status, 'accepted');
+    const expenseMessages = attempts.filter(message => message.recipient === 'expense@example.test');
+    assert.equal(expenseMessages.length, 1);
+    assert.match(expenseMessages[0].contents, /Content-Type: text\/html/);
+    const expenseAttachment = expenseMessages[0].contents.split(/\r\n--/).find(part => part.includes('Content-Type: application/pdf'));
+    assert.ok(expenseAttachment.includes(readyExpense.fileName));
+    assert.deepEqual(Buffer.from(expenseAttachment.split('\r\n\r\n')[1], 'base64'), await api('/exports/' + expenseJob.id + '/file', { token, binary: true }));
+    await api(expensePath, { token, status: 200, json: { recipient: 'expense@example.test' } });
+    await sweep();
+    assert.equal(attempts.filter(message => message.recipient === 'expense@example.test').length, 1);
+    console.log('PASS Hostinger expense PDF: private attachment, branded HTML, explicit one-off recipient and duplicate prevention.');
     console.log('PASS Hostinger purchase-order PDF attachment, explicit queue, safe rejected-send recovery and duplicate prevention.');
   });
   process.env.DOCUMENT_EMAIL_ENABLED = 'false';

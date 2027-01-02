@@ -30,7 +30,7 @@ export function getExportFile(job: ExportJob, signal: AbortSignal) {
 }
 
 export function exportFileName(job: ExportJob) {
-  return job.fileName?.replace(/[\\/]/g, '_') || job.id + (job.kind === 'receipt_voucher' || job.kind === 'purchase_order_pdf' ? '.pdf' : '.xlsx');
+  return job.fileName?.replace(/[\\/]/g, '_') || job.id + (job.kind === 'receipt_voucher' || job.kind === 'purchase_order_pdf' || job.kind === 'expense_pdf' ? '.pdf' : '.xlsx');
 }
 
 export async function downloadExport(job: ExportJob, signal: AbortSignal) {

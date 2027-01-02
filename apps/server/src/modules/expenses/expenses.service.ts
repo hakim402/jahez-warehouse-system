@@ -228,11 +228,11 @@ export class ExpensesService {
       if (customerId) { params.push(customerId); clauses.push(`e.customer_id = $${params.length}`); }
       if (orderId) { params.push(orderId); clauses.push(`e.order_id = $${params.length}`); }
       const result = await client.query(
-        `SELECT e.*, ec.name AS category_name, c.name AS customer_name, c.shipping_mark AS customer_mark, o.order_no
+        `SELECT e.*, e.expense_date::text AS expense_date, ec.name AS category_name, c.name AS customer_name, c.shipping_mark AS customer_mark, c.email AS customer_email, c.default_whatsapp_number AS customer_whatsapp_number, o.order_no
          FROM expenses e
          JOIN expense_categories ec ON ec.id = e.category_id
-         LEFT JOIN parties c ON c.id = e.customer_id
          LEFT JOIN orders o ON o.id = e.order_id
+         LEFT JOIN parties c ON c.id = COALESCE(e.customer_id,o.customer_id) AND c.tenant_id=e.tenant_id
          WHERE ${clauses.join(' AND ')}
          ORDER BY e.created_at DESC, e.id DESC
          LIMIT 200`,
@@ -250,11 +250,11 @@ export class ExpensesService {
 
   private async loadExpenseResponse(client: PoolClient, expenseId: string) {
     const result = await client.query(
-      `SELECT e.*, ec.name AS category_name, c.name AS customer_name, c.shipping_mark AS customer_mark, o.order_no
+      `SELECT e.*, e.expense_date::text AS expense_date, ec.name AS category_name, c.name AS customer_name, c.shipping_mark AS customer_mark, c.email AS customer_email, c.default_whatsapp_number AS customer_whatsapp_number, o.order_no
        FROM expenses e
        JOIN expense_categories ec ON ec.id = e.category_id
-       LEFT JOIN parties c ON c.id = e.customer_id
        LEFT JOIN orders o ON o.id = e.order_id
+       LEFT JOIN parties c ON c.id = COALESCE(e.customer_id,o.customer_id) AND c.tenant_id=e.tenant_id
        WHERE e.id = $1`,
       [expenseId],
     );
@@ -288,6 +288,8 @@ function toExpense(row: any) {
     customerId: row.customer_id,
     customerName: row.customer_name,
     customerMark: row.customer_mark,
+    customerEmail: row.customer_email ?? null,
+    customerWhatsAppNumber: row.customer_whatsapp_number ?? null,
     orderId: row.order_id,
     orderNo: row.order_no,
     invoiceFileId: row.invoice_file_id,

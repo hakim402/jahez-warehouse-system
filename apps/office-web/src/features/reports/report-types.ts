@@ -1,4 +1,4 @@
-export type ReportFilters = Partial<Record<'status' | 'from' | 'to' | 'customerId' | 'supplierId' | 'orderId' | 'receiptId', string>>;
+export type ReportFilters = Partial<Record<'status' | 'from' | 'to' | 'customerId' | 'supplierId' | 'orderId' | 'receiptId' | 'expenseId', string>>;
 
 export const reportDefinitions = {
   bulk_customer_deliveries: { label: 'reviewDeliveryCustomer', fields: ['from', 'to', 'customerId', 'status'] },
@@ -7,6 +7,7 @@ export const reportDefinitions = {
   inventory: { label: 'reportInventory', fields: ['customerId', 'supplierId'] },
   stock_movements: { label: 'reportMovements', fields: ['from', 'to', 'customerId', 'supplierId'] },
   order_vs_received: { label: 'reportComparison', fields: ['from', 'to', 'customerId', 'supplierId', 'orderId'] },
+  expense_pdf: { label: 'documentExpensePdf', fields: ['expenseId'] },
   expenses: { label: 'expenses', fields: ['from', 'to', 'customerId', 'orderId'] },
   purchase_order: { label: 'reportOrderExcel', fields: ['orderId'] },
   purchase_order_pdf: { label: 'documentOrderPdf', fields: ['orderId'] },
@@ -17,7 +18,7 @@ export const reportDefinitions = {
 
 export type ReportKind = keyof typeof reportDefinitions;
 export const reportKinds = Object.keys(reportDefinitions) as ReportKind[];
-export const builderReportKinds = reportKinds.filter(kind => kind !== 'receipt_voucher' && kind !== 'customer_delivery_excel' && kind !== 'purchase_order_pdf');
+export const builderReportKinds = reportKinds.filter(kind => kind !== 'receipt_voucher' && kind !== 'customer_delivery_excel' && kind !== 'purchase_order_pdf' && kind !== 'expense_pdf');
 export const exportStatuses = ['queued', 'processing', 'completed', 'failed'] as const;
 export type ExportStatus = typeof exportStatuses[number];
 

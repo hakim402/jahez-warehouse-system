@@ -27,7 +27,7 @@ type ManualShare = {
 
 export function DocumentSharing({ scope, kind, recordId, reference, job, number, email, documentActions, customerDelivery = false, compact = false }: {
   scope: WarehouseScope;
-  kind: 'receipt' | 'order';
+  kind: 'receipt' | 'order' | 'expense';
   recordId: string;
   reference: string;
   job: ExportJob;
@@ -45,9 +45,9 @@ export function DocumentSharing({ scope, kind, recordId, reference, job, number,
   const [sendInitial, setSendInitial] = useState(false);
   const download = useDownloadExport();
   const ready = job.status === 'completed';
-  const orderPdf = kind === 'order' && job.kind === 'purchase_order_pdf';
+  const recordPdf = kind === 'order' && job.kind === 'purchase_order_pdf' || kind === 'expense' && job.kind === 'expense_pdf';
   const base = '/warehouses/' + encodeURIComponent(scope.warehouseId ?? '');
-  const path = kind === 'receipt' ? base + '/receipts/' + encodeURIComponent(recordId) + '/email' :
+  const path = kind === 'expense' ? base + '/expenses/' + encodeURIComponent(recordId) + '/documents/' + encodeURIComponent(job.id) + '/email' : kind === 'receipt' ? base + '/receipts/' + encodeURIComponent(recordId) + '/email' :
     base + '/orders/' + encodeURIComponent(recordId) + '/workbooks/' + encodeURIComponent(job.id) + '/email';
   const query = useQuery({
     enabled: Boolean(scope.warehouseId),
@@ -78,15 +78,15 @@ export function DocumentSharing({ scope, kind, recordId, reference, job, number,
   const state = query.data;
   const initialSend = customerDelivery && state?.status === 'not_requested';
   const emailAction = (open === 'email' ? sendInitial : initialSend)
-    ? 'documentEmailVoucher' : kind === 'receipt' ? 'documentEmailRecover' : 'documentEmailOrder';
+    ? 'documentEmailVoucher' : kind === 'receipt' ? 'documentEmailRecover' : kind === 'expense' ? 'documentEmailExpense' : 'documentEmailOrder';
   const canRequestEmail = customerDelivery ? Boolean(email) && (initialSend || state?.canRecover)
-    : kind === 'receipt' ? state?.canRecover : (state?.status === 'not_requested' || orderPdf && state?.canRecover) && (orderPdf || Boolean(email));
+    : kind === 'receipt' ? state?.canRecover : (state?.status === 'not_requested' || recordPdf && state?.canRecover) && (recordPdf || Boolean(email));
   const canEmail = ready && state?.sendingEnabled && canRequestEmail;
   const whatsapp = number && internationalNumber.test(number) ? 'https://wa.me/' + number.slice(1) + '?' +
-    new URLSearchParams({ text: t(kind === 'receipt' ? 'shareReceiptText' : 'shareOrderText', { reference }) }) : undefined;
+    new URLSearchParams({ text: t(kind === 'receipt' ? 'shareReceiptText' : kind === 'expense' ? 'shareExpenseText' : 'shareOrderText', { reference }) }) : undefined;
   const canConfirm = customerDelivery && manualState?.documentJobId === job.id &&
     manualState.documentStatus === 'completed' && manualState.recipient === number && manualState.status === 'not_confirmed';
-  const canOpenSharing = ready && (orderPdf || (customerDelivery ? Boolean(whatsapp) : whatsapp || kind === 'receipt' && supportsPdfShare()));
+  const canOpenSharing = ready && (recordPdf || (customerDelivery ? Boolean(whatsapp) : whatsapp || kind === 'receipt' && supportsPdfShare()));
   const emailStatus = state?.status === 'accepted' && state.transport === 'hostinger'
     ? 'documentEmailHostingerAccepted' : 'documentEmail_' + state?.status;
 
@@ -102,16 +102,16 @@ export function DocumentSharing({ scope, kind, recordId, reference, job, number,
     {state?.status === 'uncertain' && <p className="secondary-line">{t('documentEmailUncertainHelp')}</p>}
   </div>;
 
-  return <div className={compact ? styles.compactSharing : "record-details"}>
+  return <div className={compact ? styles.compactSharing : "record-details"} data-document-kind={kind}>
     {!documentActions && emailSummary}
     <div className="workspace-actions">
       {documentActions}
-      {orderPdf && ready && whatsapp ? <a className={compact ? 'button ' + styles.whatsapp : 'button'}
+      {recordPdf && ready && whatsapp ? <a className={compact ? 'button ' + styles.whatsapp : 'button'}
         href={whatsapp} target="_blank" rel="noopener noreferrer" onClick={() => void download.download(job)}>
         <MessageCircle size={16} aria-hidden="true" />{t(compact ? 'documentWhatsAppLabel' : 'shareWhatsApp')}
       </a> : (canOpenSharing || compact) && <button type="button" className={compact ? 'button ' + styles.whatsapp : 'button'} disabled={!canOpenSharing}
         title={compact && !canOpenSharing ? t('documentOrderWhatsAppUnavailable') : undefined} onClick={() => {
-          if (orderPdf) { setPhone(number ?? ''); setOpen('number'); } else setOpen('whatsapp');
+          if (recordPdf) { setPhone(number ?? ''); setOpen('number'); } else setOpen('whatsapp');
         }}>
         <MessageCircle size={16} aria-hidden="true" />{t(compact ? 'documentWhatsAppLabel' : whatsapp ? 'shareWhatsApp' : 'documentSharePdf')}
       </button>}
@@ -121,7 +121,7 @@ export function DocumentSharing({ scope, kind, recordId, reference, job, number,
         setSendInitial(initialSend);
         setRecipient(customerDelivery ? email ?? '' : state?.recipient ?? email ?? '');
         setOpen('email');
-      }}><Mail size={16} aria-hidden="true" />{t(compact ? 'documentEmailOrderShort' : emailAction)}</button>}
+      }}><Mail size={16} aria-hidden="true" />{t(compact && kind !== 'expense' ? 'documentEmailOrderShort' : emailAction)}</button>}
     </div>
 
     {documentActions && emailSummary}
@@ -132,12 +132,12 @@ export function DocumentSharing({ scope, kind, recordId, reference, job, number,
       {manualState?.confirmedAt && <p className="secondary-line">{format.dateTime(manualState.confirmedAt)} · <bdi>{manualState.confirmedBy}</bdi></p>}
       {manual.isError && <button type="button" className="button" onClick={() => void manual.refetch()}>{t('reportRefresh')}</button>}
     </div>}
-    {orderPdf && download.error && <p className="field-error" role="alert">{t('documentDownloadError')}</p>}
-    {open === 'number' && orderPdf && <OfficeDialog title={t('shareWhatsApp')} onClose={() => setOpen(undefined)}>
+    {recordPdf && download.error && <p className="field-error" role="alert">{t('documentDownloadError')}</p>}
+    {open === 'number' && recordPdf && <OfficeDialog title={t('shareWhatsApp')} onClose={() => setOpen(undefined)}>
       <form onSubmit={event => {
         event.preventDefault();
         if (!internationalNumber.test(phone)) return;
-        const url = 'https://wa.me/' + phone.slice(1) + '?' + new URLSearchParams({ text: t('shareOrderText', { reference }) });
+        const url = 'https://wa.me/' + phone.slice(1) + '?' + new URLSearchParams({ text: t(kind === 'expense' ? 'shareExpenseText' : 'shareOrderText', { reference }) });
         window.open(url, '_blank', 'noopener,noreferrer');
         void download.download(job);
         setOpen(undefined);
@@ -163,7 +163,7 @@ export function DocumentSharing({ scope, kind, recordId, reference, job, number,
         pending: confirm.isPending, failed: confirm.isError && manualState?.status !== 'staff_confirmed',
         confirmed: manualState?.status === 'staff_confirmed', confirm: () => confirm.mutate(),
       } : undefined} close={() => setOpen(undefined)} />}
-    {open === 'whatsapp' && ready && kind === 'order' && !orderPdf && whatsapp && <OfficeDialog title={t('shareWhatsApp')} onClose={() => setOpen(undefined)}>
+    {open === 'whatsapp' && ready && kind === 'order' && !recordPdf && whatsapp && <OfficeDialog title={t('shareWhatsApp')} onClose={() => setOpen(undefined)}>
       <div className="office-dialog-body">
         <p><bdi>{number}</bdi></p>
         <p className="muted-text">{t('shareWhatsAppHelp')}</p>
@@ -182,9 +182,9 @@ export function DocumentSharing({ scope, kind, recordId, reference, job, number,
         <div className="office-dialog-body">
           <LabeledField label={t('documentEmailRecipient')} icon={Mail}>
             {attrs => <input {...attrs} type="email" dir="ltr" required maxLength={254} disabled={send.isPending}
-              readOnly={customerDelivery || kind === 'order' && (!orderPdf || Boolean(email) || state?.status !== 'not_requested')} value={recipient} onChange={event => setRecipient(event.target.value)} />}
+              readOnly={customerDelivery || (kind === 'order' || kind === 'expense') && (!recordPdf || Boolean(email) || state?.status !== 'not_requested')} value={recipient} onChange={event => setRecipient(event.target.value)} />}
           </LabeledField>
-          {orderPdf && !email && state?.status === 'not_requested' && <p className="secondary-line">{t('documentOneOffContact')}</p>}
+          {recordPdf && !email && state?.status === 'not_requested' && <p className="secondary-line">{t('documentOneOffContact')}</p>}
           <p className="secondary-line"><bdi>{job.fileName ?? reference}</bdi></p>
           {send.isError && <p className="field-error" role="alert">{t('documentEmailRequestFailed')}</p>}
         </div>

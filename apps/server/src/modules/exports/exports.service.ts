@@ -48,6 +48,10 @@ export class ExportsService {
     if (kind === 'purchase_order_pdf' && Object.keys(filters).length !== 1) {
       throw new BadRequestException('Purchase order PDF requires filters.orderId only');
     }
+    if (kind === 'expense_pdf' && (!filters.expenseId || Object.keys(filters).length !== 1)) {
+      throw new BadRequestException('Expense PDF requires filters.expenseId only');
+    }
+    if (kind !== 'expense_pdf' && filters.expenseId) throw new BadRequestException('This export does not use expenseId');
     const membership = await this.tenancy.findWarehouseAccess(user.id, warehouseId, user.tenantId);
     if (!membership) throw new ForbiddenException('Warehouse access denied');
 
@@ -63,6 +67,10 @@ export class ExportsService {
       if (kind === 'purchase_order' || kind === 'purchase_order_pdf') {
         const order = await client.query('SELECT 1 FROM orders WHERE id = $1 AND warehouse_id = $2', [filters.orderId, warehouseId]);
         if (!order.rowCount) throw new NotFoundException('Purchase order not found');
+      }
+      if (kind === 'expense_pdf') {
+        const expense = await client.query('SELECT 1 FROM expenses WHERE id=$1 AND warehouse_id=$2', [filters.expenseId,warehouseId]);
+        if (!expense.rowCount) throw new NotFoundException('Expense not found in this warehouse');
       }
       const inserted = await client.query(
         `INSERT INTO export_jobs (tenant_id, warehouse_id, kind, filters, requested_by, created_by)
@@ -163,7 +171,7 @@ export class ExportsService {
       throw new ConflictException(job.status === 'failed' ? 'Export failed' : 'Export is not ready yet');
     }
     const stream = await this.storage.providerFor(job.storageProvider).get(job.objectKey);
-    const voucher = job.kind === 'receipt_voucher' || job.kind === 'purchase_order_pdf';
+    const voucher = job.kind === 'receipt_voucher' || job.kind === 'purchase_order_pdf' || job.kind === 'expense_pdf';
     return {
       stream, fileName: job.fileName ?? `${exportId}.${voucher ? 'pdf' : 'xlsx'}`,
       contentType: voucher ? 'application/pdf' : XLSX_CONTENT_TYPE,

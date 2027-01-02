@@ -4,6 +4,7 @@ import { StorageService } from '../../platform/storage.service';
 import { JobsService } from '../jobs/jobs.service';
 import { loadReceiptSnapshot } from '../receiving/receipt-approval-store';
 import { EXPORT_QUEUE } from './exports.service';
+import { renderExpensePdf } from './expense-pdf';
 import { renderWorkbookPdf } from '../../platform/workbook-pdf';
 import { renderReceiptVoucher } from './receipt-voucher';
 import { buildWorkbook } from './reports/excel';
@@ -65,8 +66,12 @@ export class ExportJobRunner implements OnModuleInit {
           fileName = `goods-receipt-${reference}.pdf`;
           contentType = 'application/pdf';
           extension = 'pdf';
+        } else if (job.kind === 'expense_pdf') {
+          buffer = await renderExpensePdf(client, this.storage, job.warehouse_id, job.filters.expenseId);
+          extension = 'pdf'; contentType = 'application/pdf'; fileName = `expense-${exportJobId.slice(0,8)}.pdf`;
         } else {
           const definition = REPORTS[job.kind as ReportKind];
+          if (!definition.build) throw new Error('Export builder unavailable');
           const sheet = await definition.build(client, job.warehouse_id, job.filters ?? {});
           buffer = await buildWorkbook(sheet, client);
           fileName = `${definition.label.toLowerCase().replace(/\s+/g, '-')}-${exportJobId.slice(0, 8)}.xlsx`;
